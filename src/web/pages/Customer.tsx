@@ -171,6 +171,7 @@ export function CardPage({ t }: { t: string }) {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -278,6 +279,7 @@ export function CardPage({ t }: { t: string }) {
         <p>{program.rewardTerms}</p>
       </details>
       <Button label="Delete my card" variant="destructive" size="sm" onClick={() => setConfirmDelete(true)} />
+      {deleteError && <Banner status="error" title="Card not deleted" description={`${deleteError} Your card is unchanged. Try again.`} />}
       <AlertDialog
         isOpen={confirmDelete}
         onOpenChange={setConfirmDelete}
@@ -286,9 +288,15 @@ export function CardPage({ t }: { t: string }) {
         actionLabel="Delete card"
         actionVariant="destructive"
         onAction={async () => {
-          await api('POST', '/api/public/card/delete', { cardToken: t });
-          forget(t);
-          setDeleted(true);
+          try {
+            await api('POST', '/api/public/card/delete', { cardToken: t });
+            forget(t);
+            setDeleted(true);
+          } catch (e) {
+            setDeleteError((e as Error).message);
+          } finally {
+            setConfirmDelete(false);
+          }
         }}
       />
       <PoweredBy />

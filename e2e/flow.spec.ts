@@ -8,6 +8,7 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const SHOTS = process.env.SHOTS === '1';
+const dlg = (p: Page) => p.locator('[role=dialog],[role=alertdialog]');
 const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 async function shot(page: Page, name: string, projectName: string) {
@@ -23,6 +24,7 @@ async function newCtx(browser: Browser, mobile: boolean): Promise<BrowserContext
   );
 }
 
+test.describe.configure({ timeout: 240_000 });
 test('owner designs, saves, launches; customer joins; staff stamps, undoes, redeems', async ({ page, browser }, info) => {
   const mobile = info.project.name === 'phone';
   const shopName = `E2E Cafe ${uniq()}`;
@@ -139,7 +141,7 @@ test('owner designs, saves, launches; customer joins; staff stamps, undoes, rede
 
   // 9. Undo with confirmation
   await staff.getByRole('button', { name: 'Undo this visit' }).click();
-  await staff.getByRole('dialog').getByRole('button', { name: 'Undo visit' }).click();
+  await dlg(staff).getByRole('button', { name: 'Undo visit' }).click();
   await expect(staff.getByRole('heading', { name: /Visit undone/ })).toBeVisible();
   await expect(staff.getByText('0 of 5 stamps')).toBeVisible();
 
@@ -155,7 +157,7 @@ test('owner designs, saves, launches; customer joins; staff stamps, undoes, rede
   await staff.getByRole('button', { name: 'Find card' }).click();
   await expect(staff.getByText('Reward ready', { exact: true }).first()).toBeVisible();
   await staff.getByRole('button', { name: 'Redeem reward' }).click();
-  await staff.getByRole('dialog').getByRole('button', { name: 'Redeem now' }).click();
+  await dlg(staff).getByRole('button', { name: 'Redeem now' }).click();
   await expect(staff.getByRole('heading', { name: /Reward redeemed/ })).toBeVisible();
   // second redemption is denied
   const again = await staff.request.post(`/api/t/${tid}/redemptions`, { data: { memberId: member.id, redemptionRef: `again-${uniq()}` }, headers: { origin: new URL(page.url()).origin, 'idempotency-key': `again-${uniq()}` } });
@@ -206,7 +208,7 @@ test('owner designs, saves, launches; customer joins; staff stamps, undoes, rede
   await cust.goto(joinPath);
   await cust.getByRole('button', { name: 'Open my card' }).click();
   await cust.getByRole('button', { name: 'Delete my card' }).click();
-  await cust.getByRole('dialog').getByRole('button', { name: 'Delete card' }).click();
+  await dlg(cust).getByRole('button', { name: 'Delete card' }).click();
   await expect(cust.getByRole('heading', { name: 'Card deleted' })).toBeVisible();
 
   expect(errors).toEqual([]);

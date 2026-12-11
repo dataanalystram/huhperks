@@ -1299,3 +1299,7 @@
     }
   }
 }
+
+.hp-done-tick.is-undone {
+  background: var(--hp-night);
+}

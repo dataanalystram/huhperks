@@ -181,8 +181,15 @@ function ConfirmStep({ tid, phase, onDone, onCancel }: { tid: string; phase: Ext
     }
   };
   const redeem = async () => {
-    const r = await api<{ member: Member; redemption: { rewardText: string } }>('POST', `/api/t/${tid}/redemptions`, { memberId: m.id, redemptionRef: redeemKey }, { idempotencyKey: `${redeemKey}-r` });
-    onDone({ k: 'done', m: { ...m, ...r.member }, visitId: null, kind: 'redeem', ms: Math.round(performance.now() - phase.t0), duplicate: false, text: `Reward redeemed: ${r.redemption.rewardText}. Logged.` });
+    setError(null);
+    try {
+      const r = await api<{ member: Member; redemption: { rewardText: string } }>('POST', `/api/t/${tid}/redemptions`, { memberId: m.id, redemptionRef: redeemKey }, { idempotencyKey: `${redeemKey}-r` });
+      setAskRedeem(false);
+      onDone({ k: 'done', m: { ...m, ...r.member }, visitId: null, kind: 'redeem', ms: Math.round(performance.now() - phase.t0), duplicate: false, text: `Reward redeemed: ${r.redemption.rewardText}. Logged.` });
+    } catch (e) {
+      setAskRedeem(false);
+      setError((e as Error).message);
+    }
   };
   return (
     <section aria-labelledby="confirm-title" className="hp-confirm">
@@ -230,8 +237,8 @@ function DoneStep({ tid, phase, role, onNext, onUndone }: { tid: string; phase: 
   }, [sync, tid, phase.m.memberCode]);
   return (
     <section aria-labelledby="done-title" className="hp-done">
-      <p className="hp-done-tick" aria-hidden="true">
-        ✓
+      <p className={`hp-done-tick${phase.visitId === null && phase.kind === 'visit' ? ' is-undone' : ''}`} aria-hidden="true">
+        {phase.visitId === null && phase.kind === 'visit' ? '↺' : '✓'}
       </p>
       <Heading level={1} id="done-title">
         {phase.text}
@@ -257,11 +264,14 @@ function DoneStep({ tid, phase, role, onNext, onUndone }: { tid: string; phase: 
         actionLabel="Undo visit"
         actionVariant="destructive"
         onAction={async () => {
+          setError(null);
           try {
             const r = await api<{ member: Member }>('POST', `/api/t/${tid}/visits/${phase.visitId}/reverse`, { reason: 'Undone at counter' });
             onUndone({ ...phase.m, ...r.member });
           } catch (e) {
             setError((e as Error).message);
+          } finally {
+            setAskUndo(false);
           }
         }}
       />
