@@ -1,0 +1,32 @@
+import type { WalletMode } from '../shared/program';
+
+export interface Env {
+  DB: D1Database;
+  ASSETS?: Fetcher;
+  /** local | staging | production — controls cookie names, fixtures and labels */
+  APP_ENV: 'local' | 'staging' | 'production' | 'test';
+  /** canonical https origin, e.g. https://huhperks-staging.<sub>.workers.dev */
+  APP_ORIGIN: string;
+  /** mock | google | off. google requires the three GOOGLE_* secrets below. */
+  WALLET_MODE: WalletMode;
+  /** Google Pay & Wallet Console issuer id (numeric string). wrangler secret. */
+  GOOGLE_WALLET_ISSUER_ID?: string;
+  /** service-account client_email. wrangler secret. */
+  GOOGLE_WALLET_SA_EMAIL?: string;
+  /** service-account private_key (PKCS#8 PEM). wrangler secret. Never logged. */
+  GOOGLE_WALLET_SA_KEY?: string;
+  /** Override for tests only. */
+  GOOGLE_WALLET_API_BASE?: string;
+  GOOGLE_OAUTH_TOKEN_URL?: string;
+  /** "true" allows new owner sign-ups. Staging: true. Production: off until approved. */
+  SIGNUP_ENABLED?: string;
+  /** Apple Wallet is designed, not shipped. Must stay "false". */
+  APPLE_WALLET_ENABLED?: string;
+}
+
+export interface Actor {
+  userId: string;
+  tenantId: string;
+  role: 'owner' | 'staff';
+  locationId: string | null;
+}

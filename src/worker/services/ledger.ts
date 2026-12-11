@@ -1,0 +1,346 @@
+/**
+ * Paid-visit ledger, rewards and the provider outbox.
+ *
+ * Every state change is ONE D1 batch (a single SQLite transaction):
+ *   ledger row  ->  member stamps/version  ->  outbox job  ->  audit event
+ * Later statements are guarded by EXISTS on the row the first statement wrote, so a guard that
+ * fails (duplicate checkout, no reward, already reversed) leaves the whole batch a no-op.
+ * Unique constraints turn concurrent duplicates into a constraint error that rolls the batch back.
+ */
+import { ApiError, notFound } from '../lib/errors';
+import { id as newId } from '../lib/crypto';
+
+export interface VisitInput {
+  tenantId: string;
+  locationId: string;
+  memberId: string;
+  checkoutRef: string;
+  staffUserId: string;
+  actorRole: 'owner' | 'staff';
+  now?: number;
+}
+
+export interface VisitRow {
+  id: string;
+  tenant_id: string;
+  location_id: string;
+  member_id: string;
+  checkout_ref: string;
+  staff_user_id: string;
+  status: 'recorded' | 'reversed';
+  member_version: number;
+  created_at: number;
+  reversed_at: number | null;
+}
+
+export interface RedemptionRow {
+  id: string;
+  tenant_id: string;
+  location_id: string;
+  member_id: string;
+  redemption_ref: string;
+  stamps_used: number;
+  reward_text: string;
+  status: 'redeemed' | 'reversed';
+  member_version: number;
+  created_at: number;
+}
+
+export interface MemberState {
+  id: string;
+  tenant_id: string;
+  program_id: string;
+  stamps: number;
+  version: number;
+  wallet_synced_version: number;
+  status: 'active' | 'deleted';
+}
+
+const isUnique = (e: unknown, table: string) =>
+  e instanceof Error && /UNIQUE constraint failed/i.test(e.message) && e.message.includes(table);
+
+function outboxFor(db: D1Database, memberIdSql: string, bind: unknown[], now: number) {
+  // Inserts one wallet_sync job for the member chosen by memberIdSql, at its NEW version, or nothing.
+  return db
+    .prepare(
+      `INSERT INTO outbox (id, tenant_id, member_id, kind, target_version, status, attempts, next_attempt_at, created_at, updated_at)
+       SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = (${memberIdSql})`,
+    )
+    .bind(newId('obx'), now, now, now, ...bind);
+}
+
+function auditFor(
+  db: D1Database,
+  a: { tenantId: string; actorUserId: string | null; actorRole: string; action: string; subjectType: string },
+  subjectSql: string,
+  bind: unknown[],
+  detail: Record<string, unknown>,
+  now: number,
+) {
+  return db
+    .prepare(
+      `INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
+       SELECT ?, ?, ?, ?, ?, ?, x.sid, ?, ? FROM (SELECT (${subjectSql}) AS sid) x WHERE x.sid IS NOT NULL`,
+    )
+    .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.action, a.subjectType, JSON.stringify(detail), now, ...bind);
+}
+
+export async function getMember(db: D1Database, tenantId: string, memberId: string): Promise<MemberState | null> {
+  return db
+    .prepare(
+      `SELECT id, tenant_id, program_id, stamps, version, wallet_synced_version, status FROM members WHERE id = ? AND tenant_id = ?`,
+    )
+    .bind(memberId, tenantId)
+    .first<MemberState>();
+}
+
+export type RecordVisitResult = { visit: VisitRow; duplicate: boolean; member: MemberState };
+
+/** Award exactly one stamp for one paid checkout. Retrying the same checkout_ref is a no-op. */
+export async function recordVisit(db: D1Database, v: VisitInput): Promise<RecordVisitResult> {
+  const now = v.now ?? Date.now();
+  const visitId = newId('vis');
+  try {
+    const res = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO visits (id, tenant_id, location_id, member_id, checkout_ref, staff_user_id, status, member_version, created_at)
+           SELECT ?, m.tenant_id, l.id, m.id, ?, ?, 'recorded', m.version + 1, ?
+           FROM members m JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = ? AND l.archived_at IS NULL
+           WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'`,
+        )
+        .bind(visitId, v.checkoutRef, v.staffUserId, now, v.locationId, v.memberId, v.tenantId),
+      db
+        .prepare(
+          `UPDATE members SET stamps = stamps + 1, version = version + 1
+           WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM visits WHERE id = ?)`,
+        )
+        .bind(v.memberId, v.tenantId, visitId),
+      outboxFor(db, 'SELECT member_id FROM visits WHERE id = ?', [visitId], now),
+      auditFor(
+        db,
+        { tenantId: v.tenantId, actorUserId: v.staffUserId, actorRole: v.actorRole, action: 'visit.recorded', subjectType: 'visit' },
+        'SELECT id FROM visits WHERE id = ?',
+        [visitId],
+        { location_id: v.locationId, member_id: v.memberId },
+        now,
+      ),
+    ]);
+    if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found for this shop');
+  } catch (e) {
+    if (!isUnique(e, 'visits')) throw e;
+    const existing = await db
+      .prepare(`SELECT * FROM visits WHERE tenant_id = ? AND location_id = ? AND checkout_ref = ?`)
+      .bind(v.tenantId, v.locationId, v.checkoutRef)
+      .first<VisitRow>();
+    if (!existing) throw e;
+    if (existing.member_id !== v.memberId) {
+      throw new ApiError(409, 'CONFLICT', 'This checkout was already stamped on a different card.');
+    }
+    const member = (await getMember(db, v.tenantId, v.memberId))!;
+    return { visit: existing, duplicate: true, member };
+  }
+  const visit = (await db.prepare(`SELECT * FROM visits WHERE id = ?`).bind(visitId).first<VisitRow>())!;
+  const member = (await getMember(db, v.tenantId, v.memberId))!;
+  return { visit, duplicate: false, member };
+}
+
+export interface ReverseInput {
+  tenantId: string;
+  id: string;
+  actorUserId: string;
+  actorRole: 'owner' | 'staff';
+  reason: string;
+  /** staff may only reverse visits at their own location */
+  locationScope?: string | null;
+  now?: number;
+}
+
+/** Undo one paid visit. Fails if the stamp was already spent on a redeemed reward. */
+export async function reverseVisit(db: D1Database, r: ReverseInput): Promise<{ visit: VisitRow; member: MemberState }> {
+  const now = r.now ?? Date.now();
+  const rid = newId('vrv');
+  const loc = r.locationScope ?? null;
+  const res = await db.batch([
+    db
+      .prepare(
+        `UPDATE visits SET status = 'reversed', reversed_at = ?, reversed_by = ?, reversal_reason = ?, reversal_id = ?
+         WHERE id = ? AND tenant_id = ? AND status = 'recorded' AND (? IS NULL OR location_id = ?)
+           AND (SELECT stamps FROM members m WHERE m.id = visits.member_id AND m.tenant_id = visits.tenant_id) >= 1`,
+      )
+      .bind(now, r.actorUserId, r.reason, rid, r.id, r.tenantId, loc, loc),
+    db
+      .prepare(
+        `UPDATE members SET stamps = stamps - 1, version = version + 1
+         WHERE id = (SELECT member_id FROM visits WHERE reversal_id = ?) AND tenant_id = ?`,
+      )
+      .bind(rid, r.tenantId),
+    outboxFor(db, 'SELECT member_id FROM visits WHERE reversal_id = ?', [rid], now),
+    auditFor(
+      db,
+      { tenantId: r.tenantId, actorUserId: r.actorUserId, actorRole: r.actorRole, action: 'visit.reversed', subjectType: 'visit' },
+      'SELECT id FROM visits WHERE reversal_id = ?',
+      [rid],
+      { reason: r.reason },
+      now,
+    ),
+  ]);
+  const visit = await db
+    .prepare(`SELECT * FROM visits WHERE id = ? AND tenant_id = ?`)
+    .bind(r.id, r.tenantId)
+    .first<VisitRow & { reversal_id: string | null }>();
+  if (!visit || (loc && visit.location_id !== loc)) throw notFound('Visit not found');
+  if ((res[0]?.meta.changes ?? 0) === 0) {
+    if (visit.status === 'reversed') throw new ApiError(409, 'ALREADY_REVERSED', 'This visit was already reversed.');
+    throw new ApiError(
+      409,
+      'STAMP_ALREADY_SPENT',
+      'This stamp was already used for a redeemed reward. Reverse the reward first (owner only).',
+    );
+  }
+  const member = (await getMember(db, r.tenantId, visit.member_id))!;
+  return { visit, member };
+}
+
+export interface RedeemInput {
+  tenantId: string;
+  locationId: string;
+  memberId: string;
+  redemptionRef: string;
+  staffUserId: string;
+  actorRole: 'owner' | 'staff';
+  now?: number;
+}
+
+/** Spend `stamps_required` stamps on one reward. Same redemption_ref twice = one redemption. */
+export async function redeemReward(
+  db: D1Database,
+  r: RedeemInput,
+): Promise<{ redemption: RedemptionRow; duplicate: boolean; member: MemberState }> {
+  const now = r.now ?? Date.now();
+  const rid = newId('red');
+  try {
+    const res = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO redemptions (id, tenant_id, location_id, member_id, redemption_ref, stamps_used, reward_text, staff_user_id, status, member_version, created_at)
+           SELECT ?, m.tenant_id, l.id, m.id, ?, pr.stamps_required, pr.reward_text, ?, 'redeemed', m.version + 1, ?
+           FROM members m
+           JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
+           JOIN program_revisions pr ON pr.id = p.current_revision_id
+           JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = ? AND l.archived_at IS NULL
+           WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND m.stamps >= pr.stamps_required`,
+        )
+        .bind(rid, r.redemptionRef, r.staffUserId, now, r.locationId, r.memberId, r.tenantId),
+      db
+        .prepare(
+          `UPDATE members SET stamps = stamps - (SELECT stamps_used FROM redemptions WHERE id = ?), version = version + 1
+           WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM redemptions WHERE id = ?)`,
+        )
+        .bind(rid, r.memberId, r.tenantId, rid),
+      outboxFor(db, 'SELECT member_id FROM redemptions WHERE id = ?', [rid], now),
+      auditFor(
+        db,
+        { tenantId: r.tenantId, actorUserId: r.staffUserId, actorRole: r.actorRole, action: 'reward.redeemed', subjectType: 'redemption' },
+        'SELECT id FROM redemptions WHERE id = ?',
+        [rid],
+        { location_id: r.locationId, member_id: r.memberId },
+        now,
+      ),
+    ]);
+    if ((res[0]?.meta.changes ?? 0) === 0) {
+      // A replay of an already-applied redemption no longer passes the stamps guard, so it inserts
+      // nothing instead of hitting the unique key: treat an existing ref as the idempotent result.
+      const prior = await db
+        .prepare(`SELECT * FROM redemptions WHERE tenant_id = ? AND redemption_ref = ?`)
+        .bind(r.tenantId, r.redemptionRef)
+        .first<RedemptionRow>();
+      if (prior) {
+        if (prior.member_id !== r.memberId) throw new ApiError(409, 'CONFLICT', 'This redemption reference belongs to a different card.');
+        return { redemption: prior, duplicate: true, member: (await getMember(db, r.tenantId, r.memberId))! };
+      }
+      const m = await getMember(db, r.tenantId, r.memberId);
+      if (!m || m.status !== 'active') throw notFound('Card not found for this shop');
+      const loc = await db
+        .prepare(`SELECT 1 FROM locations WHERE id = ? AND tenant_id = ? AND archived_at IS NULL`)
+        .bind(r.locationId, r.tenantId)
+        .first();
+      if (!loc) throw notFound('Location not found');
+      throw new ApiError(409, 'NO_REWARD_AVAILABLE', 'No reward is ready on this card yet.');
+    }
+  } catch (e) {
+    if (!isUnique(e, 'redemptions')) throw e;
+    const existing = await db
+      .prepare(`SELECT * FROM redemptions WHERE tenant_id = ? AND redemption_ref = ?`)
+      .bind(r.tenantId, r.redemptionRef)
+      .first<RedemptionRow>();
+    if (!existing) throw e;
+    if (existing.member_id !== r.memberId) {
+      throw new ApiError(409, 'CONFLICT', 'This redemption reference belongs to a different card.');
+    }
+    return { redemption: existing, duplicate: true, member: (await getMember(db, r.tenantId, r.memberId))! };
+  }
+  const redemption = (await db.prepare(`SELECT * FROM redemptions WHERE id = ?`).bind(rid).first<RedemptionRow>())!;
+  return { redemption, duplicate: false, member: (await getMember(db, r.tenantId, r.memberId))! };
+}
+
+/** Owner-only: put a mistaken redemption's stamps back. */
+export async function reverseRedemption(
+  db: D1Database,
+  r: ReverseInput,
+): Promise<{ redemption: RedemptionRow; member: MemberState }> {
+  const now = r.now ?? Date.now();
+  const rid = newId('rrv');
+  const res = await db.batch([
+    db
+      .prepare(
+        `UPDATE redemptions SET status = 'reversed', reversed_at = ?, reversed_by = ?, reversal_id = ?
+         WHERE id = ? AND tenant_id = ? AND status = 'redeemed'`,
+      )
+      .bind(now, r.actorUserId, rid, r.id, r.tenantId),
+    db
+      .prepare(
+        `UPDATE members SET stamps = stamps + (SELECT stamps_used FROM redemptions WHERE reversal_id = ?), version = version + 1
+         WHERE id = (SELECT member_id FROM redemptions WHERE reversal_id = ?) AND tenant_id = ?`,
+      )
+      .bind(rid, rid, r.tenantId),
+    outboxFor(db, 'SELECT member_id FROM redemptions WHERE reversal_id = ?', [rid], now),
+    auditFor(
+      db,
+      { tenantId: r.tenantId, actorUserId: r.actorUserId, actorRole: r.actorRole, action: 'reward.reversed', subjectType: 'redemption' },
+      'SELECT id FROM redemptions WHERE reversal_id = ?',
+      [rid],
+      { reason: r.reason },
+      now,
+    ),
+  ]);
+  const red = await db
+    .prepare(`SELECT * FROM redemptions WHERE id = ? AND tenant_id = ?`)
+    .bind(r.id, r.tenantId)
+    .first<RedemptionRow>();
+  if (!red) throw notFound('Redemption not found');
+  if ((res[0]?.meta.changes ?? 0) === 0) throw new ApiError(409, 'ALREADY_REVERSED', 'This reward was already reversed.');
+  return { redemption: red, member: (await getMember(db, r.tenantId, red.member_id))! };
+}
+
+export async function audit(
+  db: D1Database,
+  e: {
+    tenantId: string;
+    actorUserId: string | null;
+    actorRole: string;
+    action: string;
+    subjectType: string;
+    subjectId: string;
+    detail?: Record<string, unknown>;
+  },
+  now = Date.now(),
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(newId('aud'), e.tenantId, e.actorUserId, e.actorRole, e.action, e.subjectType, e.subjectId, JSON.stringify(e.detail ?? {}), now)
+    .run();
+}
