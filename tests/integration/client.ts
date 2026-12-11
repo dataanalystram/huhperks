@@ -1,0 +1,75 @@
+import { SELF } from 'cloudflare:test';
+import { TEMPLATES } from '../../src/shared/program';
+
+export const ORIGIN = 'https://perks.test';
+
+export class Client {
+  cookie = '';
+  ip: string;
+  constructor(ip = `10.0.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`) {
+    this.ip = ip;
+  }
+  async req(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const h: Record<string, string> = { origin: ORIGIN, 'cf-connecting-ip': this.ip, ...headers };
+    if (this.cookie) h.cookie = this.cookie;
+    let payload: BodyInit | undefined;
+    if (body instanceof Uint8Array) payload = body as unknown as BodyInit;
+    else if (body !== undefined) {
+      payload = JSON.stringify(body);
+      h['content-type'] ??= 'application/json';
+    }
+    const res = await SELF.fetch(`${ORIGIN}${path}`, { method, headers: h, body: payload, redirect: 'manual' });
+    const set = res.headers.get('set-cookie');
+    if (set) {
+      const m = /(__Host-hp_session|hp_session)=([^;]*)/.exec(set);
+      if (m) this.cookie = m[2] ? `${m[1]}=${m[2]}` : '';
+      if (/Max-Age=0/i.test(set)) this.cookie = '';
+    }
+    const text = await res.text();
+    let json: any = null;
+    try { json = JSON.parse(text); } catch { /* not json */ }
+    return { status: res.status, json, text, headers: res.headers };
+  }
+  get(p: string) { return this.req('GET', p); }
+  post(p: string, b: unknown = {}, h: Record<string, string> = {}) { return this.req('POST', p, b, h); }
+  put(p: string, b: unknown = {}, h: Record<string, string> = {}) { return this.req('PUT', p, b, h); }
+}
+
+let seq = 0;
+export const idem = () => ({ 'idempotency-key': `idem-${Date.now()}-${++seq}-${Math.random().toString(36).slice(2)}` });
+
+export async function ownerWithShop(name = 'Synthetic Barbers') {
+  const c = new Client();
+  const email = `owner${++seq}.${Math.random().toString(36).slice(2, 7)}@example.test`;
+  const s = await c.post('/api/auth/signup', { email, password: 'correct-horse-9', displayName: 'Owner' });
+  if (s.status !== 201) throw new Error(`signup ${s.status} ${s.text}`);
+  const shop = await c.post('/api/shops', { program: { ...TEMPLATES.barber.defaults, shopName: name, stampsRequired: 8 } }, idem());
+  if (shop.status !== 201) throw new Error(`shop ${shop.status} ${shop.text}`);
+  const tid = shop.json.tenantId as string;
+  const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
+  if (st.status !== 200) throw new Error(`status ${st.status} ${st.text}`);
+  return { c, email, tid, locationId: shop.json.locationId as string, joinCode: st.json.program.joinCode as string };
+}
+
+export function cardToken(): string {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export async function joinedCustomer(joinCode: string) {
+  const cust = new Client();
+  const t = cardToken();
+  const j = await cust.post(`/api/public/join/${joinCode}`, { cardToken: t });
+  if (j.status !== 201) throw new Error(`join ${j.status} ${j.text}`);
+  return { cust, token: t, code: j.json.card.memberCode as string };
+}
+
+export async function staffFor(owner: Awaited<ReturnType<typeof ownerWithShop>>) {
+  const inv = await owner.c.post(`/api/t/${owner.tid}/invites`, { label: 'Chair 2' });
+  const tok = (inv.json.inviteUrl as string).split('#')[1]!;
+  const s = new Client();
+  const acc = await s.post(`/api/auth/invite/${tok}/accept`, { email: `staff${++seq}@example.test`, password: 'staff-password-1', displayName: 'Aoife' });
+  if (acc.status !== 200) throw new Error(`accept ${acc.status} ${acc.text}`);
+  return { s, inviteToken: tok };
+}
