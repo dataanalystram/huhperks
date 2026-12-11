@@ -68,12 +68,12 @@ export function Create({ step }: { step: string }) {
 
         <aside className="hp-builder-preview" aria-label="Live preview">
           <div className="hp-preview-controls">
-            <SegmentedControl label="Preview" value={kind} onChange={(v) => setKind(v as typeof kind)} size="sm">
+            <SegmentedControl label="Preview" value={kind} onChange={(v) => setKind(v as typeof kind)}>
               <SegmentedControlItem value="google" label="Google Wallet" />
               <SegmentedControlItem value="web" label="Web card" />
               <SegmentedControlItem value="apple" label="Apple (preview)" />
             </SegmentedControl>
-            <SegmentedControl label="Card state" value={preview} onChange={(v) => setPreview(v as PreviewState)} size="sm">
+            <SegmentedControl label="Card state" value={preview} onChange={(v) => setPreview(v as PreviewState)}>
               <SegmentedControlItem value="empty" label="New" />
               <SegmentedControlItem value="progress" label="In progress" />
               <SegmentedControlItem value="ready" label="Reward ready" />
