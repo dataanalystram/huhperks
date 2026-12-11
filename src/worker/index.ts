@@ -10,6 +10,7 @@ import { shopRoutes, tenantRoutes } from './routes/merchant';
 import { walletProvider, googleConfigured } from './wallet';
 import { processOutbox } from './services/outbox';
 import { openapi } from './openapi';
+import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
 
 export const app = new Hono<AppEnv>();
@@ -48,7 +49,7 @@ app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) =
   return c.json({ remaining: n });
 });
 /** Owner: process this shop's pending wallet updates now (the cron also does it every 5 minutes). */
-app.post('/api/t/:tid/wallet/process', requireRole('owner'), async (c) => {
+app.post('/api/t/:tid/wallet/process', requireRole('owner'), rateLimit(LIMITS.walletProcess), async (c) => {
   const provider = walletProvider(c.env);
   if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
   const tid = c.req.param('tid');
