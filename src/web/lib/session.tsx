@@ -7,6 +7,7 @@ interface Config {
   walletLabel: string;
   appleWallet: string;
   signupEnabled: boolean;
+  auth?: { provider: 'native' | 'clerk'; clerkPublishableKey: string | null };
 }
 
 interface SessionCtx {

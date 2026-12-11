@@ -6,6 +6,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { api, ApiFailure, type Me } from '../lib/api';
 import { useSession } from '../lib/session';
 import { ErrorNote } from './chrome';
+import { ClerkSignIn } from './ClerkSignIn';
 
 export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: string; onDone?: (me: Me) => void; initialMode?: 'signup' | 'signin' }) {
   const { config, setMe } = useSession();
@@ -15,6 +16,24 @@ export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: s
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+
+  if (config?.auth?.provider === 'clerk' && config.auth.clerkPublishableKey) {
+    return (
+      <section className="hp-auth" aria-label="Sign in">
+        {intro && <Text as="p">{intro}</Text>}
+        <ClerkSignIn
+          publishableKey={config.auth.clerkPublishableKey}
+          onSignedIn={async () => {
+            const me = await api<Me>('GET', '/api/auth/me');
+            if (me.user) {
+              setMe(me);
+              onDone?.(me);
+            }
+          }}
+        />
+      </section>
+    );
+  }
 
   const submit = async () => {
     setError(null);

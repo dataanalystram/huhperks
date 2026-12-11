@@ -10,6 +10,7 @@ import { shopRoutes, tenantRoutes } from './routes/merchant';
 import { walletProvider, googleConfigured } from './wallet';
 import { processOutbox } from './services/outbox';
 import { openapi } from './openapi';
+import { authProviderName } from './auth/adapter';
 
 export const app = new Hono<AppEnv>();
 
@@ -28,6 +29,7 @@ app.get('/api/config', (c) => {
     walletLabel: p?.label ?? (c.env.WALLET_MODE === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
     appleWallet: c.env.APPLE_WALLET_ENABLED === 'true' ? 'enabled' : 'design-preview-only',
     signupEnabled: c.env.SIGNUP_ENABLED === 'true',
+    auth: { provider: authProviderName(c.env), clerkPublishableKey: authProviderName(c.env) === 'clerk' ? (c.env.CLERK_PUBLISHABLE_KEY ?? null) : null },
   });
 });
 

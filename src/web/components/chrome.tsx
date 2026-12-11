@@ -7,7 +7,7 @@ import { api } from '../lib/api';
 import { Wordmark, ByHuhbyte } from './brand';
 
 export function TopBar({ minimal = false }: { minimal?: boolean }) {
-  const { me, refresh } = useSession();
+  const { me, refresh, config } = useSession();
   const shop = ownerShop(me);
   const staffShop = me?.shops.find((s) => s.role === 'staff');
   return (
@@ -27,6 +27,10 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
               size="sm"
               clickAction={async () => {
                 await api('POST', '/api/auth/logout');
+                if (config?.auth?.provider === 'clerk' && config.auth.clerkPublishableKey) {
+                  const { getClerk } = await import('./ClerkSignIn');
+                  await (await getClerk(config.auth.clerkPublishableKey)).signOut();
+                }
                 await refresh();
                 navigate('/');
               }}

@@ -14,5 +14,6 @@
     "noEmit": true,
     "types": ["@cloudflare/workers-types/2023-07-01", "@cloudflare/vitest-pool-workers"]
   },
+  "exclude": ["src/worker/embedded-entry.ts"],
   "include": ["src", "tests", "scripts", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }
