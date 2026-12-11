@@ -25,7 +25,7 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
       )
       .bind(m.program_id, provider.mode, m.tenant_id, provider.classId(m.program_id), program.revisionId, r.ok ? Date.now() : null, r.ok ? null : r.detail)
       .run();
-    if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Google Wallet is not reachable right now. Your card still works — show this page at the counter.', undefined, r.retryable);
+    if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', `${provider.mode === 'google' ? 'Google Wallet' : 'The simulated wallet'} is not reachable right now. Your card still works — show this page at the counter.`, undefined, r.retryable);
   }
   await db
     .prepare(
@@ -42,7 +42,7 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
   if (lease.meta.changes > 0) {
     try {
       const r = await provider.upsertObject(program, snap);
-      if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Google Wallet is not reachable right now. Your card still works — show this page at the counter.', undefined, r.retryable);
+      if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', `${provider.mode === 'google' ? 'Google Wallet' : 'The simulated wallet'} is not reachable right now. Your card still works — show this page at the counter.`, undefined, r.retryable);
       await db.prepare(`UPDATE members SET wallet_synced_version = ? WHERE id = ? AND wallet_synced_version < ?`).bind(snap.version, m.id, snap.version).run();
     } finally {
       await db.prepare(`UPDATE members SET wallet_lock_until = 0 WHERE id = ? AND wallet_lock_until = ?`).bind(m.id, now + 30_000).run();

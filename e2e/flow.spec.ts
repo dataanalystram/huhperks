@@ -6,6 +6,7 @@
  * cross-shop denial, export, customer delete. Wallet here is the SIMULATED adapter — not Google.
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { resetLocal } from './reset';
 
 const SHOTS = process.env.SHOTS === '1';
 const dlg = (p: Page) => p.locator('[role=dialog],[role=alertdialog]');
@@ -25,8 +26,9 @@ async function newCtx(browser: Browser, mobile: boolean): Promise<BrowserContext
 }
 
 test.describe.configure({ timeout: 240_000 });
+test.beforeEach(() => resetLocal());
 test('owner designs, saves, launches; customer joins; staff stamps, undoes, redeems', async ({ page, browser }, info) => {
-  const mobile = info.project.name === 'phone';
+  const mobile = info.project.name !== 'desktop';
   const shopName = `E2E Cafe ${uniq()}`;
   const email = `owner-${uniq()}@example.test`;
   const errors: string[] = [];
