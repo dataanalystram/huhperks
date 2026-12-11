@@ -51,10 +51,15 @@ app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) =
 app.post('/api/t/:tid/wallet/process', requireRole('owner'), async (c) => {
   const provider = walletProvider(c.env);
   if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
-  const ids = await c.env.DB.prepare(`SELECT DISTINCT member_id FROM outbox WHERE tenant_id = ? AND status = 'pending' LIMIT 25`).bind(c.req.param('tid')).all<{ member_id: string }>();
+  const tid = c.req.param('tid');
+  const now = Date.now();
+  // "Now" means now: pull this shop's pending jobs forward past their backoff, then run them at the real clock
+  // (leases and versions still guard against double pushes and stale overwrites).
+  await c.env.DB.prepare(`UPDATE outbox SET next_attempt_at = ? WHERE tenant_id = ? AND status = 'pending' AND next_attempt_at > ?`).bind(now, tid, now).run();
+  const ids = await c.env.DB.prepare(`SELECT DISTINCT member_id FROM outbox WHERE tenant_id = ? AND status = 'pending' LIMIT 25`).bind(tid).all<{ member_id: string }>();
   const total = { picked: 0, done: 0, superseded: 0, retried: 0, dead: 0, skipped: 0 };
   for (const { member_id } of ids.results) {
-    const r = await processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId: member_id, now: Date.now() + 3_600_000 });
+    const r = await processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId: member_id, now });
     for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k];
   }
   return c.json(total);
