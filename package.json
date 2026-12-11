@@ -5,7 +5,9 @@
   "type": "module",
   "description": "HuhPerks by Huhbyte: Android-first Google Wallet stamp cards for independent shops",
   "license": "UNLICENSED",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -22,6 +24,7 @@
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.23",
+    "@astryxdesign/theme-neutral": "0.7.23",
     "@stylexjs/stylex": "^0.19.0",
     "hono": "^4.10.0",
     "qrcode": "^1.5.4",
@@ -29,6 +32,7 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "0.7.23",
     "@cloudflare/vite-plugin": "^1.13.0",
     "@cloudflare/vitest-pool-workers": "^0.10.0",
     "@cloudflare/workers-types": "^4.20251101.0",
