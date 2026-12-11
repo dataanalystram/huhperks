@@ -14,7 +14,7 @@ const ORDER: TemplateId[] = ['barber', 'cafe', 'beauty'];
 // Screenshots of the real product, captured by the Playwright suite (e2e/flow.spec.ts) at 412 px.
 const TILL = [
   { src: '/shots/counter-scan.png', alt: 'Counter screen asking staff to scan the customer card, with a camera view and a code field', caption: 'Scan the card. Scanning only finds it.' },
-  { src: '/shots/counter-confirm.png', alt: 'Counter screen showing 3 of 9 stamps and a large Confirm paid visit button', caption: 'Confirm the paid visit. One stamp.' },
+  { src: '/shots/counter-confirm.png', alt: 'Counter screen showing 0 of 5 stamps and a large Confirm paid visit button', caption: 'Confirm the paid visit. One stamp.' },
   { src: '/shots/counter-done.png', alt: 'Counter screen confirming the visit was recorded and the wallet pass is updating', caption: 'Done. The pass updates on its own.' },
 ];
 
@@ -32,7 +32,7 @@ export function Landing() {
   };
 
   return (
-    <Page>
+    <Page className="hp-landing">
       <section className="hp-hero" aria-labelledby="hero-title">
         <div className="hp-hero-copy">
           <Heading level={1} type="display-1" id="hero-title">
@@ -41,18 +41,6 @@ export function Landing() {
           <Text as="p" size="lg" color="secondary">
             Regulars keep it in Google Wallet, and staff stamp it at checkout.
           </Text>
-          <fieldset className="hp-chips">
-            <legend className="hp-chips-legend">Start from</legend>
-            {ORDER.map((t) => (
-              <label key={t} className={`hp-chip${pick === t ? ' is-on' : ''}`}>
-                <input type="radio" name="preset" value={t} checked={pick === t} onChange={() => setPick(t)} />
-                <span className="hp-chip-glyph" style={{ color: TEMPLATES[t].defaults.accent }}>
-                  <StampGlyph icon={TEMPLATES[t].defaults.stampIcon} monogram={TEMPLATES[t].defaults.shopName} size={18} />
-                </span>
-                {TEMPLATES[t].label}
-              </label>
-            ))}
-          </fieldset>
           <div className="hp-hero-cta">
             <Button label="Design your loyalty card" variant="primary" size="lg" onClick={() => start()} />
           </div>
@@ -66,6 +54,18 @@ export function Landing() {
               <GooglePassPreview program={p} stamps={stamps} />
             </div>
           </div>
+          <fieldset className="hp-chips">
+            <legend className="hp-chips-legend">Start from</legend>
+            {ORDER.map((t) => (
+              <label key={t} className={`hp-chip${pick === t ? ' is-on' : ''}`}>
+                <input type="radio" name="preset" value={t} checked={pick === t} onChange={() => setPick(t)} />
+                <span className="hp-chip-glyph" style={{ color: TEMPLATES[t].defaults.accent }}>
+                  <StampGlyph icon={TEMPLATES[t].defaults.stampIcon} monogram={TEMPLATES[t].defaults.shopName} size={18} />
+                </span>
+                {TEMPLATES[t].label}
+              </label>
+            ))}
+          </fieldset>
           <label className="hp-stage-slider">
             <span>Try it: {stamps} paid {stamps === 1 ? 'visit' : 'visits'}</span>
             <input type="range" min={0} max={p.stampsRequired} value={Math.min(stamps, p.stampsRequired)} onChange={(e) => setStamps(Number(e.target.value))} />
@@ -98,11 +98,11 @@ export function Landing() {
             Nothing to install
           </Heading>
           <Text as="p" color="secondary" size="lg">
-            Your counter QR opens your page, with your name first. Customers save the card to Google Wallet. No password, email or phone number.
+            Your counter QR opens your page, with your name first. Android phones save the card to Google Wallet; everyone else keeps a web card. No password, email or phone number. Apple Wallet comes later.
           </Text>
         </div>
         <figure className="hp-split-shot">
-          <img src="/shots/customer-join.png" alt="Customer join page for Shannon Street Barbers with the reward and a Get my card button" width={412} height={760} loading="lazy" decoding="async" />
+          <img src="/shots/customer-join.png" alt="Customer join page for Little Milk Bar, a café, with the reward and a Get my card button" width={412} height={760} loading="lazy" decoding="async" />
         </figure>
       </section>
 
@@ -114,30 +114,12 @@ export function Landing() {
           {ORDER.map((t) => (
             <li key={t}>
               <WebStampCard program={TEMPLATES[t].defaults} stamps={Math.floor(TEMPLATES[t].defaults.stampsRequired / 2)} />
-              <p className="hp-starts-meta">
-                <strong>{TEMPLATES[t].label}.</strong> {TEMPLATES[t].defaults.rewardText} after {TEMPLATES[t].defaults.stampsRequired} paid visits.
-              </p>
-              <Button label={`Start with ${TEMPLATES[t].label}`} onClick={() => start(t)} />
+              <Button label={`Start with ${TEMPLATES[t].label}`} size="lg" onClick={() => start(t)} />
             </li>
           ))}
         </ul>
       </section>
 
-      <section className="hp-band hp-truth" aria-labelledby="today-title">
-        <Heading level={2} id="today-title">
-          What works today
-        </Heading>
-        <dl className="hp-truth-list">
-          <div>
-            <dt>Works now</dt>
-            <dd>Google Wallet on Android, a web card for everyone else, and one rule: a set number of paid visits earns one reward.</dd>
-          </div>
-          <div>
-            <dt>Not yet</dt>
-            <dd>Apple Wallet is designed but switched off. Points, memberships and stored value are left out on purpose.</dd>
-          </div>
-        </dl>
-      </section>
     </Page>
   );
 }

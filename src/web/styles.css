@@ -192,8 +192,9 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--hp-col-gap);
     align-items: center;
-    min-height: min(600px, calc(100svh - 140px));
+    min-height: min(760px, calc(100svh - 96px));
     padding-block: 16px 48px;
+    column-gap: clamp(32px, 5vw, 88px);
   }
   .hp-hero h1 {
     font-size: clamp(40px, 5vw, 64px);
@@ -299,6 +300,15 @@
     gap: 8px;
     font-size: 15px;
     color: var(--hp-muted);
+  }
+  .hp-hero-stage .hp-chips {
+    margin: 0;
+  }
+  .hp-chip input:focus-visible {
+    outline: none; /* the chip itself draws the ring */
+  }
+  .hp-landing .astryx-button {
+    min-height: 48px;
   }
   .hp-stage-slider input {
     accent-color: var(--hp-ink);
@@ -439,7 +449,7 @@
     margin: 0;
     padding: 0;
     display: grid;
-    grid-template-columns: repeat(min(var(--n, 5), 5), 1fr);
+    grid-template-columns: repeat(var(--cols, min(var(--n, 5), 5)), 1fr);
     gap: 8px;
   }
   .hp-stamp {
@@ -1302,4 +1312,34 @@
 
 .hp-done-tick.is-undone {
   background: var(--hp-night);
+}
+
+/* App controls: 32px minimum visual height (hallmark 39b); small controls keep a 44px hit area via padding-block. */
+button.astryx-button,
+.astryx-segmented-control-item {
+  min-height: 32px;
+}
+.hp-nowrap {
+  white-space: nowrap;
+}
+
+/* Signed-in top bar on small phones: Dashboard + Counter + Sign out must fit 320-390px without clipping. */
+@media (max-width: 420px) {
+  .hp-topbar {
+    gap: 8px;
+  }
+  .hp-topnav {
+    gap: 12px;
+    font-size: 14px;
+  }
+  .hp-topnav button.astryx-button {
+    padding-inline: 6px;
+  }
+  .hp-topbar:has(.hp-topnav a + a) .hp-wordmark > span {
+    display: none; /* keep the stamp mark; the link keeps its "HuhPerks home" label */
+  }
+}
+/* Controls drawn on the dark camera frame get a light focus ring (3:1+ against near-black). */
+.hp-camera :focus-visible {
+  outline-color: var(--hp-white);
 }

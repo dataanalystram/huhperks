@@ -86,7 +86,7 @@ export function InvitePage({ token }: { token: string }) {
           <TextInput label="Password" type="password" description="At least 10 characters." value={password} onChange={setPassword} isRequired autoComplete="new-password" />
           <Button type="submit" label="Create staff account" variant="primary" />
           <Text size="sm" color="secondary">
-            Already have a HuhPerks account? <a href={`/signin?next=/staff`}>Sign in first</a>, then open this link again.
+            Already have a HuhPerks account? <a className="hp-nowrap" href={`/signin?next=/staff`}>Sign in first</a>, then open this link again.
           </Text>
         </form>
       )}
