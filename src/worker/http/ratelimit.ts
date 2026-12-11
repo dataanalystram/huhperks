@@ -51,5 +51,6 @@ export const LIMITS = {
   publicCard: { name: 'card', max: 120, windowMs: 60_000, key: ipKey },
   invite: { name: 'invite', max: 20, windowMs: 3600_000, key: ipKey },
   staffWrite: { name: 'staffw', max: 120, windowMs: 60_000, key: (c: Context<AppEnv>) => c.get('user')?.id ?? 'anon' },
+  walletProcess: { name: 'wproc', max: 6, windowMs: 60_000, key: (c: Context<AppEnv>) => c.get('user')?.id ?? 'anon' },
   lookup: { name: 'lookup', max: 90, windowMs: 60_000, key: (c: Context<AppEnv>) => c.get('user')?.id ?? 'anon' },
 } satisfies Record<string, Limit>;
