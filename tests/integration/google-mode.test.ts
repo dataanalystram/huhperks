@@ -1,0 +1,125 @@
+/**
+ * The REAL Google adapter running inside the Worker, with Google's HTTPS endpoints intercepted by
+ * fetchMock. Proves request shapes, the 404->insert paths, JWT signing and versioned updates.
+ * This is NOT live verification: no Google server is contacted.
+ */
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { createExecutionContext, env, fetchMock, waitOnExecutionContext } from 'cloudflare:test';
+import { app } from '../../src/worker/index';
+import { TEMPLATES } from '../../src/shared/program';
+import { decodeJwt } from '../../src/worker/wallet/jwt';
+import { cardToken } from './client';
+
+let pem = '';
+let pub: CryptoKey;
+beforeAll(async () => {
+  const kp = (await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
+  const der = new Uint8Array((await crypto.subtle.exportKey('pkcs8', kp.privateKey)) as ArrayBuffer);
+  pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...der)).replace(/(.{64})/g, '$1\n')}\n-----END PRIVATE KEY-----\n`;
+  pub = kp.publicKey;
+  fetchMock.activate();
+  fetchMock.disableNetConnect();
+});
+afterEach(() => fetchMock.assertNoPendingInterceptors());
+
+const ORIGIN = 'https://perks.test';
+const genv = () => ({ ...env, WALLET_MODE: 'google', GOOGLE_WALLET_ISSUER_ID: '3388000000022222222', GOOGLE_WALLET_SA_EMAIL: 'huhperks-test@example.iam.gserviceaccount.com', GOOGLE_WALLET_SA_KEY: pem });
+
+let cookie = '';
+async function call(method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
+  const ctx = createExecutionContext();
+  const res = await app.fetch(new Request(`${ORIGIN}${path}`, { method, headers: { origin: ORIGIN, 'content-type': 'application/json', 'cf-connecting-ip': '10.7.7.7', ...(cookie ? { cookie } : {}), ...extra }, body: body ? JSON.stringify(body) : undefined }), genv() as never, ctx);
+  await waitOnExecutionContext(ctx);
+  const sc = res.headers.get('set-cookie');
+  if (sc) cookie = /(__Host-hp_session=[^;]+)/.exec(sc)?.[1] ?? cookie;
+  return { status: res.status, json: (await res.json()) as any };
+}
+
+async function verifySig(jwt: string) {
+  const [h, p, s] = jwt.split('.');
+  const sig = Uint8Array.from(atob(s!.replace(/-/g, '+').replace(/_/g, '/')), (ch) => ch.charCodeAt(0));
+  return crypto.subtle.verify('RSASSA-PKCS1-v1_5', pub, sig, new TextEncoder().encode(`${h}.${p}`));
+}
+
+describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
+  it('join -> save -> stamp -> pass updated in place', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    const oauth = fetchMock.get('https://oauth2.googleapis.com');
+    oauth.intercept({ path: '/token', method: 'POST' }).reply(200, { access_token: 'ya29.mock', expires_in: 3600 }).persist();
+
+    await call('POST', '/api/auth/signup', { email: 'g@example.test', password: 'long-enough-pw' });
+    const shop = await call('POST', '/api/shops', { program: { ...TEMPLATES.barber.defaults, stampsRequired: 8 } }, { 'idempotency-key': 'google-shop-0001' });
+    const tid = shop.json.tenantId;
+    // live is blocked until the issuer check passes; the check is a read-only list call
+    google.intercept({ path: /\/walletobjects\/v1\/loyaltyClass\?issuerId=/, method: 'GET' }).reply(200, { resources: [] });
+    const live = await call('POST', `/api/t/${tid}/program/status`, { status: 'live' });
+    expect(live.status).toBe(200);
+    expect(live.json.program.status).toBe('live');
+
+    const t = cardToken();
+    const join = await call('POST', `/api/public/join/${live.json.program.joinCode}`, { cardToken: t });
+    expect(join.json.card.wallet.mode).toBe('google');
+
+    let classBody: any, objectBody: any;
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(404, {});
+    google.intercept({ path: '/walletobjects/v1/loyaltyClass', method: 'POST', body: (b) => ((classBody = JSON.parse(b)), true) }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(404, {});
+    google.intercept({ path: '/walletobjects/v1/loyaltyObject', method: 'POST', body: (b) => ((objectBody = JSON.parse(b)), true) }).reply(200, {});
+    const save = await call('POST', '/api/public/card/save', { cardToken: t });
+    expect(save.status).toBe(200);
+    const jwt = save.json.saveUrl.replace('https://pay.google.com/gp/v/save/', '');
+    expect(await verifySig(jwt)).toBe(true);
+    const { payload } = decodeJwt(jwt);
+    expect(payload).toMatchObject({ iss: 'huhperks-test@example.iam.gserviceaccount.com', aud: 'google', typ: 'savetowallet', origins: [ORIGIN] });
+    const objId = (payload.payload as any).loyaltyObjects[0].id;
+    expect(objId).toMatch(/^3388000000022222222\.hp-loc-mbr_/);
+    expect(classBody).toMatchObject({ countryCode: 'IE', reviewStatus: 'UNDER_REVIEW' });
+    expect(objectBody).toMatchObject({ id: objId, state: 'ACTIVE', loyaltyPoints: { balance: { string: '0/8' } } });
+
+    // staff confirms one paid visit -> the SAME object is PATCHed to 1/8
+    const lookup = await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode });
+    let patched: any;
+    google.intercept({ path: `/walletobjects/v1/loyaltyObject/${encodeURIComponent(objId)}`, method: 'PATCH', body: (b) => ((patched = JSON.parse(b)), true) }).reply(200, {});
+    const v = await call('POST', `/api/t/${tid}/visits`, { memberId: lookup.json.member.id, checkoutRef: 'g-chk-1' }, { 'idempotency-key': 'google-visit-0001' });
+    expect(v.status).toBe(201);
+    expect(patched.loyaltyPoints.balance.string).toBe('1/8');
+    expect(patched.id).toBe(objId);
+    // duplicate checkout -> no extra stamp, no extra Google call (no interceptor registered)
+    const dup = await call('POST', `/api/t/${tid}/visits`, { memberId: lookup.json.member.id, checkoutRef: 'g-chk-1' }, { 'idempotency-key': 'google-visit-0002' });
+    expect(dup.json.member.stamps).toBe(1);
+    // undo -> 0/8 on the same object
+    let undone: any;
+    google.intercept({ path: `/walletobjects/v1/loyaltyObject/${encodeURIComponent(objId)}`, method: 'PATCH', body: (b) => ((undone = JSON.parse(b)), true) }).reply(200, {});
+    await call('POST', `/api/t/${tid}/visits/${v.json.visit.id}/reverse`, { reason: 'test undo' });
+    expect(undone.loyaltyPoints.balance.string).toBe('0/8');
+  });
+
+  it('Google outage: visit is recorded, wallet sync stays pending and retries', async () => {
+    // access token is cached in-isolate from the first test (same service account)
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'g2@example.test', password: 'long-enough-pw' });
+    const shop = await call('POST', '/api/shops', { program: TEMPLATES.cafe.defaults }, { 'idempotency-key': 'google-shop-0002' });
+    const tid = shop.json.tenantId;
+    const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const t = cardToken();
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t });
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
+    await call('POST', '/api/public/card/save', { cardToken: t });
+    const lookup = await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode });
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(503, {});
+    const v = await call('POST', `/api/t/${tid}/visits`, { memberId: lookup.json.member.id, checkoutRef: 'g2-chk-1' }, { 'idempotency-key': 'google-visit-0003' });
+    expect(v.status).toBe(201);
+    expect(v.json.member.stamps).toBe(1);
+    const card = await call('POST', '/api/public/card', { cardToken: t });
+    expect(card.json.card.wallet.syncPending).toBe(true);
+    const job = await env.DB.prepare(`SELECT status, attempts, last_error FROM outbox WHERE tenant_id = ? ORDER BY created_at DESC`).bind(tid).first();
+    expect(job).toMatchObject({ status: 'pending', attempts: 1, last_error: 'object patch 503' });
+    // recovery
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
+    const p = await call('POST', `/api/t/${tid}/wallet/process`);
+    expect(p.json.done).toBe(1);
+    expect((await call('POST', '/api/public/card', { cardToken: t })).json.card.wallet.syncPending).toBe(false);
+  });
+});
