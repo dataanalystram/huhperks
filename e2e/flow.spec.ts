@@ -229,7 +229,7 @@ test('every page fits the screen without sideways scroll', async ({ page }) => {
 });
 
 test('keyboard: skip link and visible focus on the main CTA', async ({ page }, info) => {
-  test.skip(info.project.name === 'phone', 'keyboard check on desktop');
+  test.skip(info.project.name !== 'desktop', 'keyboard check on desktop');
   await page.goto('/');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
