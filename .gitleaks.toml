@@ -1,4 +1,4 @@
-# gitleaks config: default rules + two reviewed false positives (docs/security/audit-2026-12-11.md).
+# gitleaks config: default rules + three reviewed false positives (docs/security/audit-2026-12-11.md).
 [extend]
 useDefault = true
 
@@ -6,8 +6,10 @@ useDefault = true
 description = "Reviewed false positives"
 # Integration test builds a throwaway RSA key at runtime with WebCrypto; the PEM header string is not a key.
 # src/web/pages/Customer.tsx: localStorage key NAME 'huhperks.pendingJoin.v1', not a secret.
+# e2e/flow.spec.ts: synthetic test-account password literal ('synthetic-pass-<digits>') for a throwaway local account.
 regexTarget = "line"
 regexes = [
   '''-----BEGIN PRIVATE KEY-----\\n\$\{btoa''',
   '''PENDING_KEY = 'huhperks\.pendingJoin\.v1''',
+  '''password: 'synthetic-pass-[0-9]+'''',
 ]
