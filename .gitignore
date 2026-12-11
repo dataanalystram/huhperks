@@ -9,3 +9,4 @@ playwright-report/
 *.key
 secrets/
 .env*
+src/worker/embedded-assets.generated.ts

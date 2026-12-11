@@ -5,6 +5,7 @@ import { hashPassword, id as newId, sha256Hex, verifyPassword } from '../lib/cry
 import { createSession, destroySession, requireUser } from '../http/session';
 import { LIMITS, rateLimit } from '../http/ratelimit';
 import { readJson, str } from '../http/security';
+import { authProviderName } from '../auth/adapter';
 
 const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[A-Za-z]{2,24}$/;
 
@@ -30,7 +31,16 @@ export function validatePassword(p: unknown): string {
   return pw;
 }
 
+/** With an external provider, HuhPerks does not accept passwords at all. */
+const nativeOnly: import('hono').MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (authProviderName(c.env) !== 'native') throw new ApiError(404, 'NOT_FOUND', 'Sign-in is handled by the configured identity provider');
+  return next();
+};
+
 export const authRoutes = new Hono<AppEnv>()
+  .use('/signup', nativeOnly)
+  .use('/login', nativeOnly)
+  .use('/password', nativeOnly)
   .post('/signup', rateLimit(LIMITS.signup), async (c) => {
     if (c.env.SIGNUP_ENABLED !== 'true') throw new ApiError(403, 'FORBIDDEN', 'New sign-ups are closed on this server');
     const b = await readJson(c.req.raw);
@@ -80,6 +90,7 @@ export const authRoutes = new Hono<AppEnv>()
   .post('/invite/:token/accept', rateLimit(LIMITS.invite), async (c) => {
     const inv = await findInvite(c.env.DB, c.req.param('token'));
     let user = c.get('user');
+    if (!user && authProviderName(c.env) !== 'native') throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in first, then open the invite again.');
     if (!user) {
       const b = await readJson(c.req.raw);
       const email = str(b.email, 'email', { max: 254, pattern: EMAIL_RE }).toLowerCase();

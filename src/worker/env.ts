@@ -20,6 +20,14 @@ export interface Env {
   GOOGLE_OAUTH_TOKEN_URL?: string;
   /** "true" allows new owner sign-ups. Staging: true. Production: off until approved. */
   SIGNUP_ENABLED?: string;
+  /** native (default) | clerk. See src/worker/auth/adapter.ts and docs/AUTH.md. */
+  AUTH_PROVIDER?: 'native' | 'clerk';
+  /** Clerk publishable key (public; sent to the browser). */
+  CLERK_PUBLISHABLE_KEY?: string;
+  /** Clerk instance PEM public key for networkless JWT verification (public). */
+  CLERK_JWT_KEY?: string;
+  /** Clerk issuer, e.g. https://<instance>.clerk.accounts.dev (public). */
+  CLERK_ISSUER?: string;
   /** Apple Wallet is designed, not shipped. Must stay "false". */
   APPLE_WALLET_ENABLED?: string;
 }

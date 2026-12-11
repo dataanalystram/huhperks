@@ -16,11 +16,28 @@ export const CSP = [
   "object-src 'none'",
 ].join('; ');
 
+/** CSP, widened only for the Clerk Frontend API origin when AUTH_PROVIDER=clerk. */
+export function cspFor(env: { AUTH_PROVIDER?: string; CLERK_ISSUER?: string }): string {
+  if (env.AUTH_PROVIDER !== 'clerk' || !env.CLERK_ISSUER) return CSP;
+  let o = '';
+  try {
+    const u = new URL(env.CLERK_ISSUER);
+    if (u.protocol !== 'https:') return CSP;
+    o = u.origin;
+  } catch {
+    return CSP;
+  }
+  return CSP.replace("script-src 'self'", `script-src 'self' ${o}`)
+    .replace("connect-src 'self'", `connect-src 'self' ${o}`)
+    .replace("img-src 'self' data: blob:", `img-src 'self' data: blob: https://img.clerk.com`)
+    .concat(`; frame-src ${o}; worker-src 'self' blob:`);
+}
+
 /** Security headers for every Worker response. Static assets get the same set via public/_headers. */
 export const secureHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
   const h = c.res.headers;
-  if (!h.has('Content-Security-Policy')) h.set('Content-Security-Policy', CSP);
+  if (!h.has('Content-Security-Policy')) h.set('Content-Security-Policy', cspFor(c.env));
   h.set('X-Content-Type-Options', 'nosniff');
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('X-Frame-Options', 'DENY');

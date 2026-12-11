@@ -10,6 +10,7 @@ import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { AppEnv, SessionUser } from './types';
 import { sha256Hex, token } from '../lib/crypto';
 import { ApiError, sendError } from '../lib/errors';
+import { authProviderName, clerkAdapter } from '../auth/adapter';
 
 export const SESSION_TTL_MS = 14 * 24 * 3600 * 1000;
 
@@ -40,10 +41,15 @@ export async function destroySession(c: Context<AppEnv>): Promise<void> {
   deleteCookie(c, cookieName(c), { path: '/', secure: c.env.APP_ORIGIN.startsWith('https://') });
 }
 
-/** Loads the user if a valid session cookie is present. Never fails the request. */
+/** Loads the user through the configured auth adapter. Never fails the request. */
 export const loadSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.set('user', null);
   c.set('sessionHash', null);
+  if (authProviderName(c.env) === 'clerk') {
+    const r = await clerkAdapter.currentUser(c);
+    if (r) c.set('user', r.user);
+    return next();
+  }
   const t = getCookie(c, cookieName(c));
   if (t && /^[A-Za-z0-9_-]{43}$/.test(t)) {
     const h = await sha256Hex(t);

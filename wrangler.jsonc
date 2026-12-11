@@ -37,7 +37,7 @@
         "APPLE_WALLET_ENABLED": "false"
       },
       "d1_databases": [
-        { "binding": "DB", "database_name": "huhperks-staging", "database_id": "REPLACED_BY_SETUP", "migrations_dir": "migrations" }
+        { "binding": "DB", "database_name": "huhperks-staging", "database_id": "3ad36d54-f43b-4876-b3aa-9197953dc6b7", "migrations_dir": "migrations" }
       ],
       "triggers": { "crons": ["*/5 * * * *"] }
     },
