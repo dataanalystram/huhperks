@@ -20,6 +20,7 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
     { name: 'phone', use: { ...devices['Pixel 7'] } },
+    { name: 'iphone', use: { ...devices['iPhone 14'], defaultBrowserType: 'chromium' } }, // iPhone 14 viewport (390px) in Chromium; WebKit isn't installable in the sandbox
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined
