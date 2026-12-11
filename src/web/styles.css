@@ -1591,3 +1591,14 @@ button.astryx-button,
   margin-top: -18px;
   z-index: 1;
 }
+.hp-bigbtn {
+  align-content: center;
+  gap: 4px;
+}
+.hp-ministamps {
+  grid-template-columns: repeat(var(--n, 10), minmax(0, 34px));
+  gap: 8px;
+}
+.hp-ministamps li {
+  border: 2px dashed var(--hp-muted);
+}
