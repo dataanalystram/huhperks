@@ -1,0 +1,44 @@
+# Project rules for HuhPerks (run in CI by .github/workflows/security.yml).
+rules:
+  - id: huhperks-tenant-write-without-tenant-id
+    message: >-
+      UPDATE/DELETE on a tenant-owned table without `tenant_id` in the SQL. Every merchant-path write
+      must be scoped to the caller's tenant (see HP-SEC-01 in docs/security/audit-2026-12-11.md).
+      If the row id was loaded by server code under a tenant check, add the tenant_id anyway.
+    severity: ERROR
+    languages: [generic]
+    paths:
+      include:
+        - "src/worker/routes/"
+        - "src/worker/services/programs.ts"
+        - "src/worker/services/ledger.ts"
+        - "src/worker/services/export.ts"
+        - "src/worker/services/assets.ts"
+        - "src/worker/index.ts"
+    patterns:
+      - pattern-regex: "(?s)`\\s*(?:UPDATE|DELETE\\s+FROM)\\s+(?:members|visits|redemptions|outbox|locations|invites|tenant_users|programs|program_revisions|audit_events|booking_clicks|wallet_refs|wallet_classes|assets|checkout_timings)\\b(?:(?!tenant_id)[^`])*`"
+      # Reviewed exception: invite acceptance is keyed by the invite id found via its secret token
+      # (the token identifies the tenant); the INSERT that follows copies tenant_id from that row.
+      - pattern-not-regex: "UPDATE invites SET accepted_at = \\?, accepted_by = \\? WHERE id = \\? AND accepted_at IS NULL"
+    metadata:
+      category: security
+      confidence: MEDIUM
+      impact: HIGH
+      cwe: "CWE-639: Authorization Bypass Through User-Controlled Key"
+
+  - id: huhperks-sql-template-interpolation
+    message: >-
+      Template-literal interpolation inside SQL passed to D1 prepare(). Use `?` bindings. The only
+      reviewed exceptions are the internal constant sub-queries in services/ledger.ts.
+    severity: WARNING
+    languages: [typescript]
+    paths:
+      exclude:
+        - "src/worker/services/ledger.ts"
+        - "tests/"
+    pattern: $DB.prepare(`...${$X}...`)
+    metadata:
+      category: security
+      confidence: MEDIUM
+      impact: HIGH
+      cwe: "CWE-89: SQL Injection"

@@ -1,0 +1,31 @@
+# Live security tests against STAGING (synthetic data only): cross-tenant isolation, staff vs owner,
+# counter QR never awards, customer link has no staff authority, CSRF, bundle secrets, headers, cookies.
+# Manual only: each run creates 2 synthetic owners + 1 staff on staging (signup is limited to 5/hour/IP).
+# Needs no secrets. Refuses to run against perks.huhbyteai.com.
+name: staging-security
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_url:
+        description: Staging origin
+        default: https://huhperks-staging.somarajuramprasadie.workers.dev
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node --test --test-reporter=spec tests/security/staging-live.test.mjs
+        env:
+          STAGING_URL: ${{ inputs.staging_url }}
