@@ -8,3 +8,4 @@ declare module 'cloudflare:test' {
 }
 
 await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+

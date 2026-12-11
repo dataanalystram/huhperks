@@ -2,6 +2,8 @@ import { SELF } from 'cloudflare:test';
 import { TEMPLATES } from '../../src/shared/program';
 
 export const ORIGIN = 'https://perks.test';
+export const TEST_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+const HUMAN_PATH = /^\/api\/(auth\/(signup|login)|public\/join\/)/;
 
 export class Client {
   cookie = '';
@@ -13,6 +15,10 @@ export class Client {
     const h: Record<string, string> = { origin: ORIGIN, 'cf-connecting-ip': this.ip, ...headers };
     if (this.cookie) h.cookie = this.cookie;
     let payload: BodyInit | undefined;
+    // Like the browser widget: forms behind Turnstile carry a token unless the test sets one explicitly.
+    if (method === 'POST' && body && typeof body === 'object' && !(body instanceof Uint8Array) && HUMAN_PATH.test(path) && !('turnstileToken' in body)) {
+      body = { ...(body as Record<string, unknown>), turnstileToken: TEST_TOKEN };
+    }
     if (body instanceof Uint8Array) payload = body as unknown as BodyInit;
     else if (body !== undefined) {
       payload = JSON.stringify(body);

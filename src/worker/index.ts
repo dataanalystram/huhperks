@@ -12,6 +12,8 @@ import { processOutbox } from './services/outbox';
 import { openapi } from './openapi';
 import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
+import { errorPage } from './http/error-page';
+import { turnstileConfigured } from './http/turnstile';
 
 export const app = new Hono<AppEnv>();
 
@@ -30,6 +32,8 @@ app.get('/api/config', (c) => {
     walletLabel: p?.label ?? (c.env.WALLET_MODE === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
     appleWallet: c.env.APPLE_WALLET_ENABLED === 'true' ? 'enabled' : 'design-preview-only',
     signupEnabled: c.env.SIGNUP_ENABLED === 'true',
+    // Public widget key; null when the server cannot verify tokens (forms then explain that sign-in is unavailable).
+    turnstileSiteKey: turnstileConfigured(c.env) ? c.env.TURNSTILE_SITE_KEY : null,
     auth: { provider: authProviderName(c.env), clerkPublishableKey: authProviderName(c.env) === 'clerk' ? (c.env.CLERK_PUBLISHABLE_KEY ?? null) : null },
   });
 });
@@ -84,12 +88,13 @@ app.get('/media/:id', async (c) => {
   });
 });
 
-app.notFound((c) => (c.req.path.startsWith('/api/') ? sendError(c, new ApiError(404, 'NOT_FOUND', 'Not found')) : c.text('Not found', 404)));
+app.notFound((c) => (c.req.path.startsWith('/api/') ? sendError(c, new ApiError(404, 'NOT_FOUND', 'Not found')) : errorPage(404, c.req.method)));
 
 app.onError((err, c) => {
   if (err instanceof ApiError) return sendError(c, err);
   // Never echo internals; log only the message (no request bodies, tokens or links).
   console.error('unhandled', err instanceof Error ? err.message : 'unknown');
+  if (!c.req.path.startsWith('/api/')) return errorPage(500, c.req.method);
   return c.json(errorBody(new ApiError(500, 'INTERNAL', 'Something went wrong on our side. Please try again.', undefined, true)), 500);
 });
 

@@ -28,6 +28,14 @@ export interface Env {
   CLERK_JWT_KEY?: string;
   /** Clerk issuer, e.g. https://<instance>.clerk.accounts.dev (public). */
   CLERK_ISSUER?: string;
+  /** Turnstile widget site key (public). local/staging: Cloudflare's always-pass test key. */
+  TURNSTILE_SITE_KEY?: string;
+  /** Turnstile secret. local/staging: Cloudflare's public test secret (var). production: wrangler secret, real key only. */
+  TURNSTILE_SECRET_KEY?: string;
+  /** Workers Rate Limiting bindings (free plan). Optional: D1 fixed-window limits always apply as well. */
+  RL_AUTH?: RateLimit;
+  RL_JOIN?: RateLimit;
+  RL_STAMP?: RateLimit;
   /** Apple Wallet is designed, not shipped. Must stay "false". */
   APPLE_WALLET_ENABLED?: string;
 }

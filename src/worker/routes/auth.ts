@@ -3,7 +3,8 @@ import type { AppEnv } from '../http/types';
 import { ApiError } from '../lib/errors';
 import { hashPassword, id as newId, sha256Hex, verifyPassword } from '../lib/crypto';
 import { createSession, destroySession, requireUser } from '../http/session';
-import { LIMITS, rateLimit } from '../http/ratelimit';
+import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
+import { requireHuman } from '../http/turnstile';
 import { readJson, str } from '../http/security';
 import { authProviderName } from '../auth/adapter';
 
@@ -41,9 +42,10 @@ export const authRoutes = new Hono<AppEnv>()
   .use('/signup', nativeOnly)
   .use('/login', nativeOnly)
   .use('/password', nativeOnly)
-  .post('/signup', rateLimit(LIMITS.signup), async (c) => {
+  .post('/signup', edgeLimit('RL_AUTH', ipKey), rateLimit(LIMITS.signup), async (c) => {
     if (c.env.SIGNUP_ENABLED !== 'true') throw new ApiError(403, 'FORBIDDEN', 'New sign-ups are closed on this server');
     const b = await readJson(c.req.raw);
+    await requireHuman(c, b, 'signup');
     const email = str(b.email, 'email', { max: 254, pattern: EMAIL_RE }).toLowerCase();
     const password = validatePassword(b.password);
     const displayName = str(b.displayName ?? email.split('@')[0], 'displayName', { max: 60 });
@@ -60,8 +62,9 @@ export const authRoutes = new Hono<AppEnv>()
     await createSession(c, uid);
     return c.json({ user: { id: uid, email, displayName }, shops: [] }, 201);
   })
-  .post('/login', rateLimit(LIMITS.login), async (c) => {
+  .post('/login', edgeLimit('RL_AUTH', ipKey), rateLimit(LIMITS.login), async (c) => {
     const b = await readJson(c.req.raw);
+    await requireHuman(c, b, 'login');
     const email = (typeof b.email === 'string' ? b.email : '').trim().toLowerCase();
     const password = typeof b.password === 'string' ? b.password : '';
     const row = await c.env.DB.prepare(`SELECT id, password_hash, display_name FROM users WHERE email = ? AND disabled_at IS NULL`)

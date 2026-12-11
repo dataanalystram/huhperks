@@ -5,9 +5,13 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { resetLocal } from './reset';
+import { stubTurnstile, TURNSTILE_TEST_TOKEN } from './turnstile-stub';
 
 test.describe.configure({ timeout: 240_000 });
-test.beforeEach(() => resetLocal());
+test.beforeEach(async ({ context }) => {
+  resetLocal();
+  await stubTurnstile(context);
+});
 
 const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const origin = (p: Page) => ({ origin: new URL(p.url()).origin });
@@ -20,7 +24,7 @@ test('existing-account sign-in resumes the draft; copy link; staff limits; concu
 
   // Existing account (made through the API, then signed out)
   await page.goto('/');
-  expect((await page.request.post('/api/auth/signup', { data: { email, password }, headers: origin(page) })).status()).toBe(201);
+  expect((await page.request.post('/api/auth/signup', { data: { email, password, turnstileToken: TURNSTILE_TEST_TOKEN }, headers: origin(page) })).status()).toBe(201);
   await page.request.post('/api/auth/logout', { headers: origin(page), data: {} });
 
   // Draft while signed out, then "I have an account" -> the same draft is saved
@@ -49,7 +53,7 @@ test('existing-account sign-in resumes the draft; copy link; staff limits; concu
   const tid = me.shops[0].tenantId as string;
 
   // Customer joins on a non-Android browser: web card is the fallback, code shown
-  const custCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const custCtx = await stubTurnstile(await browser.newContext({ viewport: { width: 390, height: 844 } }));
   const cust = await custCtx.newPage();
   await cust.goto(joinPath);
   await cust.getByRole('button', { name: `Get my ${shopName} card` }).click();
@@ -59,7 +63,7 @@ test('existing-account sign-in resumes the draft; copy link; staff limits; concu
   // Staff joins via an invite (API), then tries owner-only things
   const inv = await (await page.request.post(`/api/t/${tid}/invites`, { data: { label: 'Edge chair' }, headers: origin(page) })).json();
   const token = new URL(inv.inviteUrl).hash.slice(1);
-  const staffCtx = await browser.newContext({ viewport: page.viewportSize() ?? undefined });
+  const staffCtx = await stubTurnstile(await browser.newContext({ viewport: page.viewportSize() ?? undefined }));
   const staff = await staffCtx.newPage();
   await staff.goto('/');
   const acc = await staff.request.post(`/api/auth/invite/${token}/accept`, { data: { displayName: 'Niamh', email: `edge-staff-${uniq()}@example.test`, password: 'synthetic-pass-654' }, headers: origin(staff) });

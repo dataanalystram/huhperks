@@ -54,3 +54,23 @@ export const LIMITS = {
   walletProcess: { name: 'wproc', max: 6, windowMs: 60_000, key: (c: Context<AppEnv>) => c.get('user')?.id ?? 'anon' },
   lookup: { name: 'lookup', max: 90, windowMs: 60_000, key: (c: Context<AppEnv>) => c.get('user')?.id ?? 'anon' },
 } satisfies Record<string, Limit>;
+
+/**
+ * Edge limiter in front of the D1 limiter: Workers Rate Limiting binding (free plan, per-colo, eventually consistent).
+ * Cheap first gate for bursts; the D1 fixed windows above stay as the durable, global limit. A missing binding
+ * (tests, older runtimes) just skips this gate.
+ */
+export function edgeLimit(binding: 'RL_AUTH' | 'RL_JOIN' | 'RL_STAMP', key: (c: Context<AppEnv>) => string | Promise<string>): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const rl = c.env[binding];
+    if (rl) {
+      const { success } = await rl.limit({ key: `${binding}:${await key(c)}` });
+      if (!success) {
+        c.header('Retry-After', '60');
+        return sendError(c, new ApiError(429, 'RATE_LIMITED', 'Too many attempts. Please wait a moment and try again.', undefined, true));
+      }
+    }
+    return next();
+  };
+}
+export const userKey = (c: Context<AppEnv>) => c.get('user')?.id ?? 'anon';
