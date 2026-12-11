@@ -80,8 +80,11 @@ test('owner designs, saves, launches; customer joins; staff stamps, undoes, rede
   await expect(page.getByRole('heading', { name: 'Save your card' })).toBeVisible();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill('synthetic-pass-123');
+  const signups: string[] = [];
+  page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/api/auth/signup') && signups.push(r.url()));
   await page.getByRole('button', { name: 'Create account and continue' }).click();
   await page.getByRole('button', { name: 'Save my card' }).click();
+  expect(signups).toHaveLength(1); // one press = one request (Turnstile tokens are single-use)
   await expect(page.getByRole('heading', { name: 'Launch checklist' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Test mode' })).toBeVisible();
   await expect(page.getByText(/after 5 paid visits/)).toBeVisible();

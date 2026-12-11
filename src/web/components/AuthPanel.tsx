@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
@@ -37,7 +37,12 @@ export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: s
     );
   }
 
+  const inFlight = useRef(false);
   const submit = async () => {
+    // One request per press: the button's clickAction runs this; the form's submit event only cancels navigation
+    // (Enter in a field clicks the submit button, so keyboard users still land here exactly once).
+    if (inFlight.current) return;
+    inFlight.current = true;
     setError(null);
     setFieldErr({});
     try {
@@ -50,16 +55,14 @@ export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: s
       setError((e as Error).message);
     } finally {
       human.reset(); // tokens are single-use
+      inFlight.current = false;
     }
   };
 
   return (
     <form
       className="hp-auth"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
+      onSubmit={(e) => e.preventDefault()}
       aria-label={mode === 'signup' ? 'Create your owner account' : 'Sign in'}
     >
       {intro && <Text as="p">{intro}</Text>}
