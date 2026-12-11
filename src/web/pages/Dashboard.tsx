@@ -50,7 +50,7 @@ function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 
 export function DashboardPage({ tab }: { tab: string }) {
   const label = TABS.find(([s]) => s === tab)?.[1] ?? 'Overview';
-  useTitle(`Dashboard · ${label}`);
+  useTitle(`${label} | Dashboard`);
   const { me, loading, refresh } = useSession();
   const shop = ownerShop(me);
   if (loading) return <Page>Loading…</Page>;
@@ -135,7 +135,7 @@ function Overview({ tid }: { tid: string }) {
           <Row k="Visits undone" v={x.reversedVisits} />
           <Row
             k="Checkout speed"
-            v={x.checkoutTiming.samples ? `${(x.checkoutTiming.medianMs / 1000).toFixed(1)} s median · ${(x.checkoutTiming.p90Ms / 1000).toFixed(1)} s slowest 10%` : 'No checkouts yet'}
+            v={x.checkoutTiming.samples ? `${(x.checkoutTiming.medianMs / 1000).toFixed(1)} s typical, ${(x.checkoutTiming.p90Ms / 1000).toFixed(1)} s slowest 10%` : 'No checkouts yet'}
             note="Scan to confirmed. Target: under 5 s."
           />
         </dl>
@@ -237,7 +237,7 @@ function PrintQr({ tid }: { tid: string }) {
           {prog.revision?.rewardText} after {prog.revision?.stampsRequired} paid visits
         </p>
         <Qr value={prog.joinUrl} label="Scan to join" size={300} />
-        <p className="hp-sign-steps">Scan with your phone camera · Save to Google Wallet · Show it when you pay</p>
+        <p className="hp-sign-steps">Scan with your phone camera, save it to Google Wallet, and show it when you pay.</p>
         <p className="hp-sign-foot">
           No app, no sign-up. Powered by <Wordmark size={14} />
         </p>
@@ -358,7 +358,7 @@ function ActivityTab({ tid }: { tid: string }) {
           data={a.data.visits}
           columns={[
             { key: 'created_at', header: 'When', renderCell: (r: any) => when(r.created_at) },
-            { key: 'card_tail', header: 'Card', renderCell: (r: any) => `···${r.card_tail}` },
+            { key: 'card_tail', header: 'Card', renderCell: (r: any) => `ends ${r.card_tail}` },
             { key: 'staff_name', header: 'Staff' },
             { key: 'status', header: 'Status', renderCell: (r: any) => (r.status === 'reversed' ? <Badge label="Undone" variant="warning" /> : <Badge label="Stamped" variant="success" />) },
             { key: 'actions', header: '', renderCell: (r: any) => (r.status === 'recorded' ? <Button label="Undo" size="sm" variant="destructive" onClick={() => setTarget({ kind: 'visit', id: r.id })} /> : null) },
@@ -375,7 +375,7 @@ function ActivityTab({ tid }: { tid: string }) {
           data={a.data.redemptions}
           columns={[
             { key: 'created_at', header: 'When', renderCell: (r: any) => when(r.created_at) },
-            { key: 'card_tail', header: 'Card', renderCell: (r: any) => `···${r.card_tail}` },
+            { key: 'card_tail', header: 'Card', renderCell: (r: any) => `ends ${r.card_tail}` },
             { key: 'reward_text', header: 'Reward' },
             { key: 'staff_name', header: 'Staff' },
             { key: 'status', header: 'Status', renderCell: (r: any) => (r.status === 'reversed' ? <Badge label="Reversed" variant="warning" /> : <Badge label="Redeemed" variant="success" />) },

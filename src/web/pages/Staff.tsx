@@ -71,7 +71,7 @@ export function StaffPage() {
     <Page narrow>
       <div className="hp-counter">
         <p className="hp-counter-shop">
-          {shop.name} · {shop.role === 'owner' ? 'Owner' : 'Staff'}
+          {shop.name}, signed in as {shop.role === 'owner' ? 'owner' : 'staff'}
         </p>
         {phase.k === 'scan' && <ScanStep onCode={lookup} error={error} />}
         {phase.k === 'confirm' && <ConfirmStep tid={tid} phase={phase} onDone={setPhase} onCancel={() => setPhase({ k: 'scan' })} />}
@@ -186,7 +186,7 @@ function ConfirmStep({ tid, phase, onDone, onCancel }: { tid: string; phase: Ext
   };
   return (
     <section aria-labelledby="confirm-title" className="hp-confirm">
-      <p className="hp-mono hp-cardcode">Card ···{m.memberCode.slice(-4)}</p>
+      <p className="hp-mono hp-cardcode">Card ending {m.memberCode.slice(-4)}</p>
       <Heading level={1} id="confirm-title">
         {m.view.label}
       </Heading>
@@ -237,7 +237,7 @@ function DoneStep({ tid, phase, role, onNext, onUndone }: { tid: string; phase: 
         {phase.text}
       </Heading>
       <Text as="p" size="lg">
-        Card ···{phase.m.memberCode.slice(-4)} now shows <strong>{phase.m.view.label}</strong>.
+        The card ending {phase.m.memberCode.slice(-4)} now shows <strong>{phase.m.view.label}</strong>.
       </Text>
       <p className="hp-syncline" role="status">
         <StatusDot variant={sync === 'synced' ? 'success' : 'warning'} label={sync === 'synced' ? 'Wallet updated' : 'Wallet updating'} isPulsing={sync !== 'synced'} />

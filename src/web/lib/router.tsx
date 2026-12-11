@@ -48,6 +48,6 @@ export function A({ href, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorEle
 
 export function useTitle(t: string) {
   useEffect(() => {
-    document.title = `${t} · HuhPerks`;
+    document.title = `${t} | HuhPerks`;
   }, [t]);
 }

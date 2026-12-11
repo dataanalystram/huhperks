@@ -38,7 +38,7 @@ export const TEMPLATES: Record<TemplateId, TemplateDef> = {
     defaults: {
       template: 'barber',
       shopName: 'Shannon Street Barbers',
-      accent: '#C8553D',
+      accent: '#A9412C',
       stampIcon: 'scissors',
       stampsRequired: 9,
       rewardText: 'Free skin fade',
@@ -115,7 +115,7 @@ export function validateProgram(raw: unknown): { ok: true; value: ProgramInput }
   const rewardText = str('rewardText', 3, 60);
   const rewardTerms = str('rewardTerms', 10, 300);
   const accent = typeof r.accent === 'string' && HEX.test(r.accent) ? r.accent.toUpperCase() : '';
-  if (!accent) errors.push({ field: 'accent', message: 'Use a colour like #C8553D' });
+  if (!accent) errors.push({ field: 'accent', message: 'Use a colour like #A9412C' });
   const stampIcon = r.stampIcon as StampIcon;
   if (!STAMP_ICONS.includes(stampIcon)) errors.push({ field: 'stampIcon', message: 'Pick a stamp icon' });
   const n = r.stampsRequired;

@@ -15,22 +15,34 @@ export function stampsFor(state: PreviewState, required: number): number {
   return state === 'empty' ? 0 : state === 'progress' ? Math.max(1, Math.floor(required / 2)) : required;
 }
 
-function inkOn(hex: string): string {
+function lum(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
-  const L = 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  return L > 0.36 ? '#1E1A16' : '#FFFFFF';
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 }
+const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const LIGHT_INK = '#FBF8F2';
+const DARK_INK = '#1E1A16';
+
+/** The readable ink for text on a merchant colour, and how readable it is (WCAG ratio). */
+export function inkFor(hex: string): { ink: string; ratio: number } {
+  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return { ink: LIGHT_INK, ratio: 21 };
+  const l = lum(hex);
+  const light = ratio(l, lum(LIGHT_INK));
+  const dark = ratio(l, lum(DARK_INK));
+  return light >= dark ? { ink: LIGHT_INK, ratio: light } : { ink: DARK_INK, ratio: dark };
+}
+const inkOn = (hex: string) => inkFor(hex).ink;
 
 export function useQr(value: string | null, size = 200): string | null {
   const [svg, setSvg] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     if (!value) return setSvg(null);
-    QRCode.toString(value, { type: 'svg', margin: 1, width: size, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#FFFFFF' } })
+    QRCode.toString(value, { type: 'svg', margin: 1, width: size, errorCorrectionLevel: 'M', color: { dark: '#111111', light: '#FCFCFA' } })
       .then((s) => live && setSvg(s))
       .catch(() => live && setSvg(null));
     return () => {
@@ -49,7 +61,7 @@ export function Qr({ value, label, size = 180 }: { value: string; label: string;
 function Logo({ program, logoUrl, size = 40 }: { program: ProgramInput; logoUrl?: string | null; size?: number }) {
   if (logoUrl) return <img className="hp-logo" src={logoUrl} alt="" width={size} height={size} />;
   return (
-    <span className="hp-logo hp-logo--glyph" style={{ width: size, height: size, background: '#FFFFFF', color: program.accent }} aria-hidden="true">
+    <span className="hp-logo hp-logo--glyph" style={{ width: size, height: size, color: program.accent }} aria-hidden="true">
       <StampGlyph icon={program.stampIcon} monogram={program.shopName} size={size * 0.62} />
     </span>
   );
@@ -89,7 +101,7 @@ export function WebStampCard({ program, stamps, logoUrl, memberCode }: { program
           </>
         ) : (
           <>
-            {view.label} · {program.stampsRequired - view.filled} to go for <strong>{program.rewardText.toLowerCase()}</strong>
+            {program.stampsRequired - view.filled} more for <strong>{program.rewardText.toLowerCase()}</strong>
           </>
         )}
       </p>
@@ -128,10 +140,10 @@ export function GooglePassPreview({ program, stamps, logoUrl }: { program: Progr
         </dl>
         <div className="hp-pass-qr">
           <Qr value="HPPREVIEW00000" label="Example barcode" size={104} />
-          <span>HP·PREVIEW</span>
+          <span>Example code</span>
         </div>
       </div>
-      <figcaption>Google Wallet · approximate preview. Google draws the final pass; it shows your balance as text, not a stamp grid.</figcaption>
+      <figcaption>An approximate Google Wallet preview. Google draws the final pass and shows the balance as text, not a stamp grid.</figcaption>
     </figure>
   );
 }
@@ -141,7 +153,7 @@ export function ApplePassPreview({ program, stamps }: { program: ProgramInput; s
   const ink = inkOn(program.accent);
   return (
     <figure className="hp-pass hp-pass--apple" aria-label="Apple Wallet design preview, not available yet">
-      <span className="hp-pass-flag">Design preview · not available yet</span>
+      <span className="hp-pass-flag">Design preview, not available yet</span>
       <div className="hp-pass-body" style={{ background: program.accent, color: ink }}>
         <div className="hp-pass-row">
           <span className="hp-pass-issuer">{program.shopName}</span>

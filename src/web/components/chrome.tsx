@@ -49,7 +49,7 @@ export function EnvRibbon() {
   if (!config || config.env === 'production') return null;
   return (
     <p className="hp-env" role="note">
-      {config.env === 'staging' ? 'Staging' : 'Local'} · synthetic data only · {config.walletMode === 'mock' ? 'simulated wallet' : config.walletLabel}
+      {config.env === 'staging' ? 'Staging' : 'Local'} test site with made-up data and {config.walletMode === 'mock' ? 'a simulated wallet' : config.walletLabel}
     </p>
   );
 }
@@ -63,7 +63,7 @@ export function Page({ children, narrow = false, minimal = false }: { children: 
         {children}
       </main>
       <footer className="hp-footer">
-        <span>HuhPerks by Huhbyte · Ireland</span>
+        <span>HuhPerks by Huhbyte, made in Ireland</span>
         <A href="/privacy">Privacy</A>
         <a href="/openapi.json">API</a>
       </footer>

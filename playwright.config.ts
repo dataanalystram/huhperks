@@ -1,0 +1,26 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const chromium = process.env.CHROMIUM_PATH; // sandbox: /usr/lib/chromium/chromium (CDN downloads blocked)
+const base = process.env.E2E_BASE_URL ?? 'http://localhost:8787';
+
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 60_000,
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
+  use: {
+    baseURL: base,
+    trace: 'retain-on-failure',
+    screenshot: 'only-on-failure',
+    launchOptions: chromium ? { executablePath: chromium, args: ['--no-proxy-server'] } : {},
+  },
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
+    { name: 'phone', use: { ...devices['Pixel 7'] } },
+  ],
+  webServer: process.env.E2E_BASE_URL
+    ? undefined
+    : { command: 'npm run build && npx wrangler d1 migrations apply DB --local && npx wrangler dev --port 8787', url: `${base}/healthz`, reuseExistingServer: true, timeout: 180_000 },
+});
