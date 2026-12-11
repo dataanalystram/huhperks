@@ -10,7 +10,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { STAMP_ICONS, TEMPLATES, validateProgram, type ProgramInput, type TemplateId } from '../../shared/program';
 import { MAX_STAMPS, MIN_STAMPS } from '../../shared/rules';
 import { Page } from '../components/chrome';
-import { ApplePassPreview, GooglePassPreview, WebStampCard, stampsFor, type PreviewState } from '../components/cards';
+import { ApplePassPreview, GooglePassPreview, WebStampCard, inkFor, stampsFor, type PreviewState } from '../components/cards';
 import { ICON_LABEL, StampGlyph } from '../components/brand';
 import { navigate, useTitle } from '../lib/router';
 import { freshDraft, MAX_LOGO_DATAURL, useDraft, type Draft } from '../lib/draft';
@@ -25,7 +25,7 @@ export const STEPS = [
 
 export function Create({ step }: { step: string }) {
   const idx = Math.max(0, STEPS.findIndex((s) => s.slug === step));
-  useTitle(`Step ${idx + 1} of 4 · ${STEPS[idx]!.label}`);
+  useTitle(`${STEPS[idx]!.label}, step ${idx + 1} of 4`);
   const [draft, update, saved] = useDraft();
   const [preview, setPreview] = useState<PreviewState>('progress');
   const [kind, setKind] = useState<'web' | 'google' | 'apple'>('google');
@@ -45,7 +45,7 @@ export function Create({ step }: { step: string }) {
       <div className="hp-builder">
         <div className="hp-builder-form">
           <p className="hp-stepcount" aria-live="polite">
-            Step {idx + 1} of 4 · <span className={saved ? 'hp-saved' : 'hp-saving'}>{saved ? 'Draft saved on this device' : 'Saving…'}</span>
+            Step {idx + 1} of 4 <span className={saved ? 'hp-saved' : 'hp-saving'}>{saved ? 'Draft saved on this device' : 'Saving…'}</span>
           </p>
           <Stepper activeStep={idx} label="Card setup progress" onStepClick={(i) => (i <= idx || STEPS.slice(0, i).every((_, j) => stepOk(j)) ? go(i) : undefined)} density="compact">
             {STEPS.map((s, i) => (
@@ -74,7 +74,7 @@ export function Create({ step }: { step: string }) {
               <SegmentedControlItem value="apple" label="Apple (preview)" />
             </SegmentedControl>
             <SegmentedControl label="Card state" value={preview} onChange={(v) => setPreview(v as PreviewState)} size="sm">
-              <SegmentedControlItem value="empty" label="New · 0" />
+              <SegmentedControlItem value="empty" label="New" />
               <SegmentedControlItem value="progress" label="In progress" />
               <SegmentedControlItem value="ready" label="Reward ready" />
             </SegmentedControl>
@@ -181,13 +181,16 @@ function BrandStep({ draft, set, update, err }: { draft: Draft; set: <K extends 
           <input id="accent" type="color" value={draft.program.accent} onChange={(e) => set('accent', e.target.value.toUpperCase())} aria-describedby="accent-hex" />
           <TextInput label="Hex code" isLabelHidden value={draft.program.accent} onChange={(v) => set('accent', v.startsWith('#') ? v.toUpperCase() : `#${v.toUpperCase()}`)} width={130} status={err('accent') ? { type: 'error', message: err('accent') } : undefined} />
           <span id="accent-hex" className="hp-sr">
-            Colour as a hex code, for example #C8553D
+            Colour as a hex code, for example #A9412C
           </span>
-          {['#C8553D', '#2F6B4F', '#8E3B5E', '#24476B', '#1E1A16', '#B88A2C'].map((c) => (
+          {['#A9412C', '#2F6B4F', '#8E3B5E', '#24476B', '#1E1A16', '#B88A2C'].map((c) => (
             <button key={c} type="button" className={`hp-swatch${draft.program.accent === c ? ' is-on' : ''}`} style={{ background: c }} aria-label={`Use ${c}`} aria-pressed={draft.program.accent === c} onClick={() => set('accent', c)} />
           ))}
         </div>
       </div>
+      {inkFor(draft.program.accent).ratio < 4.5 && (
+        <Banner status="warning" title="Text on this colour will be hard to read" description="Google Wallet puts white or dark text on your colour. Pick a deeper or lighter shade so your shop name stays readable." />
+      )}
       <fieldset className="hp-field hp-icons">
         <legend className="hp-label">Stamp icon</legend>
         {STAMP_ICONS.map((i) => (

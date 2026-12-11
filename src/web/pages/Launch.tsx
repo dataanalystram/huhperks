@@ -45,7 +45,7 @@ export function Launch({ draft, update, errors }: { draft: Draft; update: (fn: (
   if (errors.length) {
     return (
       <section className="hp-step">
-        <Banner status="warning" title="A few details need fixing first" description={errors.map((e) => `${e.field}: ${e.message}`).join(' · ')} />
+        <Banner status="warning" title="A few details need fixing first" description={errors.map((e) => `${e.field}: ${e.message}`).join('; ')} />
         <Button label="Back to the reward step" onClick={() => navigate('/create/reward')} />
       </section>
     );

@@ -59,7 +59,7 @@ function ShopHeader({ program }: { program: PublicProgram }) {
 function PoweredBy() {
   return (
     <p className="hp-powered">
-      Powered by <Wordmark size={14} /> · <A href="/privacy">Privacy</A>
+      Powered by <Wordmark size={14} /> <A href="/privacy">Privacy</A>
     </p>
   );
 }
@@ -125,7 +125,7 @@ export function JoinPage({ code }: { code: string }) {
   return (
     <main className="hp-customer" style={{ ['--accent' as string]: p.accent }}>
       <ShopHeader program={p} />
-      {data.mode !== 'live' && <p className="hp-testflag">Test card · for rehearsal only</p>}
+      {data.mode !== 'live' && <p className="hp-testflag">Test card for rehearsals</p>}
       <section className="hp-join-offer" aria-label="Reward">
         <Text as="p" size="xl" weight="semibold">
           {p.rewardText} after {p.stampsRequired} paid visits.
@@ -332,7 +332,7 @@ export function MockWalletPage({ objectId }: { objectId: string }) {
             <p className="hp-mono">{d.object.barcode.alternateText}</p>
           </div>
           <figcaption>
-            Pass version {d.version} · {d.state} · updated {new Date(d.updatedAt).toLocaleTimeString('en-IE')}
+            Pass version {d.version}, {d.state.toLowerCase()}, updated at {new Date(d.updatedAt).toLocaleTimeString('en-IE')}
           </figcaption>
         </figure>
       )}
