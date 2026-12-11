@@ -308,13 +308,21 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
          WHERE id = ? AND tenant_id = ? AND status = 'active'`,
       )
       .bind(now, scrub, scrub, a.memberId, a.tenantId),
-    db.prepare(`UPDATE outbox SET status = 'superseded', updated_at = ? WHERE member_id = ? AND status = 'pending'`).bind(now, a.memberId),
+    // Both follow-ups are tenant-scoped and only fire if the UPDATE above deleted this member now,
+    // so a foreign or unknown member id cannot touch another shop's outbox or write a false audit row.
+    db
+      .prepare(
+        `UPDATE outbox SET status = 'superseded', updated_at = ? WHERE member_id = ? AND tenant_id = ? AND status = 'pending'
+           AND EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
+      )
+      .bind(now, a.memberId, a.tenantId, a.memberId, a.tenantId, now),
     db
       .prepare(
         `INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
-         VALUES (?, ?, ?, ?, 'member.deleted', 'member', ?, '{}', ?)`,
+         SELECT ?, ?, ?, ?, 'member.deleted', 'member', ?, '{}', ?
+         WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
       )
-      .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now),
+      .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now, a.memberId, a.tenantId, now),
   ]);
   if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found');
 }

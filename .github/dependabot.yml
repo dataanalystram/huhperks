@@ -1,0 +1,13 @@
+# Free Dependabot version updates (weekly). Security alerts themselves are a repo setting Ram can enable for free.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      test-toolchain:
+        patterns: ['vitest', '@vitest/*', '@cloudflare/vitest-pool-workers', '@cloudflare/vitest-plugin', 'wrangler', '@cloudflare/*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }

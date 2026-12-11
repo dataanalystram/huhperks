@@ -1,0 +1,66 @@
+# HuhPerks CI: typecheck, unit + D1 integration tests, build, Playwright (desktop + phone).
+# Free GitHub-hosted runners only. No secrets, no deploys, read-only token.
+# Private repos get 2,000 free Actions minutes/month on GitHub Free; with no payment method on the
+# account GitHub stops running jobs at the limit instead of charging (see docs/FREE-PLAN-AND-COSTS.md).
+name: ci
+
+on:
+  push:
+    branches: [main, 'build/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: typecheck + unit + integration + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    name: playwright (desktop + phone, local wrangler + local D1)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: has
+        run: |
+          if [ -f playwright.config.ts ] && ls e2e/*.spec.ts >/dev/null 2>&1; then echo "e2e=true" >> "$GITHUB_OUTPUT"; else echo "e2e=false" >> "$GITHUB_OUTPUT"; echo "::notice::No Playwright config/specs on this ref yet; e2e skipped (not a pass)."; fi
+      - if: steps.has.outputs.e2e == 'true'
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.has.outputs.e2e == 'true'
+        run: npm ci && npx playwright install --with-deps chromium
+      - if: steps.has.outputs.e2e == 'true'
+        run: npx playwright test
+      - if: failure() && steps.has.outputs.e2e == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

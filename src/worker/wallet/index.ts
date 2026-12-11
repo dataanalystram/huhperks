@@ -21,8 +21,10 @@ export function walletProvider(env: Env, fetchImpl?: typeof fetch): WalletProvid
       saKey: env.GOOGLE_WALLET_SA_KEY!,
       envTag: envTag(env),
       origin: env.APP_ORIGIN,
-      apiBase: env.GOOGLE_WALLET_API_BASE,
-      tokenUrl: env.GOOGLE_OAUTH_TOKEN_URL,
+      // Test-only endpoint overrides are ignored in production, so a stray var can never send the
+      // service-account assertion or pass data anywhere but Google.
+      apiBase: env.APP_ENV === 'production' ? undefined : env.GOOGLE_WALLET_API_BASE,
+      tokenUrl: env.APP_ENV === 'production' ? undefined : env.GOOGLE_OAUTH_TOKEN_URL,
       fetchImpl,
     });
   }
