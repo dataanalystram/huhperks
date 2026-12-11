@@ -1602,3 +1602,11 @@ button.astryx-button,
 .hp-ministamps li {
   border: 2px dashed var(--hp-muted);
 }
+@media (min-width: 921px) {
+  .hp-hero {
+    padding-block: 48px 64px;
+  }
+  .hp-stage-web {
+    width: min(100%, 390px);
+  }
+}
