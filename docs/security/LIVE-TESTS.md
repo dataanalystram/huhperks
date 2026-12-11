@@ -17,7 +17,7 @@ Each run creates 2 synthetic owners (`sec-A-…@huhperks-sectest.invalid`, `sec-
 | Shop B owner: 8 reads of shop A → 404 | pass |
 | Shop B owner: 11 writes on shop A → 404 | pass |
 | Shop B via its own path on A's card/visit (lookup, stamp, redeem, reverse, delete) → 404, A's balance unchanged | pass |
-| **B's export/activity contain nothing from A** | **fail → HP-SEC-01** (fixed in `149a561`; passes once staging is redeployed) |
+| **B's export/activity contain nothing from A** | **fail → HP-SEC-01** (fixed in `3bd7005`; passes once staging is redeployed) |
 | Staff of A on shop B → 404 | pass |
 | Staff: 11 owner actions → 403 | pass |
 | Staff can stamp; duplicate checkout → `duplicate:true`, no extra stamp | pass |
