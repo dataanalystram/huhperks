@@ -1,10 +1,16 @@
-// HuhPerks Worker. Three separate environments; each has its own D1 database and secrets.
-// Production is NOT deployed until Ram approves (see docs/RUNBOOK-deploy.md).
+// HuhPerks Worker. Three separate environments (local / staging / production); each has its own name, D1 database,
+// rate-limit namespaces, Turnstile keys and secrets. Bindings are NOT inherited between environments in Wrangler, so
+// every env lists its own. Production is NOT deployed until Ram approves (see docs/cloudflare-setup.md).
+//
+// Turnstile: local + staging use Cloudflare's PUBLIC always-pass test keys (documented at
+// developers.cloudflare.com/turnstile/troubleshooting/testing/). They are not secrets. Production expects a real
+// widget: TURNSTILE_SITE_KEY var + TURNSTILE_SECRET_KEY secret, set only on Ram's approval; without the secret the
+// production Worker fails closed (sign-up, sign-in and join answer 503).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "huhperks-local",
   "main": "src/worker/index.ts",
-  "compatibility_date": "2025-12-01",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./dist/client",
@@ -12,14 +18,27 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*", "/media/*", "/openapi.json", "/healthz"]
   },
-  "observability": { "enabled": true },
+  "observability": {
+    // Invocation/request logs OFF: invite tokens can sit in URL paths (HP-SEC-06). console.* logs stay on and never
+    // include tokens, member codes or card links. Query strings are redacted anyway.
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 }
+  },
   "vars": {
     "APP_ENV": "local",
     "APP_ORIGIN": "http://localhost:8787",
     "WALLET_MODE": "mock",
     "SIGNUP_ENABLED": "true",
-    "APPLE_WALLET_ENABLED": "false"
+    "APPLE_WALLET_ENABLED": "false",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA"
   },
+  "ratelimits": [
+        { "name": "RL_AUTH", "namespace_id": "10011", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_JOIN", "namespace_id": "10012", "simple": { "limit": 20, "period": 60 } },
+        { "name": "RL_STAMP", "namespace_id": "10013", "simple": { "limit": 60, "period": 60 } }
+      ],
   "d1_databases": [
     { "binding": "DB", "database_name": "huhperks-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
   ],
@@ -34,27 +53,43 @@
         "APP_ORIGIN": "https://huhperks-staging.somarajuramprasadie.workers.dev",
         "WALLET_MODE": "mock",
         "SIGNUP_ENABLED": "true",
-        "APPLE_WALLET_ENABLED": "false"
+        "APPLE_WALLET_ENABLED": "false",
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+        "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA"
       },
+      "ratelimits": [
+        { "name": "RL_AUTH", "namespace_id": "20011", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_JOIN", "namespace_id": "20012", "simple": { "limit": 20, "period": 60 } },
+        { "name": "RL_STAMP", "namespace_id": "20013", "simple": { "limit": 60, "period": 60 } }
+      ],
       "d1_databases": [
         { "binding": "DB", "database_name": "huhperks-staging", "database_id": "3ad36d54-f43b-4876-b3aa-9197953dc6b7", "migrations_dir": "migrations" }
       ],
       "triggers": { "crons": ["*/5 * * * *"] }
     },
     "production": {
-      // NOT DEPLOYED. Needs Ram's approval, a production D1 (EU), Google issuer secrets and the custom domain.
+      // NOT DEPLOYED. Needs Ram's approval, Google issuer secrets, a real Turnstile widget and the custom domain.
       "name": "huhperks-production",
       "workers_dev": false,
+      "preview_urls": false,
       "routes": [{ "pattern": "perks.huhbyteai.com", "custom_domain": true }],
       "vars": {
         "APP_ENV": "production",
         "APP_ORIGIN": "https://perks.huhbyteai.com",
         "WALLET_MODE": "google",
         "SIGNUP_ENABLED": "false",
-        "APPLE_WALLET_ENABLED": "false"
+        "APPLE_WALLET_ENABLED": "false",
+        // Real Turnstile site key goes here on approval (public value). TURNSTILE_SECRET_KEY is a wrangler secret.
+        "TURNSTILE_SITE_KEY": ""
       },
+      "ratelimits": [
+        { "name": "RL_AUTH", "namespace_id": "30011", "simple": { "limit": 10, "period": 60 } },
+        { "name": "RL_JOIN", "namespace_id": "30012", "simple": { "limit": 20, "period": 60 } },
+        { "name": "RL_STAMP", "namespace_id": "30013", "simple": { "limit": 60, "period": 60 } }
+      ],
       "d1_databases": [
-        { "binding": "DB", "database_name": "huhperks-production", "database_id": "CREATE_ON_APPROVAL", "migrations_dir": "migrations" }
+        // Created 11 Dec 2026, EU jurisdiction, migrations applied. No Worker is bound to it yet.
+        { "binding": "DB", "database_name": "huhperks-production", "database_id": "c226cf3f-0c16-4030-b12a-fd4bef9d9625", "migrations_dir": "migrations" }
       ],
       "triggers": { "crons": ["*/5 * * * *"] }
     }

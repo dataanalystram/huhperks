@@ -19,6 +19,7 @@ beforeAll(async () => {
   pub = kp.publicKey;
   fetchMock.activate();
   fetchMock.disableNetConnect();
+  fetchMock.enableNetConnect('challenges.cloudflare.com'); // Turnstile Siteverify -> the test outboundService stand-in
 });
 afterEach(() => fetchMock.assertNoPendingInterceptors());
 
@@ -47,7 +48,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const oauth = fetchMock.get('https://oauth2.googleapis.com');
     oauth.intercept({ path: '/token', method: 'POST' }).reply(200, { access_token: 'ya29.mock', expires_in: 3600 }).persist();
 
-    await call('POST', '/api/auth/signup', { email: 'g@example.test', password: 'long-enough-pw' });
+    await call('POST', '/api/auth/signup', { email: 'g@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const shop = await call('POST', '/api/shops', { program: { ...TEMPLATES.barber.defaults, stampsRequired: 8 } }, { 'idempotency-key': 'google-shop-0001' });
     const tid = shop.json.tenantId;
     // live is blocked until the issuer check passes; the check is a read-only list call
@@ -57,7 +58,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(live.json.program.status).toBe('live');
 
     const t = cardToken();
-    const join = await call('POST', `/api/public/join/${live.json.program.joinCode}`, { cardToken: t });
+    const join = await call('POST', `/api/public/join/${live.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     expect(join.json.card.wallet.mode).toBe('google');
 
     let classBody: any, objectBody: any;
@@ -65,7 +66,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     google.intercept({ path: '/walletobjects/v1/loyaltyClass', method: 'POST', body: (b) => ((classBody = JSON.parse(b)), true) }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(404, {});
     google.intercept({ path: '/walletobjects/v1/loyaltyObject', method: 'POST', body: (b) => ((objectBody = JSON.parse(b)), true) }).reply(200, {});
-    const save = await call('POST', '/api/public/card/save', { cardToken: t });
+    const save = await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     expect(save.status).toBe(200);
     const jwt = save.json.saveUrl.replace('https://pay.google.com/gp/v/save/', '');
     expect(await verifySig(jwt)).toBe(true);
@@ -98,21 +99,21 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     // access token is cached in-isolate from the first test (same service account)
     const google = fetchMock.get('https://walletobjects.googleapis.com');
     cookie = '';
-    await call('POST', '/api/auth/signup', { email: 'g2@example.test', password: 'long-enough-pw' });
+    await call('POST', '/api/auth/signup', { email: 'g2@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const shop = await call('POST', '/api/shops', { program: TEMPLATES.cafe.defaults }, { 'idempotency-key': 'google-shop-0002' });
     const tid = shop.json.tenantId;
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
-    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t });
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
-    await call('POST', '/api/public/card/save', { cardToken: t });
+    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const lookup = await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode });
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(503, {});
     const v = await call('POST', `/api/t/${tid}/visits`, { memberId: lookup.json.member.id, checkoutRef: 'g2-chk-1' }, { 'idempotency-key': 'google-visit-0003' });
     expect(v.status).toBe(201);
     expect(v.json.member.stamps).toBe(1);
-    const card = await call('POST', '/api/public/card', { cardToken: t });
+    const card = await call('POST', '/api/public/card', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     expect(card.json.card.wallet.syncPending).toBe(true);
     const job = await env.DB.prepare(`SELECT status, attempts, last_error FROM outbox WHERE tenant_id = ? ORDER BY created_at DESC`).bind(tid).first();
     expect(job).toMatchObject({ status: 'pending', attempts: 1, last_error: 'object patch 503' });

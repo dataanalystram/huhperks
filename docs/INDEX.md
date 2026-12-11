@@ -7,6 +7,7 @@
 | Auth | `AUTH.md` (ADR-001) |
 | Data | `DATA-MODEL.md` |
 | Privacy (drafts for legal review) | `privacy/PRIVACY-NOTICE-REVIEW.md`, `privacy/DATA-FLOWS-AND-SUBPROCESSORS.md`, `privacy/RETENTION-DELETION-EXPORT.md`, `LEGAL-REVIEW.md` |
+| Cloudflare | `cloudflare-setup.md` (every resource + id, env, free-plan status, production steps pending approval) |
 | Operations | `RUNBOOK-deploy.md`, `runbooks/BACKUP-RESTORE.md`, `runbooks/INCIDENT-AND-KEY-ROTATION.md`, `RELEASE-CHECKLIST.md` |
 | Wallet | `GOOGLE-WALLET-SETUP.md`, `APPLE-WALLET-PLAN.md` |
 | Evidence | `EVIDENCE-MATRIX.md`, `CTA-INVENTORY.md` |

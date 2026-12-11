@@ -73,7 +73,8 @@ describe('CSRF / origin / headers', () => {
   });
   it('bad JSON is 400 with the standard error shape', async () => {
     const r = await new Client().req('POST', '/api/auth/login', undefined, { 'content-type': 'application/json' });
-    expect(r.status).toBe(401);
+    expect(r.status).toBe(400); // empty body: no Turnstile token, refused before credentials are looked at
+    expect(r.json).toMatchObject({ error: { code: 'HUMAN_CHECK_FAILED', retryable: false } });
     const bad = await SELFpost('/api/auth/login', '{not json');
     expect(bad.status).toBe(400);
     expect(bad.json).toMatchObject({ error: { code: 'BAD_REQUEST', retryable: false } });

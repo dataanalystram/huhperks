@@ -35,8 +35,8 @@ Cloudflare Worker (Hono) + Workers Static Assets/embedded SPA + one D1 database 
 | T7 | Customer link used as staff authority | Card token is never accepted by merchant routes | live test (body, Bearer, forged cookie → 401) |
 | T8 | CSRF / clickjacking | Origin check on every unsafe method, JSON-only bodies, no CORS, `frame-ancestors 'none'` | live CSRF test; headers test |
 | T9 | XSS stealing card tokens from `localStorage` | CSP `script-src 'self'`, no `dangerouslySetInnerHTML`, `<`/`>` rejected in program text, logos raster-only and sandboxed | Semgrep; headers test |
-| T10 | Account takeover of owners | PBKDF2, 10-char minimum, login rate limit, session rotation on sign-in/password change, `__Host-` cookie | HP-SEC-07/08 open items |
-| T11 | Resource exhaustion of free plan | D1 rate limits per IP/user, body caps, logo cap | HP-SEC-04 fixed; no load test run |
+| T10 | Account takeover of owners | PBKDF2, 10-char minimum, Turnstile on sign-in/sign-up (production fails closed without a real key), edge + D1 login rate limits, session rotation on sign-in/password change, `__Host-` cookie | HP-SEC-07/08 open items |
+| T11 | Resource exhaustion of free plan | Workers Rate Limiting bindings (RL_AUTH/RL_JOIN/RL_STAMP) in front of D1 rate limits per IP/user; Turnstile on join; body caps, logo cap | HP-SEC-04 fixed; no load test run |
 
 ## Wanted (report these)
 Any cross-tenant read or write; any way to change a stamp balance without a staff/owner session of that shop; any path where a card token or join code grants more than its stated rights; secrets in repo/bundle/logs; Wallet balance going backwards (stale overwrite).

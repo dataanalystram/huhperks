@@ -7,6 +7,7 @@ interface Config {
   walletLabel: string;
   appleWallet: string;
   signupEnabled: boolean;
+  turnstileSiteKey?: string | null;
   auth?: { provider: 'native' | 'clerk'; clerkPublishableKey: string | null };
 }
 

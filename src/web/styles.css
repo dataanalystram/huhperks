@@ -1610,3 +1610,10 @@ button.astryx-button,
     width: min(100%, 390px);
   }
 }
+/* Turnstile bot check: invisible unless Cloudflare asks for an interaction; then it sits above the submit button. */
+.hp-humancheck:empty {
+  display: none;
+}
+.hp-humancheck {
+  min-height: 0;
+}

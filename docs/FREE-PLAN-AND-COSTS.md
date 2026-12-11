@@ -13,6 +13,9 @@ Checked 11 Dec 2026 against the providers' own pages. Target: **€0** for the p
 | D1 rows written | 100,000/day | each stamp ≈ 6–8 rows incl. indexes + rate-limit upserts |
 | D1 storage | 5 GB total; 10 databases | logos ≤ 256 KB each in D1 |
 | Static Assets | 20,000 files/version, 25 MiB/file | ~30 files |
+| Workers Rate Limiting binding | Available on Workers Free; accepted by the staging deploy 11 Dec 2026 | RL_AUTH / RL_JOIN / RL_STAMP, 3 namespaces per env |
+| Turnstile | Free (managed widgets, no per-challenge charge) | 1 Siteverify subrequest per sign-up / sign-in / join |
+| Workers Logs | Free tier: 200,000 log events/day, 3-day retention; invocation logs are OFF for HuhPerks so only explicit console lines count | a handful of error lines/day |
 | Google Wallet API | No charge for the API; no billing account needed | class/object upserts |
 | GitHub Actions (private repo) | 2,000 min/month on GitHub Free; with no payment method, jobs stop at the limit rather than bill | ci ≈ 6–10 min/push (Playwright is the bulk), security ≈ 3 min |
 | Clerk (optional, off) | Hobby: free to 50,000 monthly retained users per app (clerk.com/pricing) | not used |

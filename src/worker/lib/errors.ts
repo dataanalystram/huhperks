@@ -27,6 +27,8 @@ export type ErrorCode =
   | 'PAYLOAD_TOO_LARGE'
   | 'UNSUPPORTED_MEDIA'
   | 'WALLET_UNAVAILABLE'
+  | 'HUMAN_CHECK_FAILED'
+  | 'HUMAN_CHECK_UNAVAILABLE'
   | 'INTERNAL';
 
 export class ApiError extends Error {

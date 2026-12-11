@@ -9,7 +9,7 @@ import { ApiError, notFound } from '../lib/errors';
 import { id as newId, sha256Hex, token } from '../lib/crypto';
 import { requireRole, requireUser } from '../http/session';
 import { idempotent } from '../http/idempotency';
-import { LIMITS, rateLimit } from '../http/ratelimit';
+import { LIMITS, edgeLimit, rateLimit, userKey } from '../http/ratelimit';
 import { REF_RE, readJson, str } from '../http/security';
 import { statusCopy, validateProgram } from '../../shared/program';
 import { cardView } from '../../shared/rules';
@@ -216,7 +216,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
     return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null } });
   })
-  .post('/visits', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
+  .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const checkoutRef = str(b.checkoutRef, 'checkoutRef', { max: 64, pattern: REF_RE });
@@ -246,7 +246,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, a.tenantId, r.member.program_id);
     return c.json({ visit: { id: r.visit.id, status: 'reversed' }, member: memberJson(r.member, required) });
   })
-  .post('/redemptions', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
+  .post('/redemptions', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const redemptionRef = str(b.redemptionRef, 'redemptionRef', { max: 64, pattern: REF_RE });

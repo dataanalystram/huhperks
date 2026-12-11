@@ -1,7 +1,7 @@
 /**
  * LIVE security tests against HuhPerks STAGING (synthetic data only).
  *
- *   STAGING_URL=https://huhperks-staging.somarajuramprasadie.workers.dev node --test tests/security/
+ *   STAGING_URL=https://huhperks-staging.somarajuramprasadie.workers.dev node --test tests/security/staging-live.test.mjs
  *
  * Zero dependencies (node:test + fetch, Node >= 20). Never point this at production: it creates
  * synthetic owners/shops/staff/cards (emails on the reserved .invalid TLD, shop names "SECTEST …").
@@ -21,6 +21,10 @@ import assert from 'node:assert/strict';
 
 const BASE = (process.env.STAGING_URL ?? 'https://huhperks-staging.somarajuramprasadie.workers.dev').replace(/\/$/, '');
 if (/perks\.huhbyteai\.com/.test(BASE)) throw new Error('Refusing to run live security tests against production');
+// Staging runs Cloudflare's public always-pass Turnstile TEST secret, so the real Siteverify endpoint accepts any
+// non-empty token. This is how the widget's own test mode behaves; production uses a real widget and refuses test keys.
+const TURNSTILE_TEST_TOKEN = 'XXXX.DUMMY.TOKEN.XXXX';
+const HUMAN_PATH = /^\/api\/(auth\/(signup|login)|public\/join\/)/;
 const RUN = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 class Client {
@@ -30,6 +34,9 @@ class Client {
     const h = { origin: BASE, ...headers };
     if (this.cookie) h.cookie = this.cookie;
     let payload;
+    if (method === 'POST' && body && typeof body === 'object' && HUMAN_PATH.test(path) && !('turnstileToken' in body)) {
+      body = { ...body, turnstileToken: TURNSTILE_TEST_TOKEN };
+    }
     if (body !== undefined) {
       payload = JSON.stringify(body);
       h['content-type'] ??= 'application/json';
@@ -231,6 +238,10 @@ test('the public counter QR never awards a stamp', async () => {
   await fresh.cust.post('/api/public/card/delete', { cardToken: fresh.token });
   const after = (await A.c.post(`/api/t/${A.tid}/lookup`, { code: custA.code })).json.member.stamps;
   assert.equal(after, before);
+  // Turnstile: a join without a bot-check token is refused before any card exists.
+  const noHuman = await new Client().post(`/api/public/join/${A.joinCode}`, { cardToken: `sec-${RUN}-nohuman-0000000000000000000000000`, turnstileToken: '' });
+  assert.equal(noHuman.status, 400, `join without Turnstile token: ${noHuman.status}`);
+  assert.equal(noHuman.json?.error?.code, 'HUMAN_CHECK_FAILED');
   // The join page is not an SPA route that can stamp: the /j/<code> HTML has no API side effect.
   const page = await fetch(`${BASE}/j/${A.joinCode}`);
   assert.equal(page.status, 200);

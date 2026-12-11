@@ -16,21 +16,41 @@ export const CSP = [
   "object-src 'none'",
 ].join('; ');
 
-/** CSP, widened only for the Clerk Frontend API origin when AUTH_PROVIDER=clerk. */
-export function cspFor(env: { AUTH_PROVIDER?: string; CLERK_ISSUER?: string }): string {
-  if (env.AUTH_PROVIDER !== 'clerk' || !env.CLERK_ISSUER) return CSP;
-  let o = '';
-  try {
-    const u = new URL(env.CLERK_ISSUER);
-    if (u.protocol !== 'https:') return CSP;
-    o = u.origin;
-  } catch {
-    return CSP;
+export const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com';
+
+/**
+ * CSP, widened only for: the Turnstile widget origin (script + frame) when a site key is configured, and the
+ * Clerk Frontend API origin when AUTH_PROVIDER=clerk.
+ */
+export function cspFor(env: { AUTH_PROVIDER?: string; CLERK_ISSUER?: string; TURNSTILE_SITE_KEY?: string }): string {
+  const script = ["'self'"];
+  const connect = ["'self'"];
+  const img = ["'self'", 'data:', 'blob:'];
+  const frame: string[] = [];
+  let extra = '';
+  if (env.TURNSTILE_SITE_KEY) {
+    script.push(TURNSTILE_ORIGIN);
+    frame.push(TURNSTILE_ORIGIN);
   }
-  return CSP.replace("script-src 'self'", `script-src 'self' ${o}`)
-    .replace("connect-src 'self'", `connect-src 'self' ${o}`)
-    .replace("img-src 'self' data: blob:", `img-src 'self' data: blob: https://img.clerk.com`)
-    .concat(`; frame-src ${o}; worker-src 'self' blob:`);
+  if (env.AUTH_PROVIDER === 'clerk' && env.CLERK_ISSUER) {
+    try {
+      const u = new URL(env.CLERK_ISSUER);
+      if (u.protocol === 'https:') {
+        script.push(u.origin);
+        connect.push(u.origin);
+        img.push('https://img.clerk.com');
+        frame.push(u.origin);
+        extra = "; worker-src 'self' blob:";
+      }
+    } catch {
+      /* ignore a malformed issuer: keep the strict policy */
+    }
+  }
+  let csp = CSP.replace("script-src 'self'", `script-src ${script.join(' ')}`)
+    .replace("connect-src 'self'", `connect-src ${connect.join(' ')}`)
+    .replace("img-src 'self' data: blob:", `img-src ${img.join(' ')}`);
+  if (frame.length) csp += `; frame-src ${frame.join(' ')}`;
+  return csp + extra;
 }
 
 /** Security headers for every Worker response. Static assets get the same set via public/_headers. */

@@ -1,6 +1,6 @@
 # Deploy and rollback runbook — `perks.huhbyteai.com`
 
-**Nothing in this file has been executed for production.** Production deploy and every DNS change need Ram's explicit approval. Staging (`huhperks-staging.somarajuramprasadie.workers.dev`) is the only deployed environment.
+**Nothing in this file has been executed for production.** Resource ids, Turnstile and rate-limit setup: `cloudflare-setup.md` (production D1 `huhperks-production` = `c226cf3f-0c16-4030-b12a-fd4bef9d9625`, EU, created and migrated 11 Dec 2026 — step 1 below is done; no Worker exists yet). Production deploy and every DNS change need Ram's explicit approval. Staging (`huhperks-staging.somarajuramprasadie.workers.dev`) is the only deployed environment.
 
 Facts checked 11 Dec 2026: `huhbyteai.com` is on Cloudflare nameservers (`art.ns.cloudflare.com`, `danica.ns.cloudflare.com`); `perks.huhbyteai.com` does not exist yet (NXDOMAIN). Nothing below touches the apex, email records (MX/SPF/DKIM/DMARC), nameservers, or existing routes.
 
@@ -18,7 +18,9 @@ npx wrangler d1 migrations apply huhperks-production --remote --env production
 ```
 
 ## 2. Secrets (never in repo, never in chat) — needs approval
+`wrangler secret put` creates the Worker if it does not exist, so run this only after the first approved production deploy (see `cloudflare-setup.md` §2).
 ```bash
+npx wrangler secret put TURNSTILE_SECRET_KEY    --env production   # real widget only; test keys are refused in production
 npx wrangler secret put GOOGLE_WALLET_ISSUER_ID --env production
 npx wrangler secret put GOOGLE_WALLET_SA_EMAIL  --env production
 npx wrangler secret put GOOGLE_WALLET_SA_KEY    --env production   # paste PKCS#8 PEM from the JSON key, then delete the local JSON file

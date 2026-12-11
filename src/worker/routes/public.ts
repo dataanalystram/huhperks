@@ -8,7 +8,8 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId } from '../lib/crypto';
-import { LIMITS, rateLimit } from '../http/ratelimit';
+import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
+import { requireHuman, turnstileConfigured } from '../http/turnstile';
 import { readJson } from '../http/security';
 import { cardView } from '../../shared/rules';
 import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type CardRow } from '../services/programs';
@@ -75,12 +76,14 @@ export const publicRoutes = new Hono<AppEnv>()
       mode: row.status === 'live' ? 'live' : 'test',
       program,
       wallet: { mode: provider?.mode ?? 'off', label: provider?.label ?? 'Wallet not available', apple: c.env.APPLE_WALLET_ENABLED === 'true' },
+      turnstileSiteKey: turnstileConfigured(c.env) ? c.env.TURNSTILE_SITE_KEY : null,
     });
   })
-  .post('/join/:code', rateLimit(LIMITS.join), async (c) => {
+  .post('/join/:code', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
     const code = c.req.param('code');
     if (!JOIN_CODE_RE.test(code)) throw notFound('This join link is not valid.');
     const b = await readJson(c.req.raw);
+    await requireHuman(c, b, 'join');
     const r = await joinProgram(c.env.DB, { joinCode: code, cardToken: typeof b.cardToken === 'string' ? b.cardToken : '' });
     const m = (await memberByToken(c.env.DB, b.cardToken as string))!;
     return c.json({ created: r.created, ...(await cardJson(c, m)) }, r.created ? 201 : 200);

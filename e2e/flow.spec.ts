@@ -7,6 +7,7 @@
  */
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { resetLocal } from './reset';
+import { stubTurnstile, TURNSTILE_TEST_TOKEN } from './turnstile-stub';
 
 const SHOTS = process.env.SHOTS === '1';
 const dlg = (p: Page) => p.locator('[role=dialog],[role=alertdialog]');
@@ -23,15 +24,18 @@ async function shot(page: Page, name: string, projectName: string) {
 }
 
 async function newCtx(browser: Browser, mobile: boolean): Promise<BrowserContext> {
-  return browser.newContext(
+  return stubTurnstile(await browser.newContext(
     mobile
       ? { viewport: { width: 412, height: 839 }, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' }
       : { viewport: { width: 1280, height: 800 } },
-  );
+  ));
 }
 
 test.describe.configure({ timeout: 240_000 });
-test.beforeEach(() => resetLocal());
+test.beforeEach(async ({ context }) => {
+  resetLocal();
+  await stubTurnstile(context);
+});
 test('owner designs, saves, launches; customer joins; staff stamps, undoes, redeems', async ({ page, browser }, info) => {
   const mobile = info.project.name !== 'desktop';
   const shopName = SHOTS ? 'Little Milk Bar' : `E2E Cafe ${uniq()}`; // a real-looking name for the landing screenshots
@@ -207,7 +211,7 @@ test('owner designs, saves, launches; customer joins; staff stamps, undoes, rede
   const other = await otherCtx.newPage();
   await other.goto('/signin');
   const sameOrigin = { origin: new URL(page.url()).origin };
-  await other.request.post('/api/auth/signup', { data: { email: `other-${uniq()}@example.test`, password: 'synthetic-pass-789' }, headers: sameOrigin });
+  await other.request.post('/api/auth/signup', { data: { email: `other-${uniq()}@example.test`, password: 'synthetic-pass-789', turnstileToken: TURNSTILE_TEST_TOKEN }, headers: sameOrigin });
   expect((await other.request.get(`/api/t/${tid}/dashboard`)).status()).toBe(404);
   expect((await other.request.post(`/api/t/${tid}/lookup`, { data: { code }, headers: sameOrigin })).status()).toBe(404);
 

@@ -12,6 +12,7 @@ import { WebStampCard } from '../components/cards';
 import { StampGlyph, Wordmark } from '../components/brand';
 import { A, navigate, useTitle } from '../lib/router';
 import { api, ApiFailure } from '../lib/api';
+import { useTurnstile } from '../lib/turnstile';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
 const PENDING_KEY = 'huhperks.pendingJoin.v1';
@@ -66,10 +67,11 @@ function PoweredBy() {
 
 export function JoinPage({ code }: { code: string }) {
   useTitle('Join');
-  const [data, setData] = useState<{ accepting: boolean; mode: string; program: PublicProgram; wallet: { mode: string; label: string } } | null>(null);
+  const [data, setData] = useState<{ accepting: boolean; mode: string; program: PublicProgram; wallet: { mode: string; label: string }; turnstileSiteKey?: string | null } | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const existing = cards()[code];
+  const human = useTurnstile(data && data.accepting && !existing ? data.turnstileSiteKey : null, 'join');
 
   const load = useCallback(async () => {
     setError(null);
@@ -91,14 +93,16 @@ export function JoinPage({ code }: { code: string }) {
     const t = pending[code] ?? token();
     localStorage.setItem(PENDING_KEY, JSON.stringify({ ...pending, [code]: t }));
     try {
-      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t });
+      const turnstileToken = await human.getToken();
+      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken });
       remember(code, t);
       delete pending[code];
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
       navigate(`/card#${t}`);
     } catch (e) {
-      setError(e as ApiFailure);
+      setError(e instanceof ApiFailure ? e : new ApiFailure(0, 'HUMAN_CHECK_FAILED', (e as Error).message, undefined, true));
     } finally {
+      human.reset(); // tokens are single-use
       setBusy(false);
     }
   };
@@ -147,6 +151,7 @@ export function JoinPage({ code }: { code: string }) {
         </>
       ) : (
         <>
+          <div ref={human.ref} className="hp-humancheck" />
           <Button label={`Get my ${p.shopName} card`} variant="primary" size="lg" width="100%" isLoading={busy} onClick={() => void join()} />
           <Text size="sm" color="secondary">
             No password, email, phone number or payment. Your card is linked to this phone{data.wallet.mode === 'google' ? ' and your Google Wallet' : ''}.

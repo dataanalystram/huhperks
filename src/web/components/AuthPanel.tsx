@@ -7,6 +7,7 @@ import { api, ApiFailure, type Me } from '../lib/api';
 import { useSession } from '../lib/session';
 import { ErrorNote } from './chrome';
 import { ClerkSignIn } from './ClerkSignIn';
+import { useTurnstile } from '../lib/turnstile';
 
 export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: string; onDone?: (me: Me) => void; initialMode?: 'signup' | 'signin' }) {
   const { config, setMe } = useSession();
@@ -16,6 +17,7 @@ export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: s
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [fieldErr, setFieldErr] = useState<Record<string, string>>({});
+  const human = useTurnstile(config?.auth?.provider === 'clerk' ? null : config?.turnstileSiteKey, mode === 'signup' ? 'signup' : 'login');
 
   if (config?.auth?.provider === 'clerk' && config.auth.clerkPublishableKey) {
     return (
@@ -39,12 +41,15 @@ export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: s
     setError(null);
     setFieldErr({});
     try {
-      const me = await api<Me>('POST', mode === 'signup' ? '/api/auth/signup' : '/api/auth/login', mode === 'signup' ? { email, password, displayName: name || undefined } : { email, password });
+      const turnstileToken = await human.getToken();
+      const me = await api<Me>('POST', mode === 'signup' ? '/api/auth/signup' : '/api/auth/login', mode === 'signup' ? { email, password, displayName: name || undefined, turnstileToken } : { email, password, turnstileToken });
       setMe(me);
       onDone?.(me);
     } catch (e) {
       if (e instanceof ApiFailure && e.fields) setFieldErr(Object.fromEntries(e.fields.map((f) => [f.field, f.message])));
       setError((e as Error).message);
+    } finally {
+      human.reset(); // tokens are single-use
     }
   };
 
@@ -76,6 +81,7 @@ export function AuthPanel({ intro, onDone, initialMode = 'signup' }: { intro?: s
         isRequired
         status={fieldErr.password ? { type: 'error', message: fieldErr.password } : undefined}
       />
+      <div ref={human.ref} className="hp-humancheck" />
       <ErrorNote error={error} />
       <Button type="submit" label={mode === 'signup' ? 'Create account and continue' : 'Sign in and continue'} variant="primary" clickAction={submit} />
       <Text size="sm" color="secondary">
