@@ -15,7 +15,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 ## Security follow-ups
 | # | Issue | Owner |
 |---|---|---|
-| HP-SEC-01 | Fixed on `build/sec-docs` (`149a561`); merge + redeploy staging + rerun `staging-security` | UI |
+| HP-SEC-01 | Fixed on `build/sec-docs` (`3bd7005`); merge + redeploy staging + rerun `staging-security` | UI |
 | HP-SEC-02 | Make mock fault injector per-tenant or local-only | UI |
 | HP-SEC-06 | Move invite token out of API URL path | UI |
 | HP-SEC-07/08 | Stronger password KDF or Clerk for owners; per-account login limit | UI + Ram |
