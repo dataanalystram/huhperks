@@ -45,7 +45,7 @@ export function Landing() {
             <Button label="Design your loyalty card" variant="primary" size="lg" onClick={() => start()} />
           </div>
         </div>
-        <div className="hp-hero-stage">
+        <figure className="hp-hero-stage" aria-label="Live card preview: pick a template and slide to add paid visits">
           <div className="hp-stage-cards">
             <div className="hp-stage-web">
               <WebStampCard program={p} stamps={stamps} />
@@ -70,7 +70,7 @@ export function Landing() {
             <span>Try it: {stamps} paid {stamps === 1 ? 'visit' : 'visits'}</span>
             <input type="range" min={0} max={p.stampsRequired} value={Math.min(stamps, p.stampsRequired)} onChange={(e) => setStamps(Number(e.target.value))} />
           </label>
-        </div>
+        </figure>
       </section>
 
       <section className="hp-band" aria-labelledby="till-title">
