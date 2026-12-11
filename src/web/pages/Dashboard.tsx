@@ -94,14 +94,14 @@ export function DashboardPage({ tab }: { tab: string }) {
   );
 }
 
-function Row({ k, v, note }: { k: string; v: ReactNode; note?: string }) {
+const STATUS_LABEL: Record<string, string> = { draft: 'Draft', test: 'Test mode', live: 'Live', paused: 'Paused' };
+
+function Stat({ k, v, note, lead = false, wide = false }: { k: string; v: ReactNode; note?: string; lead?: boolean; wide?: boolean }) {
   return (
-    <div className="hp-ledger-row">
+    <div className={`hp-stat${lead ? ' hp-stat--lead' : ''}${wide ? ' hp-stat--wide' : ''}`}>
       <dt>{k}</dt>
-      <dd>
-        <span className="hp-ledger-v">{v}</span>
-        {note && <span className="hp-ledger-note">{note}</span>}
-      </dd>
+      <dd className="hp-stat-v">{v}</dd>
+      {note && <dd className="hp-stat-note">{note}</dd>}
     </div>
   );
 }
@@ -115,28 +115,34 @@ function Overview({ tid }: { tid: string }) {
   const prog = p.data.program;
   return (
     <div className="hp-overview">
-      <section aria-labelledby="ov-status">
-        <Heading level={2} id="ov-status">
-          Status
-        </Heading>
-        <p className={`hp-status hp-status--${prog.status}`}>{prog.statusText}</p>
-        {x.members === 0 && <EmptyState isCompact title="No customers yet" description="Print your counter QR and put it by the till. The first scan shows up here." actions={<Button label="Print counter QR" onClick={() => navigate('/dashboard/qr')} />} />}
+      <section aria-labelledby="ov-status" className={`hp-statuspanel hp-statuspanel--${prog.status}`}>
+        <p className="hp-statuspanel-kicker">
+          <span className="hp-statuspanel-dot" aria-hidden="true" />
+          <span id="ov-status">{STATUS_LABEL[prog.status] ?? 'Status'}</span>
+        </p>
+        <p className="hp-statuspanel-text">{prog.statusText}</p>
+        <div className="hp-statuspanel-actions">
+          <Button label="Print counter QR" variant="primary" onClick={() => navigate('/dashboard/qr')} />
+          <Button label="Open the counter" onClick={() => navigate('/staff')} />
+        </div>
+        {x.members === 0 && <EmptyState isCompact title="No customers yet" description="Put the counter QR by the till. The first scan shows up here." />}
       </section>
       <section aria-labelledby="ov-30">
         <Heading level={2} id="ov-30">
           Last 30 days
         </Heading>
-        <dl className="hp-ledger">
-          <Row k="Paid visits" v={x.paidVisits} note="Confirmed by staff at checkout. Not revenue." />
-          <Row k="Rewards redeemed" v={x.rewardsRedeemed} />
-          <Row k="Rewards ready to claim" v={x.rewardsReady} />
-          <Row k="Customers with a card" v={x.members} />
-          <Row k="Booking-link taps" v={x.bookingLinkOpens} note="Taps on your booking link from the card. Not confirmed bookings." />
-          <Row k="Visits undone" v={x.reversedVisits} />
-          <Row
+        <dl className="hp-statgrid">
+          <Stat k="Paid visits" v={x.paidVisits} note="Confirmed by staff at checkout. Not revenue." lead />
+          <Stat k="Rewards redeemed" v={x.rewardsRedeemed} />
+          <Stat k="Rewards ready to claim" v={x.rewardsReady} />
+          <Stat k="Customers with a card" v={x.members} />
+          <Stat k="Booking-link taps" v={x.bookingLinkOpens} note="Taps on your booking link from the card. Not confirmed bookings." />
+          <Stat k="Visits undone" v={x.reversedVisits} />
+          <Stat
             k="Checkout speed"
-            v={x.checkoutTiming.samples ? `${(x.checkoutTiming.medianMs / 1000).toFixed(1)} s typical, ${(x.checkoutTiming.p90Ms / 1000).toFixed(1)} s slowest 10%` : 'No checkouts yet'}
-            note="Scan to confirmed. Target: under 5 s."
+            v={x.checkoutTiming.samples ? `${(x.checkoutTiming.medianMs / 1000).toFixed(1)} s` : '—'}
+            note={x.checkoutTiming.samples ? `Typical, scan to confirmed. Slowest 10%: ${(x.checkoutTiming.p90Ms / 1000).toFixed(1)} s. Target under 5 s.` : 'No checkouts yet. Target: under 5 s from scan to confirmed.'}
+            wide
           />
         </dl>
       </section>

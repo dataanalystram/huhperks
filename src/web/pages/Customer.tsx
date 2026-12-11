@@ -278,7 +278,13 @@ export function CardPage({ t }: { t: string }) {
         <summary>Reward terms</summary>
         <p>{program.rewardTerms}</p>
       </details>
-      <Button label="Delete my card" variant="destructive" size="sm" onClick={() => setConfirmDelete(true)} />
+      <details className="hp-terms hp-manage">
+        <summary>Manage card</summary>
+        <p>Deleting removes your stamps and this card from {program.shopName}'s records. A saved Wallet pass stops updating.</p>
+        <button type="button" className="hp-dangerlink" onClick={() => setConfirmDelete(true)}>
+          Delete my card
+        </button>
+      </details>
       {deleteError && <Banner status="error" title="Card not deleted" description={`${deleteError} Your card is unchanged. Try again.`} />}
       <AlertDialog
         isOpen={confirmDelete}

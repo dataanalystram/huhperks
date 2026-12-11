@@ -214,6 +214,7 @@ test('owner designs, saves, launches; customer joins; staff stamps, undoes, rede
   // 15. Customer deletes their card
   await cust.goto(joinPath);
   await cust.getByRole('button', { name: 'Open my card' }).click();
+  await cust.getByText('Manage card', { exact: true }).click();
   await cust.getByRole('button', { name: 'Delete my card' }).click();
   await dlg(cust).getByRole('button', { name: 'Delete card' }).click();
   await expect(cust.getByRole('heading', { name: 'Card deleted' })).toBeVisible();

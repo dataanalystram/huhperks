@@ -765,8 +765,8 @@
     background: var(--hp-white);
   }
   .hp-swatch {
-    width: 30px;
-    height: 30px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     border: 2px solid var(--hp-white);
     box-shadow: 0 0 0 1px var(--hp-line);
@@ -1362,4 +1362,232 @@ button.astryx-button,
     min-height: 0;
     padding-block: 64px 88px;
   }
+}
+
+/* Stepper steps are real navigation: give them a 44px touch target. */
+.astryx-step > button {
+  min-height: 44px;
+}
+/* The whole field is clickable: stretch the inner input to the wrapper's height. */
+.astryx-text-input input {
+  min-height: 32px;
+}
+
+/* Counter confirm: the sub-line inside the dark button meets AA (about 11:1), and the card shows as stamps. */
+.hp-bigbtn small {
+  color: #ddd5c8;
+  opacity: 1;
+}
+.hp-ministamps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--n, 10), minmax(0, 28px));
+  gap: 6px;
+}
+.hp-ministamps li {
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px dashed var(--hp-line-strong);
+}
+.hp-ministamps li.is-on {
+  border: 0;
+  background: var(--hp-stamp);
+}
+.hp-ministamps li.is-next {
+  border: 2px solid var(--hp-ink);
+  border-style: solid;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hp-ministamps li.is-next {
+    animation: hp-next 1.6s var(--hp-ease) infinite alternate;
+  }
+}
+@keyframes hp-next {
+  to {
+    background: color-mix(in srgb, var(--hp-stamp) 25%, transparent);
+  }
+}
+.hp-confirm {
+  gap: 14px;
+}
+
+/* Editor logo: styled upload button + drop area (the native file input stays in the tree for AT and keyboard). */
+.hp-drop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1.5px dashed var(--hp-line-strong);
+  border-radius: 16px;
+  background: var(--hp-card);
+}
+.hp-drop[data-dragging] {
+  border-color: var(--hp-ink);
+  background: var(--hp-stage);
+}
+.hp-drop-copy {
+  display: grid;
+  gap: 4px;
+}
+.hp-upload-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--hp-ink);
+  color: var(--hp-paper);
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  width: max-content;
+}
+.hp-upload-btn:has(input:focus-visible) {
+  outline: 3px solid var(--hp-focus);
+  outline-offset: 2px;
+}
+.hp-drop-hint {
+  font-size: 13px;
+  color: var(--hp-muted);
+}
+
+/* Dashboard overview: status panel with weight, stats as a responsive card grid. */
+.hp-overview {
+  max-width: none;
+}
+.hp-statuspanel {
+  display: grid;
+  gap: 10px;
+  padding: 22px 24px;
+  border-radius: 20px;
+  background: var(--hp-card);
+  border: 1px solid var(--hp-line);
+  border-left: 6px solid var(--hp-warn);
+}
+.hp-statuspanel--live {
+  border-left-color: var(--hp-ok);
+}
+.hp-statuspanel--paused {
+  border-left-color: var(--hp-muted);
+}
+.hp-statuspanel-kicker {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hp-statuspanel-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--hp-warn);
+}
+.hp-statuspanel--live .hp-statuspanel-dot {
+  background: var(--hp-ok);
+}
+.hp-statuspanel-text {
+  margin: 0;
+  max-width: 60ch;
+  color: var(--hp-muted);
+  line-height: 1.5;
+}
+.hp-statuspanel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.hp-statgrid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.hp-stat {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: var(--hp-card);
+  border: 1px solid var(--hp-line);
+}
+.hp-stat dt {
+  font-size: 14px;
+  color: var(--hp-muted);
+}
+.hp-stat dd {
+  margin: 0;
+}
+.hp-stat-v {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.hp-stat-note {
+  font-size: 13px;
+  color: var(--hp-muted);
+  line-height: 1.4;
+}
+.hp-stat--lead {
+  background: var(--hp-night);
+  border-color: var(--hp-night);
+  color: var(--hp-paper);
+}
+.hp-stat--lead dt,
+.hp-stat--lead .hp-stat-note {
+  color: #d6cfc4;
+}
+.hp-stat--wide {
+  grid-column: span 2;
+}
+@media (max-width: 480px) {
+  .hp-statgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .hp-stat-v {
+    font-size: 24px;
+  }
+}
+
+/* Customer card: delete is a quiet danger action inside "Manage card", never a competing CTA. */
+.hp-dangerlink {
+  appearance: none;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1.5px solid #a3261b;
+  border-radius: 999px;
+  background: transparent;
+  color: #a3261b;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.hp-dangerlink:hover {
+  background: #fbe9e6;
+}
+.hp-manage p {
+  font-size: 14px;
+}
+
+/* Landing hero: the Wallet pass sits below the stamp grid, overlapping only the card's bottom padding,
+   so no stamp is ever covered (any template, any count). */
+.hp-stage-cards {
+  padding-bottom: 0;
+}
+.hp-stage-pass {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  justify-self: end;
+  margin-top: -18px;
+  z-index: 1;
 }

@@ -128,10 +128,13 @@ function TemplateStep({ draft, onPick }: { draft: Draft; onPick: (t: TemplateId)
 
 function BrandStep({ draft, set, update, err }: { draft: Draft; set: <K extends keyof ProgramInput>(k: K, v: ProgramInput[K]) => void; update: (fn: (d: Draft) => Draft) => void; err: (f: keyof ProgramInput) => string | undefined }) {
   const [logoError, setLogoError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const onLogo = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     e.target.value = '';
-    if (!f) return;
+    if (f) takeLogo(f);
+  };
+  const takeLogo = (f: File) => {
     if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return setLogoError('Use a PNG, JPEG or WebP image.');
     if (f.size > 256 * 1024) return setLogoError('Logo must be 256 KB or smaller.');
     const r = new FileReader();
@@ -156,12 +159,34 @@ function BrandStep({ draft, set, update, err }: { draft: Draft; set: <K extends 
       </Heading>
       <TextInput label="Shop name" value={draft.program.shopName} onChange={(v) => set('shopName', v)} status={err('shopName') ? { type: 'error', message: err('shopName') } : undefined} autoComplete="organization" />
       <div className="hp-field">
-        <label className="hp-label" htmlFor="logo">
+        <span className="hp-label" id="logo-label">
           Logo <span className="hp-optional">optional</span>
-        </label>
-        <div className="hp-logo-row">
+        </span>
+        <div
+          className="hp-drop"
+          data-dragging={dragging || undefined}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => {
+            e.preventDefault();
+            setDragging(false);
+            const f = e.dataTransfer.files?.[0];
+            if (f) takeLogo(f);
+          }}
+        >
           {draft.logoDataUrl ? <img src={draft.logoDataUrl} alt="Your logo" className="hp-logo-thumb" /> : <span className="hp-logo-thumb hp-logo-thumb--empty" aria-hidden="true" />}
-          <input id="logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogo} className="hp-file" aria-describedby="logo-help" />
+          <div className="hp-drop-copy">
+            <label className="hp-upload-btn">
+              <input id="logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogo} className="hp-sr" aria-labelledby="logo-label logo-btn" aria-describedby="logo-help" />
+              <span id="logo-btn">{draft.logoDataUrl ? 'Replace logo' : 'Upload logo'}</span>
+            </label>
+            <span className="hp-drop-hint" aria-hidden="true">
+              or drop an image here
+            </span>
+          </div>
           {draft.logoDataUrl && <Button label="Remove logo" variant="ghost" size="sm" onClick={() => update((d) => ({ ...d, logoDataUrl: null }))} />}
         </div>
         <Text size="sm" color="secondary" id="logo-help">

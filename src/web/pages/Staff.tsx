@@ -197,6 +197,7 @@ function ConfirmStep({ tid, phase, onDone, onCancel }: { tid: string; phase: Ext
       <Heading level={1} id="confirm-title">
         {m.view.label}
       </Heading>
+      <MiniStamps filled={m.view.filled} required={m.view.required} adding={m.view.state !== 'reward_ready'} />
       {m.view.state === 'reward_ready' && <Banner status="success" title="Reward ready" description="Redeem it now if the customer wants it. It can only be redeemed once." />}
       <button ref={confirmRef} type="button" className="hp-bigbtn" onClick={() => void confirm()} disabled={busy} aria-busy={busy}>
         {busy ? 'Recording…' : 'Confirm paid visit'}
@@ -276,5 +277,16 @@ function DoneStep({ tid, phase, role, onNext, onUndone }: { tid: string; phase: 
         }}
       />
     </section>
+  );
+}
+
+/** Small visual of the card: filled stamps, and the slot this paid visit will fill. Decorative; the heading says it in words. */
+function MiniStamps({ filled, required, adding }: { filled: number; required: number; adding: boolean }) {
+  return (
+    <ol className="hp-ministamps" aria-hidden="true" style={{ ['--n' as string]: Math.min(required, 10) }}>
+      {Array.from({ length: required }, (_, i) => (
+        <li key={i} className={i < filled ? 'is-on' : adding && i === filled ? 'is-next' : undefined} />
+      ))}
+    </ol>
   );
 }
