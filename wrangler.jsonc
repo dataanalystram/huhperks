@@ -1,0 +1,62 @@
+// HuhPerks Worker. Three separate environments; each has its own D1 database and secrets.
+// Production is NOT deployed until Ram approves (see docs/RUNBOOK-deploy.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "huhperks-local",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/media/*", "/j/*", "/mock-wallet*", "/openapi.json", "/healthz"]
+  },
+  "observability": { "enabled": true },
+  "vars": {
+    "APP_ENV": "local",
+    "APP_ORIGIN": "http://localhost:8787",
+    "WALLET_MODE": "mock",
+    "SIGNUP_ENABLED": "true",
+    "APPLE_WALLET_ENABLED": "false"
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "huhperks-local", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  "triggers": { "crons": [] },
+  "env": {
+    "staging": {
+      "name": "huhperks-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "APP_ENV": "staging",
+        "APP_ORIGIN": "https://huhperks-staging.somarajuramprasadie.workers.dev",
+        "WALLET_MODE": "mock",
+        "SIGNUP_ENABLED": "true",
+        "APPLE_WALLET_ENABLED": "false"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "huhperks-staging", "database_id": "REPLACED_BY_SETUP", "migrations_dir": "migrations" }
+      ],
+      "triggers": { "crons": ["*/5 * * * *"] }
+    },
+    "production": {
+      // NOT DEPLOYED. Needs Ram's approval, a production D1 (EU), Google issuer secrets and the custom domain.
+      "name": "huhperks-production",
+      "workers_dev": false,
+      "routes": [{ "pattern": "perks.huhbyteai.com", "custom_domain": true }],
+      "vars": {
+        "APP_ENV": "production",
+        "APP_ORIGIN": "https://perks.huhbyteai.com",
+        "WALLET_MODE": "google",
+        "SIGNUP_ENABLED": "false",
+        "APPLE_WALLET_ENABLED": "false"
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "huhperks-production", "database_id": "CREATE_ON_APPROVAL", "migrations_dir": "migrations" }
+      ],
+      "triggers": { "crons": ["*/5 * * * *"] }
+    }
+  }
+}
