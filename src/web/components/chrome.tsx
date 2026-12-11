@@ -54,12 +54,12 @@ export function EnvRibbon() {
   );
 }
 
-export function Page({ children, narrow = false, minimal = false }: { children: ReactNode; narrow?: boolean; minimal?: boolean }) {
+export function Page({ children, narrow = false, minimal = false, className = '' }: { children: ReactNode; narrow?: boolean; minimal?: boolean; className?: string }) {
   return (
     <>
       <EnvRibbon />
       <TopBar minimal={minimal} />
-      <main id="main" className={narrow ? 'hp-main hp-main--narrow' : 'hp-main'}>
+      <main id="main" className={`${narrow ? 'hp-main hp-main--narrow' : 'hp-main'}${className ? ` ${className}` : ''}`}>
         {children}
       </main>
       <footer className="hp-footer">

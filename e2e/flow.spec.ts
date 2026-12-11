@@ -14,7 +14,12 @@ const uniq = () => `${Date.now().toString(36)}${Math.random().toString(36).slice
 
 async function shot(page: Page, name: string, projectName: string) {
   await page.screenshot({ path: `test-results/shots/${projectName}-${name}.png`, fullPage: true });
-  if (SHOTS && projectName === 'phone') await page.screenshot({ path: `public/shots/${name}.png`, fullPage: false });
+  if (SHOTS && projectName === 'phone') {
+    // Landing-page product shots: same screens, minus the test-site ribbon (the product itself always shows it).
+    const tag = await page.addStyleTag({ content: '.hp-env{display:none!important}' });
+    await page.screenshot({ path: `public/shots/${name}.png`, fullPage: false, animations: 'disabled' });
+    await tag.evaluate((n) => (n as Element).remove());
+  }
 }
 
 async function newCtx(browser: Browser, mobile: boolean): Promise<BrowserContext> {
@@ -29,7 +34,7 @@ test.describe.configure({ timeout: 240_000 });
 test.beforeEach(() => resetLocal());
 test('owner designs, saves, launches; customer joins; staff stamps, undoes, redeems', async ({ page, browser }, info) => {
   const mobile = info.project.name !== 'desktop';
-  const shopName = `E2E Cafe ${uniq()}`;
+  const shopName = SHOTS ? 'Little Milk Bar' : `E2E Cafe ${uniq()}`; // a real-looking name for the landing screenshots
   const email = `owner-${uniq()}@example.test`;
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));

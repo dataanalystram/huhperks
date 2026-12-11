@@ -69,7 +69,7 @@ function Logo({ program, logoUrl, size = 40 }: { program: ProgramInput; logoUrl?
 
 export function StampGrid({ program, view }: { program: ProgramInput; view: CardView }) {
   return (
-    <ol className="hp-stamps" aria-label={view.label} style={{ ['--n' as string]: Math.min(program.stampsRequired, 10) }}>
+    <ol className="hp-stamps" aria-label={view.label} style={{ ['--n' as string]: Math.min(program.stampsRequired, 10), ['--cols' as string]: stampCols(program.stampsRequired) }}>
       {Array.from({ length: program.stampsRequired }, (_, i) => {
         const filled = i < view.filled;
         const isReward = i === program.stampsRequired - 1;
@@ -173,4 +173,12 @@ export function ApplePassPreview({ program, stamps }: { program: ProgramInput; s
       <figcaption>Apple Wallet is designed but switched off. There is no Apple download today.</figcaption>
     </figure>
   );
+}
+
+/** Columns for the stamp grid that never leave one stamp alone on the last row (6 -> 3x2, 7/8 -> 4, else up to 5). */
+export function stampCols(n: number): number {
+  if (n <= 5) return n;
+  if (n === 6) return 3;
+  if (n <= 8) return 4;
+  return 5;
 }
