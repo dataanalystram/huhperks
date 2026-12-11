@@ -52,7 +52,7 @@ export function humanCode(len = 10): string {
 
 export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   const data = typeof input === 'string' ? new TextEncoder().encode(input) : input;
-  return hex(await crypto.subtle.digest('SHA-256', data));
+  return hex(await crypto.subtle.digest('SHA-256', data as BufferSource));
 }
 
 export function timingSafeEqual(a: string, b: string): boolean {
@@ -84,5 +84,5 @@ async function pbkdf2(password: string, salt: Uint8Array, iterations: number): P
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password.normalize('NFKC')), 'PBKDF2', false, [
     'deriveBits',
   ]);
-  return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  return crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: salt as BufferSource, iterations }, key, 256);
 }

@@ -1,0 +1,130 @@
+/**
+ * OpenAPI 3.1 description of the HuhPerks API. Hand-written and kept in parity with the router by
+ * tests/integration/openapi.test.ts (every registered /api route must appear here and vice versa).
+ */
+type Op = {
+  summary: string;
+  auth: 'none' | 'session' | 'owner' | 'owner|staff' | 'card-token';
+  idempotency?: 'required' | 'optional';
+  body?: Record<string, unknown>;
+  errors?: string[];
+  tag: string;
+};
+
+const ref = (n: string) => ({ $ref: `#/components/schemas/${n}` });
+
+export const OPS: Record<string, Record<string, Op>> = {
+  '/api/config': { get: { tag: 'meta', summary: 'Server mode: wallet mode/label, Apple status, sign-ups', auth: 'none' } },
+  '/api/auth/signup': { post: { tag: 'auth', summary: 'Create an owner account and sign in', auth: 'none', body: ref('Signup'), errors: ['VALIDATION_FAILED', 'CONFLICT', 'RATE_LIMITED'] } },
+  '/api/auth/login': { post: { tag: 'auth', summary: 'Sign in (rotates the session)', auth: 'none', body: ref('Login'), errors: ['UNAUTHENTICATED', 'RATE_LIMITED'] } },
+  '/api/auth/logout': { post: { tag: 'auth', summary: 'Sign out (deletes the session)', auth: 'none' } },
+  '/api/auth/me': { get: { tag: 'auth', summary: 'Current user and the shops they belong to', auth: 'none' } },
+  '/api/auth/password': { post: { tag: 'auth', summary: 'Change password; signs out other sessions', auth: 'session', errors: ['FORBIDDEN', 'VALIDATION_FAILED'] } },
+  '/api/auth/invite/{token}': { get: { tag: 'auth', summary: 'Describe a staff invite (shop name, expiry)', auth: 'none', errors: ['INVITE_INVALID'] } },
+  '/api/auth/invite/{token}/accept': { post: { tag: 'auth', summary: 'Accept a staff invite (creates an account if not signed in)', auth: 'none', errors: ['INVITE_INVALID', 'CONFLICT'] } },
+  '/api/public/join/{code}': {
+    get: { tag: 'customer', summary: 'Public join page data for a counter QR', auth: 'none', errors: ['NOT_FOUND'] },
+    post: { tag: 'customer', summary: 'Join with a browser-generated cardToken. Retry-safe: same token, same card.', auth: 'none', body: ref('CardToken'), errors: ['PROGRAM_NOT_ACCEPTING', 'NOT_FOUND', 'RATE_LIMITED'] },
+  },
+  '/api/public/card': { post: { tag: 'customer', summary: 'View my card', auth: 'card-token', body: ref('CardToken'), errors: ['NOT_FOUND'] } },
+  '/api/public/card/save': { post: { tag: 'customer', summary: 'Prepare the wallet pass and get the save URL', auth: 'card-token', body: ref('CardToken'), errors: ['WALLET_UNAVAILABLE', 'PROGRAM_NOT_ACCEPTING'] } },
+  '/api/public/card/booking': { post: { tag: 'customer', summary: "Open the shop's booking link (counted as a link open, not a booking)", auth: 'card-token', body: ref('CardToken') } },
+  '/api/public/card/delete': { post: { tag: 'customer', summary: 'Delete my card', auth: 'card-token', body: ref('CardToken') } },
+  '/api/public/mock-wallet/{objectId}': { get: { tag: 'customer', summary: 'Simulated wallet pass (non-production, mock mode only)', auth: 'none' } },
+  '/api/shops': { post: { tag: 'program', summary: 'Create the shop + program from a saved draft (sign-in-on-save)', auth: 'session', idempotency: 'required', body: ref('ShopCreate'), errors: ['VALIDATION_FAILED', 'CONFLICT'] } },
+  '/api/t/{tid}/program': {
+    get: { tag: 'program', summary: 'Program, current revision, status text, launch checks, join URL', auth: 'owner|staff' },
+    put: { tag: 'program', summary: 'Save a new program revision', auth: 'owner', idempotency: 'optional', body: ref('ProgramSave'), errors: ['VALIDATION_FAILED'] },
+  },
+  '/api/t/{tid}/program/logo': { post: { tag: 'program', summary: 'Upload a logo (PNG/JPEG/WebP, <=256 KB, 64-2048 px). Body is the raw image.', auth: 'owner', errors: ['UNSUPPORTED_MEDIA', 'PAYLOAD_TOO_LARGE'] } },
+  '/api/t/{tid}/program/status': { post: { tag: 'program', summary: 'Move to test, live or paused. Live needs a verified Google issuer.', auth: 'owner', errors: ['PUBLISH_BLOCKED'] } },
+  '/api/t/{tid}/locations': {
+    get: { tag: 'shop', summary: 'List locations', auth: 'owner|staff' },
+    post: { tag: 'shop', summary: 'Add a location', auth: 'owner' },
+  },
+  '/api/t/{tid}/staff': { get: { tag: 'shop', summary: 'Staff and invites', auth: 'owner' } },
+  '/api/t/{tid}/invites': { post: { tag: 'shop', summary: 'Create a 72-hour single-use staff invite link', auth: 'owner' } },
+  '/api/t/{tid}/invites/{id}/revoke': { post: { tag: 'shop', summary: 'Revoke an unused invite', auth: 'owner' } },
+  '/api/t/{tid}/staff/{userId}/revoke': { post: { tag: 'shop', summary: 'Remove a staff member (immediate)', auth: 'owner' } },
+  '/api/t/{tid}/lookup': { post: { tag: 'counter', summary: 'Find a card by the code in its pass. Never awards a stamp.', auth: 'owner|staff', body: ref('Lookup'), errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/visits': { post: { tag: 'counter', summary: 'Confirm one paid visit (+1 stamp). One stamp per checkoutRef per location.', auth: 'owner|staff', idempotency: 'required', body: ref('Visit'), errors: ['NOT_FOUND', 'CONFLICT', 'IDEMPOTENCY_KEY_REUSED'] } },
+  '/api/t/{tid}/visits/{id}/reverse': { post: { tag: 'counter', summary: 'Undo a visit (staff: own location, within 30 min)', auth: 'owner|staff', body: ref('Reason'), errors: ['ALREADY_REVERSED', 'STAMP_ALREADY_SPENT', 'FORBIDDEN'] } },
+  '/api/t/{tid}/redemptions': { post: { tag: 'counter', summary: 'Redeem one ready reward (one-time per redemptionRef)', auth: 'owner|staff', idempotency: 'required', body: ref('Redeem'), errors: ['NO_REWARD_AVAILABLE', 'NOT_FOUND'] } },
+  '/api/t/{tid}/redemptions/{id}/reverse': { post: { tag: 'counter', summary: 'Owner: reverse a mistaken redemption', auth: 'owner', body: ref('Reason'), errors: ['ALREADY_REVERSED'] } },
+  '/api/t/{tid}/activity': { get: { tag: 'dashboard', summary: 'Recent visits and redemptions (staff: own location)', auth: 'owner|staff' } },
+  '/api/t/{tid}/dashboard': { get: { tag: 'dashboard', summary: '30-day counts: paid visits vs booking-link opens, rewards, wallet sync, checkout timing', auth: 'owner' } },
+  '/api/t/{tid}/audit': { get: { tag: 'dashboard', summary: 'Last 100 audit events', auth: 'owner' } },
+  '/api/t/{tid}/export': { get: { tag: 'dashboard', summary: 'Export shop data (JSON, or ?format=csv for visits)', auth: 'owner' } },
+  '/api/t/{tid}/members/{id}/delete': { post: { tag: 'dashboard', summary: 'Delete a customer card', auth: 'owner' } },
+  '/api/t/{tid}/wallet/retry': { post: { tag: 'dashboard', summary: 'Re-queue failed wallet updates', auth: 'owner' } },
+  '/api/t/{tid}/wallet/process': { post: { tag: 'dashboard', summary: 'Process pending wallet updates now', auth: 'owner', errors: ['WALLET_UNAVAILABLE'] } },
+  '/api/t/{tid}/dev/mock-wallet-faults': { post: { tag: 'dev', summary: 'Non-production: make the next N mock wallet calls fail', auth: 'owner' } },
+};
+
+export function openapi(origin: string) {
+  const paths: Record<string, Record<string, unknown>> = {};
+  for (const [p, methods] of Object.entries(OPS)) {
+    paths[p] = {};
+    for (const [m, op] of Object.entries(methods)) {
+      const params = [...p.matchAll(/\{(\w+)\}/g)].map((x) => ({ name: x[1], in: 'path', required: true, schema: { type: 'string' } }));
+      if (op.idempotency) params.push({ name: 'Idempotency-Key', in: 'header', required: op.idempotency === 'required', schema: { type: 'string' } } as never);
+      paths[p]![m] = {
+        tags: [op.tag],
+        summary: op.summary,
+        'x-auth': op.auth,
+        security: op.auth === 'none' || op.auth === 'card-token' ? [] : [{ session: [] }],
+        parameters: params,
+        ...(op.body ? { requestBody: { required: true, content: { 'application/json': { schema: op.body } } } } : {}),
+        responses: {
+          '200': { description: 'OK' },
+          default: { description: `Error. Possible codes: ${(op.errors ?? ['BAD_REQUEST']).join(', ')}`, content: { 'application/json': { schema: ref('Error') } } },
+        },
+      };
+    }
+  }
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'HuhPerks API',
+      version: '1.0.0',
+      description:
+        'Stamp-card loyalty for independent shops. Mutating requests need Origin = server origin and a JSON body. ' +
+        'Errors always use {"error":{"code","message","fields?","retryable"}}. Agents: see AGENTS.md.',
+    },
+    servers: [{ url: origin }],
+    paths,
+    components: {
+      securitySchemes: { session: { type: 'apiKey', in: 'cookie', name: '__Host-hp_session' } },
+      schemas: {
+        Error: {
+          type: 'object',
+          required: ['error'],
+          properties: { error: { type: 'object', required: ['code', 'message', 'retryable'], properties: { code: { type: 'string' }, message: { type: 'string' }, retryable: { type: 'boolean' }, fields: { type: 'array', items: { type: 'object', properties: { field: { type: 'string' }, message: { type: 'string' } } } } } } },
+        },
+        Signup: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string', format: 'email' }, password: { type: 'string', minLength: 10 }, displayName: { type: 'string' } } },
+        Login: { type: 'object', required: ['email', 'password'], properties: { email: { type: 'string' }, password: { type: 'string' } } },
+        CardToken: { type: 'object', required: ['cardToken'], properties: { cardToken: { type: 'string', pattern: '^[A-Za-z0-9_-]{43}$', description: '32 random bytes, base64url, generated by the customer browser' } } },
+        Program: {
+          type: 'object',
+          required: ['template', 'shopName', 'accent', 'stampIcon', 'stampsRequired', 'rewardText', 'rewardTerms'],
+          properties: {
+            template: { enum: ['barber', 'cafe', 'beauty'] },
+            shopName: { type: 'string', minLength: 2, maxLength: 40 },
+            accent: { type: 'string', pattern: '^#[0-9A-Fa-f]{6}$' },
+            stampIcon: { enum: ['scissors', 'comb', 'cup', 'bean', 'mark', 'leaf'] },
+            stampsRequired: { type: 'integer', minimum: 3, maximum: 20 },
+            rewardText: { type: 'string', minLength: 3, maxLength: 60 },
+            rewardTerms: { type: 'string', minLength: 10, maxLength: 300 },
+            bookingUrl: { type: ['string', 'null'], format: 'uri' },
+          },
+        },
+        ShopCreate: { type: 'object', required: ['program'], properties: { program: ref('Program'), locationName: { type: 'string' } } },
+        ProgramSave: { type: 'object', required: ['program'], properties: { program: ref('Program'), logoAssetId: { type: ['string', 'null'] } } },
+        Lookup: { type: 'object', required: ['code'], properties: { code: { type: 'string', example: 'HP7KQ2M9XTRA' } } },
+        Visit: { type: 'object', required: ['memberId', 'checkoutRef'], properties: { memberId: { type: 'string' }, checkoutRef: { type: 'string', description: 'Stable id of this checkout (receipt no. or a client UUID kept across retries)' }, locationId: { type: 'string' }, timing: { type: 'object', properties: { msScanToConfirm: { type: 'integer' }, method: { enum: ['camera', 'manual'] } } } } },
+        Redeem: { type: 'object', required: ['memberId', 'redemptionRef'], properties: { memberId: { type: 'string' }, redemptionRef: { type: 'string' }, locationId: { type: 'string' } } },
+        Reason: { type: 'object', required: ['reason'], properties: { reason: { type: 'string', maxLength: 120 } } },
+      },
+    },
+  };
+}

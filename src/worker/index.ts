@@ -1,1 +1,104 @@
-export default { fetch() { return new Response('ok'); } };
+import { Hono } from 'hono';
+import type { AppEnv } from './http/types';
+import type { Env } from './env';
+import { ApiError, errorBody, sendError } from './lib/errors';
+import { loadSession, requireRole } from './http/session';
+import { originGuard, secureHeaders, readJson } from './http/security';
+import { authRoutes } from './routes/auth';
+import { publicRoutes } from './routes/public';
+import { shopRoutes, tenantRoutes } from './routes/merchant';
+import { walletProvider, googleConfigured } from './wallet';
+import { processOutbox } from './services/outbox';
+import { openapi } from './openapi';
+
+export const app = new Hono<AppEnv>();
+
+app.use('*', secureHeaders);
+app.use('/api/*', originGuard);
+app.use('/api/*', loadSession);
+
+app.get('/healthz', (c) => c.json({ ok: true, env: c.env.APP_ENV, walletMode: c.env.WALLET_MODE }));
+app.get('/openapi.json', (c) => c.json(openapi(c.env.APP_ORIGIN)));
+
+app.get('/api/config', (c) => {
+  const p = walletProvider(c.env);
+  return c.json({
+    env: c.env.APP_ENV,
+    walletMode: p?.mode ?? 'off',
+    walletLabel: p?.label ?? (c.env.WALLET_MODE === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
+    appleWallet: c.env.APPLE_WALLET_ENABLED === 'true' ? 'enabled' : 'design-preview-only',
+    signupEnabled: c.env.SIGNUP_ENABLED === 'true',
+  });
+});
+
+app.route('/api/auth', authRoutes);
+app.route('/api/public', publicRoutes);
+app.route('/api/shops', shopRoutes);
+app.route('/api/t/:tid', tenantRoutes);
+
+/** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
+app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) => {
+  if (c.env.APP_ENV === 'production' || c.env.WALLET_MODE !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+  const b = await readJson(c.req.raw);
+  const n = Number(b.remaining);
+  if (!Number.isInteger(n) || n < 0 || n > 50) throw new ApiError(400, 'VALIDATION_FAILED', 'remaining must be 0-50');
+  await c.env.DB.prepare(`UPDATE mock_wallet_faults SET remaining = ? WHERE id = 1`).bind(n).run();
+  return c.json({ remaining: n });
+});
+/** Owner: process this shop's pending wallet updates now (the cron also does it every 5 minutes). */
+app.post('/api/t/:tid/wallet/process', requireRole('owner'), async (c) => {
+  const provider = walletProvider(c.env);
+  if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
+  const ids = await c.env.DB.prepare(`SELECT DISTINCT member_id FROM outbox WHERE tenant_id = ? AND status = 'pending' LIMIT 25`).bind(c.req.param('tid')).all<{ member_id: string }>();
+  const total = { picked: 0, done: 0, superseded: 0, retried: 0, dead: 0, skipped: 0 };
+  for (const { member_id } of ids.results) {
+    const r = await processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId: member_id, now: Date.now() + 3_600_000 });
+    for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k];
+  }
+  return c.json(total);
+});
+
+/** Logos for passes and pages. Strict headers: served as an image only, never as a document. */
+app.get('/media/:id', async (c) => {
+  const id = c.req.param('id');
+  if (!/^ast_[A-Za-z0-9_-]{22}$/.test(id)) return c.notFound();
+  const a = await c.env.DB.prepare(`SELECT mime, bytes, sha256 FROM assets WHERE id = ?`).bind(id).first<{ mime: string; bytes: ArrayBuffer; sha256: string }>();
+  if (!a) return c.notFound();
+  return new Response(new Uint8Array(a.bytes as ArrayBuffer), {
+    headers: {
+      'content-type': a.mime,
+      'cache-control': 'public, max-age=31536000, immutable',
+      etag: `"${a.sha256.slice(0, 32)}"`,
+      'content-security-policy': "default-src 'none'; sandbox",
+      'cross-origin-resource-policy': 'cross-origin', // Google fetches pass logos
+      'content-disposition': 'inline',
+    },
+  });
+});
+
+app.notFound((c) => (c.req.path.startsWith('/api/') ? sendError(c, new ApiError(404, 'NOT_FOUND', 'Not found')) : c.text('Not found', 404)));
+
+app.onError((err, c) => {
+  if (err instanceof ApiError) return sendError(c, err);
+  // Never echo internals; log only the message (no request bodies, tokens or links).
+  console.error('unhandled', err instanceof Error ? err.message : 'unknown');
+  return c.json(errorBody(new ApiError(500, 'INTERNAL', 'Something went wrong on our side. Please try again.', undefined, true)), 500);
+});
+
+export default {
+  fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(runMaintenance(env));
+  },
+} satisfies ExportedHandler<Env>;
+
+export async function runMaintenance(env: Env, now = Date.now()) {
+  const provider = walletProvider(env);
+  const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 50 }) : null;
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 2 * 3600_000),
+    env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),
+    env.DB.prepare(`DELETE FROM sessions WHERE expires_at < ?`).bind(now),
+  ]);
+  return report;
+}

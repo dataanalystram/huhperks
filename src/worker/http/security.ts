@@ -1,0 +1,84 @@
+import type { MiddlewareHandler } from 'hono';
+import type { AppEnv } from './types';
+import { ApiError, sendError } from '../lib/errors';
+
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "media-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+  "base-uri 'none'",
+  "object-src 'none'",
+].join('; ');
+
+/** Security headers for every Worker response. Static assets get the same set via public/_headers. */
+export const secureHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  const h = c.res.headers;
+  if (!h.has('Content-Security-Policy')) h.set('Content-Security-Policy', CSP);
+  h.set('X-Content-Type-Options', 'nosniff');
+  h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  h.set('X-Frame-Options', 'DENY');
+  h.set('Cross-Origin-Opener-Policy', 'same-origin');
+  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  h.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
+  if (c.env.APP_ORIGIN.startsWith('https://')) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  if (c.req.path.startsWith('/api/')) h.set('Cache-Control', 'no-store');
+};
+
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * CSRF / origin defence for every state-changing /api request:
+ *  - Origin must equal APP_ORIGIN (Sec-Fetch-Site: same-origin accepted when Origin is absent),
+ *  - body must be JSON (or an image for the logo upload), which a cross-site form cannot send without CORS.
+ * No CORS headers are ever emitted, so a cross-origin JSON request fails its preflight.
+ */
+export const originGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!UNSAFE.has(c.req.method)) return next();
+  const origin = c.req.header('origin');
+  const site = c.req.header('sec-fetch-site');
+  const allowed = origin ? origin === c.env.APP_ORIGIN : site === 'same-origin';
+  if (!allowed) return sendError(c, new ApiError(403, 'CSRF_REJECTED', 'Request origin not allowed'));
+  const ct = (c.req.header('content-type') ?? '').toLowerCase();
+  const isLogo = /\/program\/logo$/.test(c.req.path);
+  const okType = isLogo ? /^image\/(png|jpeg|webp)$/.test(ct) : ct.startsWith('application/json') || c.req.header('content-length') === '0';
+  if (!okType) return sendError(c, new ApiError(415, 'UNSUPPORTED_MEDIA', isLogo ? 'Upload a PNG, JPEG or WebP image' : 'Send JSON'));
+  return next();
+};
+
+/** Read a JSON body with a size cap. Bad JSON -> 400, oversize -> 413. */
+export async function readJson<T = Record<string, unknown>>(req: Request, max = 16_384): Promise<T> {
+  const len = Number(req.headers.get('content-length') ?? '0');
+  if (len > max) throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body too large');
+  const text = await req.text();
+  if (text.length > max) throw new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body too large');
+  if (!text) return {} as T;
+  try {
+    const v = JSON.parse(text);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+    return v as T;
+  } catch {
+    throw new ApiError(400, 'BAD_REQUEST', 'Body must be a JSON object');
+  }
+}
+
+export function str(v: unknown, field: string, opts: { min?: number; max: number; pattern?: RegExp; optional?: boolean }): string {
+  if (v == null || v === '') {
+    if (opts.optional) return '';
+    throw new ApiError(400, 'VALIDATION_FAILED', `${field} is required`, [{ field, message: 'Required' }]);
+  }
+  if (typeof v !== 'string') throw new ApiError(400, 'VALIDATION_FAILED', `${field} must be text`, [{ field, message: 'Must be text' }]);
+  const t = v.trim();
+  if (t.length < (opts.min ?? 1) || t.length > opts.max || (opts.pattern && !opts.pattern.test(t))) {
+    throw new ApiError(400, 'VALIDATION_FAILED', `${field} is not valid`, [{ field, message: 'Not valid' }]);
+  }
+  return t;
+}
+
+export const REF_RE = /^[A-Za-z0-9_.:-]{4,64}$/;

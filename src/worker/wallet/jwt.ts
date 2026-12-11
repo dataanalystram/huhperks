@@ -19,7 +19,7 @@ const keyCache = new Map<string, Promise<CryptoKey>>();
 export function importRsaKey(pem: string): Promise<CryptoKey> {
   let k = keyCache.get(pem);
   if (!k) {
-    k = crypto.subtle.importKey('pkcs8', pemToPkcs8(pem), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    k = crypto.subtle.importKey('pkcs8', pemToPkcs8(pem) as BufferSource, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
     keyCache.set(pem, k);
     k.catch(() => keyCache.delete(pem));
   }
