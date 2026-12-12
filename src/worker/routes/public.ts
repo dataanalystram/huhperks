@@ -15,6 +15,9 @@ import { cardView } from '../../shared/rules';
 import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type CardRow } from '../services/programs';
 import { walletProvider } from '../wallet';
 import { prepareSave } from '../services/wallet-save';
+import { getProgramForTenant, getRevision, revisionV2 } from '../services/programs';
+import { joinDetails } from '../../shared/schemas/settings';
+import { loadSettings } from './v2';
 
 const JOIN_CODE_RE = /^J[A-Z0-9]{11}$/;
 
@@ -31,7 +34,17 @@ async function publicProgram(db: D1Database, origin: string, tenantId: string, p
     rewardTerms: p.rewardTerms,
     hasBookingLink: Boolean(p.bookingUrl),
     logoUrl: p.logoUrl,
+    ...(await publicV2(db, tenantId)),
   };
+}
+
+/** The shop's own card design + join page settings (no PII, no staff data). */
+async function publicV2(db: D1Database, tenantId: string) {
+  const prog = await getProgramForTenant(db, tenantId);
+  const rev = prog?.current_revision_id ? await getRevision(db, prog.current_revision_id) : null;
+  const v = rev ? revisionV2(rev) : null;
+  const s = await loadSettings(db, tenantId);
+  return { kind: v?.kind ?? 'stamps', config: v?.config ?? null, design: v?.design ?? null, joinPage: s.join_page, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
 }
 
 async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
@@ -84,7 +97,15 @@ export const publicRoutes = new Hono<AppEnv>()
     if (!JOIN_CODE_RE.test(code)) throw notFound('This join link is not valid.');
     const b = await readJson(c.req.raw);
     await requireHuman(c, b, 'join');
+    const d = joinDetails.safeParse(b.details ?? {});
+    if (!d.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', d.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
     const r = await joinProgram(c.env.DB, { joinCode: code, cardToken: typeof b.cardToken === 'string' ? b.cardToken : '' });
+    if (r.created && d.data.consent) {
+      // Personal details are kept only with the separate consent box ticked.
+      await c.env.DB.prepare(
+        `UPDATE customers SET first_name = ?, birthday_month = ?, birthday_day = ?, email = ?, consent_at = ? WHERE id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?) AND tenant_id = ?`,
+      ).bind(d.data.firstName || null, d.data.birthdayMonth, d.data.birthdayDay, d.data.email || null, Date.now(), r.memberId, r.tenantId, r.tenantId).run();
+    }
     const m = (await memberByToken(c.env.DB, b.cardToken as string))!;
     return c.json({ created: r.created, ...(await cardJson(c, m)) }, r.created ? 201 : 200);
   })

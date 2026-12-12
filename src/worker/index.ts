@@ -7,6 +7,7 @@ import { originGuard, secureHeaders, readJson } from './http/security';
 import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
 import { shopRoutes, tenantRoutes } from './routes/merchant';
+import { v2Routes } from './routes/v2';
 import { walletProvider, googleConfigured } from './wallet';
 import { processOutbox } from './services/outbox';
 import { openapi } from './openapi';
@@ -42,6 +43,7 @@ app.route('/api/auth', authRoutes);
 app.route('/api/public', publicRoutes);
 app.route('/api/shops', shopRoutes);
 app.route('/api/t/:tid', tenantRoutes);
+app.route('/api/t/:tid', v2Routes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
 app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) => {
