@@ -14,7 +14,8 @@ import { walletProvider } from '../wallet';
 import { sendCampaign } from '../services/wallet-messages';
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
-import { AUDIENCES, AUTOMATION_DEFAULTS, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
+import { loadAutomations } from '../services/wallet-auto';
+import { AUDIENCES, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 const actor = (c: Context<AppEnv>) => c.get('actor');
@@ -48,20 +49,13 @@ export async function loadSettings(db: D1Database, tenantId: string): Promise<Se
   return s;
 }
 
-async function loadAutomations(db: D1Database, tenantId: string) {
-  const rows = await db.prepare(`SELECT kind, enabled, config_json FROM automations WHERE tenant_id = ?`).bind(tenantId).all<{ kind: string; enabled: number; config_json: string }>();
-  const out: Record<string, { enabled: boolean; config: Record<string, unknown> }> = {};
-  for (const k of AUTOMATION_KINDS) out[k] = { enabled: AUTOMATION_DEFAULTS[k].enabled, config: { ...AUTOMATION_DEFAULTS[k].config } };
-  for (const r of rows.results) if (out[r.kind]) out[r.kind] = { enabled: !!r.enabled, config: JSON.parse(r.config_json) };
-  return out;
-}
-
 async function audienceCounts(db: D1Database, tenantId: string) {
   const now = Date.now();
   const day = dublinDayStart(now);
   const out: Record<string, number> = {};
   for (const a of AUDIENCES) {
     const q = audienceSql(a);
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day)).first<{ n: number }>())?.n ?? 0;
   }
   return out;
@@ -166,10 +160,12 @@ export const v2Routes = new Hono<AppEnv>()
       binds.push(`%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`, `%${code.replace(/[^A-Z0-9]/g, '')}%`);
     }
     const settings = await loadSettings(c.env.DB, t);
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const rows = await c.env.DB.prepare(
       `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, cu.first_name, pr.stamps_required ${MEMBER_FROM} AND ${where}
        ORDER BY COALESCE(m.last_visit_at, m.created_at) DESC LIMIT 200`,
     ).bind(t, ...binds).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
     return c.json({
       counts: { everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`) },
@@ -184,6 +180,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/members/:id', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const id = c.req.param('id');
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const m = await c.env.DB.prepare(
       `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required
        ${MEMBER_FROM} AND m.id = ?`,
@@ -256,6 +253,7 @@ export const v2Routes = new Hono<AppEnv>()
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC LIMIT 50`,
     ).bind(t).all<Record<string, any>>();
     const provider = walletProvider(c.env);
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
@@ -299,6 +297,13 @@ export const v2Routes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`DELETE FROM campaigns WHERE id = ? AND tenant_id = ? AND status = 'draft'`).bind(c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Draft not found');
     return c.json({ deleted: true });
+  })
+  // Cancel a scheduled message before it goes. Same guarded transition the sender uses (only 'scheduled' moves), so a
+  // send that already claimed it ('sending') cannot be cancelled half-way.
+  .post('/campaigns/:id/cancel', requireRole('owner'), async (c) => {
+    const r = await c.env.DB.prepare(`UPDATE campaigns SET status = 'cancelled', updated_at = ? WHERE id = ? AND tenant_id = ? AND status = 'scheduled'`).bind(Date.now(), c.req.param('id'), actor(c).tenantId).run();
+    if (r.meta.changes === 0) throw notFound('No scheduled message to cancel');
+    return c.json({ cancelled: true });
   })
   // ------------------------------------------------------------ locations (edit)
   .put('/locations/:id', requireRole('owner'), async (c) => {

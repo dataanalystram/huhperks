@@ -28,14 +28,14 @@ export function inQuietHours(m: { quietFrom: number; quietUntil: number }, now: 
 
 interface Offer { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string }
 
-async function notifyBudgetLeft(db: D1Database, targetIds: string[], now: number): Promise<boolean> {
+export async function notifyBudgetLeft(db: D1Database, targetIds: string[], now: number): Promise<boolean> {
   if (!targetIds.length) return true;
   const q = `SELECT COUNT(*) AS n FROM wallet_messages WHERE notify = 1 AND status = 'sent' AND created_at > ? AND target_id IN (${targetIds.map(() => '?').join(',')})`;
   const n = (await db.prepare(q).bind(now - DAY, ...targetIds).first<{ n: number }>())?.n ?? 0;
   return n < NOTIFY_PER_DAY;
 }
 
-async function record(db: D1Database, r: { tenantId: string; campaignId: string | null; provider: string; type: 'class' | 'object'; target: string; messageId: string; notify: boolean; ok: boolean; detail: string; now: number }) {
+export async function record(db: D1Database, r: { tenantId: string; campaignId: string | null; provider: string; type: 'class' | 'object'; target: string; messageId: string; notify: boolean; ok: boolean; detail: string; now: number }) {
   await db
     .prepare(`INSERT INTO wallet_messages (id, tenant_id, campaign_id, provider, target_type, target_id, message_id, notify, status, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(newId('wms'), r.tenantId, r.campaignId, r.provider, r.type, r.target, r.messageId, r.notify && r.ok && !/without notification/.test(r.detail) ? 1 : 0, r.ok ? 'sent' : 'failed', r.detail.slice(0, 300), r.now)
@@ -78,6 +78,7 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
   const quiet = messaging.ok ? inQuietHours(messaging.value as { quietFrom: number; quietUntil: number }, now) : false;
   const header = await shopHeader(db, tenantId);
   const q = audienceSql(c.audience);
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   const members = await db
     .prepare(`SELECT m.id, m.customer_id, m.program_id, w.object_id FROM ${MEMBER_FROM.replace('FROM members m', 'members m LEFT JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ?')} AND ${q.where} LIMIT 5000`)
     .bind(provider.mode, tenantId, ...q.binds(now, now))
@@ -96,7 +97,7 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
       await record(db, { tenantId, campaignId: c.id, provider: provider.mode, type: 'class', target: classId, messageId: c.id, notify, ok: r.ok, detail: r.detail, now });
       if (r.ok) report.classMessages++;
       else report.failures.push(r.detail);
-      if (!notify) report.notify = false;
+      if (!notify || !r.ok || /without notification/.test(r.detail)) report.notify = false; // only report an alert that really went out
       const reached = withPass.filter((m) => m.program_id === cls.program_id);
       const stmts = reached.map((m) =>
         db.prepare(`INSERT OR IGNORE INTO campaign_deliveries (id, tenant_id, campaign_id, customer_id, member_id, channel, status, queued_at, sent_at, error) VALUES (?, ?, ?, ?, ?, 'wallet', ?, ?, ?, ?)`)
@@ -131,6 +132,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
   const binds: unknown[] = [provider.mode];
   if (o.tenantId) { where.push('d.tenant_id = ?'); binds.push(o.tenantId); }
   if (o.campaignId) { where.push('d.campaign_id = ?'); binds.push(o.campaignId); }
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   const rows = await db
     .prepare(
       `SELECT d.id, d.tenant_id, d.campaign_id, d.member_id, w.object_id, w.class_id, c.message, c.offer_json
@@ -158,6 +160,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
     else failures.push(r.detail);
   }
   // Close campaigns with nothing left in the queue.
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   await db
     .prepare(`UPDATE campaigns SET status = 'sent', sent_at = COALESCE(sent_at, ?), updated_at = ? WHERE status = 'sending' AND NOT EXISTS (SELECT 1 FROM campaign_deliveries d WHERE d.campaign_id = campaigns.id AND d.status = 'queued')${o.tenantId ? ' AND tenant_id = ?' : ''}`)
     .bind(now, now, ...(o.tenantId ? [o.tenantId] : []))

@@ -3,6 +3,7 @@ import { ApiError } from '../lib/errors';
 import type { WalletProvider } from '../wallet/provider';
 import { consentedFirstName, loadProgramSnapshot, type CardRow } from './programs';
 import { syncClass } from './wallet-class';
+import { sendAutoMessages } from './wallet-auto';
 
 /**
  * Prepare a member's pass and return the provider's save URL.
@@ -31,6 +32,8 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
       const r = await provider.upsertObject(program, snap);
       if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', `${provider.mode === 'google' ? 'Google Wallet' : 'The simulated wallet'} is not reachable right now. Your card still works — show this page at the counter.`, undefined, r.retryable);
       await db.prepare(`UPDATE members SET wallet_synced_version = ? WHERE id = ? AND wallet_synced_version < ?`).bind(snap.version, m.id, snap.version).run();
+      // Welcome message on the first save (and reward-ready if the card is already full); de-duplicated by id.
+      await sendAutoMessages(db, provider, program, snap, { welcome: true, now }).catch(() => undefined);
     } finally {
       await db.prepare(`UPDATE members SET wallet_lock_until = 0 WHERE id = ? AND wallet_lock_until = ?`).bind(m.id, now + 30_000).run();
     }

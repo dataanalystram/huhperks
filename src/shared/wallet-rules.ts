@@ -109,3 +109,31 @@ export function notificationBody(message: string, offer: OfferLike | null): stri
 
 /** Notification title: the shop name, fitted to < 29 characters. */
 export const notificationTitle = (shopName: string) => fit(shopName || 'Your card', WALLET_LIMITS.notifyTitle);
+
+/**
+ * Short program title for the pass headline (programName): the owner's card name when it is not just the shop name
+ * again (Google: no repetition of the issuer name), else "Free cut after 8" from the reward. Shared by the Worker's
+ * class body and the web previews, so the preview headline is the pass headline.
+ */
+export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string } | null }): string {
+  const own = p.wallet?.cardName?.trim();
+  const same = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
+  if (own && !(p.shopName && same(own, p.shopName.trim()))) return fit(own, WALLET_LIMITS.title);
+  if (p.wallet?.kind === 'spin') return `Spin to win after ${p.stampsRequired}`;
+  const r = p.rewardText.trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
+  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${p.stampsRequired}`;
+  return fit(title, WALLET_LIMITS.title);
+}
+
+/** First name for the pass: trimmed, first word, < 15 characters (Google's field-data limit); null hides the field. */
+export function passFirstName(raw: string | null | undefined): string | null {
+  const n = (raw ?? '').trim().split(/\s+/)[0] ?? '';
+  return n ? n.slice(0, WALLET_LIMITS.value - 1) : null;
+}
+
+/**
+ * Animated hero: Google's docs prefer PNG and say nothing about animation. HuhPerks only plays the motion GIF in a web
+ * preview once it has been SEEN animating on a real Android device (set true after Ram's device test confirms it;
+ * docs/GOOGLE-WALLET-SETUP.md section 9). Until then every preview shows the static PNG state change only.
+ */
+export const HERO_MOTION_CONFIRMED_ON_DEVICE = false;

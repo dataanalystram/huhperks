@@ -37,14 +37,14 @@ export const detailsSection = z
       .default(''),
     website: clean(120).default(''),
   })
-  .default({});
+  .prefault({});
 export const moneySection = z
   .object({
     avgSpendCents: z.number().int().min(0).max(100_000).default(1200),
     currency: z.literal('EUR').default('EUR'),
     timezone: z.literal('Europe/Dublin').default('Europe/Dublin'),
   })
-  .default({});
+  .prefault({});
 export const joinPageSection = z
   .object({
     headline: clean(60, 1).default('Get your stamp card'),
@@ -53,20 +53,20 @@ export const joinPageSection = z
     askBirthday: z.boolean().default(true),
     askEmail: z.boolean().default(false),
   })
-  .default({});
+  .prefault({});
 export const messagingSection = z
   .object({
     quietFrom: z.number().int().min(0).max(23).default(21),
     quietUntil: z.number().int().min(0).max(23).default(9),
     maxPerWeek: z.number().int().min(1).max(3).default(3),
   })
-  .default({});
+  .prefault({});
 export const friendsSection = z
   .object({ on: z.boolean().default(true), extraStamps: z.number().int().min(1).max(5).default(1), maxRewards: z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(10) })
-  .default({});
+  .prefault({});
 export const reviewsSection = z
   .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), googleLink: optHttps })
-  .default({});
+  .prefault({});
 
 export const SETTINGS_SECTIONS = {
   details: detailsSection,
@@ -98,11 +98,11 @@ export const automationConfig = z.object({
   afterDays: z.number().int().min(1).max(365).optional(),
 });
 export const AUTOMATION_DEFAULTS: Record<(typeof AUTOMATION_KINDS)[number], { enabled: boolean; config: z.infer<typeof automationConfig> }> = {
-  welcome: { enabled: false, config: { message: 'Welcome! Your first stamp is on the card.', bonusStamps: 0 } },
+  welcome: { enabled: true, config: { message: 'Thanks for joining. Show this card at the counter on every visit.', bonusStamps: 0 } },
   birthday: { enabled: true, config: { message: 'Happy birthday! There is a bonus stamp on your card.', bonusStamps: 1 } },
   win_back: { enabled: false, config: { message: 'It has been a while. Come by and we will add a bonus stamp.', bonusStamps: 1, afterDays: 30 } },
   review_request: { enabled: false, config: { message: 'How was your visit? Tap to tell us.', bonusStamps: 0, afterDays: 1 } },
-  reward_ready: { enabled: true, config: { message: 'Your reward is ready. Show this card next time.', bonusStamps: 0 } },
+  reward_ready: { enabled: true, config: { message: 'That\'s your card full. Your reward is waiting at the counter.', bonusStamps: 0 } },
   slipping_away: { enabled: true, config: { message: 'We miss you! Drop in this week for a bonus stamp.', bonusStamps: 1 } },
   referral_thanks: { enabled: false, config: { message: 'Your friend came in. Thank you! A bonus stamp is on your card.', bonusStamps: 1 } },
 };
@@ -175,7 +175,7 @@ export const menuItem = z.object({
   allergens: z.array(z.enum(ALLERGENS)).max(14).default([]),
   mayContain: z.array(z.enum(ALLERGENS)).max(14).default([]),
   dietary: z.array(z.enum(['vegan', 'vegetarian', 'gluten_free', 'dairy_free', 'halal', 'spicy'])).max(6).default([]),
-  availability: availability.default({}),
+  availability: availability.prefault({}),
   soldOut: z.boolean().default(false),
 });
 export const LINK_KINDS = ['booking', 'ordering', 'events', 'gift_cards', 'jobs', 'website', 'instagram', 'reviews', 'custom'] as const;

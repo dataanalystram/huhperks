@@ -36,13 +36,13 @@ export const earnRules = z
         goldAfter: z.number().int().min(3).max(1000).default(25),
         goldPerk: text(60).default('10% off every visit'),
       })
-      .default({}),
+      .prefault({}),
     passes: z
       .array(z.object({ name: text(40), visits: z.number().int().min(1).max(100), priceCents: cents.nullable().default(null) }))
       .max(5)
       .default([]),
   })
-  .default({});
+  .prefault({});
 
 /** "When it is full" — the reward moment on the customer's phone. */
 export const rewardMoment = z
@@ -52,11 +52,11 @@ export const rewardMoment = z
     message: text(200).default('{visits} visits, thank you. {reward} is ready for you.'),
     thankYouStamps: z.number().int().min(0).max(5).default(1),
   })
-  .default({});
+  .prefault({});
 
 const gift = z
   .object({ on: z.boolean().default(false), text: text(40).default('A small treat'), atStamp: z.number().int().min(2).max(11).nullable().default(null) })
-  .default({});
+  .prefault({});
 
 const stampsBase = {
   stamps: z.number().int().min(MIN_CARD_STAMPS).max(MAX_CARD_STAMPS).default(8),
