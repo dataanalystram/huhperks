@@ -12,7 +12,7 @@ const Wizard = lazy(() => import('./app/Wizard').then((m) => ({ default: m.Wizar
 import { SessionProvider } from './lib/session';
 import { CardPage, JoinPage, MockWalletPage } from './pages/Customer';
 import { StaffPage } from './pages/Staff';
-import { InvitePage, NotFound, PrivacyPage, SignInPage } from './pages/Misc';
+import { CreditsPage, InvitePage, NotFound, PrivacyPage, SignInPage } from './pages/Misc';
 
 function Offline() {
   const [off, setOff] = useState(!navigator.onLine);
@@ -52,6 +52,7 @@ function Routes() {
   if (path === '/signin') return <SignInPage />;
   if (path === '/invite') return <InvitePage token={hash} />;
   if (path === '/privacy') return <PrivacyPage />;
+  if (path === '/credits') return <CreditsPage />;
   return <NotFound />;
 }
 

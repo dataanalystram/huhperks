@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { db, makeMember, makeShop } from './fixtures';
 import { recordVisit, redeemReward, reverseVisit } from '../../src/worker/services/ledger';
+import { deleteMember } from '../../src/worker/services/programs';
 
 describe('data model v2 (migration 0002)', () => {
   it('a new pass gets a customer row and a join ledger event', async () => {
@@ -35,6 +36,22 @@ describe('data model v2 (migration 0002)', () => {
     expect(sum).toBe(mem!.stamps); // ledger and projection agree
     expect(mem!.visit_count).toBe(4);
     expect(v1.visit.id).toBeTruthy();
+  });
+
+  it('deleting a card also clears the first name, birthday and email given at join', async () => {
+    const shop = await makeShop();
+    const m = await makeMember(shop);
+    const other = await makeShop();
+    const row = await db().prepare(`SELECT customer_id FROM members WHERE id = ?`).bind(m.memberId).first<{ customer_id: string }>();
+    await db().prepare(`UPDATE customers SET first_name = 'Lena', email = 'lena@example.test', birthday_month = 4, birthday_day = 4, consent_at = 1 WHERE id = ?`).bind(row!.customer_id).run();
+    // a foreign tenant id must not touch it
+    await expect(deleteMember(db(), { tenantId: other.tenantId, memberId: m.memberId, actorRole: 'owner', actorUserId: other.ownerId })).rejects.toThrow();
+    let c = await db().prepare(`SELECT first_name FROM customers WHERE id = ?`).bind(row!.customer_id).first<{ first_name: string | null }>();
+    expect(c!.first_name).toBe('Lena');
+    await deleteMember(db(), { tenantId: shop.tenantId, memberId: m.memberId, actorRole: 'customer', actorUserId: null });
+    const d = await db().prepare(`SELECT first_name, email, birthday_month, birthday_day, consent_at, deleted_at FROM customers WHERE id = ?`).bind(row!.customer_id).first<Record<string, unknown>>();
+    expect(d).toMatchObject({ first_name: null, email: null, birthday_month: null, birthday_day: null, consent_at: null });
+    expect(d!.deleted_at).toBeTruthy();
   });
 
   it('ledger rows cannot be updated or deleted', async () => {

@@ -27,3 +27,10 @@ Reviewed 11 Dec 2026 against the code at `c5c270f`. This is an engineering accur
 | P12 | Clerk (optional, US) | Not listed | If Clerk is ever enabled, list it with the transfer safeguard |
 
 No "GDPR compliant" claim appears anywhere in the UI or docs; keep it that way.
+
+## v2 update (12 Dec 2026, branch build/v2-arcade)
+- The in-app notice (`/privacy`, `src/web/pages/Misc.tsx`) now covers the optional first name, birthday (day + month) and email asked on the join page. They are kept **only** when the customer ticks a separate, unticked consent box; without it the API stores nothing typed (`POST /api/public/join/:code`, `details` ignored unless `consent: true`).
+- Purpose and basis stated per field (staff greeting, birthday treat, contact about the card); basis = consent, withdrawn by deleting the card.
+- Card deletion now also clears these fields on the customer row (`deleteMember`, integration test "deleting a card also clears…"). Before this fix the ledger rows were scrubbed but the customer's details stayed.
+- Marketing: drafts only, sending off; a separate marketing consent (`customers.marketing_consent_at`) is required before any sending is built. The card consent does not cover marketing.
+- Still open for legal review: retention job not built (O3), controller/processor wording, whether birthday counts as needing extra care, contact details.
