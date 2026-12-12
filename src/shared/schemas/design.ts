@@ -7,7 +7,8 @@ const hex = z
   .transform((s) => s.toUpperCase());
 
 export const PATTERNS = ['plain', 'rings', 'grid', 'halftone', 'pinstripe', 'contours'] as const;
-export const PHOTOS = ['coffee', 'latte', 'croissants', 'bread', 'barber', 'nails'] as const;
+export const PHOTOS = ['topography', 'terrazzo', 'halftone', 'maze', 'crt', 'porcelain'] as const;
+export const PHOTO_LABELS: Record<(typeof PHOTOS)[number], string> = { topography: 'Blue topography', terrazzo: 'Bronze terrazzo', halftone: 'Sage halftone', maze: 'Cobalt maze', crt: 'Jade screen', porcelain: 'Glazed porcelain' };
 export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt'] as const;
 export type StampSymbol = (typeof STAMP_SYMBOLS)[number];
 
@@ -30,7 +31,7 @@ export const cardDesign = z.object({
   stampColor: hex.default('#B8F000'),
   background: z.enum(['pattern', 'photo']).default('pattern'),
   pattern: z.enum(PATTERNS).default('rings'),
-  photo: z.enum(PHOTOS).default('coffee'),
+  photo: z.enum(PHOTOS).default('topography'),
   watermark: z.boolean().default(false),
   stampStyle: z.enum(['logo', 'seal', 'symbol']).default('symbol'),
   symbol: z.enum(STAMP_SYMBOLS).default('cup'),
