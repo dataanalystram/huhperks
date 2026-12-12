@@ -1,0 +1,480 @@
+/**
+ * Shop hub (/app/shop) and its pages: Shop details (/app/settings), Reviews (/app/feedback), Counter tablet
+ * (/app/station), Bring a friend (/app/friends), Team (/app/team), Locations (/app/locations), Your account
+ * (/app/account), Plan (/app/billing). Posters live in CardPages.tsx. Feedback is inline ("Saved."), never toasts.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { A, navigate } from '../../lib/router';
+import { api } from '../../lib/api';
+import { useSession } from '../../lib/session';
+import { useShop } from '../shell';
+import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, plural, useApi, useConfirm, useSaver } from '../ui';
+import { MiniQr } from '../pass';
+import type { Settings } from '../../../shared/schemas/settings';
+
+// ================================================================== hub
+export function ShopHubPage() {
+  const { tid, shopName, settings, program } = useShop();
+  const { me, setMe } = useSession();
+  const team = useApi<{ members: { name: string }[] }>(`/api/t/${tid}/team`);
+  const locs = useApi<{ locations: { name: string }[] }>(`/api/t/${tid}/locations/stats`);
+  const fb = useApi<{ reviews: { rating: number }[] }>(`/api/t/${tid}/feedback`);
+  const [hideInstall, setHideInstall] = useState(() => localStorage.getItem('hp.hideInstall') === '1');
+  const avg = fb.data?.reviews.length ? (fb.data.reviews.reduce((a, r) => a + r.rating, 0) / fb.data.reviews.length).toFixed(1) : '–';
+  const signOut = async () => {
+    await api('POST', '/api/auth/logout');
+    setMe({ user: null, shops: [] });
+    navigate('/');
+  };
+  return (
+    <section aria-labelledby="shop-title">
+      <h1 id="shop-title" className="k-sr">Your shop</h1>
+      <div className="k-shophub">
+        <A className="k-tile k-tile--navy k-sh-details" href="/app/settings" aria-label="Shop details: address, hours and the money estimate">
+          <span className="k-tile-label">Shop details</span>
+          <strong className="k-sh-name">{shopName}</strong>
+          <span className="k-tile-sub">{settings?.details.address ? settings.details.address : 'Add your address and hours.'}</span>
+          <Coin />
+        </A>
+        <A className="k-tile k-tile--lime" href="/app/feedback" aria-label={`Reviews: ${avg}`}>
+          <span className="k-tile-label">Reviews</span>
+          <span className="k-num k-tile-foot" style={{ color: 'var(--k-navy)' }}>{avg}</span>
+        </A>
+        <A className="k-tile k-tile--navy" href="/app/poster" aria-label="Posters and stories: print the code, or share it on Instagram">
+          <span className="k-tile-label">Posters and stories</span>
+          <span className="k-tile-foot" style={{ alignSelf: 'flex-end' }}><MiniQr value={program!.joinUrl} size={76} /></span>
+        </A>
+        <A className="k-tile k-tile--mint" href="/app/station">
+          <span className="k-scanicon" style={{ width: 44, height: 44 }}><Icon name="phone" /></span>
+          <span className="k-tile-foot"><strong className="k-tile-label">Counter tablet</strong><span className="k-tile-sub" style={{ display: 'block' }}>Customers stamp their own card.</span></span>
+        </A>
+        <A className="k-tile" href="/app/friends">
+          <span className="k-scanicon" style={{ width: 44, height: 44, background: 'var(--k-lime)', color: 'var(--k-ink)' }}><Icon name="friend" /></span>
+          <span className="k-tile-foot"><strong className="k-tile-label">Bring a friend</strong><span className="k-tile-sub" style={{ display: 'block' }}>{settings?.friends.on ? 'On. Both get something extra.' : 'Off.'}</span></span>
+        </A>
+        <A className="k-tile k-tile--navy" href="/app/team" aria-label={`Team: ${team.data?.members.length ?? 1} can stamp`}>
+          <span className="k-tile-label">Team</span>
+          <span className="k-tile-foot k-actions">{(team.data?.members ?? []).slice(0, 4).map((m, i) => <span key={i} className="k-avatar">{initials(m.name)}</span>)}</span>
+        </A>
+        <A className="k-tile" href="/app/locations">
+          <span className="k-tile-label">Locations</span>
+          <span className="k-tile-foot k-actions"><span className="k-num">{locs.data?.locations.length ?? 1}</span><span>{locs.data?.locations[0]?.name ?? 'Main shop'}</span></span>
+        </A>
+        <A className="k-tile k-sh-wide" href="/app/account"><span className="k-tile-label">Your account</span><span className="k-tile-sub">{me?.user?.displayName}</span></A>
+        <A className="k-tile k-sh-wide" href="/app/billing"><span className="k-tile-label">Plan</span><span className="k-tile-sub">HuhPerks free pilot. No card needed.</span></A>
+      </div>
+      {!hideInstall && (
+        <article className="k-tile k-actions" style={{ marginTop: 16, justifyContent: 'space-between', flexDirection: 'row', alignItems: 'center' }}>
+          <span>
+            <h2 className="k-tile-label" id="install-title">Put HuhPerks on your phone</h2>
+            <p className="k-help">Add it to your home screen and it opens straight to the counter.</p>
+          </span>
+          <button type="button" className="k-btn" onClick={() => { localStorage.setItem('hp.hideInstall', '1'); setHideInstall(true); }}>Hide this</button>
+        </article>
+      )}
+      <p className="k-actions" style={{ marginTop: 16 }}>
+        <span className="k-help">Signed in as {me?.user?.displayName}.</span>
+        <button type="button" className="k-link" onClick={signOut}>Sign out</button>
+      </p>
+    </section>
+  );
+}
+
+// ================================================================== Shop details
+export function SettingsPage() {
+  const { tid, program, settings, setSettings } = useShop();
+  const [det, setDet] = useState<Settings['details']>(() => ({ ...settings!.details }));
+  const [money, setMoney] = useState<Settings['money']>(() => ({ ...settings!.money }));
+  const saver = useSaver();
+  const save = () =>
+    saver.run(async () => {
+      const a = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: det });
+      const b = await api<{ value: Settings['money'] }>('PUT', `/api/t/${tid}/settings/money`, { value: money });
+      setSettings({ ...settings!, details: a.value, money: b.value });
+    }, 'Saved.');
+  return (
+    <section aria-labelledby="set-title">
+      <Hero title="Shop details" sub="Your shop's details, shown on the back of every card." back={['/app/shop', 'Shop']} navy />
+      <div className="k-stack-col">
+        <article className="k-tile" aria-labelledby="set-title">
+          <h2 id="set-title" className="k-tile-label">Your shop</h2>
+          <Field label="Join link" help="This link is made for you and cannot be guessed. Printed posters keep working.">
+            <input className="k-input" readOnly value={program!.joinUrl} />
+          </Field>
+          <span className="k-grid2">
+            <Field label="Address"><input className="k-input" placeholder="12 Market St" maxLength={160} value={det.address} onChange={(e) => setDet({ ...det, address: e.target.value })} /></Field>
+            <Field label="Opening hours"><input className="k-input" placeholder="Tue to Sat, 8 to 6" maxLength={80} value={det.hours} onChange={(e) => setDet({ ...det, hours: e.target.value })} /></Field>
+            <Field label="Instagram"><input className="k-input" placeholder="@yourshop" maxLength={31} value={det.instagram} onChange={(e) => setDet({ ...det, instagram: e.target.value })} /></Field>
+            <Field label="Website"><input className="k-input" placeholder="yourshop.ie" maxLength={120} value={det.website} onChange={(e) => setDet({ ...det, website: e.target.value })} /></Field>
+          </span>
+        </article>
+        <article className="k-tile">
+          <h2 className="k-tile-label">Money and time</h2>
+          <span className="k-grid2">
+            <Field label="Average spend per visit" help="Used to estimate revenue.">
+              <Stepper label="Average spend per visit in euro" value={Math.round(money.avgSpendCents / 100)} min={0} max={1000} onChange={(v) => setMoney({ ...money, avgSpendCents: v * 100 })} unit={(v) => `€${v}`} />
+            </Field>
+            <Field label="Currency"><input className="k-input" readOnly value="EUR" /></Field>
+            <Field label="Time zone" help="Automatic messages go out at 10 am here."><input className="k-input" readOnly value="Europe/Dublin" /></Field>
+          </span>
+          <span className="k-actions">
+            <button type="button" className="k-btn k-btn--lime" disabled={saver.busy} onClick={save}>Save settings</button>
+            <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+          </span>
+        </article>
+        <span className="k-grid2">
+          <article className="k-tile">
+            <h2 className="k-tile-label">Your data</h2>
+            <p className="k-help">Download it as spreadsheets any time.</p>
+            <span className="k-actions"><a className="k-link" href={`/api/t/${tid}/export?format=csv`} download>Visits CSV</a><a className="k-link" href={`/api/t/${tid}/export`} download>Everything (JSON)</a></span>
+          </article>
+          <article className="k-tile">
+            <h2 className="k-tile-label">Use it as an app</h2>
+            <p className="k-help">iPhone: in Safari, tap Share, then Add to Home Screen.</p>
+            <p className="k-help">Android: in the browser menu, tap Install app.</p>
+          </article>
+        </span>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== Reviews
+export function FeedbackPage() {
+  const { tid, settings, setSettings } = useShop();
+  const { data } = useApi<{ reviews: { id: string; rating: number; comment: string | null; reply_text: string | null; created_at: number; first_name: string | null }[] }>(`/api/t/${tid}/feedback`);
+  const [filter, setFilter] = useState<'answer' | 'all'>('all');
+  const [rv, setRv] = useState<Settings['reviews']>(() => ({ ...settings!.reviews }));
+  const dirty = JSON.stringify(rv) !== JSON.stringify(settings!.reviews);
+  const saver = useSaver();
+  const reviews = data?.reviews ?? [];
+  const toAnswer = reviews.filter((r) => !r.reply_text && (r.rating <= 3 || r.comment));
+  const shown = filter === 'answer' ? toAnswer : reviews;
+  const avg = reviews.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : '–';
+  return (
+    <section>
+      <Hero title="Reviews" sub="Customers rate their visit from their card. Only you see it, so you can put things right before a public review." back={['/app/shop', 'Shop']} navy />
+      <div className="k-bento">
+        <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Out of five</h2><span className="k-num">{avg}</span><span className="k-tile-sub">{reviews.length ? `From ${plural(reviews.length, 'review')}` : 'No reviews yet'}</span></article>
+        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">To answer</h2><span className="k-num">{toAnswer.length}</span><span className="k-tile-sub">{toAnswer.length ? 'Waiting for you' : 'Nothing waiting'}</span></article>
+        <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">Asked for Google</h2><span className="k-num">0</span><span className="k-tile-sub">This month</span></article>
+        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">You answer in</h2><span className="k-num" style={{ fontSize: '2rem' }}>None yet</span><span className="k-tile-sub">Once you answer one</span></article>
+        <article className="k-tile k-span-7">
+          <span className="k-chips" role="group" aria-label="Which reviews to show">
+            <button type="button" className="k-chip" aria-pressed={filter === 'answer'} onClick={() => setFilter('answer')}>To answer<b>{toAnswer.length}</b></button>
+            <button type="button" className="k-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All<b>{reviews.length}</b></button>
+          </span>
+          {shown.length === 0 && <p className="k-empty">{filter === 'answer' ? 'Nothing to answer. Three stars or less, and anything with a comment, lands here.' : 'No reviews yet. Customers will rate a visit from their card when card reviews switch on.'}</p>}
+          {shown.map((r) => (
+            <article key={r.id} className="k-subtile" style={{ border: '1px solid var(--k-line)' }}>
+              <span className="k-actions" style={{ justifyContent: 'space-between' }}><strong aria-label={`${r.rating} out of 5 stars`}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</strong><span className="k-help">{ago(r.created_at)}</span></span>
+              <p>{r.comment || 'No words, just the stars.'}</p>
+              {r.reply_text && <p className="k-banner k-banner--info">You answered: {r.reply_text}</p>}
+            </article>
+          ))}
+        </article>
+        <article className="k-tile k-span-5">
+          <h2 className="k-tile-label">Google reviews</h2>
+          <p className="k-help">Happy customers are asked once for a Google review.</p>
+          <Switch label="Ask happy customers for a Google review" checked={rv.askGoogle} onChange={(v) => setRv({ ...rv, askGoogle: v })} />
+          <Field label="After how many visits" help="Regulars review best."><Stepper label="After how many visits" value={rv.afterVisits} min={1} max={50} onChange={(v) => setRv({ ...rv, afterVisits: v })} /></Field>
+          <Field label="Review link" help="In Google Business Profile, choose Ask for reviews and copy the link."><input className="k-input" placeholder="https://g.page/r/…" value={rv.googleLink} onChange={(e) => setRv({ ...rv, googleLink: e.target.value.trim() })} /></Field>
+          <span className="k-actions">
+            <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={() => saver.run(async () => { const r = await api<{ value: Settings['reviews'] }>('PUT', `/api/t/${tid}/settings/reviews`, { value: rv }); setSettings({ ...settings!, reviews: r.value }); }, 'Saved.')}>Save</button>
+            <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+          </span>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== Counter tablet
+export function StationPage() {
+  return (
+    <section>
+      <Hero title="Counter tablet" sub="Any tablet or old phone can stand by the till, so customers stamp their own card." back={['/app/shop', 'Shop']} navy />
+      <div className="k-bento">
+        <article className="k-tile k-tile--navy k-span-6">
+          <h2 className="k-tile-label">Set it up</h2>
+          <ol className="k-bullets"><li>On the tablet, sign in and open Stamp a card.</li><li>Add it to the home screen.</li><li>Stand it by the till.</li></ol>
+          <A className="k-btn k-btn--lime" href="/app/stamp" style={{ alignSelf: 'flex-start' }}>Open Stamp a card</A>
+        </article>
+        <article className="k-tile k-tile--mint k-span-6">
+          <h2 className="k-tile-label">No one can cheat</h2>
+          <ul className="k-bullets"><li>One checkout gives one visit. Scanning twice does nothing.</li><li>A wait between stamps stops repeat stamps.</li><li>Every stamp is kept, with who gave it and when.</li></ul>
+        </article>
+        <article className="k-tile k-span-12">
+          <h2 className="k-tile-label">Self-stamping mode</h2>
+          <p>A locked counter mode, where the tablet shows a code that changes every few seconds and customers scan it themselves, is coming. Until then, staff stamp from any phone or tablet.</p>
+          <button type="button" className="k-btn k-btn--dark" disabled style={{ alignSelf: 'flex-start' }}>Use this device (coming soon)</button>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== Bring a friend
+export function FriendsPage() {
+  const { tid, settings, setSettings, program } = useShop();
+  const [f, setF] = useState<Settings['friends']>(() => ({ ...settings!.friends }));
+  const saver = useSaver();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    void saver.run(async () => {
+      const r = await api<{ value: Settings['friends'] }>('PUT', `/api/t/${tid}/settings/friends`, { value: f });
+      setSettings({ ...settings!, friends: r.value });
+    }, 'Saved.');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [f]);
+  return (
+    <section>
+      <Hero title="Bring a friend" sub="Customers invite friends from their card. Both get something extra once the friend comes in." back={['/app/shop', 'Shop']} navy />
+      <div className="k-bento">
+        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">Took the invite</h2><span className="k-num">0</span></article>
+        <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Came in</h2><span className="k-num">0</span></article>
+        <article className="k-tile k-tile--navy k-span-3 k-kpi"><h2 className="k-tile-label">Spent with you</h2><span className="k-num">€0</span></article>
+        <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">A new customer costs</h2><span className="k-num">{plural(f.extraStamps * 2, 'stamp')}</span></article>
+        <article className="k-tile k-span-7">
+          <Switch label="Bring a friend" shown="What they get" sub="Both get it when you stamp the friend's card." checked={f.on} onChange={(v) => setF({ ...f, on: v })} />
+          <Field label="Extra stamps each"><Stepper label="Extra stamps each" value={f.extraStamps} min={1} max={5} onChange={(v) => setF({ ...f, extraStamps: v })} /></Field>
+          <Field label="Most rewards per customer" help="More friends can still join.">
+            <select className="k-select" value={f.maxRewards} onChange={(e) => setF({ ...f, maxRewards: Number(e.target.value) as Settings['friends']['maxRewards'] })}>{[3, 5, 10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}</select>
+          </Field>
+          <span className="k-subtile" style={{ background: 'var(--k-bg)' }}><strong>An invite looks like this</strong><code style={{ wordBreak: 'break-all' }}>{program!.joinUrl}?ref=LENA42</code></span>
+          <p className="k-help">Invites from cards turn on with Wallet live mode; your settings are kept.</p>
+          <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+        </article>
+        <article className="k-tile k-span-5"><h2 className="k-tile-label">Who brings the most</h2><p className="k-empty">Customers who bring friends show up here.</p></article>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== Team
+interface TeamMember { userId: string; role: 'owner' | 'staff'; name: string; email: string; you: boolean; stampsThisMonth: number; lastStampAt: number | null; permissions: Record<'redeem' | 'bonus' | 'sell' | 'reports', boolean> }
+export function TeamPage() {
+  const { tid } = useShop();
+  const { data, reload } = useApi<{ members: TeamMember[] }>(`/api/t/${tid}/team`);
+  const [label, setLabel] = useState('');
+  const [invite, setInvite] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const saver = useSaver();
+  const confirm = useConfirm();
+  const max = Math.max(1, ...(data?.members.map((m) => m.stampsThisMonth) ?? [1]));
+  return (
+    <section>
+      {confirm.node}
+      <Hero title="Team" sub="Everyone stamps with their own sign-in, so you know who gave each stamp." back={['/app/shop', 'Shop']} navy />
+      <div className="k-sidegrid">
+        <div className="k-stack-col">
+          <article className="k-tile">
+            <h2 className="k-tile-label">Members</h2>
+            <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {data?.members.map((m) => (
+                <li key={m.userId}>
+                  <span className="k-rowitem" style={{ cursor: 'default' }}>
+                    <span className="k-avatar">{initials(m.name)}</span>
+                    <span className="k-grow"><strong>{m.name}{m.you ? ' (you)' : ''}</strong><span className="k-muted">{m.email} · {m.lastStampAt ? `last stamp ${ago(m.lastStampAt)}` : 'no stamps yet'}</span></span>
+                    <span className={`k-badge${m.role === 'owner' ? ' k-badge--navy' : ''}`}>{m.role === 'owner' ? 'Owner' : 'Staff'}</span>
+                    {m.role === 'staff' && <button type="button" className="k-btn k-btn--sm" onClick={() => setOpen(open === m.userId ? null : m.userId)}>{open === m.userId ? 'Close' : 'Edit'}</button>}
+                  </span>
+                  {open === m.userId && <MemberEdit tid={tid} m={m} onRemoved={async () => { setOpen(null); await reload(); }} confirm={confirm.ask} />}
+                </li>
+              ))}
+            </ul>
+          </article>
+          <article className="k-tile">
+            <h2 className="k-tile-label">Invite someone</h2>
+            <p className="k-help">Make a single-use link for them. It works for 72 hours, and they choose their own password.</p>
+            <Field label="Who is it for (optional)"><input className="k-input" placeholder="Saturday staff" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
+            <span className="k-field"><span>Role</span><Seg label="Role" value="staff" onChange={() => undefined} options={[['staff', 'Staff']]} /><small className="k-help">Managers come later in the pilot.</small></span>
+            <span className="k-actions">
+              <button type="button" className="k-btn k-btn--lime" disabled={saver.busy} onClick={() => saver.run(async () => { const r = await api<{ inviteUrl: string }>('POST', `/api/t/${tid}/invites`, { label: label || undefined }); setInvite(r.inviteUrl); setLabel(''); }, 'Invite link ready. Send it to them; it is shown only once.')}>Make an invite link</button>
+              <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+            </span>
+            {invite && (
+              <span className="k-actions" style={{ flexWrap: 'nowrap' }}>
+                <input className="k-input" readOnly aria-label="Invite link" value={invite} onFocus={(e) => e.target.select()} />
+                <button type="button" className="k-btn" onClick={async () => { await navigator.clipboard.writeText(invite).catch(() => undefined); setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</button>
+              </span>
+            )}
+          </article>
+        </div>
+        <div className="k-stack-col">
+          <article className="k-tile">
+            <h2 className="k-tile-label">Who can do what</h2>
+            <table className="k-matrix">
+              <thead><tr><th scope="col"><span className="k-sr">Permission</span></th><th scope="col">Owner</th><th scope="col">Manager</th><th scope="col">Staff</th></tr></thead>
+              <tbody>
+                {[['Stamp and find customers', '✓', '–', '✓'], ['Give rewards', '✓', '–', 'per person'], ['Bonus stamps, revenue', '✓', '–', 'per person'], ['Card, messages, team', '✓', '–', '–'], ['Plan', '✓', '–', '–']].map(([a, ...r]) => (
+                  <tr key={a}><th scope="row">{a}</th>{r.map((x, i) => <td key={i}>{x}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="k-help">The Manager role is not in the pilot yet.</p>
+          </article>
+          <article className="k-tile">
+            <h2 className="k-tile-label">Stamps this month</h2>
+            {data?.members.map((m) => (
+              <span key={m.userId} className="k-hbar" style={{ gridTemplateColumns: 'minmax(80px,1fr) 3fr auto' }}><span>{m.name}</span><i style={{ width: `${Math.max(2, (m.stampsThisMonth / max) * 100)}%`, background: 'var(--k-lime)' }} /><strong>{m.stampsThisMonth}</strong></span>
+            ))}
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MemberEdit({ tid, m, onRemoved, confirm }: { tid: string; m: TeamMember; onRemoved: () => void; confirm: (t: string, b: string, a: string) => Promise<boolean> }) {
+  const [p, setP] = useState(m.permissions);
+  const saver = useSaver();
+  const set = (k: keyof typeof p, v: boolean) => {
+    const next = { ...p, [k]: v };
+    setP(next);
+    void saver.run(() => api('PUT', `/api/t/${tid}/staff/${m.userId}/permissions`, next), 'Saved.');
+  };
+  return (
+    <span className="k-subtile" style={{ background: 'var(--k-bg)', margin: '0 0 12px' }}>
+      <Switch label="Give rewards" checked={p.redeem} onChange={(v) => set('redeem', v)} />
+      <Switch label="Give bonus stamps" checked={p.bonus} onChange={(v) => set('bonus', v)} />
+      <Switch label="Sell passes" checked={p.sell} onChange={(v) => set('sell', v)} />
+      <Switch label="See revenue and reports" checked={p.reports} onChange={(v) => set('reports', v)} />
+      <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+      <button type="button" className="k-btn k-btn--danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
+        if (!(await confirm(`Remove ${m.name}?`, 'They can no longer sign in to your shop.', 'Remove from team'))) return;
+        await api('POST', `/api/t/${tid}/staff/${m.userId}/revoke`);
+        onRemoved();
+      }}>Remove from team</button>
+    </span>
+  );
+}
+
+// ================================================================== Locations
+interface Loc { id: string; name: string; address: string | null; lock_message: string | null; lat: number | null; lng: number | null; visits30: number }
+export function LocationsPage() {
+  const { tid, shopName, program } = useShop();
+  const { data, reload } = useApi<{ locations: Loc[] }>(`/api/t/${tid}/locations/stats`);
+  const [edits, setEdits] = useState<Record<string, { name: string; address: string; mapPoint: string; lockMessage: string }>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  const [geoErr, setGeoErr] = useState<string | null>(null);
+  const saver = useSaver();
+  const view = (l: Loc) => edits[l.id] ?? { name: l.name, address: l.address ?? '', mapPoint: l.lat != null ? `${l.lat}, ${l.lng}` : '', lockMessage: l.lock_message ?? '' };
+  const edit = (l: Loc, k: string, v: string) => setEdits((e) => ({ ...e, [l.id]: { ...view(l), [k]: v } }));
+  const dirty = Object.keys(edits).length > 0;
+  useEffect(() => {
+    if (data && !open && data.locations[0]) setOpen(data.locations[0].id);
+  }, [data, open]);
+  const preview = data?.locations[0] ? view(data.locations[0]).lockMessage || `Passing ${shopName}? Your card is ready.` : '';
+  return (
+    <section>
+      <Hero title="Locations" sub="One card works in all your shops. Phones can show it when a customer walks by." back={['/app/shop', 'Shop']} navy />
+      <div className="k-sidegrid">
+        <div className="k-stack-col">
+          {data?.locations.map((l, i) => {
+            const v = view(l);
+            return (
+              <article key={l.id} className="k-tile">
+                <span className="k-actions" style={{ flexWrap: 'nowrap' }}>
+                  <span className="k-avatar">{i + 1}</span>
+                  <span className="k-grow" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}><strong>{v.name}</strong><span className="k-help">{v.address || 'No address yet'}</span></span>
+                  <span className={`k-badge ${l.lat != null ? 'k-badge--lime' : 'k-badge--warn'}`}>{l.lat != null ? 'Lock screen on' : 'No map point'}</span>
+                  <button type="button" className="k-link" onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Close' : 'Open'}</button>
+                </span>
+                {open === l.id && (
+                  <>
+                    <span className="k-actions"><span className="k-badge">{l.visits30} visits, 30 days</span></span>
+                    <span className="k-grid2">
+                      <Field label="Name"><input className="k-input" maxLength={60} value={v.name} onChange={(e) => edit(l, 'name', e.target.value)} /></Field>
+                      <Field label="Address"><input className="k-input" placeholder="12 Market St" maxLength={160} value={v.address} onChange={(e) => edit(l, 'address', e.target.value)} /></Field>
+                    </span>
+                    <span className="k-field">
+                      <span>Map point</span>
+                      <span className="k-actions" style={{ flexWrap: 'nowrap' }}>
+                        <input className="k-input" aria-label="Map point" placeholder="53.3498, -6.2603" value={v.mapPoint} onChange={(e) => edit(l, 'mapPoint', e.target.value)} />
+                        <button type="button" className="k-btn" onClick={() => {
+                          setGeoErr(null);
+                          if (!navigator.geolocation) return setGeoErr('This browser cannot share its location.');
+                          navigator.geolocation.getCurrentPosition((p) => edit(l, 'mapPoint', `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)}`), () => setGeoErr('Location was not shared. Paste the point from Google Maps instead.'), { timeout: 8000 });
+                        }}><Icon name="pin" size={18} /> I am here</button>
+                      </span>
+                      <small className="k-help">Stand in the shop and tap I am here, or paste it from Google Maps.</small>
+                      {geoErr && <small className="k-err">{geoErr}</small>}
+                    </span>
+                    <Field label="Lock screen message" help="Shown near this shop when Wallet supports it. Leave it empty for an automatic one."><input className="k-input" maxLength={60} placeholder="Time for a coffee? We are right here." value={v.lockMessage} onChange={(e) => edit(l, 'lockMessage', e.target.value)} /></Field>
+                  </>
+                )}
+              </article>
+            );
+          })}
+          <span className="k-actions">
+            <button type="button" className="k-btn" onClick={() => saver.run(async () => { await api('POST', `/api/t/${tid}/locations`, { name: `Shop ${(data?.locations.length ?? 1) + 1}` }); await reload(); }, 'Location added.')}><Icon name="plus" size={18} /> Add a location</button>
+            <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={() => saver.run(async () => {
+              for (const [id, v] of Object.entries(edits)) await api('PUT', `/api/t/${tid}/locations/${id}`, v);
+              setEdits({});
+              await reload();
+            }, 'Saved. Wallet cards pick up the new places in a minute.')}>Save locations</button>
+            <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+          </span>
+        </div>
+        <aside className="k-stack-col k-sticky">
+          <article className="k-tile"><h2 className="k-tile-label">On the lock screen</h2><p className="k-help">What a phone can show nearby.</p></article>
+          <span className="k-phone"><span className="k-phone-screen k-lock" style={{ minHeight: 420 }}><span className="k-lock-time">9:41</span><span className="k-notif"><span className="k-seal" style={{ background: program!.revision!.design.stampColor }} /><span><b>{shopName}</b><p>{preview}</p></span></span></span></span>
+        </aside>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== Account
+export function AccountPage() {
+  const { me, setMe } = useSession();
+  const [cur, setCur] = useState('');
+  const [next, setNext] = useState('');
+  const saver = useSaver();
+  return (
+    <section>
+      <Hero title="Your account" sub={`Signed in as ${me?.user?.displayName} (${me?.user?.email}).`} back={['/app/shop', 'Shop']} navy />
+      <div className="k-bento">
+        <article className="k-tile k-span-6">
+          <h2 className="k-tile-label">Change your password</h2>
+          <p className="k-help">This signs you out on your other devices.</p>
+          <form className="k-stack-col" onSubmit={(e) => { e.preventDefault(); void saver.run(async () => { await api('POST', '/api/auth/password', { current: cur, next }); setCur(''); setNext(''); }, 'Password changed.'); }}>
+            <Field label="Current password"><input className="k-input" type="password" autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} /></Field>
+            <Field label="New password" help="At least 10 characters."><input className="k-input" type="password" autoComplete="new-password" required minLength={10} value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+            <span className="k-actions"><button type="submit" className="k-btn k-btn--dark" disabled={!cur || next.length < 10 || saver.busy}>Change password</button><Status text={saver.status?.text ?? null} error={saver.status?.error} /></span>
+          </form>
+        </article>
+        <article className="k-tile k-span-6">
+          <h2 className="k-tile-label">Where you are signed in</h2>
+          <p className="k-help">Changing your password signs out every other device.</p>
+          <span className="k-rowitem" style={{ cursor: 'default' }}><span className="k-grow"><strong>This device</strong><span className="k-muted">{navigator.userAgent.includes('Android') ? 'Android' : navigator.userAgent.includes('iPhone') ? 'iPhone' : 'Computer'}</span></span><span className="k-badge k-badge--lime">This device</span></span>
+          <button type="button" className="k-btn k-btn--danger" style={{ alignSelf: 'flex-start' }} onClick={async () => { await api('POST', '/api/auth/logout'); setMe({ user: null, shops: [] }); navigate('/'); }}>Sign out</button>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== Plan
+export function BillingPage() {
+  return (
+    <section>
+      <Hero title="Plan" sub="HuhPerks is free during the pilot. There is nothing to pay and no card to add." back={['/app/shop', 'Shop']} navy />
+      <div className="k-bento">
+        <article className="k-tile k-tile--mint k-span-12"><h2 className="k-num" style={{ fontSize: 'clamp(2rem,5vw,3.4rem)' }}>Free pilot</h2><p>Unlimited stamps and customers while the pilot runs. We will tell you well before anything changes.</p></article>
+        <article className="k-tile k-tile--navy k-span-12">
+          <h2 className="k-tile-label">What is in the pilot</h2>
+          <ul className="k-bullets k-two-col">
+            <li>Google Wallet card (simulated until the issuer is verified)</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Message drafts and automatic messages (sending arrives with Wallet live mode)</li><li>Numbers on visits and who came back</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+  );
+}

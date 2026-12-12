@@ -204,3 +204,65 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await page.getByRole('group', { name: 'Format' }).getByRole('button', { name: 'Table tent' }).click();
   await expect(page.getByRole('figure', { name: 'Poster preview' })).toHaveClass(/k-poster--tent/);
 });
+
+test('Numbers: period in the URL, KPIs, weekly bars, segment links', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 4 }, { name: 'Tom', visits: 1 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/numbers');
+  await expect(page.getByRole('heading', { name: 'Your numbers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New regulars' }).locator('..')).toContainText('1');
+  await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' }).click();
+  await expect(page).toHaveURL(/days=7/);
+  await expect(page.getByText('5 in 7 days')).toBeVisible();
+  await page.getByRole('link', { name: /Regulars\s*1/ }).click();
+  await expect(page).toHaveURL(/status=regular/);
+});
+
+test('Shop hub and every sub-page: details save, reviews, station, friends, team invite + permissions + remove, locations, account, plan', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/shop');
+  await page.getByRole('link', { name: /Shop details/ }).click();
+  await page.getByLabel('Address').fill('12 Market Street, Ennis');
+  await page.getByRole('button', { name: 'More: Average spend per visit in euro' }).click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('/app/shop');
+  await expect(page.getByRole('link', { name: /Shop details/ })).toContainText('12 Market Street, Ennis');
+  await page.getByRole('link', { name: /Reviews/ }).click();
+  await expect(page.getByText(/No reviews yet/).first()).toBeVisible();
+  await page.getByRole('switch', { name: 'Ask happy customers for a Google review' }).click();
+  await page.getByPlaceholder('https://g.page/r/…').fill('https://g.page/r/example');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('/app/station');
+  await expect(page.getByRole('button', { name: /Use this device/ })).toBeDisabled();
+  await page.goto('/app/friends');
+  await page.getByRole('button', { name: 'More: Extra stamps each' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('/app/team');
+  await page.getByRole('button', { name: 'Make an invite link' }).click();
+  const link = await page.getByLabel('Invite link').inputValue();
+  expect(link).toMatch(/\/invite#/);
+  // a staff member accepts, then the owner edits and removes them
+  const tok = link.split('#')[1]!;
+  const r = await fetch(`${new URL(link).origin}/api/auth/invite/${tok}/accept`, { method: 'POST', headers: { origin: new URL(link).origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: `staff-${Date.now()}@example.test`, password: 'staff-password-1', displayName: 'Aoife' }) });
+  expect(r.status).toBe(200);
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('switch', { name: 'Give bonus stamps' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove from team' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove from team' }).click();
+  await expect(page.getByText('Aoife', { exact: true })).toHaveCount(0);
+  await page.goto('/app/locations');
+  await page.getByLabel('Map point').fill('53.35, -6.26');
+  await page.getByLabel('Lock screen message').fill('Coffee time? We are right here.');
+  await page.getByRole('button', { name: 'Save locations' }).click();
+  await expect(page.getByText('Saved. Wallet cards pick up the new places in a minute.')).toBeVisible();
+  await expect(page.getByText('Lock screen on')).toBeVisible();
+  await page.goto('/app/account');
+  await expect(page.getByRole('button', { name: 'Change password' })).toBeDisabled();
+  await page.goto('/app/billing');
+  await expect(page.getByRole('heading', { name: 'Free pilot' })).toBeVisible();
+});

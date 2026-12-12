@@ -10,8 +10,8 @@ Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signe
 - [x] Customers list + detail — e2e "Customers"
 - [x] Messages (drafts only; sending off until Wallet live mode) — e2e "Messages"
 - [x] Card hub + designer (8 kinds, all parts) + What they earn + When it is full + Join page + Posters — e2e: one per kind (8) + parts + sub-pages
-- [ ] Numbers
-- [ ] Shop hub + Shop details, Reviews, Counter tablet, Bring a friend, Team, Locations, Account, Plan
+- [x] Numbers — e2e "Numbers"
+- [x] Shop hub + Shop details, Reviews, Counter tablet, Bring a friend, Team, Locations, Account, Plan — e2e "Shop hub and every sub-page"
 - [ ] Public join / card pages in the shop's design
 - [ ] Signed-out onboarding wizard (12 steps per kind)
 - [ ] Arcade landing (prototype port)

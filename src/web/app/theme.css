@@ -555,3 +555,23 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 }
 .k-app small { color: inherit; }
 .k-field > .k-stepper, .k-field > .k-seg { align-self: flex-start; }
+
+/* ------------------------------------------------------------------ Numbers + Shop */
+.k-kpi { min-height: 200px; justify-content: space-between; }
+.k-shophub { display: grid; gap: var(--k-gap); grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.k-shophub .k-tile { min-height: 200px; }
+.k-sh-details { grid-column: span 2; min-height: 224px !important; justify-content: space-between; }
+.k-sh-details .k-coin { width: 220px; height: 220px; right: -40px; bottom: -60px; }
+.k-sh-name { font-size: clamp(2rem, 4vw, 3rem); font-weight: 900; letter-spacing: -0.04em; position: relative; z-index: 1; max-width: 70%; overflow-wrap: anywhere; }
+.k-sh-details .k-tile-sub { position: relative; z-index: 1; max-width: 60%; }
+.k-sh-wide { grid-column: span 2; min-height: 120px !important; }
+@media (max-width: 900px) { .k-shophub { grid-template-columns: repeat(2, minmax(0, 1fr)); } .k-sh-details, .k-sh-wide { grid-column: span 2; } }
+@media (max-width: 420px) { .k-shophub .k-tile { min-height: 150px; padding: 16px; } }
+.k-matrix { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.k-matrix th, .k-matrix td { padding: 10px 6px; border-bottom: 1px solid var(--k-line); text-align: center; }
+.k-matrix th[scope='row'] { text-align: left; font-weight: 700; }
+.k-matrix thead th { font-weight: 800; }
+.k-two-col { columns: 2; column-gap: 32px; display: block; }
+.k-two-col li { break-inside: avoid; margin-bottom: 8px; }
+@media (max-width: 640px) { .k-two-col { columns: 1; } }
+@media (max-width: 640px) { .k-bento > .k-kpi { grid-column: span 6 !important; min-height: 150px; padding: 16px; } .k-kpi .k-num { font-size: 2.2rem; } }
