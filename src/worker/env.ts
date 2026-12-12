@@ -18,6 +18,8 @@ export interface Env {
   /** Override for tests only. */
   GOOGLE_WALLET_API_BASE?: string;
   GOOGLE_OAUTH_TOKEN_URL?: string;
+  /** Non-production: comma-separated shop ids whose full card uses the animated GIF hero (device test). */
+  WALLET_HERO_MOTION_TENANTS?: string;
   /** "true" allows new owner sign-ups. Staging: true. Production: off until approved. */
   SIGNUP_ENABLED?: string;
   /** native (default) | clerk. See src/worker/auth/adapter.ts and docs/AUTH.md. */
