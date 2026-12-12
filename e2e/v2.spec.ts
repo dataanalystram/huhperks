@@ -27,6 +27,21 @@ test('Today: greeting, join QR share, in today, 7 days, card, stamp shortcut', a
   expect(errors).toEqual([]);
 });
 
+test('App skip link: first Tab on /app focuses it, it shows on screen and moves focus to main', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'keyboard check on desktop');
+  const s = await seedShop({ customers: [] });
+  await signIn(context, s.api);
+  await page.goto('/app');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  const top = await skip.evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
+});
+
 test('Stamp: find, +1, +3, regular banner, reward ready, give reward, undo', async ({ page, context }) => {
   const s = await seedShop({ customers: [{ name: 'Aoife', visits: 2 }] });
   await signIn(context, s.api);

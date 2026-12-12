@@ -14,7 +14,7 @@
   --k-bg: #e8ece3;
   --k-ink: #111111;
   --k-ink-2: #4b5248;
-  --k-ink-3: #6d7469;
+  --k-ink-3: #5c6358;
   --k-paper: #ffffff;
   --k-lime: #c6f135;
   --k-lime-ink: #111111;
@@ -50,7 +50,7 @@
 .k-app h1, .k-app h2, .k-app h3 { font-family: var(--k-font); color: inherit; letter-spacing: -0.03em; line-height: 1.05; }
 :where(.k-app) a { color: inherit; }
 .k-app :focus-visible { outline: 3px solid var(--k-focus); outline-offset: 3px; border-radius: 10px; }
-:where(.k-app) button { font: inherit; color: inherit; }
+:where(.k-app) :where(button:not(.astryx-button)) { font: inherit; color: inherit; }
 .k-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ------------------------------------------------------------------ shell */
@@ -135,9 +135,9 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-field > span, .k-label { font-weight: 800; font-size: 0.95rem; }
 .k-help { font-size: 0.88rem; color: var(--k-ink-3); }
 .k-tile--dark .k-help, .k-tile--navy .k-help { color: rgba(255, 255, 255, 0.7); }
-.k-input, .k-select, .k-textarea { width: 100%; min-height: 48px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-line-strong); background: var(--k-paper); color: var(--k-ink); font: inherit; padding: 10px 14px; }
+.k-input, .k-select, .k-textarea { width: 100%; min-height: 48px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-field-edge, rgba(17, 17, 17, 0.56)); background: var(--k-paper); color: var(--k-ink); font: inherit; padding: 10px 14px; }
 .k-textarea { min-height: 104px; resize: vertical; line-height: 1.45; }
-.k-input:focus, .k-select:focus, .k-textarea:focus { outline: 3px solid color-mix(in srgb, var(--k-lime) 80%, #000 0%); outline-offset: 0; border-color: var(--k-ink); }
+.k-input:focus, .k-select:focus, .k-textarea:focus { outline: 3px solid var(--k-focus); outline-offset: 1px; border-color: var(--k-ink); }
 .k-affix { display: flex; align-items: stretch; border: 1px solid var(--k-line-strong); border-radius: var(--k-radius-sm); background: var(--k-paper); overflow: hidden; }
 .k-affix > span { display: grid; place-items: center; padding: 0 12px; color: var(--k-ink-3); background: rgba(17, 17, 17, 0.04); font-weight: 700; }
 .k-affix .k-input { border: 0; border-radius: 0; }
@@ -148,7 +148,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 /* option buttons (stacked, grid) */
 .k-options { display: grid; gap: 8px; }
 .k-options--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.k-option { text-align: left; min-height: 52px; padding: 12px 16px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-line-strong); background: var(--k-paper); font-weight: 700; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
+.k-option { text-align: left; text-wrap: balance; min-height: 52px; padding: 12px 16px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-line-strong); background: var(--k-paper); font-weight: 700; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
 .k-option small { font-weight: 500; opacity: 0.75; }
 .k-option[aria-pressed='true'], .k-option[aria-checked='true'] { background: var(--k-dark); color: #fff; border-color: var(--k-dark); }
 .k-option--navy[aria-pressed='true'], .k-option--navy[aria-checked='true'] { background: var(--k-navy); border-color: var(--k-navy); }
@@ -238,8 +238,9 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-pass-art svg, .k-pass-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .k-pass-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
 .k-pass-head strong { font-size: 1.05rem; font-weight: 800; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.k-pass-kv { text-align: right; line-height: 1.1; }
-.k-pass-kv small { display: block; font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; font-weight: 800; }
+.k-pass-kv { text-align: right; line-height: 1.1; background: var(--pass-bg); padding: 4px 6px; border-radius: 8px; }
+.k-pass-kv small { display: block; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 800; text-shadow: 0 0 2px var(--pass-bg), 0 0 6px var(--pass-bg), 0 0 10px var(--pass-bg); }
+.k-pass-kv b { text-shadow: 0 0 6px var(--pass-bg), 0 0 12px var(--pass-bg); }
 .k-pass-kv b { font-size: 1.25rem; font-weight: 800; }
 .k-seal { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--pass-stamp); color: var(--pass-stamp-ink); flex: none; overflow: hidden; }
 .k-seal img { width: 100%; height: 100%; object-fit: cover; }
@@ -253,14 +254,14 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-slot .k-giftdot { position: absolute; top: -4px; right: -4px; width: 18px; height: 18px; border-radius: 50%; background: #fff; color: #111; display: grid; place-items: center; }
 .k-slot .k-giftdot svg { width: 12px; height: 12px; }
 .k-pass-block { padding: 6px 16px 14px; display: flex; flex-direction: column; gap: 4px; }
-.k-pass-block small { font-size: 0.62rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; font-weight: 800; }
+.k-pass-block small { font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; font-weight: 800; }
 .k-pass-block b { font-size: 1.6rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
 .k-pass-block span { opacity: 0.85; font-size: 0.9rem; }
 .k-bar { height: 8px; border-radius: 99px; background: color-mix(in srgb, var(--pass-ink) 20%, transparent); overflow: hidden; margin-top: 6px; }
 .k-bar i { display: block; height: 100%; background: var(--pass-stamp); border-radius: 99px; }
 .k-pass-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 8px 16px 12px; }
 .k-pass-fields div { min-width: 0; }
-.k-pass-fields small { display: block; font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.72; font-weight: 800; }
+.k-pass-fields small { display: block; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-pass-fields b { display: block; font-size: 0.86rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-pass-code { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 16px 16px; }
 .k-pass-code .k-qrbox { background: #fff; padding: 8px; border-radius: 10px; line-height: 0; }
@@ -459,7 +460,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-msg { display: grid; gap: var(--k-gap); grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); grid-template-areas: 'compose preview' 'autos autos' 'sent sent'; }
 .k-msg-compose { grid-area: compose; gap: 16px; }
 .k-msg-h { font-size: clamp(2rem, 4vw, 3.2rem); font-weight: 900; max-width: 14ch; }
-.k-msg-text { min-height: 140px; background: #1d1d1d; color: #fff; border-color: #3a3a3a; font-size: 1.1rem; }
+.k-msg-text { min-height: 140px; background: #1d1d1d; color: #fff; border-color: #8a8a8a; font-size: 1.1rem; }
 .k-msg-compose .k-link { color: #fff; }
 .k-msg-compose .k-link[disabled] { opacity: 0.4; cursor: not-allowed; }
 .k-msg-compose .k-help { color: rgba(255, 255, 255, 0.7); }
@@ -588,3 +589,8 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-public .k-form a { color: #111; }
 .k-public-in > h1, .k-public-in > p, .k-public-in > section h2, .k-public-in .k-dl dt, .k-public-in .k-dl dd, .k-public-in > .k-actions strong, .k-public .k-foot { color: var(--shop-ink, #fff); }
 .k-public .k-form { color: #111; }
+
+.k-wheel li[data-far] { visibility: hidden; }
+.k-app [tabindex='-1']:focus:not(:focus-visible), .k-app h1[tabindex='-1']:focus { outline: none; }
+/* Pass labels inherit the pass ink (Astryx gives bare <small> a grey that fails contrast on dark cards). */
+.k-pass small, .k-gpass small, .k-minicard small { color: inherit; }
