@@ -10,12 +10,12 @@ import { A, navigate, useTitle } from '../lib/router';
 import { api, newKey } from '../lib/api';
 import { useSession } from '../lib/session';
 import { AuthPanel } from '../components/AuthPanel';
-import { Pass, Seal } from './pass';
+import { Glyph, Pass, Seal } from './pass';
 import { Icon, Options } from './ui';
 import { KindPicker, PartEditor } from './pages/Card';
 import { kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
-import { KIND_META, PARTS, PLACES, placeById, type PartId } from '../../shared/card-model';
-import { PRESETS, parseDesign, type CardDesign } from '../../shared/schemas/design';
+import { KIND_META, PARTS, PLACES, SEGMENTS, placeById, type PartId } from '../../shared/card-model';
+import { PRESETS, inkOn, parseDesign, type CardDesign } from '../../shared/schemas/design';
 import type { ProgramKind } from '../../shared/schemas/programs';
 
 const KEY = 'huhperks.wizard.v2';
@@ -47,7 +47,8 @@ function kindSteps(kind: ProgramKind): PartId[] {
   return PARTS[kind].filter((x) => !['kind', 'colours', 'background', 'stamp', 'name'].includes(x));
 }
 function steps(kind: ProgramKind): string[] {
-  return ['kind', 'place', 'name', 'goal', ...kindSteps(kind), 'look', 'where', 'message', 'designing', 'save'];
+  // Template first (the prototype's 01 Template), then the kind of card, then the rest
+  return ['place', 'kind', 'name', 'goal', ...kindSteps(kind), 'look', 'where', 'message', 'designing', 'save'];
 }
 
 function walkMessages(d: WDraft): [string, string][] {
@@ -73,11 +74,15 @@ export function Wizard({ step }: { step: string }) {
     return () => clearTimeout(t);
   }, [d]);
   const list = steps(d.kind);
-  const cur = list.includes(step) ? step : 'kind';
+  const cur = list.includes(step) ? step : 'place';
   const i = list.indexOf(cur);
   const go = (s: string) => navigate(`/create/${s}`);
   const next = () => go(list[i + 1]!);
   const back = () => (i === 0 ? navigate('/') : go(list[i - 1]!));
+  const { me } = useSession();
+  const user = Boolean(me?.user && me.shops.length);
+  // Save & exit: the draft is already in this browser (debounced above); write it now and leave.
+  const exit = () => { if (!saved.current) localStorage.setItem(KEY, JSON.stringify(d)); navigate(user ? '/app' : '/'); };
   const set = (fn: (x: CardDraft) => CardDraft) => setD((x) => ({ ...x, ...fn(structuredClone(x)) }));
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), [cur]);
@@ -102,17 +107,17 @@ export function Wizard({ step }: { step: string }) {
             const pr = PRESETS.find((z) => z.id === (k === 'stamps' || k === 'spin' ? p.preset : KIND_META[k].preset))!;
             return { ...y, config: kindDefaults(k, x.placeType), design: { ...presetDesign(k, x.design), cardColor: pr.card, stampColor: pr.stamp } };
           });
-          go('place');
+          go('name');
         }}
-        footer={<p className="k-help">Already have a card with us? <A href="/signin">Sign in</A></p>}
       />
     );
   } else if (cur === 'place') {
     body = (
       <>
-        <h1 ref={heading} tabIndex={-1}>What kind of place do you run?</h1>
-        <p className="k-wiz-sub">Your card changes to match.</p>
-        <PlaceWheel value={d.placeType ?? 'barber'} onChange={(id) => setD((x) => applyPlace(x, id))} />
+        <h1 ref={heading} tabIndex={-1}>Made for your kind of shop.</h1>
+        <p className="k-wiz-sub">Pick the one closest to yours. Your card, reward and colours start from it, and you can change any of them.</p>
+        <TemplateGallery value={d.placeType ?? null} onPick={(id) => { setD((x) => applyPlace(x, id)); go('kind'); }} />
+        <p className="k-help">Already have a card with us? <A href="/signin">Sign in</A></p>
       </>
     );
   } else if (cur === 'name') {
@@ -184,9 +189,10 @@ export function Wizard({ step }: { step: string }) {
             {list.map((s, j) => <i key={s} data-on={j <= i} />)}
           </span>
           <span className="k-help">{i + 1} / {list.length}</span>
+          <button type="button" className="k-btn k-btn--sm k-wiz-exit" onClick={exit} aria-label={user ? 'Save and go to your dashboard' : 'Save and go to the home page'}><Icon name="home" size={16} /> Save &amp; exit</button>
         </span>
         {body}
-        {!['kind', 'designing', 'save'].includes(cur) && (
+        {!['place', 'kind', 'designing', 'save'].includes(cur) && (
           <span className="k-actions">
             <button type="button" className="k-btn k-btn--lime" disabled={!canNext} onClick={next}>
               {cur === 'message' ? 'Make my card' : cur === 'where' && !d.address.trim() ? 'Skip this' : 'Next'} <Icon name="next" size={18} />
@@ -194,7 +200,7 @@ export function Wizard({ step }: { step: string }) {
           </span>
         )}
       </section>
-      {cur !== 'kind' && (
+      {cur !== 'kind' && cur !== 'place' && (
         <aside className="k-wiz-side" aria-label="Your card">
           {lock ? (
             <>
@@ -213,29 +219,33 @@ export function Wizard({ step }: { step: string }) {
   );
 }
 
-function PlaceWheel({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const idx = Math.max(0, PLACES.findIndex((p) => p.id === value));
-  const ref = useRef<HTMLDivElement>(null);
+/** 01 Template (ported from the chatgpt/ prototype's template gallery): filter chips + a scrollable grid of shop types. */
+function TemplateGallery({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
+  const [seg, setSeg] = useState<string>('all');
+  const shown = PLACES.filter((p) => seg === 'all' || p.group === seg);
   return (
-    <div
-      ref={ref}
-      className="k-wheel"
-      role="listbox"
-      aria-label="Kinds of place"
-      tabIndex={0}
-      aria-activedescendant={`place-${PLACES[idx]!.id}`}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); onChange(PLACES[(idx + 1) % PLACES.length]!.id); }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); onChange(PLACES[(idx - 1 + PLACES.length) % PLACES.length]!.id); }
-      }}
-      onWheel={(e) => { if (Math.abs(e.deltaY) > 20) onChange(PLACES[(idx + (e.deltaY > 0 ? 1 : -1) + PLACES.length) % PLACES.length]!.id); }}
-    >
-      <ul style={{ transform: `translateY(${-26 - idx * 52}px)` }}>
-        {PLACES.map((p) => (
-          <li key={p.id} id={`place-${p.id}`} role="option" aria-selected={p.id === value} data-far={Math.abs(PLACES.indexOf(p) - idx) > 2 || undefined} onClick={() => onChange(p.id)}>{p.label}</li>
+    <>
+      <span className="k-chips" role="group" aria-label="Kinds of shop">
+        {SEGMENTS.map(([id, label]) => (
+          <button key={id} type="button" className="k-chip" aria-pressed={seg === id} onClick={() => setSeg(id)}>{label}</button>
         ))}
+      </span>
+      <ul className="k-tpl-grid" aria-label="Templates">
+        {shown.map((p) => {
+          const pr = PRESETS.find((x) => x.id === p.preset)!;
+          return (
+            <li key={p.id}>
+              <button type="button" className="k-tpl" data-testid={`tpl-${p.id}`} aria-pressed={value === p.id} onClick={() => onPick(p.id)} style={{ background: pr.card, color: inkOn(pr.card) }}>
+                <span className="k-tpl-icon" style={{ background: pr.stamp, color: inkOn(pr.stamp) }}><Glyph s={p.symbol} /></span>
+                <strong>{p.label}</strong>
+                <small>{p.hint}</small>
+                <span className="k-tpl-row" aria-hidden="true">{Array.from({ length: 5 }, (_, k) => <i key={k} style={{ background: k < 3 ? pr.stamp : 'transparent', borderColor: pr.stamp }} />)}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-    </div>
+    </>
   );
 }
 
