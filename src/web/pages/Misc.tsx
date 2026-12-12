@@ -9,25 +9,25 @@ import { AuthPanel } from '../components/AuthPanel';
 import { api, type Me } from '../lib/api';
 import { navigate, useLocation, useTitle } from '../lib/router';
 import { useSession } from '../lib/session';
-import { loadDraft } from '../lib/draft';
 
-const SAFE_NEXT = /^\/(create(\/[a-z]+)?|dashboard(\/[a-z-]+)?|staff)$/;
+const SAFE_NEXT = /^\/(create(\/[a-z_]+)?|app(\/[a-z-]+)*)$/;
+const hasWizardDraft = () => { try { return Boolean(localStorage.getItem('huhperks.wizard.v2')); } catch { return false; } };
 
 export function SignInPage() {
   useTitle('Sign in');
   const { search } = useLocation();
   const next = search.get('next') ?? '';
-  const draft = loadDraft();
+  const draft = hasWizardDraft();
   const go = (me: Me) => {
     if (SAFE_NEXT.test(next)) return navigate(next, { replace: true });
-    if (me.shops.some((s) => s.role === 'owner')) return navigate('/dashboard', { replace: true });
-    if (me.shops.length) return navigate('/staff', { replace: true });
-    navigate(draft ? '/create/launch' : '/create', { replace: true });
+    if (me.shops.some((s) => s.role === 'owner')) return navigate('/app', { replace: true });
+    if (me.shops.length) return navigate('/app/stamp', { replace: true });
+    navigate(draft ? '/create/save' : '/create', { replace: true });
   };
   return (
     <Page narrow>
       <Heading level={1}>Sign in</Heading>
-      {draft && <Banner status="info" title="Your card draft is safe" description={`"${draft.program.shopName}" is saved on this device. We'll bring you back to it.`} />}
+      {draft && <Banner status="info" title="Your card draft is safe" description="It is saved on this device. We'll bring you back to it." />}
       <AuthPanel initialMode="signin" onDone={go} />
     </Page>
   );
@@ -51,7 +51,7 @@ export function InvitePage({ token }: { token: string }) {
       await refresh();
       void r;
       history.replaceState(null, '', '/invite');
-      navigate('/staff', { replace: true });
+      navigate('/app/stamp', { replace: true });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -86,7 +86,7 @@ export function InvitePage({ token }: { token: string }) {
           <TextInput label="Password" type="password" description="At least 10 characters." value={password} onChange={setPassword} isRequired autoComplete="new-password" />
           <Button type="submit" label="Create staff account" variant="primary" />
           <Text size="sm" color="secondary">
-            Already have a HuhPerks account? <a className="hp-nowrap" href={`/signin?next=/staff`}>Sign in first</a>, then open this link again.
+            Already have a HuhPerks account? <a className="hp-nowrap" href={`/signin?next=/app/stamp`}>Sign in first</a>, then open this link again.
           </Text>
         </form>
       )}
