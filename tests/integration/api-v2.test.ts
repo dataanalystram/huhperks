@@ -256,7 +256,8 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'new', message: 'Welcome back soon!', send: true });
     expect(r.status).toBe(201);
     expect(r.json.status).toBe('sent');
-    const objMsgs = async (id: string) => JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(id).first<{ body_json: string }>())!.body_json).messages ?? [];
+    // campaign messages only (each saved pass also carries its one-time welcome note, id welcome_<member>)
+    const objMsgs = async (id: string) => (JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(id).first<{ body_json: string }>())!.body_json).messages ?? []).filter((m: { id: string }) => !m.id.startsWith('welcome_'));
     expect(await objMsgs(cards[1]!.objectId)).toHaveLength(1);
     expect(await objMsgs(cards[0]!.objectId)).toHaveLength(0);
     expect(await classMsgs(o.tid)).toHaveLength(0);
@@ -273,6 +274,19 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     expect(types).toEqual(['notify', 'notify', 'notify', 'text']);
     // the class keeps the newest MAX_MESSAGES (3) messages, which the details template shows
     expect((await classMsgs(o.tid)).map((m) => m.messageType)).toEqual(['TEXT_AND_NOTIFY', 'TEXT_AND_NOTIFY', 'TEXT']);
+  });
+
+  it('a scheduled message can be cancelled before it goes; the cron then sends nothing; a sent one cannot be cancelled', async () => {
+    const { o } = await shopWithPasses(1);
+    const later = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Not this one', sendAt: Date.now() + 3600_000, send: true });
+    expect(later.json.status).toBe('scheduled');
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${later.json.id}/cancel`, {})).status).toBe(200);
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${later.json.id}/cancel`, {})).status).toBe(404);
+    const { runMaintenance } = await import('../../src/worker/index');
+    await runMaintenance(env as never, Date.now() + 2 * 3600_000);
+    expect(await classMsgs(o.tid)).toHaveLength(0);
+    const now = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Sent one', send: true });
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${now.json.id}/cancel`, {})).status).toBe(404);
   });
 
   it('quiet hours: no alert; later sends are scheduled and the cron sends them', async () => {

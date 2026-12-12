@@ -10,7 +10,7 @@ import fs from 'node:fs';
 
 const BASE = process.env.STAGING_URL ?? 'https://huhperks-staging.somarajuramprasadie.workers.dev';
 const TT = 'XXXX.DUMMY.TOKEN.XXXX'; // Cloudflare's always-pass Turnstile TEST key is configured on staging
-const rnd = () => Math.random().toString(36).slice(2, 10);
+const rnd = () => crypto.randomUUID().replace(/-/g, '').slice(0, 8);
 let cookie = '';
 async function call(method, path, body, extra = {}, keep = true) {
   const r = await fetch(BASE + path, { method, headers: { origin: BASE, 'content-type': 'application/json', ...(cookie && keep ? { cookie } : {}), ...extra }, body: body ? JSON.stringify(body) : undefined });

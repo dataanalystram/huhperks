@@ -184,7 +184,7 @@ describe('Google Wallet adapter', () => {
     const body = provider(fetch).classBody({ ...program, wallet: { ...rich, reviewUrl: null, heroImageUrl: null, locations: [] } }) as any;
     expect(body.linksModuleData.uris.map((u: any) => u.id)).not.toContain('review');
     expect(body.heroImage).toBeNull(); // PATCH clears an old hero
-    expect(body.merchantLocations).toBeUndefined();
+    expect(body.merchantLocations).toBeNull(); // PATCH clears Google's old list when the shop has no locations (W6)
   });
 
   it('addMessage on a class: reads, then POSTs addMessage with TEXT_AND_NOTIFY', async () => {
@@ -219,6 +219,17 @@ describe('Google Wallet adapter', () => {
     await p.addMessage({ type: 'class', id: p.classId('ten_a', 'prg_abc-123') }, { id: 'new', header: 'H', body: 'B', notify: false });
     const patch = calls.find((x) => x.method === 'PATCH')!;
     expect((patch.body as any).messages.map((m: any) => m.id)).toEqual(['m8', 'm9']);
+    // Google refuses a class PATCH without reviewStatus (400 seen on staging, 12 Dec 2026)
+    expect((patch.body as any).reviewStatus).toBe('UNDER_REVIEW');
+  });
+
+  it('object message trim sends messages only (no class-only fields)', async () => {
+    const ten = Array.from({ length: 4 }, (_, i) => ({ id: `m${i}` }));
+    const { f, calls } = fakeFetch((c) => (c.method === 'GET' ? Response.json({ messages: ten }) : new Response('{}')));
+    const p = provider(f);
+    await p.addMessage({ type: 'object', id: p.objectId('ten_a', 'mbr_xyz') }, { id: 'new', header: 'H', body: 'B', notify: false });
+    const patch = calls.find((x) => x.method === 'PATCH')!;
+    expect(Object.keys(patch.body as any)).toEqual(['messages']);
   });
 
   it('notification quota: falls back to TEXT and says so', async () => {
@@ -242,6 +253,14 @@ describe('Google Wallet adapter', () => {
     expect(r).toMatchObject({ ok: false, retryable: false });
     expect(r.detail).toContain('Invalid image url');
     expect(r.detail).not.toContain('ya29');
+  });
+  it('motion test: only a listed shop with a full card gets the GIF hero; everyone else keeps the static PNG', () => {
+    const barber = { ...program, stampsRequired: 8, wallet: { kind: 'stamps', cardName: null, cardColor: '#1B2A41', stampColor: '#E9B44C', symbol: 'scissors', fallbackLogoUrl: 'https://perks.test/l.png', heroImageUrl: null, website: null, reviewUrl: null, address: null, hours: null, locations: [] } };
+    const listed = new GoogleWalletProvider({ issuerId: '3388000000022222222', saEmail: 'm@test.iam.gserviceaccount.com', saKey: priv, envTag: 'stg', origin: 'https://perks.test', motionTenants: ['ten_a'] });
+    const other = new GoogleWalletProvider({ issuerId: '3388000000022222222', saEmail: 'm@test.iam.gserviceaccount.com', saKey: priv, envTag: 'stg', origin: 'https://perks.test' });
+    expect((listed.objectBody(barber, member(8, 8)) as any).heroImage.sourceUri.uri).toMatch(/\/huhperks-full-motion\.gif$/);
+    expect((listed.objectBody(barber, member(7, 7)) as any).heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-07\.png$/);
+    expect((other.objectBody(barber, member(8, 8)) as any).heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-08\.png$/);
   });
 });
 
