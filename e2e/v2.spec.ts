@@ -1,0 +1,399 @@
+/** v2 app click-through, tab by tab (synthetic data; simulated Wallet). */
+import { expect, test } from '@playwright/test';
+import { resetLocal } from './reset';
+import { stubTurnstile } from './turnstile-stub';
+import { BASE, seedShop, signIn } from './v2-seed';
+
+test.describe.configure({ timeout: 120_000 });
+test.beforeEach(async ({ context }) => {
+  resetLocal();
+  await stubTurnstile(context);
+});
+
+test('Today: greeting, join QR share, in today, 7 days, card, stamp shortcut', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 2 }] });
+  await signIn(context, s.api);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/app');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E Milk Bar');
+  await expect(page.getByRole('link', { name: /1 in today\. See who/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /2 visits in the last seven days/ })).toBeVisible();
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
+  await page.getByRole('button', { name: 'Share it', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
+  await page.getByRole('link', { name: 'Stamp a card' }).last().click();
+  await expect(page).toHaveURL(/\/app\/stamp$/);
+  expect(errors).toEqual([]);
+});
+
+test('App skip link: first Tab on /app focuses it, it shows on screen and moves focus to main', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'keyboard check on desktop');
+  const s = await seedShop({ customers: [] });
+  await signIn(context, s.api);
+  await page.goto('/app');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  const top = await skip.evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(0);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
+});
+
+test('Stamp: find, +1, +3, regular banner, reward ready, give reward, undo', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Aoife', visits: 2 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/stamp');
+  await page.getByRole('searchbox', { name: 'Search customers' }).fill('Aoi');
+  await page.getByRole('button', { name: /^Aoife, 2 of 8 stamps/ }).click();
+  await expect(page.getByRole('heading', { name: 'Aoife' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give a stamp' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Aoife got a stamp.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give 3 stamps' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /Fourth visit! Aoife is now a regular\./ })).toBeVisible();
+  await page.getByRole('button', { name: 'Give 2 stamps' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'The reward is ready' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo the last stamp' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Undo stamp' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Stamp undone.' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give 2 stamps' }).click();
+  await page.getByRole('button', { name: 'Give the reward' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Aoife got a free coffee.' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Their card' })).toContainText('0/8');
+});
+
+test('Stamp: cooldown asks "Stamp again"', async ({ page, context }) => {
+  const s = await seedShop({ config: { earn: { cooldownHours: 4 } }, customers: [{ name: 'Cian', visits: 1 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/stamp');
+  await page.getByRole('button', { name: /^Cian/ }).click();
+  await page.getByRole('button', { name: 'Give a stamp' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /inside your 4-hour wait/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Stamp again' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Cian got a stamp.' })).toBeVisible();
+});
+
+test('Customers: counts, filters in the URL, search, detail with stamps and delete', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 4 }, { name: 'Tom', visits: 1 }, { name: 'Maya', visits: 0 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/customers');
+  await expect(page.getByRole('heading', { name: '3 customers' })).toBeVisible();
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /Regulars/ }).click();
+  await expect(page).toHaveURL(/status=regular/);
+  await expect(page.getByRole('link', { name: /Lena/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Tom/ })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /Everyone/ }).click();
+  await page.getByLabel('Find a customer by name or card number').fill('zzz');
+  await expect(page.getByText('No one by that name.')).toBeVisible();
+  await page.getByLabel('Find a customer by name or card number').fill('Tom');
+  await page.getByRole('link', { name: /Tom/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give 2 stamps' }).click();
+  await expect(page.getByRole('group', { name: 'Their card' })).toContainText('3/8');
+  await expect(page.getByText('Got 2 stamps at once')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete this card' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete this card' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete the card' }).click();
+  await expect(page).toHaveURL(/\/app\/customers$/);
+  await expect(page.getByRole('heading', { name: '2 customers' })).toBeVisible();
+});
+
+test('Messages: audience counts, template, offer, notification length counter, schedule, save draft, automations', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 1 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/campaigns');
+  await expect(page.getByRole('button', { name: 'Send to 1 person' })).toBeDisabled();
+  await page.getByRole('group', { name: 'Who gets it' }).getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('group', { name: 'Who gets it' }).getByRole('button', { name: /Birthday this month/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Rainy day' }).click();
+  await expect(page.getByLabel('Lock screen preview')).toContainText('Grey out there?');
+  await page.getByRole('button', { name: 'Add an offer' }).click();
+  await expect(page.getByLabel('Lock screen preview')).toContainText('20% off');
+  // Google's notification limit: body (message + offer) < 80 characters, counted live; too long blocks Save/Send
+  await expect(page.locator('#msg-count')).toContainText('/79 characters');
+  await page.getByLabel('Your message').fill('x'.repeat(70));
+  await expect(page.locator('#msg-count')).toContainText('too long');
+  await expect(page.getByRole('button', { name: 'Save it' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Rainy day' }).click();
+  await page.getByRole('button', { name: 'Send it later' }).click();
+  // v3: the simulated wallet sends for real (test mode), so scheduling is allowed once the message fits
+  await expect(page.getByRole('button', { name: 'Send it then' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Save it' }).click();
+  await expect(page.getByText('Saved. Find it under Saved messages.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saved messages' }).locator('..')).toContainText('Grey out there?');
+  await page.getByRole('switch', { name: 'Write to people on their birthday' }).click();
+  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.k-msg-auto .k-tile--mint').getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
+});
+
+const KINDS: [string, string][] = [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['levels', 'Levels'], ['prepaid', 'Prepaid'], ['membership', 'Membership'], ['visit_pack', 'Visit pack'], ['coupon', 'Coupon']];
+for (const [i, [kind, name]] of KINDS.entries()) {
+  test(`Card designer: ${name} — pick the kind, walk every part, publish`, async ({ page, context }) => {
+    const s = await seedShop({ kind: i === 0 ? 'coupon' : 'stamps' });
+    await signIn(context, s.api);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/app/card/design');
+    await page.getByRole('button', { name: /^Kind of card/ }).click();
+    await expect(page).toHaveURL(/part=kind/);
+    await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
+    for (let n = 0; n < 8; n++) {
+      if ((await page.locator('.k-flow-meta h2').textContent()) === name) break;
+      await page.getByRole('button', { name: 'Next card' }).click();
+    }
+    await expect(page.locator('.k-flow-meta h2')).toHaveText(name);
+    await page.getByRole('button', { name: 'Use this card' }).click();
+    await expect(page.getByRole('button', { name: 'Publish changes' })).toBeVisible();
+    // Walk Next: … through every part of this kind.
+    for (let guard = 0; guard < 10; guard++) {
+      const next = page.getByRole('button', { name: /^Next: / });
+      if ((await next.count()) === 0) break;
+      await next.click();
+    }
+    await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish changes' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
+    await page.getByRole('radio', { name: 'Google Wallet' }).or(page.getByRole('button', { name: 'Google Wallet' })).click();
+    await expect(page.getByRole('figure', { name: /in Google Wallet/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Card designer: the Stamps tile label never overlaps its circles (every viewport)', async ({ page, context }) => {
+  const s = await seedShop({ config: { stamps: 12 } });
+  await signIn(context, s.api);
+  await page.goto('/app/card/design');
+  const tile = page.locator('.k-settile.k-tile--lime').filter({ has: page.locator('.k-pips') }).first();
+  await expect(tile).toBeVisible();
+  // the text itself (a Range), not the element boxes: the number's span is a wide block
+  const textBox = (sel: string) => tile.locator(sel).evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; });
+  const [label, pips, value, box] = await Promise.all([textBox('.k-tile-label'), tile.locator('.k-pips').boundingBox(), textBox('.k-value'), tile.boundingBox()]);
+  const hit = (a: any, b: any) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(hit(label, pips), 'label vs circles').toBe(false);
+  expect(hit(value, pips), 'number vs circles').toBe(false);
+  // the circles stay inside the tile
+  expect(pips!.x + pips!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  expect(pips!.y + pips!.height).toBeLessThanOrEqual(box!.y + box!.height);
+});
+
+test('Card designer: stamps parts change the live preview; colours, background, stamp symbol', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/card/design?part=stamps');
+  await expect(page.getByRole('heading', { name: 'How many stamps fill the card?' })).toBeVisible();
+  await page.getByRole('slider', { name: 'Stamps on a full card' }).fill('10');
+  // Google Wallet layout is the default preview (Android first); the count is the pass's "Stamps" field
+  await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 3\/10/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Apple Wallet' }).click();
+  await expect(page.getByRole('img', { name: '3 of 10' })).toBeVisible();
+  await page.getByRole('button', { name: 'Google Wallet' }).click();
+  await page.getByRole('button', { name: 'Next: Reward' }).click();
+  await expect(page.getByText('The reward for 10 stamps.')).toBeVisible();
+  await page.getByRole('button', { name: 'A free pastry' }).click();
+  await page.getByRole('button', { name: 'Next: Gift on the way' }).click();
+  await page.getByRole('button', { name: 'Yes, add a gift' }).click();
+  await expect(page.getByText('5 of 10, the middle')).toBeVisible();
+  await page.getByRole('button', { name: 'Next: Colours' }).click();
+  await page.getByRole('radio', { name: 'Navy' }).click();
+  await page.getByRole('button', { name: 'Next: Background' }).click();
+  await page.getByRole('button', { name: 'A photo' }).click();
+  await page.getByRole('radio', { name: /Jade screen/ }).click();
+  await page.getByRole('button', { name: 'Next: Stamp' }).click();
+  await page.getByRole('radio', { name: 'Scissors' }).click();
+  await page.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
+  await page.goto('/app/card');
+  await expect(page.getByRole('link', { name: /What they earn/ })).toContainText('stamps, then a free pastry');
+});
+
+test('What they earn, When it is full, Join page, Posters save and preview', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/programs');
+  await page.getByRole('button', { name: /Per amount spent/ }).click();
+  await expect(page.getByText('1 stamp per €10 spent')).toBeVisible();
+  await page.getByRole('group', { name: 'Double stamp days' }).getByRole('button', { name: 'Tue' }).click();
+  await expect(page.getByText('Double stamps on Tuesdays')).toBeVisible();
+  await page.getByRole('button', { name: 'Save programs' }).click();
+  await expect(page.getByText('Saved. Wallet cards update in a minute.')).toBeVisible();
+  await page.getByRole('link', { name: /When it is full/ }).click();
+  await expect(page).toHaveURL(/\/app\/reward$/);
+  // Only what Wallet really does: no effect picker, no moment overlay, no customer "swipe to redeem"
+  await expect(page.getByRole('button', { name: /Confetti|Stamp rain|Fireworks|Play the moment/ })).toHaveCount(0);
+  await expect(page.getByText('The stamp picture changes to the full card.')).toBeVisible();
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await expect(box).toHaveValue("That's your card full. Your reward is waiting at the counter.");
+  await box.fill('Card full! Your free coffee is waiting at the counter, Lena.');
+  await expect(page.getByText(/60\/79 characters — fine; the collapsed alert shows the first 39\./)).toBeVisible();
+  await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 8\/8, reward ready/ })).toBeVisible();
+  await expect(page.getByLabel('Pass details')).toContainText('Card full! Your free coffee is waiting at the counter, Lena.');
+  await page.getByRole('group', { name: 'Show the pass' }).getByRole('button', { name: 'One to go' }).click();
+  await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 7\/8$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
+  // too long for a Wallet notification -> Save is blocked
+  await page.getByRole('textbox', { name: 'Message' }).fill('x'.repeat(80));
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.goto('/app/join-page');
+  await page.getByLabel('Headline').fill('Get our coffee card');
+  await page.getByRole('switch', { name: 'Ask for their email' }).click();
+  await expect(page.getByRole('group', { name: /Live preview of your join page/ })).toContainText('Email');
+  await page.getByRole('button', { name: 'Save join page' }).click();
+  await expect(page.getByText('Saved. Your join page shows the new version now.')).toBeVisible();
+  await page.goto('/app/poster');
+  await page.getByRole('group', { name: 'Style' }).getByRole('button', { name: 'Bold' }).click();
+  await page.getByRole('group', { name: 'Format' }).getByRole('button', { name: 'Table tent' }).click();
+  await expect(page.getByRole('figure', { name: 'Poster preview' })).toHaveClass(/k-poster--tent/);
+});
+
+test('Numbers: period in the URL, KPIs, weekly bars, segment links', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 4 }, { name: 'Tom', visits: 1 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/numbers');
+  await expect(page.getByRole('heading', { name: 'Your numbers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'New regulars' }).locator('..')).toContainText('1');
+  await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' }).click();
+  await expect(page).toHaveURL(/days=7/);
+  await expect(page.getByText('5 in 7 days')).toBeVisible();
+  await page.getByRole('link', { name: /Regulars\s*1/ }).click();
+  await expect(page).toHaveURL(/status=regular/);
+});
+
+test('Shop hub and every sub-page: details save, reviews, station, friends, team invite + permissions + remove, locations, account, plan', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/shop');
+  await page.getByRole('link', { name: /Shop details/ }).click();
+  await page.getByLabel('Address').fill('12 Market Street, Ennis');
+  await page.getByRole('button', { name: 'More: Average spend per visit in euro' }).click();
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('/app/shop');
+  await expect(page.getByRole('link', { name: /Shop details/ })).toContainText('12 Market Street, Ennis');
+  await page.getByRole('link', { name: /Reviews/ }).click();
+  await expect(page.getByText(/No reviews yet/).first()).toBeVisible();
+  await page.getByRole('switch', { name: 'Ask happy customers for a Google review' }).click();
+  await page.getByPlaceholder('https://g.page/r/…').fill('https://g.page/r/example');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('/app/station');
+  await expect(page.getByRole('button', { name: /Use this device/ })).toBeDisabled();
+  await page.goto('/app/friends');
+  await page.getByRole('button', { name: 'More: Extra stamps each' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.goto('/app/team');
+  await page.getByRole('button', { name: 'Make an invite link' }).click();
+  const link = await page.getByLabel('Invite link').inputValue();
+  expect(link).toMatch(/\/invite#/);
+  // a staff member accepts, then the owner edits and removes them
+  const tok = link.split('#')[1]!;
+  const r = await fetch(`${new URL(link).origin}/api/auth/invite/${tok}/accept`, { method: 'POST', headers: { origin: new URL(link).origin, 'content-type': 'application/json' }, body: JSON.stringify({ email: `staff-${Date.now()}@example.test`, password: 'staff-password-1', displayName: 'Aoife' }) });
+  expect(r.status).toBe(200);
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('switch', { name: 'Give bonus stamps' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove from team' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove from team' }).click();
+  await expect(page.getByText('Aoife', { exact: true })).toHaveCount(0);
+  await page.goto('/app/locations');
+  await page.getByLabel('Map point').fill('53.35, -6.26');
+  await page.getByLabel('Lock screen message').fill('Coffee time? We are right here.');
+  await page.getByRole('button', { name: 'Save locations' }).click();
+  await expect(page.getByText('Saved. Wallet cards pick up the new places in a minute.')).toBeVisible();
+  await expect(page.getByText('Lock screen on')).toBeVisible();
+  await page.goto('/app/account');
+  await expect(page.getByRole('button', { name: 'Change password' })).toBeDisabled();
+  await page.goto('/app/billing');
+  await expect(page.getByRole('heading', { name: 'Free pilot' })).toBeVisible();
+});
+
+test('Public join page: shop design, first name + birthday behind consent, then the card', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await context.clearCookies();
+  await page.goto(`/j/${s.joinCode}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get your stamp card');
+  await page.getByLabel('First name').fill('Lena');
+  await expect(page.getByRole('button', { name: 'Get my card' })).toBeDisabled();
+  await page.getByLabel('Birthday, month').selectOption('4');
+  await page.getByLabel('Birthday, day').selectOption('4');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Get my card' }).click();
+  await expect(page).toHaveURL(/\/card#/);
+  const list = await s.api.call('GET', `/api/t/${s.tid}/members?q=Lena`);
+  expect(list.members).toHaveLength(1);
+});
+
+for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
+  test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
+    await page.goto('/create');
+    await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
+    for (let n = 0; n < 8 && (await page.locator('.k-flow-meta h2').textContent()) !== name; n++) await page.getByRole('button', { name: 'Next card' }).click();
+    await page.getByRole('button', { name: 'Choose this card' }).click();
+    await expect(page).toHaveURL(/\/create\/place$/);
+    await page.getByRole('listbox', { name: 'Kinds of place' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: 'Nails' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page.getByRole('button', { name: /^Next/ })).toBeDisabled();
+    await page.getByLabel('Business name').fill(`Lumen ${kind}`);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await page.getByRole('button', { name: 'Bring customers back more often' }).click();
+    for (let g = 0; g < 6 && !/\/create\/look$/.test(page.url()); g++) await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/create\/look$/);
+    await page.getByRole('radio', { name: 'Forest' }).click();
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page.getByRole('heading', { name: `Where is Lumen ${kind}?` })).toBeVisible();
+    await page.getByRole('button', { name: /Skip this/ }).click();
+    await page.getByRole('button', { name: /An invitation/ }).click();
+    await page.getByRole('button', { name: /Make my card/ }).click();
+    await expect(page).toHaveURL(/\/create\/designing$/);
+    await expect(page).toHaveURL(/\/create\/save$/, { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Your card is ready. Where should we keep it?' })).toBeVisible();
+    // the draft survives a reload (localStorage, design data only)
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Your card is ready. Where should we keep it?' })).toBeVisible();
+    await page.getByLabel(/^Email/).fill(`wiz-${kind}-${Date.now()}@example.test`);
+    await page.getByLabel(/^Password/).fill('correct-horse-9');
+    const nameField = page.getByLabel('Your name');
+    if (await nameField.count()) await nameField.first().fill('Ana');
+    await page.getByRole('button', { name: /Create account|Sign up/ }).click();
+    await page.getByRole('button', { name: 'Save my card' }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole('link', { name: `Lumen ${kind}` }).first()).toBeVisible();
+  });
+}
+
+test('Google preview uses the real pass pictures: empty, halfway, full (reward ready) for a design with stamp artwork', async ({ page, context }) => {
+  const s = await seedShop({ config: { stamps: 8, reward: 'A free cut' }, design: { cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'rings', symbol: 'scissors' } });
+  await signIn(context, s.api);
+  await page.goto('/app/card/design');
+  const stage = page.getByRole('group', { name: 'Show the card' });
+  const hero = page.locator('.k-gw-hero img');
+  await stage.getByRole('button', { name: 'Empty' }).click();
+  await expect(hero).toHaveAttribute('src', /\/brand\/wallet\/themes\/barber-navy-8-[0-9a-f]{8}\/huhperks-rings-00\.png$/);
+  await stage.getByRole('button', { name: 'Halfway' }).click();
+  await expect(hero).toHaveAttribute('src', /huhperks-rings-04\.png$/);
+  await expect(page.getByRole('figure', { name: /Stamps: 4\/8$/ })).toBeVisible();
+  await stage.getByRole('button', { name: 'Full' }).click();
+  await expect(hero).toHaveAttribute('src', /huhperks-rings-08\.png$/); // static PNG: motion is not confirmed on a device
+  await expect(page.getByRole('figure', { name: /Stamps: 8\/8, reward ready/ })).toContainText('Rewards');
+  await hero.scrollIntoViewIfNeeded();
+  await expect.poll(() => hero.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 1032 && img.naturalHeight === 812)).toBe(true);
+  await expect(page.locator('img[src$=".gif"]')).toHaveCount(0);
+});

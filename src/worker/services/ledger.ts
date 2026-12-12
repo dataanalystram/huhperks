@@ -17,6 +17,9 @@ export interface VisitInput {
   checkoutRef: string;
   staffUserId: string;
   actorRole: 'owner' | 'staff';
+  /** stamps for this visit, 1..6 (+2/+3 at the counter, doubled on double-stamp days). Default 1. */
+  quantity?: number;
+  reason?: 'double_day' | 'bonus' | 'override_cooldown' | null;
   now?: number;
 }
 
@@ -31,6 +34,7 @@ export interface VisitRow {
   member_version: number;
   created_at: number;
   reversed_at: number | null;
+  quantity: number;
 }
 
 export interface RedemptionRow {
@@ -100,29 +104,31 @@ export type RecordVisitResult = { visit: VisitRow; duplicate: boolean; member: M
 export async function recordVisit(db: D1Database, v: VisitInput): Promise<RecordVisitResult> {
   const now = v.now ?? Date.now();
   const visitId = newId('vis');
+  const qty = v.quantity ?? 1;
+  if (!Number.isInteger(qty) || qty < 1 || qty > 6) throw new ApiError(400, 'VALIDATION_FAILED', 'quantity must be 1 to 6', [{ field: 'quantity', message: '1 to 6' }]);
   try {
     const res = await db.batch([
       db
         .prepare(
-          `INSERT INTO visits (id, tenant_id, location_id, member_id, checkout_ref, staff_user_id, status, member_version, created_at)
-           SELECT ?, m.tenant_id, l.id, m.id, ?, ?, 'recorded', m.version + 1, ?
+          `INSERT INTO visits (id, tenant_id, location_id, member_id, checkout_ref, staff_user_id, status, member_version, created_at, quantity, reason)
+           SELECT ?, m.tenant_id, l.id, m.id, ?, ?, 'recorded', m.version + 1, ?, ?, ?
            FROM members m JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = ? AND l.archived_at IS NULL
            WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'`,
         )
-        .bind(visitId, v.checkoutRef, v.staffUserId, now, v.locationId, v.memberId, v.tenantId),
+        .bind(visitId, v.checkoutRef, v.staffUserId, now, qty, v.reason ?? null, v.locationId, v.memberId, v.tenantId),
       db
         .prepare(
-          `UPDATE members SET stamps = stamps + 1, version = version + 1
+          `UPDATE members SET stamps = stamps + ?, version = version + 1
            WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM visits WHERE id = ?)`,
         )
-        .bind(v.memberId, v.tenantId, visitId),
+        .bind(qty, v.memberId, v.tenantId, visitId),
       outboxFor(db, 'SELECT member_id FROM visits WHERE id = ?', [visitId], now),
       auditFor(
         db,
         { tenantId: v.tenantId, actorUserId: v.staffUserId, actorRole: v.actorRole, action: 'visit.recorded', subjectType: 'visit' },
         'SELECT id FROM visits WHERE id = ?',
         [visitId],
-        { location_id: v.locationId, member_id: v.memberId },
+        { location_id: v.locationId, member_id: v.memberId, quantity: qty, ...(v.reason ? { reason: v.reason } : {}) },
         now,
       ),
     ]);
@@ -166,15 +172,15 @@ export async function reverseVisit(db: D1Database, r: ReverseInput): Promise<{ v
       .prepare(
         `UPDATE visits SET status = 'reversed', reversed_at = ?, reversed_by = ?, reversal_reason = ?, reversal_id = ?
          WHERE id = ? AND tenant_id = ? AND status = 'recorded' AND (? IS NULL OR location_id = ?)
-           AND (SELECT stamps FROM members m WHERE m.id = visits.member_id AND m.tenant_id = visits.tenant_id) >= 1`,
+           AND (SELECT stamps FROM members m WHERE m.id = visits.member_id AND m.tenant_id = visits.tenant_id) >= visits.quantity`,
       )
       .bind(now, r.actorUserId, r.reason, rid, r.id, r.tenantId, loc, loc),
     db
       .prepare(
-        `UPDATE members SET stamps = stamps - 1, version = version + 1
+        `UPDATE members SET stamps = stamps - (SELECT quantity FROM visits WHERE reversal_id = ?), version = version + 1
          WHERE id = (SELECT member_id FROM visits WHERE reversal_id = ?) AND tenant_id = ?`,
       )
-      .bind(rid, r.tenantId),
+      .bind(rid, rid, r.tenantId),
     outboxFor(db, 'SELECT member_id FROM visits WHERE reversal_id = ?', [rid], now),
     auditFor(
       db,

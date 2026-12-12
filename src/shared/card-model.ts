@@ -1,0 +1,232 @@
+/**
+ * Card model shared by the designer, the onboarding wizard, the pass previews and the counter:
+ * kind metadata, place-type defaults, designer parts per kind and the fields a pass shows per kind.
+ * Kind list/order and the field sets follow the reference product; all wording is HuhPerks' own.
+ * Ported in spirit from the prototype's card-kind.js / program-rules.js (studioKindTypes, ProgramRules).
+ */
+import type { ProgramKind, KindConfig, AnyKindConfig } from './schemas/programs';
+import { prizeChances } from './schemas/programs';
+import type { PresetId, StampSymbol } from './schemas/design';
+import type { TemplateId } from './program';
+
+export const KIND_META: Record<ProgramKind, { name: string; blurb: string; preset: PresetId }> = {
+  stamps: { name: 'Stamps', blurb: 'One stamp per visit. Fill the card and the reward is theirs.', preset: 'black' },
+  spin: { name: 'Spin to win', blurb: 'One stamp per visit. A full card earns a spin for one of your prizes.', preset: 'black' },
+  points: { name: 'Points', blurb: 'Points for every euro they spend, swapped for rewards you pick.', preset: 'black' },
+  levels: { name: 'Levels', blurb: 'Visits move them up a level, and every level has a perk.', preset: 'navy' },
+  prepaid: { name: 'Prepaid', blurb: 'They add credit at the till and spend it on later visits.', preset: 'plum' },
+  membership: { name: 'Membership', blurb: 'A set number of visits each month or each week.', preset: 'forest' },
+  visit_pack: { name: 'Visit pack', blurb: 'A bundle of visits paid upfront, like ten classes.', preset: 'brick' },
+  coupon: { name: 'Coupon', blurb: 'One offer they can use once, like 20% off a first visit.', preset: 'sand' },
+};
+export const KIND_ORDER: ProgramKind[] = ['stamps', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
+
+export type PlaceId = 'barber' | 'hair' | 'nails' | 'beauty' | 'cafe' | 'bakery' | 'restaurant' | 'gym' | 'pet' | 'florist' | 'other';
+export interface PlaceDef {
+  id: PlaceId;
+  label: string;
+  stamps: number;
+  rewards: [string, string, string];
+  preset: PresetId;
+  symbol: StampSymbol;
+  template: TemplateId;
+  sampleName: string;
+  gift: string;
+  reminder: string;
+  offers: [string, string, string];
+  prizes: [string, string, string];
+}
+export const PLACES: PlaceDef[] = [
+  { id: 'barber', label: 'Barber', stamps: 10, rewards: ['A free haircut', 'A free beard trim', 'Half price cut'], preset: 'navy', symbol: 'scissors', template: 'barber', sampleName: 'Quay Street Barbers', gift: 'A free hot towel', reminder: 'Due a trim? We are around the corner.', offers: ['20% off your next visit', 'A free beard trim', 'Bring a friend for free'], prizes: ['A free hot towel', 'A free beard trim', 'A free haircut'] },
+  { id: 'hair', label: 'Hair salon', stamps: 8, rewards: ['A free blow-dry', 'A free treatment', '20% off a colour'], preset: 'plum', symbol: 'sparkle', template: 'beauty', sampleName: 'Fern Hair Studio', gift: 'A free deep condition', reminder: 'Hair day? We are just here.', offers: ['20% off your next visit', 'A free blow-dry', 'Bring a friend for free'], prizes: ['A free treatment', 'A free blow-dry', '20% off a colour'] },
+  { id: 'nails', label: 'Nails', stamps: 8, rewards: ['A free gel upgrade', '50% off a manicure', 'A free pedicure'], preset: 'blush', symbol: 'drop', template: 'beauty', sampleName: 'Lumen Nails', gift: 'A free top coat', reminder: 'Time for your nails? We are close by.', offers: ['20% off your next visit', 'A free gel upgrade', 'Bring a friend for free'], prizes: ['A free top coat', '50% off a manicure', 'A free gel upgrade'] },
+  { id: 'beauty', label: 'Beauty or lashes', stamps: 6, rewards: ['A free lash fill', 'A free brow tint', '20% off a facial'], preset: 'plum', symbol: 'heart', template: 'beauty', sampleName: 'Juniper Brow Bar', gift: 'A free brow tidy', reminder: 'Lashes due? We are nearby.', offers: ['20% off your next visit', 'A free brow tint', 'Bring a friend for free'], prizes: ['A free brow tidy', 'A free brow tint', 'A free lash fill'] },
+  { id: 'cafe', label: 'Café', stamps: 8, rewards: ['A free coffee', 'A free pastry', 'A free cake slice'], preset: 'black', symbol: 'cup', template: 'cafe', sampleName: 'Little Milk Bar', gift: 'A free cookie', reminder: 'Coffee time? We are right here.', offers: ['20% off your next visit', 'A free coffee', 'Bring a friend for free'], prizes: ['A free coffee', 'A free pastry', 'Your next visit free'] },
+  { id: 'bakery', label: 'Bakery', stamps: 8, rewards: ['A free pastry', 'A free loaf', 'A free coffee'], preset: 'black', symbol: 'croissant', template: 'cafe', sampleName: 'Rise Bakehouse', gift: 'A free cookie', reminder: 'Fresh out of the oven, just around the corner.', offers: ['20% off your next visit', 'A free pastry', 'Bring a friend for free'], prizes: ['A free cookie', 'A free pastry', 'A free loaf'] },
+  { id: 'restaurant', label: 'Restaurant', stamps: 8, rewards: ['A free dessert', 'A free starter', '20% off your bill'], preset: 'brick', symbol: 'star', template: 'cafe', sampleName: 'Harbour Kitchen', gift: 'A free side', reminder: 'Hungry? Your table is close by.', offers: ['20% off your next visit', 'A free dessert', 'Bring a friend for free'], prizes: ['A free side', 'A free dessert', 'A free starter'] },
+  { id: 'gym', label: 'Gym or studio', stamps: 10, rewards: ['A free class', 'A free smoothie', 'A free PT session'], preset: 'black', symbol: 'dumbbell', template: 'barber', sampleName: 'North Wall Studio', gift: 'A free smoothie', reminder: 'Class time? The studio is near.', offers: ['20% off your next visit', 'A free class', 'Bring a friend for free'], prizes: ['A free smoothie', 'A free class', 'A free PT session'] },
+  { id: 'pet', label: 'Pet groomer', stamps: 6, rewards: ['A free nail trim', 'A free bath', '20% off a groom'], preset: 'forest', symbol: 'paw', template: 'beauty', sampleName: 'Waggy Tails', gift: 'A free treat bag', reminder: 'Groom due? We are nearby.', offers: ['20% off your next visit', 'A free nail trim', 'Bring a friend for free'], prizes: ['A free treat bag', 'A free nail trim', 'A free bath'] },
+  { id: 'florist', label: 'Florist', stamps: 8, rewards: ['A free bunch', 'A free vase', '20% off a bouquet'], preset: 'sage', symbol: 'flower', template: 'beauty', sampleName: 'Petal & Stem', gift: 'A free single stem', reminder: 'Fresh flowers are right around the corner.', offers: ['20% off your next visit', 'A free bunch', 'Bring a friend for free'], prizes: ['A free single stem', 'A free vase', 'A free bunch'] },
+  { id: 'other', label: 'Something else', stamps: 8, rewards: ['A free visit', '20% off', 'A small gift'], preset: 'black', symbol: 'star', template: 'cafe', sampleName: 'Your business', gift: 'A small treat', reminder: 'Passing? We are right here.', offers: ['20% off your next visit', 'A free visit', 'Bring a friend for free'], prizes: ['A small gift', '20% off', 'A free visit'] },
+];
+export const placeById = (id: string | null | undefined): PlaceDef => PLACES.find((p) => p.id === id) ?? PLACES[4]!;
+
+/** Designer parts per kind, in "Next:" order. `kind` is first for every kind. */
+export type PartId =
+  | 'kind' | 'stamps' | 'reward' | 'prizes' | 'gift' | 'earn' | 'rewards' | 'levels' | 'topups' | 'bonus'
+  | 'visits' | 'price' | 'pack' | 'offer' | 'days' | 'print' | 'colours' | 'background' | 'stamp' | 'name';
+export const PARTS: Record<ProgramKind, PartId[]> = {
+  stamps: ['kind', 'stamps', 'reward', 'gift', 'colours', 'background', 'stamp', 'name'],
+  spin: ['kind', 'stamps', 'prizes', 'gift', 'colours', 'background', 'stamp', 'name'],
+  points: ['kind', 'earn', 'rewards', 'colours', 'background', 'name'],
+  levels: ['kind', 'levels', 'colours', 'background', 'name'],
+  prepaid: ['kind', 'topups', 'bonus', 'colours', 'background', 'name'],
+  membership: ['kind', 'visits', 'price', 'colours', 'background', 'name'],
+  visit_pack: ['kind', 'pack', 'price', 'colours', 'background', 'stamp', 'name'],
+  coupon: ['kind', 'offer', 'days', 'print', 'colours', 'background', 'name'],
+};
+export const PART_LABEL: Record<PartId, string> = {
+  kind: 'Kind of card', stamps: 'Stamps', reward: 'Reward', prizes: 'Prizes', gift: 'Gift on the way', earn: 'How they earn', rewards: 'Rewards',
+  levels: 'Levels', topups: 'Top-ups', bonus: 'Extra credit', visits: 'Visits', price: 'Price', pack: 'Visits in a pack', offer: 'Offer',
+  days: 'Time to use it', print: 'Small print', colours: 'Colours', background: 'Background', stamp: 'Stamp', name: 'Name and logo',
+};
+
+export const euro = (cents: number) => `€${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
+const fmtDay = (ms: number) => new Intl.DateTimeFormat('en-IE', { day: 'numeric', month: 'short' }).format(new Date(ms));
+
+/** Short value line for a designer tile. */
+export function partValue(part: PartId, kind: ProgramKind, cfg: AnyKindConfig, extra: { name: string }): string {
+  const c = cfg as any;
+  switch (part) {
+    case 'kind': return KIND_META[kind].name;
+    case 'stamps': return String(c.stamps);
+    case 'reward': return c.reward;
+    case 'prizes': return `${c.prizes.length} prizes`;
+    case 'gift': return c.gift?.on ? `${c.gift.text}, stamp ${c.gift.atStamp ?? Math.round(c.stamps / 2)}` : 'None';
+    case 'earn': return c.earnBy === 'spend' ? `${c.pointsPerEuro} per €1` : `${c.pointsPerVisit} a visit`;
+    case 'rewards': return `${c.rewards.length} ${c.rewards.length === 1 ? 'reward' : 'rewards'}`;
+    case 'levels': return `${c.levels.length} levels`;
+    case 'topups': return c.amountsCents.map(euro).join(' · ');
+    case 'bonus': return `${c.bonusPercent}% extra`;
+    case 'visits': return `${c.visits} a ${c.period}`;
+    case 'price': return kind === 'membership' ? `${euro(c.priceCents)} a ${c.period}` : euro(c.priceCents);
+    case 'pack': return `${c.visits} visits`;
+    case 'offer': return c.offer;
+    case 'days': return c.days == null ? 'No end date' : `${c.days} days`;
+    case 'print': return c.smallPrint || 'None';
+    case 'name': return extra.name;
+    default: return '';
+  }
+}
+
+export interface PassField { label: string; value: string }
+export interface PassModel {
+  headLabel: string;
+  headValue: string;
+  /** stamp row: total slots and filled; null for kinds without stamps */
+  slots: { total: number; filled: number; giftAt: number | null; last: 'reward' | 'wheel' | 'number' } | null;
+  /** big block for non-stamp kinds */
+  block: { eyebrow: string; big: string; sub: string; progress: number | null } | null;
+  fields: PassField[];
+  passName: string;
+  alt: string;
+}
+
+/** What a pass shows for a kind, for a sample customer at a sample progress. */
+export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: string; member: string; filled?: number; now?: number }): PassModel {
+  const now = o.now ?? Date.now();
+  const member = { label: 'Member', value: o.member };
+  const passName = `${o.shopName} ${KIND_META[kind].name.toLowerCase()} card`;
+  switch (kind) {
+    case 'stamps':
+    case 'spin': {
+      const c = cfg as KindConfig['stamps'] & Partial<KindConfig['spin']>;
+      const filled = Math.min(o.filled ?? Math.min(3, c.stamps - 1), c.stamps);
+      const toGo = c.stamps - filled;
+      const fields: PassField[] = [
+        kind === 'spin' ? { label: 'Prizes', value: c.line ?? 'Spin the wheel for a prize' } : { label: 'Reward', value: c.reward },
+        { label: 'To go', value: toGo === 0 ? (kind === 'spin' ? 'Spin ready' : 'Reward ready') : `${toGo} to go` },
+        member,
+      ];
+      if (c.gift.on) fields.splice(1, 0, { label: 'Gift on the way', value: c.gift.text });
+      return {
+        headLabel: 'Stamps', headValue: `${filled}/${c.stamps}`,
+        slots: { total: c.stamps, filled, giftAt: c.gift.on ? (c.gift.atStamp ?? Math.round(c.stamps / 2)) : null, last: kind === 'spin' ? 'wheel' : 'reward' },
+        block: null, fields, passName, alt: `${filled} of ${c.stamps}`,
+      };
+    }
+    case 'points': {
+      const c = cfg as KindConfig['points'];
+      const sorted = [...c.rewards].sort((a, b) => a.points - b.points);
+      const next = sorted[0]!;
+      const have = Math.round(next.points * 0.7);
+      return {
+        headLabel: 'Points', headValue: String(have), slots: null,
+        block: { eyebrow: 'Points', big: `${have} points`, sub: `${next.points - have} to ${next.title.charAt(0).toLowerCase()}${next.title.slice(1)}`, progress: have / next.points },
+        fields: [{ label: 'Next reward', value: next.title }, { label: 'To go', value: `${next.points - have} points` }, member],
+        passName, alt: `${have} points`,
+      };
+    }
+    case 'levels': {
+      const c = cfg as KindConfig['levels'];
+      const [a, b] = [c.levels[0]!, c.levels[1]!];
+      const left = Math.max(1, Math.min(2, b.after));
+      return {
+        headLabel: 'Level', headValue: a.name, slots: null,
+        block: { eyebrow: 'Your level', big: a.name, sub: `${left} more ${left === 1 ? 'visit' : 'visits'} to ${b.name}`, progress: 1 - left / Math.max(b.after, 1) },
+        fields: [{ label: 'Your perk', value: a.perk || 'Thanks for coming back' }, { label: 'Next level', value: `${left} to ${b.name}` }, member],
+        passName, alt: `Level ${a.name}`,
+      };
+    }
+    case 'prepaid': {
+      const c = cfg as KindConfig['prepaid'];
+      const top = Math.max(...c.amountsCents);
+      const bal = Math.round((top * (100 + c.bonusPercent)) / 100 / 2 / 100) * 100;
+      const topLine = c.bonusPercent ? `${c.bonusPercent}% extra on every top-up` : 'Top up at the counter';
+      return {
+        headLabel: 'Balance', headValue: euro(bal), slots: null,
+        block: { eyebrow: 'Balance', big: euro(bal), sub: c.bonusPercent ? `Top up at the counter and get ${c.bonusPercent}% extra` : 'Top up at the counter', progress: null },
+        fields: [{ label: 'Top up', value: topLine }, { label: 'Pay', value: 'With your balance' }, member],
+        passName, alt: `Balance ${euro(bal)}`,
+      };
+    }
+    case 'membership': {
+      const c = cfg as KindConfig['membership'];
+      const left = Math.max(1, Math.ceil(c.visits / 2));
+      const renews = fmtDay(now + (c.period === 'month' ? 21 : 5) * 86400_000);
+      return {
+        headLabel: 'Visits left', headValue: String(left), slots: null,
+        block: { eyebrow: c.planName, big: `${left} ${left === 1 ? 'visit' : 'visits'} left`, sub: `until ${renews}`, progress: left / c.visits },
+        fields: [{ label: 'Plan', value: c.planName }, { label: 'Renews', value: renews }, member],
+        passName, alt: `${c.planName}: ${left} visits left`,
+      };
+    }
+    case 'visit_pack': {
+      const c = cfg as KindConfig['visit_pack'];
+      const used = Math.min(3, c.visits - 1);
+      return {
+        headLabel: 'Visits left', headValue: `${c.visits - used}/${c.visits}`,
+        slots: { total: c.visits, filled: used, giftAt: null, last: 'number' }, block: null,
+        fields: [{ label: 'Pack', value: c.packName }, { label: 'Valid until', value: fmtDay(now + c.validDays * 86400_000) }, member],
+        passName, alt: `${used} of ${c.visits} used`,
+      };
+    }
+    case 'coupon': {
+      const c = cfg as KindConfig['coupon'];
+      const until = c.days == null ? 'No end date' : fmtDay(now + c.days * 86400_000);
+      return {
+        headLabel: 'Coupon', headValue: 'Ready', slots: null,
+        block: { eyebrow: 'Your coupon', big: c.offer, sub: c.days == null ? 'Use it any time' : `Show this card by ${until}`, progress: null },
+        fields: [{ label: 'Offer', value: c.offer }, { label: 'Valid until', value: until }, member],
+        passName, alt: `Your coupon: ${c.offer}`,
+      };
+    }
+  }
+}
+
+/** "What they earn" headline on the card hub tile. */
+export function earnSummary(kind: ProgramKind, cfg: AnyKindConfig): { big: string; line: string } {
+  const c = cfg as any;
+  switch (kind) {
+    case 'stamps': return { big: String(c.stamps), line: `stamps, then ${lowerFirst(c.reward)}` };
+    case 'spin': return { big: String(c.stamps), line: `stamps, then ${lowerFirst(c.line)}` };
+    case 'points': return { big: String(c.earnBy === 'spend' ? c.pointsPerEuro : c.pointsPerVisit), line: c.earnBy === 'spend' ? 'points per euro spent' : 'points a visit' };
+    case 'levels': return { big: String(c.levels.length), line: 'levels, by visits' };
+    case 'prepaid': return { big: `${c.bonusPercent}%`, line: 'extra on every top-up' };
+    case 'membership': return { big: String(c.visits), line: `visits a ${c.period}` };
+    case 'visit_pack': return { big: String(c.visits), line: 'visits in a pack' };
+    case 'coupon': return { big: '1', line: lowerFirst(c.offer) };
+  }
+  return { big: '', line: '' };
+}
+export const lowerFirst = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
+export function prizeLines(cfg: KindConfig['spin']): string[] {
+  const ch = prizeChances(cfg.prizes);
+  return cfg.prizes.map((p, i) => `${p.title}, ${ch[i]}%`);
+}
+
+/** Resolve {name} {visits} {reward} placeholders. */
+export function fillPlaceholders(t: string, v: { name: string; visits: number; reward: string }) {
+  return t.replace(/\{name\}/g, v.name).replace(/\{visits\}/g, String(v.visits)).replace(/\{reward\}/g, lowerFirst(v.reward));
+}

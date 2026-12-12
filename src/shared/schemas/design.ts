@@ -1,0 +1,60 @@
+/** Card look (program_revisions.design_json). Pattern line art ported from the prototype's card-design.js. */
+import { z } from 'zod';
+
+const hex = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #1B2A41')
+  .transform((s) => s.toUpperCase());
+
+export const PATTERNS = ['plain', 'rings', 'grid', 'halftone', 'pinstripe', 'contours'] as const;
+export const PHOTOS = ['topography', 'terrazzo', 'halftone', 'maze', 'crt', 'porcelain'] as const;
+export const PHOTO_LABELS: Record<(typeof PHOTOS)[number], string> = { topography: 'Blue topography', terrazzo: 'Bronze terrazzo', halftone: 'Sage halftone', maze: 'Cobalt maze', crt: 'Jade screen', porcelain: 'Glazed porcelain' };
+export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt'] as const;
+export type StampSymbol = (typeof STAMP_SYMBOLS)[number];
+
+export const PRESETS = [
+  { id: 'black', label: 'Black', card: '#111111', stamp: '#B8F000' },
+  { id: 'navy', label: 'Navy', card: '#1B2A41', stamp: '#E9B44C' },
+  { id: 'plum', label: 'Plum', card: '#3B1F4A', stamp: '#D6336C' },
+  { id: 'forest', label: 'Forest', card: '#0F3B2E', stamp: '#B8F000' },
+  { id: 'brick', label: 'Brick', card: '#7A1F1F', stamp: '#E9B44C' },
+  { id: 'sand', label: 'Sand', card: '#F3D9B1', stamp: '#C2410C' },
+  { id: 'blush', label: 'Blush', card: '#FCE4EC', stamp: '#D6336C' },
+  { id: 'sage', label: 'Sage', card: '#DDE5D5', stamp: '#3E8E5A' },
+] as const;
+export type PresetId = (typeof PRESETS)[number]['id'];
+export const CARD_SWATCHES = ['#111111', '#1B2A41', '#3B1F4A', '#0F3B2E', '#7A1F1F', '#F6F4EE', '#F3D9B1', '#FCE4EC'] as const;
+export const STAMP_SWATCHES = ['#B8F000', '#E9B44C', '#FF5A1F', '#D6336C', '#3E8E5A', '#2D6BFF', '#C2410C', '#FFFFFF'] as const;
+
+export const cardDesign = z.object({
+  cardColor: hex.default('#111111'),
+  stampColor: hex.default('#B8F000'),
+  background: z.enum(['pattern', 'photo']).default('pattern'),
+  pattern: z.enum(PATTERNS).default('rings'),
+  photo: z.enum(PHOTOS).default('topography'),
+  watermark: z.boolean().default(false),
+  stampStyle: z.enum(['logo', 'seal', 'symbol']).default('symbol'),
+  symbol: z.enum(STAMP_SYMBOLS).default('cup'),
+  cardName: z
+    .string()
+    .transform((s) => s.trim())
+    .pipe(z.string().max(40).refine((s) => !/[<>]/.test(s)))
+    .optional(),
+});
+export type CardDesign = z.infer<typeof cardDesign>;
+
+export function parseDesign(raw: unknown) {
+  const r = cardDesign.safeParse(raw ?? {});
+  return r.success ? ({ ok: true, value: r.data } as const) : ({ ok: false, errors: r.error.issues.map((i) => ({ field: `design.${i.path.join('.')}`, message: i.message })) } as const);
+}
+
+/** WCAG relative luminance pick of text colour on a card colour (same maths as v1 inkFor). */
+export function inkOn(hexColour: string): '#111111' | '#FFFFFF' {
+  const rgb = hexColour
+    .slice(1)
+    .match(/../g)!
+    .map((x) => parseInt(x, 16) / 255)
+    .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  const l = rgb[0]! * 0.2126 + rgb[1]! * 0.7152 + rgb[2]! * 0.0722;
+  return l > 0.179 ? '#111111' : '#FFFFFF';
+}

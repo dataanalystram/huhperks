@@ -1,7 +1,41 @@
 import type { ProgramInput, WalletMode } from '../../shared/program';
 import { ApiError, notFound } from '../lib/errors';
 import { humanCode, id as newId, sha256Hex } from '../lib/crypto';
-import type { ProgramSnapshot } from '../wallet/provider';
+import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
+import { parseSection } from '../../shared/schemas/settings';
+import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
+import { parseDesign, type CardDesign } from '../../shared/schemas/design';
+
+export interface RevisionV2 {
+  kind: ProgramKind;
+  config: AnyKindConfig;
+  design: CardDesign;
+  placeType: string | null;
+}
+
+/** Typed view of a revision's v2 columns (defaults filled in; v1 rows read as stamp cards). */
+export function revisionV2(r: RevisionRow): RevisionV2 {
+  const kind = (r.kind ?? 'stamps') as ProgramKind;
+  let cfgRaw: unknown = {};
+  let desRaw: unknown = {};
+  try { cfgRaw = JSON.parse(r.config_json || '{}'); } catch { /* default */ }
+  try { desRaw = JSON.parse(r.design_json || '{}'); } catch { /* default */ }
+  if ((kind === 'stamps' || kind === 'spin') && typeof cfgRaw === 'object' && cfgRaw) {
+    const c = cfgRaw as Record<string, unknown>;
+    if (typeof c.stamps !== 'number' || c.stamps < 4 || c.stamps > 12) c.stamps = Math.min(12, Math.max(4, r.stamps_required));
+    if (typeof c.reward !== 'string') c.reward = r.reward_text;
+    // v1 cards had no wait between stamps; only cards saved with earn rules get the cooldown.
+    if (c.earn === undefined) c.earn = { cooldownHours: 0 };
+  }
+  const cfg = parseKindConfig(kind, cfgRaw);
+  const des = parseDesign(desRaw);
+  return {
+    kind,
+    config: cfg.ok ? cfg.value : parseKindConfig(kind, {}).ok ? (parseKindConfig(kind, {}) as { value: AnyKindConfig }).value : ({} as AnyKindConfig),
+    design: des.ok ? des.value : (parseDesign({}) as { value: CardDesign }).value,
+    placeType: r.place_type ?? null,
+  };
+}
 
 export interface ProgramRow {
   id: string;
@@ -27,6 +61,10 @@ export interface RevisionRow {
   booking_url: string | null;
   logo_asset_id: string | null;
   created_at: number;
+  kind?: string;
+  config_json?: string;
+  design_json?: string;
+  place_type?: string | null;
 }
 
 export function revisionToInput(r: RevisionRow): ProgramInput {
@@ -76,10 +114,23 @@ export async function getRevision(db: D1Database, revisionId: string): Promise<R
  */
 export async function saveRevision(
   db: D1Database,
-  a: { tenantId: string; userId: string; input: ProgramInput; logoAssetId?: string | null; now?: number },
+  a: { tenantId: string; userId: string; input: ProgramInput; logoAssetId?: string | null; v2?: RevisionV2 | null; now?: number },
 ): Promise<{ program: ProgramRow; revision: RevisionRow }> {
   const now = a.now ?? Date.now();
   let program = await getProgramForTenant(db, a.tenantId);
+  // A v1-style save (no v2 block) keeps the current kind, config and design.
+  let v2 = a.v2 ?? null;
+  if (!v2 && program?.current_revision_id) {
+    const cur = await getRevision(db, program.current_revision_id);
+    if (cur) {
+      v2 = revisionV2(cur);
+      if (v2.kind === 'stamps' || v2.kind === 'spin') {
+        const c = v2.config as { stamps: number; reward: string };
+        if (a.input.stampsRequired >= 4 && a.input.stampsRequired <= 12) c.stamps = a.input.stampsRequired;
+        c.reward = a.input.rewardText;
+      }
+    }
+  }
   const stmts: D1PreparedStatement[] = [];
   if (!program) {
     const pid = newId('prg');
@@ -100,13 +151,19 @@ export async function saveRevision(
     db
       .prepare(
         `INSERT INTO program_revisions (id, tenant_id, program_id, revision, template, shop_name, accent, stamp_icon, stamps_required,
-           reward_text, reward_terms, booking_url, logo_asset_id, created_by, created_at)
-         SELECT ?, ?, ?, COALESCE(MAX(revision), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM program_revisions WHERE program_id = ?`,
+           reward_text, reward_terms, booking_url, logo_asset_id, created_by, created_at, kind, config_json, design_json, place_type)
+         SELECT ?, ?, ?, COALESCE(MAX(revision), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM program_revisions WHERE program_id = ?`,
       )
       .bind(
         revId, a.tenantId, program.id, i.template, i.shopName, i.accent, i.stampIcon, i.stampsRequired,
-        i.rewardText, i.rewardTerms, i.bookingUrl ?? null, a.logoAssetId ?? null, a.userId, now, program.id,
+        i.rewardText, i.rewardTerms, i.bookingUrl ?? null, a.logoAssetId ?? null, a.userId, now,
+        v2?.kind ?? 'stamps',
+        JSON.stringify(v2?.config ?? { stamps: Math.min(12, Math.max(4, i.stampsRequired)), reward: i.rewardText }),
+        JSON.stringify(v2?.design ?? {}),
+        v2?.placeType ?? null,
+        program.id,
       ),
+    db.prepare(`UPDATE programs SET kind = ? WHERE id = ? AND tenant_id = ?`).bind(v2?.kind ?? 'stamps', program.id, a.tenantId),
     db
       .prepare(`UPDATE programs SET current_revision_id = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
       .bind(revId, now, program.id, a.tenantId),
@@ -200,6 +257,7 @@ export async function loadProgramSnapshot(
     .bind(programId, tenantId)
     .first<RevisionRow & { tenant_id: string }>();
   if (!row) return null;
+  const v2 = revisionV2(row);
   return {
     ...revisionToInput(row),
     tenantId,
@@ -208,6 +266,56 @@ export async function loadProgramSnapshot(
     revision: row.revision,
     logoUrl: row.logo_asset_id ? `${origin}/media/${row.logo_asset_id}` : null,
     privacyUrl: `${origin}/privacy`,
+    wallet: await loadWalletExtras(db, tenantId, v2, origin),
+  };
+}
+
+/** https-only public link, or null (a bare domain gets https:// in front). */
+export function httpsLink(raw: string | null | undefined): string | null {
+  const t = (raw ?? '').trim();
+  if (!t) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(\/.*)?$/.test(t) ? `https://${t}` : '';
+  try {
+    const u = new URL(withScheme);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Shop settings, design and locations that the Wallet class shows (Shop settings -> class modules). */
+export async function loadWalletExtras(db: D1Database, tenantId: string, v2: RevisionV2, origin: string): Promise<WalletExtras> {
+  const sections = await db
+    .prepare(`SELECT section, json FROM tenant_settings WHERE tenant_id = ? AND section IN ('details', 'reviews')`)
+    .bind(tenantId)
+    .all<{ section: string; json: string }>();
+  const get = (k: 'details' | 'reviews') => {
+    const r = sections.results.find((x) => x.section === k);
+    const p = parseSection(k, r ? JSON.parse(r.json) : {});
+    return p.ok ? (p.value as Record<string, unknown>) : {};
+  };
+  const details = get('details') as { address?: string; hours?: string; website?: string };
+  const reviews = get('reviews') as { askGoogle?: boolean; googleLink?: string | null };
+  const locs = await db
+    .prepare(`SELECT lat, lng, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 10`)
+    .bind(tenantId)
+    .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
+  const d = v2.design;
+  return {
+    kind: v2.kind,
+    cardName: d.cardName || null,
+    cardColor: d.cardColor,
+    stampColor: d.stampColor,
+    symbol: d.symbol,
+    fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
+    heroImageUrl: d.background === 'photo' ? `${origin}/brand/wallet/hero-${d.photo}.jpg` : null,
+    website: httpsLink(details.website),
+    reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
+    address: details.address || locs.results[0]?.address || null,
+    hours: details.hours || locs.results[0]?.hours_text || null,
+    locations: locs.results
+      .filter((l) => typeof l.lat === 'number' && typeof l.lng === 'number' && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180)
+      .map((l) => ({ latitude: l.lat!, longitude: l.lng! })),
   };
 }
 
@@ -323,6 +431,28 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
       )
       .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now, a.memberId, a.tenantId, now),
+    // Personal details given at join (first name, birthday, email, notes) go with the card, unless the same
+    // customer still holds another active card at this shop.
+    db
+      .prepare(
+        `UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL,
+           consent_at = NULL, marketing_consent_at = NULL, deleted_at = ?
+         WHERE tenant_id = ? AND id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
+           AND NOT EXISTS (SELECT 1 FROM members m2 WHERE m2.customer_id = customers.id AND m2.tenant_id = ? AND m2.status = 'active')`,
+      )
+      .bind(now, a.tenantId, a.memberId, a.tenantId, now, a.tenantId),
   ]);
   if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found');
+}
+
+/** The customer's first name for their pass, only while their consent is on record (else null: the field is hidden). */
+export async function consentedFirstName(db: D1Database, tenantId: string, memberId: string): Promise<string | null> {
+  const r = await db
+    .prepare(
+      `SELECT cu.first_name FROM members m JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
+       WHERE m.id = ? AND m.tenant_id = ? AND cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL`,
+    )
+    .bind(memberId, tenantId)
+    .first<{ first_name: string | null }>();
+  return r?.first_name ?? null;
 }

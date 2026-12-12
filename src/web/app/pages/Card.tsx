@@ -1,0 +1,644 @@
+/**
+ * Card hub (/app/card) and the card designer (/app/card/design?part=…): sticky live pass preview with
+ * Apple/Google toggle and "Publish changes" while dirty; setting tiles per kind open one focused part at
+ * a time with Done / "Next: …" chaining; the kind picker is a coverflow of live previews of all 8 kinds.
+ */
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { A, navigate, useLocation } from '../../lib/router';
+import { useShop } from '../shell';
+import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
+import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
+import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
+import { CARD_SWATCHES, PATTERNS, PHOTOS, PHOTO_LABELS, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
+import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
+
+// ================================================================== hub
+export function CardHubPage() {
+  const { tid, program, shopName } = useShop();
+  const rev = program!.revision!;
+  const nums = useApi<{ cards: number; inWalletPct: number }>(`/api/t/${tid}/numbers?days=30`);
+  const cards = nums.data?.cards ?? 0;
+  const inWallet = Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
+  const earn = earnSummary(rev.kind, rev.config);
+  const reward = (rev.config as any).reward ?? (rev.config as any).line ?? rev.rewardText;
+  return (
+    <section aria-labelledby="card-title">
+      <header className="k-pagehead">
+        <span>
+          <h1 id="card-title">Your card</h1>
+          <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : ' '}</p>
+        </span>
+      </header>
+      <div className="k-cardhub">
+        <div className="k-cardhub-hero">
+          <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." wallet="google" />
+        </div>
+        <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: rev.design.cardColor && ['#F6F4EE', '#F3D9B1', '#FCE4EC', '#DDE5D5'].includes(rev.design.cardColor) ? '#111' : '#fff' }} aria-label="Change your card: photo, colours, stamp and reward">
+          <span className="k-tile-label">Change your card</span>
+          <span className="k-tile-foot k-actions">
+            <span className="k-seal" style={{ width: 56, height: 56, background: rev.design.stampColor, color: '#111' }}><Glyph s={rev.design.symbol} /></span>
+            <span className="k-dots"><i style={{ background: rev.design.cardColor }} /><i style={{ background: rev.design.stampColor }} /></span>
+          </span>
+          <span className="k-arrow"><Icon name="next" /></span>
+        </A>
+        <A className="k-tile k-tile--lime" href="/app/programs">
+          <span className="k-tile-label">What they earn</span>
+          <span className="k-num k-tile-foot">{earn.big}</span>
+          <span className="k-tile-sub">{earn.line}</span>
+        </A>
+        <A className="k-tile k-tile--mint" href="/app/reward" aria-label="When it is full: the pass shows the full card, a Rewards field and your message">
+          <span className="k-tile-label">When it is full</span>
+          <strong className="k-tile-foot" style={{ fontSize: '1.5rem', fontWeight: 900, letterSpacing: '-0.03em' }}>{rewardLine(reward)} is ready</strong>
+          <span className="k-tile-sub">Full-card picture, a Rewards field and your message.</span>
+        </A>
+        <A className="k-tile" href="/app/join-page">
+          <span className="k-tile-label">The page they join on</span>
+          <span className="k-tile-foot k-help" style={{ wordBreak: 'break-all' }}>{program!.joinUrl.replace(/^https?:\/\//, '')}</span>
+        </A>
+        <A className="k-tile k-tile--dark" href="/app/poster">
+          <span className="k-tile-label">Print the code</span>
+          <span className="k-tile-foot"><MiniQr value={program!.joinUrl} size={84} /></span>
+        </A>
+      </div>
+    </section>
+  );
+}
+
+// ================================================================== designer
+export function DesignPage() {
+  const { tid, program, setProgram } = useShop();
+  const rev = program!.revision!;
+  const { search } = useLocation();
+  const part = (search.get('part') as PartId | null) ?? null;
+  const [d, setD] = useState<CardDraft>(() => draftFrom(rev));
+  const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
+  const dirty = JSON.stringify(d) !== saved;
+  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full'>('auto');
+  const saver = useSaver();
+  const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
+  const cards = nums.data?.cards ?? 0;
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const h = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    addEventListener('beforeunload', h);
+    return () => removeEventListener('beforeunload', h);
+  }, [dirty]);
+  useEffect(() => {
+    heading.current?.focus();
+  }, [part]);
+
+  const open = (p: PartId | null) => navigate(`/app/card/design${p ? `?part=${p}` : ''}`, { replace: false });
+  const parts = PARTS[d.kind];
+  const set = (fn: (x: CardDraft) => CardDraft) => {
+    saver.setStatus(null);
+    setD((x) => fn(structuredClone(x)));
+  };
+  const cfg = d.config as any;
+  const stampKind = d.kind === 'stamps' || d.kind === 'spin';
+  const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
+  // Preview at a chosen balance: empty, halfway or full (the reward-ready state); "auto" follows the part being edited.
+  const sampleFilled = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : Math.floor(cfg.stamps / 2)) : partFilled;
+
+  const doPublish = () =>
+    saver.run(async () => {
+      const p = await publish(tid, program!, d);
+      setProgram(p);
+      setD(draftFrom(p.revision!));
+    }, 'Published. Cards in Wallets update within a few minutes.');
+
+  if (part === 'kind') {
+    return (
+      <KindPicker
+        draft={d}
+        current={rev.kind}
+        cards={cards}
+        onUse={(k) => {
+          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x), design: k === rev.kind ? x.design : x.design }));
+          open(k === d.kind ? null : PARTS[k][1]!);
+        }}
+        onBack={() => open(null)}
+      />
+    );
+  }
+
+  const idx = part ? parts.indexOf(part) : -1;
+  const next = idx >= 0 && idx < parts.length - 1 ? parts[idx + 1]! : null;
+
+  return (
+    <section className="k-studio" aria-label="Change your card">
+      <aside className="k-preview" aria-label="Live preview">
+        <span className="k-preview-top">
+          <A className="k-roundbtn" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back'}><Icon name="back" /></A>
+          <Seg label="Show it in" value={wallet} onChange={setWallet} options={[['apple', 'Apple Wallet'], ['google', 'Google Wallet']]} light />
+        </span>
+        {stampKind && (
+          <Seg label="Show the card" value={stage} onChange={setStage} options={[['auto', 'Now'], ['empty', 'Empty'], ['mid', 'Halfway'], ['full', 'Full']]} light />
+        )}
+        <span className="k-preview-stage">
+          <Pass kind={d.kind} config={d.config} design={d.design} shopName={d.shopName || rev.shopName} logoUrl={d.logoUrl} wallet={wallet} filled={sampleFilled} />
+        </span>
+        <span className="k-preview-foot">
+          <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>{cards === 0 ? 'Nobody has this card yet.' : `${plural(cards, 'person has', 'people have')} this card.`}</span>
+          {wallet === 'apple' && <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>Apple Wallet is a design preview for now.</span>}
+          {wallet === 'google' && stampKind && !walletHero(d.kind, d.design, cfg.stamps, 0) && <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>This design has no stamp picture on the Google pass yet. The pass shows the count instead.</span>}
+          {dirty && <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={saver.busy} onClick={doPublish}>Publish changes</button>}
+          <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+        </span>
+      </aside>
+
+      {part ? (
+        <section className="k-part" aria-labelledby="part-h">
+          <span className="k-pos">{String(idx + 1).padStart(2, '0')} / {String(parts.length).padStart(2, '0')} · {PART_LABEL[part]}</span>
+          <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid} />
+          <span className="k-part-foot">
+            <button type="button" className={`k-btn${next ? '' : ' k-btn--lime'}`} onClick={() => open(null)}>Done</button>
+            {next && (
+              <button type="button" className="k-btn k-btn--lime" onClick={() => open(next)}>
+                Next: {PART_LABEL[next]} <Icon name="next" size={18} />
+              </button>
+            )}
+          </span>
+        </section>
+      ) : (
+        <section aria-labelledby="design-h">
+          <h1 id="design-h" ref={heading} tabIndex={-1} className="k-sr">Your card</h1>
+          <ul className="k-studio-tiles" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {parts.map((p) => (
+              <li key={p} style={{ display: 'contents' }}>
+                <SettingTile part={p} d={d} onOpen={() => open(p)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </section>
+  );
+}
+
+const TILE_TONE: Partial<Record<PartId, string>> = { kind: 'k-tile--dark', stamps: 'k-tile--lime', pack: 'k-tile--lime', visits: 'k-tile--lime', reward: 'k-tile--cream', offer: 'k-tile--cream', prizes: 'k-tile--cream', rewards: 'k-tile--cream', levels: 'k-tile--cream', gift: 'k-tile--sand', days: 'k-tile--sand', bonus: 'k-tile--sand', price: 'k-tile--sand', earn: 'k-tile--sand', topups: 'k-tile--cream', background: 'k-tile--dark', stamp: 'k-tile--sage', print: 'k-tile--sage' };
+
+function SettingTile({ part, d, onOpen }: { part: PartId; d: CardDraft; onOpen: () => void }) {
+  const v = partValue(part, d.kind, d.config, { name: d.shopName });
+  let art: ReactNode = null;
+  if (part === 'colours') art = <span className="k-dots k-dots--big"><i style={{ background: d.design.cardColor }} /><i style={{ background: d.design.stampColor }} /><i style={{ background: '#F6F4EE' }} /></span>;
+  if (part === 'background') art = <span className="k-tile-bg" aria-hidden="true"><CardArt design={{ ...d.design, cardColor: '#222222', stampColor: '#777777', watermark: false }} /></span>;
+  if (part === 'stamp') art = <span className="k-art"><span className="k-seal" style={{ width: 84, height: 84, background: d.design.stampColor, color: '#111' }}><Glyph s={d.design.symbol} /></span></span>;
+  if (part === 'kind') art = <span className="k-art" style={{ opacity: 0.8 }}><Glyph s={d.kind === 'spin' ? 'wheel' : d.kind === 'coupon' ? 'gift' : d.kind === 'points' ? 'bolt' : 'star'} size={64} /></span>;
+  if (part === 'gift') art = <span className="k-art" style={{ opacity: 0.35 }}><Glyph s="gift" size={72} /></span>;
+  const big = part === 'stamps' || part === 'pack';
+  return (
+    <button type="button" className={`k-tile k-settile ${TILE_TONE[part] ?? ''}`} onClick={onOpen} aria-label={`${PART_LABEL[part]}${v && part !== 'colours' && part !== 'background' && part !== 'stamp' ? `: ${v}` : ''}`}>
+      {art}
+      <span className="k-tile-label" style={{ position: 'relative' }}>{PART_LABEL[part]}</span>
+      {part !== 'colours' && part !== 'background' && part !== 'stamp' && <span className={`k-value${big ? ' k-value--big' : ''}`} style={{ position: 'relative' }}>{v}</span>}
+      {part === 'background' && <span className="k-value" style={{ position: 'relative', fontSize: '1rem' }}>{d.design.background === 'photo' ? PHOTO_LABELS[d.design.photo] : PATTERN_LABEL[d.design.pattern]}</span>}
+      {part === 'stamps' && <span className="k-art k-pips">{Array.from({ length: (d.config as any).stamps }, (_, i) => <i key={i} />)}</span>}
+    </button>
+  );
+}
+
+const PATTERN_LABEL: Record<CardDesign['pattern'], string> = { plain: 'Plain', rings: 'Rings', grid: 'Grid', halftone: 'Halftone', pinstripe: 'Pinstripe', contours: 'Contours' };
+
+// ================================================================== kind picker (coverflow)
+export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }: { draft: CardDraft; current: ProgramKind | null; cards: number; onUse: (k: ProgramKind) => void; onBack?: () => void; cta?: string; footer?: ReactNode }) {
+  const [i, setI] = useState(Math.max(0, KIND_ORDER.indexOf(draft.kind)));
+  const k = KIND_ORDER[i]!;
+  const step = (n: number) => setI((x) => (x + n + KIND_ORDER.length) % KIND_ORDER.length);
+  const start = useRef<number | null>(null);
+  const configs = useMemo(() => Object.fromEntries(KIND_ORDER.map((kk) => [kk, kk === draft.kind ? draft.config : kindDefaults(kk, draft.placeType, draft)])), [draft]);
+  return (
+    <section className="k-flow" aria-labelledby="kind-h" onKeyDown={(e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); }}>
+      {onBack && (
+        <span style={{ alignSelf: 'flex-start' }}>
+          <button type="button" className="k-roundbtn" onClick={onBack} aria-label="Back to your card"><Icon name="back" /></button>
+        </span>
+      )}
+      <h1 id="kind-h">Which card <b>do you want?</b></h1>
+      <span
+        className="k-flow-stage"
+        role="group"
+        aria-label="Card kinds"
+        onPointerDown={(e) => (start.current = e.clientX)}
+        onPointerUp={(e) => { if (start.current != null && Math.abs(e.clientX - start.current) > 45) step(e.clientX < start.current ? 1 : -1); start.current = null; }}
+      >
+        {KIND_ORDER.map((kk, j) => {
+          let off = j - i;
+          if (off > 4) off -= 8;
+          if (off < -4) off += 8;
+          const abs = Math.abs(off);
+          return (
+            <button
+              key={kk}
+              type="button"
+              className="k-flow-card"
+              tabIndex={off === 0 ? 0 : -1}
+              aria-hidden={off !== 0}
+              aria-label={off === 0 ? `${KIND_META[kk].name}, shown` : KIND_META[kk].name}
+              onClick={() => setI(j)}
+              style={{ transform: `translateX(calc(-50% + ${off * 62}%)) translateZ(${-abs * 140}px) rotateY(${off * -24}deg) scale(${1 - abs * 0.08})`, opacity: abs > 2 ? 0 : 1 - abs * 0.3, zIndex: 10 - abs, filter: abs ? 'saturate(.7)' : 'none' }}
+            >
+              <Pass kind={kk} config={configs[kk]!} design={kk === draft.kind ? draft.design : presetDesign(kk, draft.design)} shopName={draft.shopName} logoUrl={draft.logoUrl} />
+            </button>
+          );
+        })}
+      </span>
+      <span className="k-flow-meta" aria-live="polite">
+        {k === current && <span className="k-badge k-badge--dark">Your card now</span>}
+        <h2>{KIND_META[k].name}</h2>
+        <p>{KIND_META[k].blurb}</p>
+      </span>
+      <span className="k-flow-ctl">
+        <button type="button" className="k-btn k-btn--round" aria-label="Card before" onClick={() => step(-1)}><Icon name="back" /></button>
+        <button type="button" className="k-btn k-btn--lime" onClick={() => onUse(k)}>{cta ?? (k === current ? 'Keep this card' : 'Use this card')}</button>
+        <button type="button" className="k-btn k-btn--round" aria-label="Next card" onClick={() => step(1)}><Icon name="next" /></button>
+      </span>
+      {footer ?? <p className="k-help">{cards === 0 ? 'Nobody has your card yet, so you can change the kind freely.' : `${plural(cards, 'person has', 'people have')} your card. Change the kind and theirs changes too.`}</p>}
+    </section>
+  );
+}
+
+// ================================================================== part editors
+type Setter = (fn: (x: CardDraft) => CardDraft) => void;
+
+export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
+  const c = d.config as any;
+  const place = placeById(d.placeType);
+  const H = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => (
+    <>
+      <h1 id="part-h" ref={headingRef} tabIndex={-1}>{children}</h1>
+      {sub && <p className="k-part-sub">{sub}</p>}
+    </>
+  );
+  const cfg = (fn: (c: any) => void) => set((x) => { fn(x.config as any); return x; });
+  const des = (fn: (dd: CardDesign) => void) => set((x) => { fn(x.design); return x; });
+
+  switch (part) {
+    case 'stamps':
+      return (
+        <>
+          <H sub="Any number from 4 to 12.">{d.kind === 'spin' ? 'How many stamps to a spin?' : 'How many stamps fill the card?'}</H>
+          <span className="k-readout" aria-live="polite">{c.stamps}<small>stamps</small></span>
+          <Slider label="Stamps on a full card" min={MIN_CARD_STAMPS} max={MAX_CARD_STAMPS} value={c.stamps} onChange={(n) => cfg((x) => { x.stamps = n; if (x.gift?.atStamp && x.gift.atStamp > n - 1) x.gift.atStamp = Math.round(n / 2); })} />
+          <Switch label="First stamp free" sub="They get one for joining." checked={c.firstStampFree} onChange={(v) => cfg((x) => (x.firstStampFree = v))} />
+          {d.kind === 'spin' && (
+            <Field label="The line under the stamps">
+              <input className="k-input" value={c.line} maxLength={60} onChange={(e) => cfg((x) => (x.line = e.target.value))} />
+            </Field>
+          )}
+        </>
+      );
+    case 'reward':
+      return (
+        <>
+          <H sub={`The reward for ${c.stamps} stamps.`}>What do they get when it&apos;s full?</H>
+          <Options label="Reward" value={place.rewards.includes(c.reward) ? c.reward : null} options={place.rewards.map((r) => [r, r])} onChange={(v) => cfg((x) => (x.reward = v))} />
+          <Field label="Or write your own">
+            <input className="k-input" placeholder="Your own reward" maxLength={60} value={place.rewards.includes(c.reward) ? '' : c.reward} onChange={(e) => cfg((x) => (x.reward = e.target.value || place.rewards[0]))} />
+          </Field>
+        </>
+      );
+    case 'prizes': {
+      const ch = prizeChances(c.prizes);
+      return (
+        <>
+          <H sub="Two to six prizes on the wheel. Every spin wins one.">What can they win?</H>
+          {c.prizes.map((p: { title: string; odds: string }, i: number) => (
+            <span key={i} className="k-prizerow">
+              <Field label={`Prize ${i + 1}`}>
+                <input className="k-input" value={p.title} maxLength={40} onChange={(e) => cfg((x) => (x.prizes[i].title = e.target.value))} />
+              </Field>
+              <Field label={`How often ${p.title || 'it'} comes up`}>
+                <select className="k-select" value={p.odds} onChange={(e) => cfg((x) => (x.prizes[i].odds = e.target.value))}>
+                  <option value="very_often">Very often</option><option value="often">Often</option><option value="sometimes">Sometimes</option><option value="rarely">Rarely</option>
+                </select>
+              </Field>
+              <span className="k-badge">{ch[i]}%</span>
+              <button type="button" className="k-link" disabled={c.prizes.length <= 2} onClick={() => cfg((x) => x.prizes.splice(i, 1))} aria-label={`Remove ${p.title || `prize ${i + 1}`}`}>Remove</button>
+            </span>
+          ))}
+          <span className="k-actions">
+            <button type="button" className="k-btn" disabled={c.prizes.length >= 6} onClick={() => cfg((x) => x.prizes.push({ title: '', odds: 'sometimes' }))}><Icon name="plus" size={18} /> Add a prize</button>
+          </span>
+          <p className="k-help">Every spin wins a prize. Customers see these chances on their card.</p>
+          <span style={{ display: 'grid', placeItems: 'center' }}><PrizeWheel prizes={c.prizes.map((p: { title: string }) => p.title || '…')} chances={ch} colour={d.design.stampColor} /></span>
+        </>
+      );
+    }
+    case 'gift': {
+      const at = c.gift.atStamp ?? Math.round(c.stamps / 2);
+      return (
+        <>
+          <H sub={`Something small before stamp ${c.stamps} keeps people coming.`}>A small gift on the way?</H>
+          <Options label="Gift on the way" cols={2} value={c.gift.on ? 'yes' : 'no'} options={[['yes', 'Yes, add a gift'], ['no', 'No gift']]} onChange={(v) => cfg((x) => { x.gift.on = v === 'yes'; if (x.gift.on && !x.gift.atStamp) x.gift.atStamp = Math.round(x.stamps / 2); })} />
+          {c.gift.on && (
+            <>
+              <Field label="What is the gift?">
+                <input className="k-input" placeholder={place.gift} maxLength={40} value={c.gift.text === 'A small treat' ? '' : c.gift.text} onChange={(e) => cfg((x) => (x.gift.text = e.target.value || 'A small treat'))} />
+              </Field>
+              <span className="k-field">
+                <span>At which stamp?</span>
+                <strong aria-live="polite">{at} of {c.stamps}{at === Math.round(c.stamps / 2) ? ', the middle' : ''}</strong>
+                <Slider label="The stamp that earns the gift" min={2} max={c.stamps - 1} value={at} onChange={(n) => cfg((x) => (x.gift.atStamp = n))} />
+              </span>
+            </>
+          )}
+        </>
+      );
+    }
+    case 'earn':
+      return (
+        <>
+          <H>How do they earn points?</H>
+          <Options label="How they earn" cols={2} value={c.earnBy} options={[['spend', 'By what they spend'], ['visit', 'The same every visit']]} onChange={(v) => cfg((x) => (x.earnBy = v))} />
+          {c.earnBy === 'spend' ? (
+            <>
+              <span className="k-readout">{c.pointsPerEuro}<small>{c.pointsPerEuro === 1 ? 'point' : 'points'} for every €1</small></span>
+              <Slider label="Points for every €1 spent" min={1} max={10} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
+              <p className="k-help">Whoever is at the counter types the bill when they scan the card.</p>
+            </>
+          ) : (
+            <>
+              <span className="k-readout">{c.pointsPerVisit}<small>points a visit</small></span>
+              <Slider label="Points for each visit" min={5} max={50} step={5} value={c.pointsPerVisit} onChange={(n) => cfg((x) => (x.pointsPerVisit = n))} ticks={[5, 10, 20, 30, 40, 50]} />
+            </>
+          )}
+        </>
+      );
+    case 'rewards': {
+      const perVisit = c.earnBy === 'visit' ? c.pointsPerVisit : c.pointsPerEuro * 12;
+      return (
+        <>
+          <H sub="One to five rewards, and the points each one costs.">What can they get with points?</H>
+          {c.rewards.map((r: { title: string; points: number }, i: number) => (
+            <span key={i} className="k-prizerow">
+              <Field label={`Reward ${i + 1}`}><input className="k-input" value={r.title} maxLength={40} onChange={(e) => cfg((x) => (x.rewards[i].title = e.target.value))} /></Field>
+              <Field label={`Points for reward ${i + 1}`}><input className="k-input" type="number" min={1} value={r.points} onChange={(e) => cfg((x) => (x.rewards[i].points = Math.max(1, Number(e.target.value) || 1)))} /></Field>
+              <span className="k-help">points, after {Math.max(1, Math.ceil(r.points / perVisit))} visits</span>
+              <button type="button" className="k-link" disabled={c.rewards.length <= 1} onClick={() => cfg((x) => x.rewards.splice(i, 1))} aria-label={`Remove ${r.title || `reward ${i + 1}`}`}>Remove</button>
+            </span>
+          ))}
+          <span className="k-actions"><button type="button" className="k-btn" disabled={c.rewards.length >= 5} onClick={() => cfg((x) => x.rewards.push({ title: '', points: 800 }))}><Icon name="plus" size={18} /> Add a reward</button></span>
+        </>
+      );
+    }
+    case 'levels':
+      return (
+        <>
+          <H sub="Every visit counts. Nobody moves down.">Which levels, and what does each one get?</H>
+          {c.levels.map((l: { name: string; after: number; perk?: string | null }, i: number) => (
+            <span key={i} className="k-levelrow">
+              <Field label={`Level ${i + 1} name`}><input className="k-input" value={l.name} maxLength={24} onChange={(e) => cfg((x) => (x.levels[i].name = e.target.value))} /></Field>
+              {i === 0 ? <span className="k-help">from the first visit</span> : (
+                <Field label={`Visits for ${l.name || `level ${i + 1}`}`}><input className="k-input" type="number" min={1} value={l.after} onChange={(e) => cfg((x) => (x.levels[i].after = Math.max(1, Number(e.target.value) || 1)))} /></Field>
+              )}
+              <Field label={`Perk for ${l.name || `level ${i + 1}`}`}><input className="k-input" placeholder="A perk (optional)" maxLength={60} value={l.perk ?? ''} onChange={(e) => cfg((x) => (x.levels[i].perk = e.target.value || null))} /></Field>
+              {i > 0 && <button type="button" className="k-link" disabled={c.levels.length <= 2} onClick={() => cfg((x) => x.levels.splice(i, 1))}>Remove {l.name}</button>}
+            </span>
+          ))}
+          <span className="k-actions"><button type="button" className="k-btn" disabled={c.levels.length >= 5} onClick={() => cfg((x) => x.levels.push({ name: '', after: (x.levels.at(-1).after ?? 0) + 10, perk: null }))}><Icon name="plus" size={18} /> Add a level</button></span>
+          {c.levels.some((l: { after: number }, i: number) => i > 0 && l.after <= c.levels[i - 1].after) && <p className="k-err">Each level needs more visits than the one before.</p>}
+        </>
+      );
+    case 'topups':
+      return (
+        <>
+          <H sub="Up to three amounts your customers can pick at the counter.">How much can they top up?</H>
+          <span className="k-grid3">
+            {[0, 1, 2].map((i) => (
+              <Field key={i} label={`Amount ${i + 1} in EUR`}>
+                <span className="k-affix"><span>€</span><input className="k-input" type="number" min={1} value={c.amountsCents[i] != null ? c.amountsCents[i] / 100 : ''} onChange={(e) => cfg((x) => { const v = Number(e.target.value); const arr = [...x.amountsCents]; if (!e.target.value) arr.splice(i, 1); else arr[i] = Math.round(v * 100); x.amountsCents = arr.filter((n: number) => n > 0).slice(0, 3); if (!x.amountsCents.length) x.amountsCents = [2000]; })} /></span>
+              </Field>
+            ))}
+          </span>
+          <p className="k-help">They pay you at your till as usual. The card keeps the balance. Leave a box empty to offer fewer.</p>
+          <p className="k-banner k-banner--warn">Prepaid credit is customer money. It stays a design preview until it has had a legal check.</p>
+        </>
+      );
+    case 'bonus': {
+      const top = Math.max(...c.amountsCents);
+      return (
+        <>
+          <H sub="A little extra is why people pay upfront.">Extra credit on every top-up?</H>
+          <span className="k-readout">{c.bonusPercent}%<small>extra</small></span>
+          <Slider label="Extra credit" min={0} max={30} step={5} value={c.bonusPercent} onChange={(n) => cfg((x) => (x.bonusPercent = n))} />
+          <p className="k-help">They pay {euro(top)} and get {euro(Math.round((top * (100 + c.bonusPercent)) / 100))} to spend.</p>
+        </>
+      );
+    }
+    case 'visits':
+      return (
+        <>
+          <H sub="What one member can use each period.">How many visits a {c.period}?</H>
+          <Seg label="How often it renews" value={c.period} options={[['month', 'Every month'], ['week', 'Every week']]} onChange={(v) => cfg((x) => { x.period = v; if (/^(Monthly|Weekly) membership$/.test(x.planName)) x.planName = v === 'month' ? 'Monthly membership' : 'Weekly membership'; })} />
+          <span className="k-readout">{c.visits}<small>{c.visits === 1 ? 'visit' : 'visits'} a {c.period}</small></span>
+          <Slider label={`Visits a ${c.period}`} min={1} max={30} value={c.visits} onChange={(n) => cfg((x) => (x.visits = n))} ticks={[1, 10, 20, 30]} />
+          <Field label="Plan name"><input className="k-input" value={c.planName} maxLength={40} onChange={(e) => cfg((x) => (x.planName = e.target.value))} /></Field>
+        </>
+      );
+    case 'price':
+      return (
+        <>
+          <H sub="They pay you at your till. HuhPerks never takes a share.">{d.kind === 'membership' ? `What does it cost a ${c.period}?` : 'What does the pack cost?'}</H>
+          <Field label={d.kind === 'membership' ? `Price a ${c.period} in EUR` : 'Price of the pack in EUR'}>
+            <span className="k-affix"><span>€</span><input className="k-input" type="number" min={1} value={c.priceCents / 100} onChange={(e) => cfg((x) => (x.priceCents = Math.max(100, Math.round(Number(e.target.value) * 100) || 100)))} /></span>
+          </Field>
+          <p className="k-help">That is {euro(Math.round(c.priceCents / c.visits))} a visit, for {plural(c.visits, 'visit')}.</p>
+        </>
+      );
+    case 'pack':
+      return (
+        <>
+          <H sub="They pay for the pack once. Each visit uses one.">How many visits in a pack?</H>
+          <span className="k-readout">{c.visits}<small>visits</small></span>
+          <Slider label="Visits in a pack" min={2} max={20} value={c.visits} onChange={(n) => cfg((x) => { x.visits = n; if (/^\d+ visit pack$/.test(x.packName)) x.packName = `${n} visit pack`; })} ticks={[2, 5, 10, 15, 20]} />
+          <span className="k-grid2">
+            <Field label="Pack name"><input className="k-input" value={c.packName} maxLength={40} onChange={(e) => cfg((x) => (x.packName = e.target.value))} /></Field>
+            <Field label="Valid for">
+              <select className="k-select" value={c.validDays} onChange={(e) => cfg((x) => (x.validDays = Number(e.target.value)))}>
+                {[30, 90, 180, 365].map((n) => <option key={n} value={n}>{n === 365 ? 'A year' : `${n} days`}</option>)}
+              </select>
+            </Field>
+          </span>
+        </>
+      );
+    case 'offer':
+      return (
+        <>
+          <H sub="Each customer can use it once.">What is the offer?</H>
+          <Options label="Offer" value={place.offers.includes(c.offer) ? c.offer : null} options={place.offers.map((o) => [o, o])} onChange={(v) => cfg((x) => (x.offer = v))} />
+          <Field label="Or write your own"><input className="k-input" placeholder="Your own offer" maxLength={60} value={place.offers.includes(c.offer) ? '' : c.offer} onChange={(e) => cfg((x) => (x.offer = e.target.value || place.offers[0]))} /></Field>
+        </>
+      );
+    case 'days': {
+      const opts: [string, string][] = [['7', '7 days'], ['14', '14 days'], ['30', '30 days'], ['60', '60 days'], ['90', '3 months'], ['none', 'No end date']];
+      const val = c.days == null ? 'none' : String(c.days);
+      return (
+        <>
+          <H sub="Counted from the day they add the card.">How long do they have to use it?</H>
+          <Options label="Time to use it" cols={2} value={opts.some(([v]) => v === val) ? val : null} options={opts} onChange={(v) => cfg((x) => (x.days = v === 'none' ? null : Number(v)))} />
+          <Field label="Or your own number of days"><input className="k-input" type="number" min={1} max={730} placeholder="45" value={opts.some(([v]) => v === val) ? '' : String(c.days ?? '')} onChange={(e) => cfg((x) => (x.days = e.target.value ? Math.min(730, Math.max(1, Number(e.target.value))) : 30))} /></Field>
+        </>
+      );
+    }
+    case 'print':
+      return (
+        <>
+          <H sub="It goes on the back of the card.">Any small print?</H>
+          <Field label="Small print (optional)" help={`${150 - (c.smallPrint?.length ?? 0)} letters left.`}>
+            <textarea className="k-textarea" maxLength={150} value={c.smallPrint} onChange={(e) => cfg((x) => (x.smallPrint = e.target.value))} />
+          </Field>
+        </>
+      );
+    case 'colours':
+      return (
+        <>
+          <H sub="Your dashboard picks them up too.">Which colours?</H>
+          <span className="k-swatches" role="radiogroup" aria-label="Colour pairs">
+            {PRESETS.map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={d.design.cardColor === p.card && d.design.stampColor === p.stamp} aria-label={p.label} className="k-swatch" style={{ background: p.card }} onClick={() => des((x) => { x.cardColor = p.card; x.stampColor = p.stamp; })}>
+                <i style={{ background: p.stamp }} />
+              </button>
+            ))}
+          </span>
+          <SwatchRow label="Card" value={d.design.cardColor} options={CARD_SWATCHES} onChange={(v) => des((x) => (x.cardColor = v))} />
+          <SwatchRow label="Stamps" value={d.design.stampColor} options={STAMP_SWATCHES} onChange={(v) => des((x) => (x.stampColor = v))} />
+        </>
+      );
+    case 'background':
+      return (
+        <>
+          <H>What is behind it?</H>
+          <Seg label="Background" value={d.design.background} options={[['photo', 'A photo'], ['pattern', 'A pattern']]} onChange={(v) => des((x) => (x.background = v))} />
+          {d.design.background === 'pattern' ? (
+            <>
+              <span className="k-thumbs" role="radiogroup" aria-label="Card pattern">
+                {PATTERNS.map((p) => (
+                  <button key={p} type="button" role="radio" aria-checked={d.design.pattern === p} className="k-thumb" onClick={() => des((x) => (x.pattern = p))}>
+                    <span className="k-thumb-art" style={{ background: d.design.cardColor }}><CardArt design={{ ...d.design, pattern: p, background: 'pattern', watermark: false }} /></span>
+                    {PATTERN_LABEL[p]}
+                  </button>
+                ))}
+              </span>
+              <label className="k-check-row">
+                <input type="checkbox" checked={d.design.watermark} onChange={(e) => des((x) => (x.watermark = e.target.checked))} />
+                <span><strong>Watermark</strong><span className="k-help">Your stamp, large and faint behind the stamps.</span></span>
+              </label>
+            </>
+          ) : (
+            <>
+              <button type="button" className="k-btn k-btn--block" disabled style={{ borderStyle: 'dashed' }}>Add your own photo (coming soon)</button>
+              <span className="k-thumbs" role="radiogroup" aria-label="Photos">
+                {PHOTOS.map((p) => (
+                  <button key={p} type="button" role="radio" aria-checked={d.design.photo === p} className="k-thumb" onClick={() => des((x) => (x.photo = p))}>
+                    <span className="k-thumb-art"><img src={`/brand/bg/${p}.webp`} alt="" loading="lazy" /></span>
+                    {PHOTO_LABELS[p]}
+                  </button>
+                ))}
+              </span>
+            </>
+          )}
+        </>
+      );
+    case 'stamp':
+      return (
+        <>
+          <H>What is your stamp?</H>
+          <span className="k-thumbs k-thumbs--3" role="radiogroup" aria-label="Your stamp">
+            {(['logo', 'seal', 'symbol'] as const).map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" onClick={() => des((x) => (x.stampStyle = s))}>
+                <span className="k-thumb-art k-thumb-art--seal">
+                  <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: '#111', border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
+                    {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{(d.shopName.trim()[0] ?? 'H').toUpperCase()}</strong> : <Glyph s={d.design.symbol} />}
+                  </span>
+                </span>
+                {s === 'logo' ? 'Your logo' : s === 'seal' ? 'Name seal' : 'Symbol'}
+              </button>
+            ))}
+          </span>
+          <p className="k-help">{d.design.stampStyle === 'logo' ? (d.logoUrl ? 'Your logo goes on every stamp.' : 'Add your logo under Name and logo first.') : d.design.stampStyle === 'seal' ? 'The first letter of your name, in a seal.' : 'Pick the symbol your stamps carry.'}</p>
+          {d.design.stampStyle === 'symbol' && (
+            <span className="k-symbols" role="radiogroup" aria-label="Stamp symbol">
+              {STAMP_SYMBOLS.map((s) => (
+                <button key={s} type="button" role="radio" aria-checked={d.design.symbol === s} aria-label={SYMBOL_LABEL[s]} className="k-symbol" onClick={() => des((x) => (x.symbol = s))}>
+                  <Glyph s={s} />
+                </button>
+              ))}
+            </span>
+          )}
+        </>
+      );
+    case 'name':
+      return <NamePart d={d} set={set} tid={tid} H={H} />;
+    default:
+      return <H>{PART_LABEL[part]}</H>;
+  }
+}
+
+function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string | null; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      {H({ children: 'Your name and logo' })}
+      <Field label="Name on the card" error={d.shopName.trim().length < 2 ? 'At least 2 letters' : null}>
+        <input className="k-input" value={d.shopName} maxLength={40} onChange={(e) => set((x) => ({ ...x, shopName: e.target.value }))} />
+      </Field>
+      <span className="k-field">
+        <span>Logo</span>
+        <span className="k-actions">
+          {d.logoUrl && <img src={d.logoUrl} alt="Your logo" width={56} height={56} style={{ borderRadius: 12, objectFit: 'cover' }} />}
+          <button type="button" className="k-btn" disabled={busy} onClick={() => file.current?.click()}>{d.logoUrl ? 'Change your logo' : 'Add your logo'}</button>
+          {d.logoUrl && <button type="button" className="k-link" onClick={() => set((x) => ({ ...x, logoUrl: null, logoAssetId: null, design: { ...x.design, stampStyle: x.design.stampStyle === 'logo' ? 'symbol' : x.design.stampStyle } }))}>Remove</button>}
+        </span>
+        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          setErr(null);
+          setBusy(true);
+          try {
+            if (!tid) throw new Error('Add your logo after you save the card.');
+            const r = await uploadLogo(tid, f);
+            set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId }));
+          } catch (ex) {
+            setErr((ex as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }} />
+        <small className="k-help">A PNG, JPG or WebP up to 256 KB. A square works best.</small>
+        {err && <small className="k-err">{err}</small>}
+      </span>
+    </>
+  );
+}
+
+function SwatchRow({ label, value, options, onChange }: { label: string; value: string; options: readonly string[]; onChange: (v: string) => void }) {
+  return (
+    <span className="k-field">
+      <span>{label}</span>
+      <span className="k-swatches" role="radiogroup" aria-label={label}>
+        {options.map((o) => (
+          <button key={o} type="button" role="radio" aria-checked={value.toUpperCase() === o} aria-label={`${label} ${o}`} className="k-swatch" style={{ background: o }} onClick={() => onChange(o)} />
+        ))}
+        <label className="k-swatch k-swatch--any" aria-label={`${label}, any other`}>
+          <Icon name="plus" size={18} />
+          <input type="color" value={value.toLowerCase()} onChange={(e) => onChange(e.target.value.toUpperCase())} aria-label={`${label}, any other`} />
+        </label>
+      </span>
+    </span>
+  );
+}
+
+/** The owner's reward wording without a trailing full stop ("A free cut"). */
+function rewardLine(s: string): string {
+  return s.trim().replace(/[.!]+$/, '');
+}

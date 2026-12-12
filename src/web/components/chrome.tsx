@@ -18,8 +18,8 @@ export function TopBar({ minimal = false }: { minimal?: boolean }) {
       </A>
       {!minimal && (
         <nav className="hp-topnav" aria-label="Main">
-          {shop && <A href="/dashboard">Dashboard</A>}
-          {(shop || staffShop) && <A href="/staff">Counter</A>}
+          {shop && <A href="/app">Your shop</A>}
+          {(shop || staffShop) && <A href="/app/stamp">Stamp a card</A>}
           {me?.user ? (
             <Button
               label="Sign out"
