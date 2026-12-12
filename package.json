@@ -30,7 +30,8 @@
     "hono": "^4.10.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "zod": "3.25.76"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.23",
