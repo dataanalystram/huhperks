@@ -18,6 +18,7 @@ import {
   createTenantWithOwner, deleteMember, getProgramForTenant, getRevision, memberByCode, publishChecks, revisionToInput, revisionV2, saveRevision, setStatus,
   type RevisionV2,
 } from '../services/programs';
+import { momentFor } from '../services/programs';
 import { PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
 import { parseDesign } from '../../shared/schemas/design';
 import type { ProgramInput } from '../../shared/program';
@@ -286,10 +287,12 @@ export const tenantRoutes = new Hono<AppEnv>()
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const redemptionRef = str(b.redemptionRef, 'redemptionRef', { max: 64, pattern: REF_RE });
     const locationId = await resolveLocation(c, b.locationId);
-    const r = await redeemReward(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, redemptionRef, staffUserId: actor(c).userId, actorRole: actor(c).role });
+    const pid = await c.env.DB.prepare(`SELECT program_id FROM members WHERE id = ? AND tenant_id = ?`).bind(memberId, actor(c).tenantId).first<{ program_id: string }>();
+    const moment = pid ? await momentFor(c.env.DB, actor(c).tenantId, pid.program_id) : null;
+    const r = await redeemReward(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, redemptionRef, staffUserId: actor(c).userId, actorRole: actor(c).role, bonusStamps: moment?.thankYouStamps ?? 0 });
     kickOutbox(c, memberId);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
-    return c.json({ redemption: { id: r.redemption.id, rewardText: r.redemption.reward_text, stampsUsed: r.redemption.stamps_used, createdAt: r.redemption.created_at }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
+    return c.json({ redemption: { id: r.redemption.id, rewardText: r.redemption.reward_text, stampsUsed: r.redemption.stamps_used, bonusStamps: r.redemption.bonus_stamps ?? 0, createdAt: r.redemption.created_at }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/redemptions/:id/reverse', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);
@@ -310,8 +313,8 @@ export const tenantRoutes = new Hono<AppEnv>()
        WHERE v.tenant_id = ? AND (? IS NULL OR v.location_id = ?) ORDER BY v.created_at DESC LIMIT 50`,
     ).bind(a.tenantId, loc, loc).all();
     const redemptions = await c.env.DB.prepare(
-      `SELECT r.id, r.member_id, r.reward_text, r.status, r.created_at, u.display_name AS staff_name, substr(m.member_code, -4) AS card_tail
-       FROM redemptions r JOIN users u ON u.id = r.staff_user_id JOIN members m ON m.id = r.member_id
+      `SELECT r.id, r.member_id, r.reward_text, r.status, r.created_at, COALESCE(u.display_name, 'Customer (own card)') AS staff_name, substr(m.member_code, -4) AS card_tail
+       FROM redemptions r LEFT JOIN users u ON u.id = r.staff_user_id JOIN members m ON m.id = r.member_id
        WHERE r.tenant_id = ? AND (? IS NULL OR r.location_id = ?) ORDER BY r.created_at DESC LIMIT 50`,
     ).bind(a.tenantId, loc, loc).all();
     return c.json({ visits: visits.results, redemptions: redemptions.results });

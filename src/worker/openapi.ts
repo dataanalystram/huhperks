@@ -28,6 +28,8 @@ export const OPS: Record<string, Record<string, Op>> = {
   },
   '/api/public/card': { post: { tag: 'customer', summary: 'View my card', auth: 'card-token', body: ref('CardToken'), errors: ['NOT_FOUND'] } },
   '/api/public/card/save': { post: { tag: 'customer', summary: 'Prepare the wallet pass and get the save URL', auth: 'card-token', body: ref('CardToken'), errors: ['WALLET_UNAVAILABLE', 'PROGRAM_NOT_ACCEPTING'] } },
+  '/api/public/card/redeem': { post: { tag: 'customer', summary: "Spend the card's own ready reward (shop setting); returns the live ticket", auth: 'card-token', body: ref('CardToken'), errors: ['COUNTER_ONLY', 'NO_REWARD_AVAILABLE', 'PROGRAM_NOT_ACCEPTING'] } },
+  '/api/public/card/feedback': { post: { tag: 'customer', summary: 'Rate the visit (1-5 stars, private to the shop)', auth: 'card-token', body: ref('CardToken'), errors: ['VALIDATION_FAILED', 'ALREADY_RATED'] } },
   '/api/public/card/booking': { post: { tag: 'customer', summary: "Open the shop's booking link (counted as a link open, not a booking)", auth: 'card-token', body: ref('CardToken') } },
   '/api/public/card/delete': { post: { tag: 'customer', summary: 'Delete my card', auth: 'card-token', body: ref('CardToken') } },
   '/api/public/mock-wallet/{objectId}': { get: { tag: 'customer', summary: 'Simulated wallet pass (non-production, mock mode only)', auth: 'none' } },

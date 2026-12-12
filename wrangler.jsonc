@@ -16,7 +16,7 @@
     "directory": "./dist/client",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/media/*", "/openapi.json", "/healthz", "/brand/wallet/themes/*"]
+    "run_worker_first": ["/api/*", "/media/*", "/openapi.json", "/healthz", "/brand/wallet/themes/*", "/brand/wallet/gen/*"]
   },
   "observability": {
     // Invocation/request logs OFF: invite tokens can sit in URL paths (HP-SEC-06). console.* logs stay on and never

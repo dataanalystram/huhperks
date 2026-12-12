@@ -95,7 +95,7 @@ describe('wallet outbox (D1 + mock provider)', () => {
     const { shop, visit } = await setup();
     await visit('f1');
     const bad: WalletProvider = {
-      mode: 'google', label: 'x', classId: (_t, p) => p, objectId: (_t, m) => m,
+      mode: 'mock', label: 'x', classId: (_t, p) => p, objectId: (_t, m) => m,
       verifyIssuer: async () => ({ ok: true, retryable: false, detail: '' }),
       ensureClass: async () => ({ ok: true, retryable: false, detail: '' }),
       upsertObject: async (): Promise<ProviderResult> => ({ ok: false, retryable: false, detail: 'object patch 403' }),
@@ -124,7 +124,7 @@ describe('wallet outbox (D1 + mock provider)', () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const slow: WalletProvider = {
-      mode: 'google', label: 'slow', classId: (_t, p) => p, objectId: (_t, x) => x,
+      mode: 'mock', label: 'slow', classId: (_t, p) => p, objectId: (_t, x) => x,
       verifyIssuer: async () => ({ ok: true, retryable: false, detail: '' }),
       ensureClass: async () => ({ ok: true, retryable: false, detail: '' }),
       upsertObject: async (_p: ProgramSnapshot, s: MemberSnapshot) => { await gate; pushed.push(s.version); return { ok: true, retryable: false, detail: '' }; },

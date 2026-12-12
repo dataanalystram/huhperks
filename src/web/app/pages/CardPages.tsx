@@ -12,6 +12,7 @@ import { fillPlaceholders, lowerFirst, KIND_META } from '../../../shared/card-mo
 import type { EarnRules, RewardMoment } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
 import type { Settings } from '../../../shared/schemas/settings';
+import { RewardMoment as MomentSheet, type Effect } from '../../components/celebrate';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_LONG = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -156,9 +157,17 @@ export function ProgramsPage() {
  *  2. a "Rewards 1" field appears next to Stamps,
  *  3. the shop's reward-ready message is added to the pass (a notification outside quiet hours, within Google's
  *     3-per-pass-per-day limit; otherwise added quietly). Saved as the reward_ready automation.
- * The earlier confetti / fireworks "effect" picker and the swipe-to-redeem overlay were removed: Wallet cannot play
- * them and staff, not customers, redeem rewards.
+ * v3.2: the confetti / fireworks "effect" picker is back, but only for HuhPerks' OWN card page (web only, labelled
+ * as such): the customer's /card page plays it once per full card, and the customer may swipe to use the reward
+ * (shop setting), which shows a live ticket the staff check. Plus thank-you stamps on the next card.
  */
+const EFFECTS: [Effect, string, string][] = [
+  ['confetti', 'Confetti', 'Paper pieces fan in from both sides'],
+  ['stamp_rain', 'Stamp rain', 'Little seals in your colour float down'],
+  ['fireworks', 'Fireworks', 'A few rockets pop into sparks'],
+  ['sparkle', 'Sparkle', 'Quiet stars twinkle across the screen'],
+  ['burst', 'Burst', 'One pop from the middle'],
+];
 interface Auto { enabled: boolean; config: { message: string; bonusStamps?: number } }
 
 export function RewardPage() {
@@ -183,6 +192,16 @@ export function RewardPage() {
     setRr(r);
   }, auto?.enabled ? 'Saved. The next full card gets this message.' : 'Saved. Full cards will not get a message.');
   const links = [settings?.details?.address ? 'Find Us' : null, rev.bookingUrl ? 'Book A Visit' : null, 'Privacy'].filter(Boolean) as string[];
+  const { setProgram } = useShop();
+  const [mo, setMo] = useState<RewardMoment>(() => structuredClone(cfg.moment ?? { effect: 'confetti', headline: '{name}, the card is full!', message: '{visits} visits, thank you. {reward} is ready for you.', thankYouStamps: 0, selfRedeem: true }) as RewardMoment);
+  const [preview, setPreview] = useState(0);
+  const webSaver = useSaver();
+  const saveWeb = () => webSaver.run(async () => {
+    const d = draftFrom(rev);
+    (d.config as StampCfg).moment = mo;
+    setProgram(await publish(tid, program!, d));
+  }, 'Saved. The next full card plays it.');
+  const setM = (fn: (x: RewardMoment) => void) => { webSaver.setStatus(null); setMo((x) => { const y = structuredClone(x); fn(y); return y; }); };
   return (
     <section aria-labelledby="rw-title">
       <Hero title="When it is full" sub="What their Google Wallet pass does when the last stamp lands." back={['/app/card', 'Card']} navy />
@@ -210,8 +229,41 @@ export function RewardPage() {
           ) : (
             <p className="k-help" role="status">{data.error ?? 'Loading your message…'}</p>
           )}
-          <p className="k-help">Staff give the reward at the counter. Using it puts the card back to empty, and the next stamp starts a fresh card.</p>
+          <p className="k-help">Staff give the reward at the counter. Using it puts the card back to empty (plus any thank-you stamps below), and the next stamp starts a fresh card.</p>
         </article>
+        {stampKind && (
+          <article className="k-tile" aria-labelledby="rw-web-title">
+            <h2 id="rw-web-title" className="k-tile-label">On their card page <small className="k-badge">Web only</small></h2>
+            <p className="k-help">Google Wallet cannot animate. This plays on the HuhPerks card page in their browser, once per full card, and stays still for anyone who turns motion off on their phone.</p>
+            <Options label="Effect" value={mo.effect as Effect} onChange={(v) => setM((x) => { x.effect = v; })} options={EFFECTS} cols={2} />
+            <Field label="Headline" help="{name} their first name, {visits} visits, {reward} your reward">
+              <input className="k-input" maxLength={60} value={mo.headline} onChange={(e) => setM((x) => { x.headline = e.target.value; })} />
+            </Field>
+            <Field label="Message">
+              <textarea className="k-textarea" maxLength={200} value={mo.message} onChange={(e) => setM((x) => { x.message = e.target.value; })} />
+            </Field>
+            <span className="k-field"><span>Thank-you stamps on the next card</span><Stepper label="Thank-you stamps" min={0} max={Math.min(5, visits - 1)} value={mo.thankYouStamps} onChange={(n) => setM((x) => { x.thankYouStamps = n; })} /></span>
+            <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} />
+            <span className="k-actions">
+              <button type="button" className="k-btn k-btn--lime" disabled={webSaver.busy || !mo.headline.trim() || !mo.message.trim()} onClick={saveWeb}>Save</button>
+              <button type="button" className="k-btn" onClick={() => setPreview((n) => n + 1)}>Play it</button>
+              <Status text={webSaver.status?.text ?? null} error={webSaver.status?.error} />
+            </span>
+          </article>
+        )}
+        {preview > 0 && (
+          <MomentSheet
+            key={preview}
+            shopName={shopName}
+            reward={cfg.reward ?? rev.rewardText}
+            name="Lena"
+            visits={visits}
+            moment={{ effect: mo.effect as Effect, headline: mo.headline, message: mo.message, thankYouStamps: mo.thankYouStamps, selfRedeem: mo.selfRedeem }}
+            colours={{ bg: rev.design.cardColor, ink: inkOn(rev.design.cardColor), accent: rev.design.stampColor, accentInk: inkOn(rev.design.stampColor) }}
+            onRedeem={async () => setPreview(0)}
+            onClose={() => setPreview(0)}
+          />
+        )}
         <aside className="k-stack-col k-sticky">
           <Seg label="Show the pass" value={view} onChange={setView} options={[['before', 'One to go'], ['full', 'Full']]} />
           <Pass

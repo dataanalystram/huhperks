@@ -170,7 +170,10 @@ describe('Google Wallet adapter', () => {
     expect(body.hexBackgroundColor).toBe('#1b2a41');
     expect(body.programName).toBe('Fade Club');
     expect(body.programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-scissors.png');
-    expect(body.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/hero-terrazzo.jpg');
+    // v3.2: a stamp card without theme art gets the generated stamp hero (the photo banner is kept for non-stamp kinds)
+    expect(body.heroImage.sourceUri.uri).toMatch(/^https:\/\/perks\.test\/brand\/wallet\/gen\/v1\/s-1b2a41-e9b44c-[a-z]+-8-0\.png$/);
+    const pts = p.classBody({ ...program, logoUrl: null, wallet: { ...rich, kind: 'points' } }) as any;
+    expect(pts.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/hero-terrazzo.jpg');
     expect(body.merchantLocations).toEqual([{ latitude: 52.6638, longitude: -8.6267 }]);
     expect(body.locations).toBeUndefined(); // deprecated LatLongPoint list is not sent
     const ids = body.linksModuleData.uris.map((u: any) => u.id);
@@ -180,10 +183,10 @@ describe('Google Wallet adapter', () => {
     expect(body.messages).toBeUndefined(); // a PATCH must never wipe messages already sent
   });
 
-  it('no review link unless the owner switched the prompt on; no hero for line-art patterns', () => {
+  it('no review link unless the owner switched the prompt on; line-art designs get the generated hero, never none', () => {
     const body = provider(fetch).classBody({ ...program, wallet: { ...rich, reviewUrl: null, heroImageUrl: null, locations: [] } }) as any;
     expect(body.linksModuleData.uris.map((u: any) => u.id)).not.toContain('review');
-    expect(body.heroImage).toBeNull(); // PATCH clears an old hero
+    expect(body.heroImage.sourceUri.uri).toContain('/brand/wallet/gen/v1/s-1b2a41-e9b44c-'); // v3.2: was null (bare pass, W7)
     expect(body.merchantLocations).toBeNull(); // PATCH clears Google's old list when the shop has no locations (W6)
   });
 

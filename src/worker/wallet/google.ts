@@ -12,6 +12,7 @@
 import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, WalletProvider } from './provider';
 import { signJwtRS256 } from './jwt';
 import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
+import { genSpecFor, genUrl, STAMP_LIKE } from './hero-gen';
 import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, passFirstName, programTitle, walletBackground } from '../../shared/wallet-rules';
 
 /** Messages kept on a class or object (and referenced by the details template). Oldest are trimmed first. */
@@ -23,7 +24,8 @@ export const MAX_MESSAGES = 3;
  * v2 (12 Dec 2026): stamp artwork hero, short programName, no "Card" row / accountId, first name only with consent,
  * "Rewards ready" only when > 0.
  */
-export const BODY_VERSION = 3;
+export const BODY_VERSION = 4;
+// v4 (12 Dec 2026, v3.2): designs without theme artwork get the Worker-generated hero (hero-gen.ts).
 // v3 (12 Dec 2026): centred stamp hero with a reward-ready state, merchantLocations cleared with null when the shop has
 // none, optional motion-test hero for listed shops.
 
@@ -132,7 +134,13 @@ export class GoogleWalletProvider implements WalletProvider {
     // Logo: the shop's own upload first; else the theme badge (matches the stamp artwork); else the symbol logo.
     const logo = p.logoUrl ?? (theme ? badgeUrl(this.cfg.origin, theme) : null) ?? x?.fallbackLogoUrl ?? `${this.cfg.origin}/brand/wallet/logo-cup.png`;
     // Class hero = the empty card in the theme artwork (each object overrides it with its own balance).
-    const hero = theme ? heroImage(heroUrl(this.cfg.origin, theme, 0), theme, 0) : x?.heroImageUrl ? { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) } : null;
+    // v3.2: designs without theme art get the Worker-generated hero (never an empty or broken picture); photo
+    // backgrounds of non-stamp kinds keep their photo banner.
+    const hero = theme
+      ? heroImage(heroUrl(this.cfg.origin, theme, 0), theme, 0)
+      : x?.heroImageUrl && !STAMP_LIKE.has(x.kind)
+        ? { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) }
+        : this.genHero(p, 0);
     const ref = (...paths: string[]) => ({ fields: paths.map((fieldPath) => ({ fieldPath })) });
     const item = (...paths: string[]) => ({ item: { firstValue: ref(...paths) } });
     return {
@@ -181,6 +189,21 @@ export class GoogleWalletProvider implements WalletProvider {
     return (this.cfg.motionTenants ?? []).includes(tenantId);
   }
 
+  /**
+   * Generated hero (src/worker/wallet/hero-gen.ts) for a design without pre-rendered artwork: design + balance only,
+   * public https on this server. Null without an https origin (local dev) or a usable design.
+   */
+  genHero(p: ProgramSnapshot, filled: number) {
+    // https for Google; plain http only for a localhost dev server (the simulated wallet shows the same picture)
+    if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
+    const d = p.wallet ?? { kind: 'stamps', cardColor: '#111111', stampColor: /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : '#B8F000' };
+    const spec = genSpecFor(d, p.stampsRequired, filled);
+    if (!spec) return null;
+    const uri = genUrl(this.cfg.origin, spec);
+    const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;
+    return { sourceUri: { uri }, contentDescription: { defaultValue: { language: 'en', value: what } } };
+  }
+
   /** Pre-rendered stamp artwork for this program, only when the server has a public https origin Google can fetch. */
   theme(p: ProgramSnapshot): WalletTheme | null {
     if (!this.cfg.origin.startsWith('https://') || !p.wallet?.symbol) return null;
@@ -203,7 +226,11 @@ export class GoogleWalletProvider implements WalletProvider {
       accountId: m.memberCode,
       accountName: name ?? CLEAR,
       barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
-      heroImage: theme ? heroImage(heroUrl(this.cfg.origin, theme, m.view.filled, this.motionFor(m.tenantId)), theme, m.view.filled) : CLEAR,
+      heroImage: theme
+        ? heroImage(heroUrl(this.cfg.origin, theme, m.view.filled, this.motionFor(m.tenantId)), theme, m.view.filled)
+        : p.wallet?.heroImageUrl && !STAMP_LIKE.has(p.wallet.kind)
+          ? CLEAR // the class photo banner shows through
+          : (this.genHero(p, m.view.filled) ?? CLEAR),
       loyaltyPoints: { label: 'Stamps', balance: { string: `${m.view.filled}/${m.view.required}` } },
       secondaryLoyaltyPoints: ready > 0 ? { label: p.wallet?.kind === 'spin' ? 'Spins' : 'Rewards', balance: { int: ready } } : CLEAR,
       // Clears the "Your card" text module older versions put on the object (2 text modules max per pass).

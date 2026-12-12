@@ -17,6 +17,7 @@ import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
 import { errorPage } from './http/error-page';
 import { turnstileConfigured } from './http/turnstile';
+import { genHeroResponse } from './wallet/hero-gen';
 import { resolveThemeAsset } from './wallet/artwork';
 
 export const app = new Hono<AppEnv>();
@@ -134,6 +135,15 @@ app.get('/brand/wallet/themes/*', async (c) => {
   out.headers.set('cache-control', 'public, max-age=86400');
   out.headers.set('cross-origin-resource-policy', 'cross-origin');
   return out;
+});
+
+/**
+ * Generated Wallet hero for designs without pre-rendered artwork (v3.2, hero-gen.ts): design + balance in the path,
+ * no member data, immutable. Anything that is not an exact valid spec is a 404.
+ */
+app.get('/brand/wallet/gen/*', async (c) => {
+  const r = await genHeroResponse(new URL(c.req.url).pathname);
+  return r ?? c.notFound();
 });
 
 /** Logos for passes and pages. Strict headers: served as an image only, never as a document. */
