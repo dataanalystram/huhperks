@@ -9,6 +9,38 @@ export interface ProgramSnapshot extends ProgramInput {
   revision: number;
   logoUrl: string | null;
   privacyUrl: string;
+  /** v2 look and shop settings that flow into the Wallet class (optional so v1 callers and tests still build). */
+  wallet?: WalletExtras;
+}
+
+/** Shop-level data shown on the pass: colours, art, links, places. All URLs are https and public. */
+export interface WalletExtras {
+  kind: string;
+  cardName: string | null;
+  cardColor: string;
+  stampColor: string;
+  /** Square PNG used when the shop has not uploaded a logo. */
+  fallbackLogoUrl: string;
+  /** Wide banner (JPEG) for the photo backgrounds; null for line-art patterns. */
+  heroImageUrl: string | null;
+  website: string | null;
+  /** Google review link, only when the owner switched the review prompt on. */
+  reviewUrl: string | null;
+  address: string | null;
+  hours: string | null;
+  /** Up to 10 shop locations with coordinates (Google merchantLocations: lock-screen nearby notice). */
+  locations: { latitude: number; longitude: number }[];
+}
+
+/** A Wallet message (Messages tab, automations). */
+export interface WalletMessage {
+  id: string;
+  header: string;
+  body: string;
+  /** TEXT_AND_NOTIFY pushes an Android notification (Google: at most 3 per pass per 24 h); TEXT only adds it to the pass. */
+  notify: boolean;
+  /** Optional end of display, epoch ms. */
+  until?: number | null;
 }
 
 /** What a wallet provider needs to render one member's card (Object). */
@@ -36,8 +68,10 @@ export interface WalletProvider {
   readonly mode: 'mock' | 'google' | 'apple';
   /** Plain-language label shown to owners and staff. */
   readonly label: string;
-  classId(programId: string): string;
-  objectId(memberId: string): string;
+  /** `<issuer>.huhperks_<shopid>_<programid>` */
+  classId(tenantId: string, programId: string): string;
+  /** `<issuer>.huhperks_<shopid>_<memberid>`: stable per member, so a saved pass is updated, never re-added. */
+  objectId(tenantId: string, memberId: string): string;
   /** Check credentials/issuer access without changing issuer settings. */
   verifyIssuer(): Promise<ProviderResult>;
   ensureClass(p: ProgramSnapshot): Promise<ProviderResult>;
@@ -46,5 +80,7 @@ export interface WalletProvider {
   /** URL that opens the provider's save flow for this member. */
   saveUrl(p: ProgramSnapshot, m: MemberSnapshot): Promise<string>;
   /** Mark the pass as no longer valid (member deleted their card). */
-  expireObject(m: Pick<MemberSnapshot, 'memberId'>): Promise<ProviderResult>;
+  expireObject(m: Pick<MemberSnapshot, 'memberId' | 'tenantId'>): Promise<ProviderResult>;
+  /** Add a message to every holder (class) or one pass (object). */
+  addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult>;
 }

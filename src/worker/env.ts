@@ -7,8 +7,8 @@ export interface Env {
   APP_ENV: 'local' | 'staging' | 'production' | 'test';
   /** canonical https origin, e.g. https://huhperks-staging.<sub>.workers.dev */
   APP_ORIGIN: string;
-  /** mock | google | off. google requires the three GOOGLE_* secrets below. */
-  WALLET_MODE: WalletMode;
+  /** mock | google | off | auto. google requires the three GOOGLE_* secrets below; auto = google when they are set, else mock (never mock in production). */
+  WALLET_MODE: WalletMode | 'auto';
   /** Google Pay & Wallet Console issuer id (numeric string). wrangler secret. */
   GOOGLE_WALLET_ISSUER_ID?: string;
   /** service-account client_email. wrangler secret. */

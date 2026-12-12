@@ -46,7 +46,8 @@
       "vars": {
         "APP_ENV": "staging",
         "APP_ORIGIN": "https://huhperks-staging.somarajuramprasadie.workers.dev",
-        "WALLET_MODE": "mock",
+        // auto = real Google Wallet when GOOGLE_WALLET_ISSUER_ID / _SA_EMAIL / _SA_KEY secrets are set, simulated otherwise.
+        "WALLET_MODE": "auto",
         "SIGNUP_ENABLED": "true",
         "APPLE_WALLET_ENABLED": "false",
         "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",

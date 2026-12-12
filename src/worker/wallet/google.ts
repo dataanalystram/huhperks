@@ -3,13 +3,13 @@
  * Docs: https://developers.google.com/wallet/retail/loyalty-cards
  *
  * - OAuth2 service-account JWT bearer flow, scope wallet_object.issuer, token cached in-isolate.
- * - Class per program (issuer.hp-<env>-<programId>); Object per member (issuer.hp-<env>-<memberId>):
+ * - Class per shop+program (issuer.huhperks_<shopId>_<programId>); Object per member (issuer.huhperks_<shopId>_<memberId>):
  *   a stable member -> object mapping, so a saved pass is UPDATED, never re-added.
  * - Save link: signed JWT (typ savetowallet) referencing the already-created object.
  * - Errors are classified: 429/5xx/network = retryable, 4xx = permanent (job goes dead with detail).
  * Secrets come only from wrangler secrets; nothing here logs a token or key.
  */
-import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletProvider } from './provider';
+import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, WalletProvider } from './provider';
 import { signJwtRS256 } from './jwt';
 
 export interface GoogleConfig {
@@ -40,11 +40,11 @@ export class GoogleWalletProvider implements WalletProvider {
     this.label = 'Google Wallet (demo issuer: allow-listed test accounts only)';
   }
 
-  classId(programId: string) {
-    return `${this.cfg.issuerId}.hp-${this.cfg.envTag}-${safeSuffix(programId)}`;
+  classId(tenantId: string, programId: string) {
+    return `${this.cfg.issuerId}.huhperks_${safeSuffix(tenantId)}_${safeSuffix(programId)}`;
   }
-  objectId(memberId: string) {
-    return `${this.cfg.issuerId}.hp-${this.cfg.envTag}-${safeSuffix(memberId)}`;
+  objectId(tenantId: string, memberId: string) {
+    return `${this.cfg.issuerId}.huhperks_${safeSuffix(tenantId)}_${safeSuffix(memberId)}`;
   }
 
   private async accessToken(force = false): Promise<string> {
@@ -89,38 +89,48 @@ export class GoogleWalletProvider implements WalletProvider {
   }
 
   classBody(p: ProgramSnapshot) {
-    const links = [{ uri: p.privacyUrl, description: 'Privacy', id: 'privacy' }];
+    const x = p.wallet;
+    const en = (value: string) => ({ defaultValue: { language: 'en-IE', value } });
+    const links: { uri: string; description: string; id: string }[] = [];
+    if (x?.reviewUrl) links.push({ uri: x.reviewUrl, description: 'Leave us a Google review', id: 'review' });
     if (p.bookingUrl) links.push({ uri: p.bookingUrl, description: 'Book your next visit', id: 'booking' });
+    if (x?.website) links.push({ uri: x.website, description: 'Website', id: 'website' });
+    links.push({ uri: p.privacyUrl, description: 'Privacy', id: 'privacy' });
+    const text = [
+      { id: 'reward', header: x?.kind === 'spin' ? 'Prizes' : 'Reward', body: `${p.rewardText} after ${p.stampsRequired} paid visits` },
+      { id: 'terms', header: 'Terms', body: p.rewardTerms },
+    ];
+    if (x?.hours) text.push({ id: 'hours', header: 'Opening hours', body: x.hours });
+    if (x?.address) text.push({ id: 'address', header: 'Find us', body: x.address });
+    const logo = p.logoUrl ?? x?.fallbackLogoUrl ?? `${this.cfg.origin}/brand/wallet/logo-cup.png`;
     return {
-      id: this.classId(p.programId),
-      issuerName: p.shopName,
-      programName: `${p.shopName} stamp card`,
-      programLogo: {
-        sourceUri: { uri: p.logoUrl ?? `${this.cfg.origin}/brand/stamp-${p.template}.png` },
-        contentDescription: { defaultValue: { language: 'en-IE', value: `${p.shopName} logo` } },
-      },
-      hexBackgroundColor: p.accent,
+      id: this.classId(p.tenantId, p.programId),
+      issuerName: p.shopName.slice(0, 40),
+      programName: (x?.cardName || `${p.shopName} stamp card`).slice(0, 60),
+      programLogo: { sourceUri: { uri: logo }, contentDescription: en(`${p.shopName} logo`) },
+      ...(x?.heroImageUrl ? { heroImage: { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) } } : {}),
+      hexBackgroundColor: (x?.cardColor ?? p.accent).toLowerCase(),
       countryCode: 'IE',
       reviewStatus: 'UNDER_REVIEW',
       multipleDevicesAndHoldersAllowedStatus: 'ONE_USER_ALL_DEVICES',
-      textModulesData: [
-        { id: 'reward', header: 'Reward', body: `${p.rewardText} after ${p.stampsRequired} paid visits` },
-        { id: 'terms', header: 'Terms', body: p.rewardTerms },
-      ],
+      accountIdLabel: 'Card',
+      textModulesData: text,
       linksModuleData: { uris: links },
+      ...(x?.locations.length ? { merchantLocations: x.locations.slice(0, 10).map((l) => ({ latitude: l.latitude, longitude: l.longitude })) } : {}),
     };
   }
 
   objectBody(p: ProgramSnapshot, m: MemberSnapshot) {
+    const ready = m.view.rewardsReady;
     return {
-      id: this.objectId(m.memberId),
-      classId: this.classId(p.programId),
+      id: this.objectId(m.tenantId, m.memberId),
+      classId: this.classId(p.tenantId, p.programId),
       state: 'ACTIVE',
       accountId: m.memberCode,
       accountName: 'Member',
       barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
       loyaltyPoints: { label: 'Stamps', balance: { string: `${m.view.filled}/${m.view.required}` } },
-      secondaryLoyaltyPoints: { label: 'Rewards ready', balance: { int: m.view.rewardsReady } },
+      secondaryLoyaltyPoints: { label: p.wallet?.kind === 'spin' ? 'Spins ready' : 'Rewards ready', balance: { int: ready } },
       textModulesData: [{ id: 'status', header: 'Your card', body: m.view.label }],
     };
   }
@@ -128,12 +138,12 @@ export class GoogleWalletProvider implements WalletProvider {
   async ensureClass(p: ProgramSnapshot): Promise<ProviderResult> {
     return this.guard(async () => {
       const body = this.classBody(p);
-      const put = await this.call('PUT', `/loyaltyClass/${encodeURIComponent(body.id)}`, body);
-      if (put.ok) return { ok: true, retryable: false, detail: 'class updated' };
-      if (put.status !== 404) return classify(put.status, `class update ${put.status}`);
+      const patch = await this.call('PATCH', `/loyaltyClass/${encodeURIComponent(body.id)}`, body);
+      if (patch.ok) return { ok: true, retryable: false, detail: 'class updated' };
+      if (patch.status !== 404) return classify(patch.status, `class patch ${patch.status}${await errText(patch)}`);
       const ins = await this.call('POST', `/loyaltyClass`, body);
       if (ins.ok || ins.status === 409) return { ok: true, retryable: false, detail: 'class created' };
-      return classify(ins.status, `class insert ${ins.status}`);
+      return classify(ins.status, `class insert ${ins.status}${await errText(ins)}`);
     });
   }
 
@@ -163,18 +173,55 @@ export class GoogleWalletProvider implements WalletProvider {
         typ: 'savetowallet',
         iat: now,
         origins: [this.cfg.origin],
-        payload: { loyaltyObjects: [{ id: this.objectId(m.memberId), classId: this.classId(p.programId) }] },
+        payload: { loyaltyObjects: [{ id: this.objectId(m.tenantId, m.memberId), classId: this.classId(p.tenantId, p.programId) }] },
       },
       this.cfg.saKey,
     );
     return `https://pay.google.com/gp/v/save/${jwt}`;
   }
 
-  async expireObject(m: Pick<MemberSnapshot, 'memberId'>): Promise<ProviderResult> {
+  async expireObject(m: Pick<MemberSnapshot, 'memberId' | 'tenantId'>): Promise<ProviderResult> {
     return this.guard(async () => {
-      const res = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(this.objectId(m.memberId))}`, { state: 'EXPIRED' });
+      const res = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(this.objectId(m.tenantId, m.memberId))}`, { state: 'EXPIRED' });
       if (res.ok || res.status === 404) return { ok: true, retryable: false, detail: 'expired' };
       return classify(res.status, `object expire ${res.status}`);
+    });
+  }
+
+  messageBody(msg: WalletMessage, notify = msg.notify) {
+    return {
+      id: msg.id,
+      header: msg.header.slice(0, 60),
+      body: msg.body.slice(0, 500),
+      messageType: notify ? 'TEXT_AND_NOTIFY' : 'TEXT',
+      ...(msg.until ? { displayInterval: { end: { date: new Date(msg.until).toISOString() } } } : {}),
+    };
+  }
+
+  /**
+   * addMessage on a class (every holder) or an object (one pass). Google keeps at most 10 messages on a
+   * resource, so the oldest are trimmed first. When Google refuses the notification (3 per pass per 24 h),
+   * the message is still added as plain TEXT and the detail says so.
+   */
+  async addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult> {
+    return this.guard(async () => {
+      const base = `/${target.type === 'class' ? 'loyaltyClass' : 'loyaltyObject'}/${encodeURIComponent(target.id)}`;
+      const cur = await this.call('GET', base);
+      if (!cur.ok) return classify(cur.status, `${target.type} read ${cur.status}`);
+      const existing = (((await cur.json()) as { messages?: { id?: string }[] }).messages ?? []).filter((x) => x.id !== msg.id);
+      if (existing.length >= 10) {
+        const trim = await this.call('PATCH', base, { messages: existing.slice(-9) });
+        if (!trim.ok) return classify(trim.status, `message trim ${trim.status}`);
+      }
+      const res = await this.call('POST', `${base}/addMessage`, { message: this.messageBody(msg) });
+      if (res.ok) return { ok: true, retryable: false, detail: msg.notify ? 'message added with notification' : 'message added' };
+      const why = await errText(res);
+      if (msg.notify && (res.status === 429 || /quota/i.test(why))) {
+        const plain = await this.call('POST', `${base}/addMessage`, { message: this.messageBody(msg, false) });
+        if (plain.ok) return { ok: true, retryable: false, detail: 'message added without notification (Google allows 3 per pass per 24 hours)' };
+        return classify(plain.status, `addMessage ${plain.status}`);
+      }
+      return classify(res.status, `addMessage ${res.status}${why}`);
     });
   }
 
@@ -191,6 +238,17 @@ export class GoogleWalletProvider implements WalletProvider {
 class ProviderError extends Error {
   constructor(public status: number, msg: string) {
     super(msg);
+  }
+}
+
+/** Short, credential-free summary of a Google error body (status + message only). */
+async function errText(res: Response): Promise<string> {
+  try {
+    const j = (await res.clone().json()) as { error?: { message?: string } };
+    const m = j.error?.message?.replace(/[\r\n]+/g, ' ').slice(0, 160);
+    return m ? `: ${m}` : '';
+  } catch {
+    return '';
   }
 }
 

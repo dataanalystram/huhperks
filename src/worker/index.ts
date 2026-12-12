@@ -8,8 +8,10 @@ import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
 import { shopRoutes, tenantRoutes } from './routes/merchant';
 import { v2Routes } from './routes/v2';
-import { walletProvider, googleConfigured } from './wallet';
+import { walletProvider, googleConfigured, walletModeOf } from './wallet';
 import { processOutbox } from './services/outbox';
+import { resyncTenantClasses } from './services/wallet-class';
+import { sendDueCampaigns } from './services/wallet-messages';
 import { openapi } from './openapi';
 import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
@@ -22,7 +24,7 @@ app.use('*', secureHeaders);
 app.use('/api/*', originGuard);
 app.use('/api/*', loadSession);
 
-app.get('/healthz', (c) => c.json({ ok: true, env: c.env.APP_ENV, walletMode: c.env.WALLET_MODE }));
+app.get('/healthz', (c) => c.json({ ok: true, env: c.env.APP_ENV, walletMode: walletModeOf(c.env) }));
 app.get('/openapi.json', (c) => c.json(openapi(c.env.APP_ORIGIN)));
 
 app.get('/api/config', (c) => {
@@ -30,7 +32,7 @@ app.get('/api/config', (c) => {
   return c.json({
     env: c.env.APP_ENV,
     walletMode: p?.mode ?? 'off',
-    walletLabel: p?.label ?? (c.env.WALLET_MODE === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
+    walletLabel: p?.label ?? (walletModeOf(c.env) === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
     appleWallet: c.env.APPLE_WALLET_ENABLED === 'true' ? 'enabled' : 'design-preview-only',
     signupEnabled: c.env.SIGNUP_ENABLED === 'true',
     // Public widget key; null when the server cannot verify tokens (forms then explain that sign-in is unavailable).
@@ -42,12 +44,25 @@ app.get('/api/config', (c) => {
 app.route('/api/auth', authRoutes);
 app.route('/api/public', publicRoutes);
 app.route('/api/shops', shopRoutes);
+/**
+ * Shop edits that change what the Wallet class shows (card design/program, logo, locations, Shop details,
+ * review prompt) re-push the classes of passes already out there, after the response is sent.
+ */
+const CLASS_INPUTS = /^\/api\/t\/[^/]+\/(program|program\/logo|locations(\/[^/]+)?|settings\/(details|reviews))$/;
+app.use('/api/t/:tid/*', async (c, next) => {
+  await next();
+  if (c.req.method === 'GET' || c.res.status >= 300 || !CLASS_INPUTS.test(c.req.path)) return;
+  const provider = walletProvider(c.env);
+  const a = c.get('actor');
+  if (!provider || !a) return;
+  c.executionCtx.waitUntil(resyncTenantClasses(c.env.DB, provider, a.tenantId, c.env.APP_ORIGIN).then(() => undefined, () => undefined));
+});
 app.route('/api/t/:tid', tenantRoutes);
 app.route('/api/t/:tid', v2Routes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
 app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) => {
-  if (c.env.APP_ENV === 'production' || c.env.WALLET_MODE !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+  if (c.env.APP_ENV === 'production' || walletModeOf(c.env) !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
   const b = await readJson(c.req.raw);
   const n = Number(b.remaining);
   if (!Number.isInteger(n) || n < 0 || n > 50) throw new ApiError(400, 'VALIDATION_FAILED', 'remaining must be 0-50');
@@ -109,7 +124,8 @@ export default {
 
 export async function runMaintenance(env: Env, now = Date.now()) {
   const provider = walletProvider(env);
-  const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 50 }) : null;
+  const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
+  if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 2 * 3600_000),
     env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),
