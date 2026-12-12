@@ -47,7 +47,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | V5 | **Prepaid** (stored value) card kind needs a legal check (e-money / gift-card rules in Ireland) before any shop uses it | Ram + lawyer |
 | V6 | Card designer: **own photo upload is "coming soon"** (preset backgrounds only); needs a storage decision (private R2 would need approval) | Ram |
 | V7 | **Custom join link text** (vanity slug) not supported; join codes stay opaque | UI |
-| V8 | **Counter flows for non-stamp kinds** (points spend, prepaid top-up/spend, pack use, membership check-in, coupon use) not built; `/app/stamp` handles stamps/spin only | UI |
+| V8 | **Counter flows for non-stamp kinds** (points spend, prepaid top-up/spend, pack use, membership check-in, coupon use) not built; `/app/stamp` is built around stamps | UI |
 | V9 | **Counter tablet self-stamp** and **bring-a-friend invites** are partial (settings saved; no end-to-end flow) | UI |
 | V10 | The staging embedded bundle carries the 1.5 MB Clerk chunk although Clerk is off (gzip total 1.9 MB of 3 MB); lazy-load or drop it before more weight lands | UI |
 | V11 | sloplint leftovers: 17 REFLEX (control heights on tiles/links, drawn pass art, landing hero fold/section gaps, empty glow) and 19 WARN (font weights, gradient contrast on decorative art) | UI |
