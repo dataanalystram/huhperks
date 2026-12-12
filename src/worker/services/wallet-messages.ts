@@ -12,7 +12,7 @@ import { ApiError, notFound } from '../lib/errors';
 import type { WalletMessage, WalletProvider } from '../wallet/provider';
 import { audienceSql, MEMBER_FROM } from './audience';
 import { loadProgramSnapshot } from './programs';
-import { parseSection } from '../../shared/schemas/settings';
+import { moneySection, parseSection } from '../../shared/schemas/settings';
 import type { Audience } from '../../shared/schemas/settings';
 import { notificationBody, notificationTitle } from '../../shared/wallet-rules';
 
@@ -20,8 +20,11 @@ const DAY = 86400_000;
 export const NOTIFY_PER_DAY = 3;
 const BATCH = 8;
 
-export function inQuietHours(m: { quietFrom: number; quietUntil: number }, now: number): boolean {
-  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(new Date(now))) % 24;
+/** The shop's time zone when the caller has none (the Money section's default). */
+export const DEFAULT_TZ = moneySection.parse({}).timezone;
+
+export function inQuietHours(m: { quietFrom: number; quietUntil: number }, now: number, tz: string = DEFAULT_TZ): boolean {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', hour12: false }).format(new Date(now))) % 24;
   if (m.quietFrom === m.quietUntil) return false;
   return m.quietFrom > m.quietUntil ? h >= m.quietFrom || h < m.quietUntil : h >= m.quietFrom && h < m.quietUntil;
 }
