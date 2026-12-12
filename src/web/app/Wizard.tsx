@@ -1,0 +1,348 @@
+/**
+ * Signed-out onboarding (/create/<step>): kind coverflow → place wheel → name → goal → kind steps →
+ * look → address → walk-by message → "Designing your card…" → save gate (existing sign-in) → /app.
+ * Every step has its own URL and a step indicator. The draft lives in localStorage and holds only card
+ * design data (no email, password or customer data).
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import './theme.css';
+import { A, navigate, useTitle } from '../lib/router';
+import { api, newKey } from '../lib/api';
+import { useSession } from '../lib/session';
+import { AuthPanel } from '../components/AuthPanel';
+import { pushLogo } from '../pages/Launch';
+import { Pass, Seal } from './pass';
+import { Icon, Options } from './ui';
+import { KindPicker, PartEditor } from './pages/Card';
+import { kindDefaults, presetDesign, type CardDraft } from './cardState';
+import { KIND_META, PARTS, PLACES, placeById, type PartId } from '../../shared/card-model';
+import { PRESETS, parseDesign, type CardDesign } from '../../shared/schemas/design';
+import type { ProgramKind } from '../../shared/schemas/programs';
+
+const KEY = 'huhperks.wizard.v2';
+const GOALS = ['Bring customers back more often', 'Get them to spend more each visit', 'Sell visit packs upfront', 'Reward my best customers', 'Get new customers through friends', 'Fill my quiet days'];
+interface WDraft extends CardDraft { goal: string | null; address: string; walkby: number; ownMessage: string; logoDataUrl: string | null; saveKey: string | null }
+
+function fresh(): WDraft {
+  const p = placeById('cafe');
+  const design = (parseDesign({}) as { value: CardDesign }).value;
+  return { kind: 'stamps', config: kindDefaults('stamps', 'cafe'), design: { ...design, cardColor: '#111111', stampColor: '#B8F000', symbol: p.symbol }, shopName: '', logoUrl: null, logoAssetId: null, placeType: 'barber', goal: null, address: '', walkby: 0, ownMessage: '', logoDataUrl: null, saveKey: null };
+}
+function load(): WDraft {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) ?? 'null') as WDraft | null;
+    return d && d.kind && d.design ? d : applyPlace(fresh(), 'barber');
+  } catch {
+    return applyPlace(fresh(), 'barber');
+  }
+}
+function applyPlace(d: WDraft, placeId: string): WDraft {
+  const p = placeById(placeId);
+  const pr = PRESETS.find((x) => x.id === (d.kind === 'stamps' || d.kind === 'spin' ? p.preset : KIND_META[d.kind].preset))!;
+  const next = { ...d, placeType: p.id, design: { ...d.design, cardColor: pr.card, stampColor: pr.stamp, symbol: p.symbol } };
+  next.config = kindDefaults(d.kind, p.id, { ...next, config: {} as never });
+  return next;
+}
+
+function kindSteps(kind: ProgramKind): PartId[] {
+  return PARTS[kind].filter((x) => !['kind', 'colours', 'background', 'stamp', 'name'].includes(x));
+}
+function steps(kind: ProgramKind): string[] {
+  return ['kind', 'place', 'name', 'goal', ...kindSteps(kind), 'look', 'where', 'message', 'designing', 'save'];
+}
+
+function walkMessages(d: WDraft): [string, string][] {
+  const n = d.shopName || 'your shop';
+  const c = d.config as any;
+  const status = d.kind === 'stamps' || d.kind === 'spin' ? `${Math.max(1, c.stamps - 3)} stamps to go.` : d.kind === 'points' ? 'Your points are waiting.' : d.kind === 'levels' ? `Level: ${c.levels[0].name}.` : d.kind === 'prepaid' ? 'Your balance is ready to use.' : d.kind === 'membership' ? `${c.planName} is waiting for you.` : d.kind === 'visit_pack' ? `${c.packName} is waiting for you.` : `${c.offer} is waiting for you.`;
+  return [
+    ['Changes with their card', `You're near ${n}. ${status}`],
+    ['An invitation', d.kind === 'coupon' ? 'Passing by? Come in and use your offer.' : 'Passing by? Come in for your next visit.'],
+    ['A reminder', placeById(d.placeType).reminder],
+    ['Write my own', d.ownMessage || 'Your own words'],
+  ];
+}
+
+export function Wizard({ step }: { step: string }) {
+  useTitle('Make your card');
+  const [d, setD] = useState<WDraft>(load);
+  useEffect(() => {
+    const t = setTimeout(() => localStorage.setItem(KEY, JSON.stringify(d)), 200);
+    return () => clearTimeout(t);
+  }, [d]);
+  const list = steps(d.kind);
+  const cur = list.includes(step) ? step : 'kind';
+  const i = list.indexOf(cur);
+  const go = (s: string) => navigate(`/create/${s}`);
+  const next = () => go(list[i + 1]!);
+  const back = () => (i === 0 ? navigate('/') : go(list[i - 1]!));
+  const set = (fn: (x: CardDraft) => CardDraft) => setD((x) => ({ ...x, ...fn(structuredClone(x)) }));
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), [cur]);
+
+  const lock = cur === 'where' || cur === 'message';
+  const sampleFilled = cur === 'reward' ? (d.config as any).stamps - 1 : undefined;
+  const msgs = walkMessages(d);
+  const canNext = cur === 'name' ? d.shopName.trim().length >= 2 : cur === 'goal' ? Boolean(d.goal) : true;
+
+  let body: React.ReactNode;
+  if (cur === 'kind') {
+    body = (
+      <KindPicker
+        draft={{ ...d, shopName: d.shopName || 'Your business' }}
+        current={null}
+        cards={0}
+        cta="Choose this card"
+        onUse={(k) => {
+          setD((x) => {
+            const y = { ...x, kind: k };
+            const p = placeById(x.placeType);
+            const pr = PRESETS.find((z) => z.id === (k === 'stamps' || k === 'spin' ? p.preset : KIND_META[k].preset))!;
+            return { ...y, config: kindDefaults(k, x.placeType), design: { ...presetDesign(k, x.design), cardColor: pr.card, stampColor: pr.stamp } };
+          });
+          go('place');
+        }}
+        footer={<p className="k-help">Already have a card with us? <A href="/signin">Sign in</A></p>}
+      />
+    );
+  } else if (cur === 'place') {
+    body = (
+      <>
+        <h1 ref={heading} tabIndex={-1}>What kind of place do you run?</h1>
+        <p className="k-wiz-sub">Your card changes to match.</p>
+        <PlaceWheel value={d.placeType ?? 'barber'} onChange={(id) => setD((x) => applyPlace(x, id))} />
+      </>
+    );
+  } else if (cur === 'name') {
+    body = (
+      <>
+        <h1 ref={heading} tabIndex={-1}>What is it called?</h1>
+        <p className="k-wiz-sub">This is how it shows on the card.</p>
+        <label className="k-field"><span>Business name</span><input className="k-input" autoFocus maxLength={40} placeholder={placeById(d.placeType).sampleName} value={d.shopName} onChange={(e) => setD({ ...d, shopName: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && canNext && next()} /></label>
+      </>
+    );
+  } else if (cur === 'goal') {
+    body = (
+      <>
+        <h1 ref={heading} tabIndex={-1}>What should the card do for you?</h1>
+        <p className="k-wiz-sub">Pick the one that matters most.</p>
+        <Options label="Goal" value={d.goal} options={GOALS.map((g) => [g, g])} onChange={(g) => setD({ ...d, goal: g })} />
+      </>
+    );
+  } else if (cur === 'look') {
+    body = (
+      <>
+        <h1 ref={heading} tabIndex={-1}>Make it look like yours.</h1>
+        <span className="k-field">
+          <span>Colour</span>
+          <span className="k-swatches" role="radiogroup" aria-label="Colour">
+            {PRESETS.map((p) => (
+              <button key={p.id} type="button" role="radio" aria-checked={d.design.cardColor === p.card} aria-label={p.label} className="k-swatch" style={{ background: p.card }} onClick={() => setD({ ...d, design: { ...d.design, cardColor: p.card, stampColor: p.stamp } })}><i style={{ background: p.stamp }} /></button>
+            ))}
+          </span>
+        </span>
+        <LogoPick value={d.logoDataUrl} onChange={(v) => setD({ ...d, logoDataUrl: v, logoUrl: v })} />
+      </>
+    );
+  } else if (cur === 'where') {
+    body = (
+      <>
+        <h1 ref={heading} tabIndex={-1}>Where is {d.shopName || 'your shop'}?</h1>
+        <p className="k-wiz-sub">When a customer walks by, your card can come up on their lock screen.</p>
+        <label className="k-field"><span>Your shop&apos;s address</span><input className="k-input" autoComplete="street-address" placeholder="Start typing the street or shop name" maxLength={160} value={d.address} onChange={(e) => setD({ ...d, address: e.target.value })} /></label>
+      </>
+    );
+  } else if (cur === 'message') {
+    body = (
+      <>
+        <h1 ref={heading} tabIndex={-1}>What should it say when they walk by?</h1>
+        <p className="k-wiz-sub">Tap one to see it on their phone.</p>
+        <span className="k-options" role="group" aria-label="Walk-by message">
+          {msgs.map(([l, m], j) => (
+            <button key={l} type="button" className="k-option" aria-pressed={d.walkby === j} onClick={() => setD({ ...d, walkby: j })}><small>{l}</small>{j === 3 ? 'Write my own' : m}</button>
+          ))}
+        </span>
+        {d.walkby === 3 && <label className="k-field"><span>Your message</span><input className="k-input" maxLength={60} value={d.ownMessage} onChange={(e) => setD({ ...d, ownMessage: e.target.value })} /></label>}
+      </>
+    );
+  } else if (cur === 'designing') {
+    body = <Designing d={d} headingRef={heading} onDone={() => go('save')} />;
+  } else if (cur === 'save') {
+    body = <SaveGate d={d} setD={setD} headingRef={heading} />;
+  } else {
+    body = <PartEditor part={cur as PartId} d={d} set={set} headingRef={heading} tid={null} />;
+  }
+
+  return (
+    <main className="k-app k-wiz" id="main">
+      <section className="k-wiz-main" aria-label="Make your card">
+        <span className="k-wiz-top">
+          <button type="button" className="k-roundbtn" style={{ background: 'var(--k-paper)' }} onClick={back} aria-label={i === 0 ? 'Back to the home page' : 'Back'}><Icon name="back" /></button>
+          <span className="k-steps" role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={i + 1} aria-valuetext={`Step ${i + 1} of ${list.length}`}>
+            {list.map((s, j) => <i key={s} data-on={j <= i} />)}
+          </span>
+          <span className="k-help">{i + 1} / {list.length}</span>
+        </span>
+        {body}
+        {!['kind', 'designing', 'save'].includes(cur) && (
+          <span className="k-actions">
+            <button type="button" className="k-btn k-btn--lime" disabled={!canNext} onClick={next}>
+              {cur === 'message' ? 'Make my card' : cur === 'where' && !d.address.trim() ? 'Skip this' : 'Next'} <Icon name="next" size={18} />
+            </button>
+          </span>
+        )}
+      </section>
+      {cur !== 'kind' && (
+        <aside className="k-wiz-side" aria-label="Your card">
+          {lock ? (
+            <>
+              <span className="k-phone"><span className="k-phone-screen k-lock" style={{ minHeight: 420 }}><span className="k-lock-time">9:41</span><span className="k-notif" style={{ ['--pass-stamp' as string]: d.design.stampColor }}><Seal design={d.design} shopName={d.shopName || 'Y'} logoUrl={d.logoDataUrl} /><span><b>{d.shopName || 'Your business'}</b><p>{d.walkby === 3 ? d.ownMessage || 'Your own words' : msgs[d.walkby]![1]}</p></span></span></span></span>
+              <p className="k-help" style={{ color: 'var(--k-ink-2)' }}>What a customer&apos;s phone can show outside your shop.</p>
+            </>
+          ) : (
+            <>
+              <Pass kind={d.kind} config={d.config} design={d.design} shopName={d.shopName || 'Your business'} logoUrl={d.logoDataUrl} member="Ana R." filled={sampleFilled} />
+              <p className="k-help" style={{ color: 'var(--k-ink-2)', textAlign: 'center' }}>The card your customers add to their Wallet. It changes as you answer.</p>
+            </>
+          )}
+        </aside>
+      )}
+    </main>
+  );
+}
+
+function PlaceWheel({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const idx = Math.max(0, PLACES.findIndex((p) => p.id === value));
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={ref}
+      className="k-wheel"
+      role="listbox"
+      aria-label="Kinds of place"
+      tabIndex={0}
+      aria-activedescendant={`place-${PLACES[idx]!.id}`}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); onChange(PLACES[(idx + 1) % PLACES.length]!.id); }
+        if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); onChange(PLACES[(idx - 1 + PLACES.length) % PLACES.length]!.id); }
+      }}
+      onWheel={(e) => { if (Math.abs(e.deltaY) > 20) onChange(PLACES[(idx + (e.deltaY > 0 ? 1 : -1) + PLACES.length) % PLACES.length]!.id); }}
+    >
+      <ul style={{ transform: `translateY(${-26 - idx * 52}px)` }}>
+        {PLACES.map((p) => (
+          <li key={p.id} id={`place-${p.id}`} role="option" aria-selected={p.id === value} onClick={() => onChange(p.id)}>{p.label}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function LogoPick({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <span className="k-field">
+      <span>Logo (optional)</span>
+      <span className="k-actions">
+        {value && <img src={value} alt="Your logo" width={56} height={56} style={{ borderRadius: 12, objectFit: 'cover' }} />}
+        <button type="button" className="k-btn" onClick={() => file.current?.click()}>{value ? 'Change your logo' : 'Add your logo'}</button>
+        {value && <button type="button" className="k-link" onClick={() => onChange(null)}>Remove</button>}
+      </span>
+      <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        if (f.size > 256 * 1024) return setErr('The image must be 256 KB or smaller.');
+        const r = new FileReader();
+        r.onload = () => { setErr(null); onChange(String(r.result)); };
+        r.readAsDataURL(f);
+      }} />
+      <small className="k-help">A PNG or JPG up to 256 KB. It can go on every stamp. You can add it later too.</small>
+      {err && <small className="k-err">{err}</small>}
+    </span>
+  );
+}
+
+function Designing({ d, headingRef, onDone }: { d: WDraft; headingRef: React.RefObject<HTMLHeadingElement | null>; onDone: () => void }) {
+  const c = d.config as any;
+  const colour = PRESETS.find((p) => p.card === d.design.cardColor)?.label ?? 'Your colour';
+  const lines = useMemo(() => [
+    `${colour}, from edge to edge`,
+    d.shopName || 'Your business',
+    d.kind === 'stamps' ? `${c.stamps} stamps${c.gift?.on ? `, with a gift at stamp ${c.gift.atStamp}` : ''}` : d.kind === 'spin' ? `${c.stamps} stamps and a prize wheel` : d.kind === 'points' ? `${c.rewards.length} rewards` : d.kind === 'levels' ? `${c.levels.length} levels` : d.kind === 'prepaid' ? 'The balance they spend' : d.kind === 'membership' ? `${c.visits} visits a ${c.period}` : d.kind === 'visit_pack' ? `${c.visits} visits in the pack` : 'The offer',
+    d.kind === 'stamps' ? c.reward : d.kind === 'spin' ? c.line : d.kind === 'coupon' ? c.offer : d.kind === 'membership' ? `Plan: ${c.planName}` : d.kind === 'visit_pack' ? `Pack: ${c.packName}` : d.kind === 'points' ? `Next reward: ${c.rewards[0].title}` : d.kind === 'levels' ? `Your perk: ${c.levels[0].perk ?? 'Thanks for coming back'}` : `Top up: ${c.bonusPercent}% extra`,
+    'The code your staff scan',
+  ], [d, c, colour]);
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (n > lines.length) {
+      const t = setTimeout(onDone, reduce ? 300 : 900);
+      return () => clearTimeout(t);
+    }
+    const t = setTimeout(() => setN((x) => x + 1), reduce ? 80 : 520);
+    return () => clearTimeout(t);
+  }, [n, lines.length, onDone]);
+  return (
+    <>
+      <h1 ref={headingRef} tabIndex={-1} aria-live="polite">{n > lines.length - 1 ? 'Here it is.' : 'Designing your card…'}</h1>
+      <p className="k-wiz-sub">For {d.shopName || 'your business'}, from your answers.</p>
+      <ul className="k-check">
+        {lines.map((l, j) => (
+          <li key={j} data-state={j < n ? 'done' : j === n ? 'run' : 'wait'}><i>{j < n && <Icon name="check" size={16} />}</i>{l}</li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function SaveGate({ d, setD, headingRef }: { d: WDraft; setD: (fn: (x: WDraft) => WDraft) => void; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
+  const { me, refresh } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const owner = me?.shops.find((s) => s.role === 'owner');
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const p = placeById(d.placeType);
+      const c = d.config as any;
+      const program = { template: p.template, shopName: d.shopName.trim(), accent: d.design.stampColor, stampIcon: p.template === 'barber' ? 'scissors' : p.template === 'cafe' ? 'cup' : 'mark', stampsRequired: c.stamps ?? 8, rewardText: c.reward ?? 'A reward', rewardTerms: 'One stamp per paid visit. No cash value.', bookingUrl: null };
+      const v2 = { kind: d.kind, config: d.config, design: { ...d.design, cardName: d.shopName.trim() }, placeType: d.placeType };
+      const key = d.saveKey ?? newKey('save');
+      if (!d.saveKey) setD((x) => ({ ...x, saveKey: key }));
+      let tid = owner?.tenantId;
+      if (!tid) tid = (await api<{ tenantId: string }>('POST', '/api/shops', { program, v2 }, { idempotencyKey: key })).tenantId;
+      const logoAssetId = await pushLogo(tid, d.logoDataUrl);
+      await api('PUT', `/api/t/${tid}/program`, { program, v2, ...(logoAssetId ? { logoAssetId } : {}) });
+      const st = await api<{ program: { status: string } }>('GET', `/api/t/${tid}/program`);
+      if (st.program.status === 'draft') await api('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+      if (d.address.trim()) await api('PUT', `/api/t/${tid}/settings/details`, { value: { address: d.address.trim(), hours: '', instagram: '', website: '' } });
+      localStorage.removeItem(KEY);
+      await refresh();
+      navigate('/app');
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <h1 ref={headingRef} tabIndex={-1}>Your card is ready. Where should we keep it?</h1>
+      <p className="k-wiz-sub">Make an account and the card is in it, ready to use.</p>
+      {!me?.user ? (
+        <div className="k-tile">
+          <AuthPanel intro="Your card stays on this device while you sign up or sign in." onDone={() => void refresh()} />
+          <p className="k-help">By creating an account you agree to our <A href="/privacy">privacy notice</A>. HuhPerks is free during the pilot, and no bank card is needed.</p>
+        </div>
+      ) : (
+        <div className="k-tile">
+          <p>Signed in as {me.user.displayName}. {owner ? 'This replaces the card on your shop.' : 'We will make your shop with this card.'}</p>
+          <button type="button" className="k-btn k-btn--lime" disabled={busy} onClick={save}>Save my card</button>
+          {err && <p className="k-err" role="alert">{err}</p>}
+        </div>
+      )}
+    </>
+  );
+}

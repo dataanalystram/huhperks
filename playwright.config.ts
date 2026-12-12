@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const chromium = process.env.CHROMIUM_PATH; // sandbox: /usr/lib/chromium/chromium (CDN downloads blocked)
-const base = process.env.E2E_BASE_URL ?? 'http://localhost:8787';
+const base = process.env.E2E_BASE_URL ?? 'http://localhost:8788';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -24,5 +24,5 @@ export default defineConfig({
   ],
   webServer: process.env.E2E_BASE_URL
     ? undefined
-    : { command: 'npm run build && npx wrangler d1 migrations apply DB --local && npx wrangler dev --port 8787', url: `${base}/healthz`, reuseExistingServer: true, timeout: 180_000 },
+    : { command: 'npm run build && npx wrangler d1 migrations apply DB --local && npx wrangler dev --port 8788 --var APP_ORIGIN:http://localhost:8788', url: `${base}/healthz`, reuseExistingServer: true, timeout: 180_000 },
 });
