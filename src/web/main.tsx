@@ -11,7 +11,6 @@ const Landing = lazy(() => import('./pages/Landing').then((m) => ({ default: m.L
 const Wizard = lazy(() => import('./app/Wizard').then((m) => ({ default: m.Wizard })));
 import { SessionProvider } from './lib/session';
 import { CardPage, JoinPage, MockWalletPage } from './pages/Customer';
-import { StaffPage } from './pages/Staff';
 import { CreditsPage, InvitePage, NotFound, PrivacyPage, SignInPage } from './pages/Misc';
 
 function Offline() {
@@ -46,7 +45,7 @@ function Routes() {
   if ((m = path.match(/^\/j\/([A-Z0-9]{12})$/))) return <JoinPage code={m[1]!} />;
   if (path === '/card') return <CardPage t={hash} />;
   if (path === '/mock-wallet') return <MockWalletPage objectId={search.get('object') ?? ''} />;
-  if (path === '/staff') return <StaffPage />;
+  if (path === '/staff') return <Redirect to="/app/stamp" />;
   if (path === '/app' || path.startsWith('/app/')) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><AppRoutes path={path} /></Suspense>;
   if (path === '/dashboard' || path.startsWith('/dashboard/')) return <Redirect to="/app" />;
   if (path === '/signin') return <SignInPage />;

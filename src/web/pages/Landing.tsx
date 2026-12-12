@@ -270,7 +270,6 @@ export function Landing() {
   }, []);
   return (
     <div className="arc">
-      <a className="skip" href="#main">Skip to content</a>
       <header>
         <div className="top wrap">
           <A className="word" href="/" aria-label="HuhPerks home">Huh<span>Perks</span><i aria-hidden="true">✦</i></A>

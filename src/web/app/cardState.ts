@@ -73,3 +73,15 @@ export async function uploadLogo(tid: string, file: File): Promise<{ assetId: st
 
 export const isStampKind = (k: ProgramKind): k is 'stamps' | 'spin' => k === 'stamps' || k === 'spin';
 export type StampCfg = KindConfig['stamps'] & Partial<KindConfig['spin']>;
+
+/** Upload a data-URL logo picked in the signed-out wizard once the shop exists. */
+async function dataUrlToBlob(u: string): Promise<Blob> {
+  return (await fetch(u)).blob();
+}
+
+export async function pushLogo(tid: string, logoDataUrl: string | null): Promise<string | null> {
+  if (!logoDataUrl) return null;
+  const blob = await dataUrlToBlob(logoDataUrl);
+  const r = await api<{ assetId: string }>('POST', `/api/t/${tid}/program/logo`, undefined, { raw: blob, contentType: blob.type });
+  return r.assetId;
+}
