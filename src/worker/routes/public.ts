@@ -2,7 +2,8 @@
  * Customer-facing endpoints. No accounts, no email/phone/payment.
  * The card token travels in the JSON body (never the URL path or query), so it stays out of logs.
  * A card token only ever grants: view my card, save it to a wallet, open the shop's booking link,
- * delete my card. It never grants any staff action.
+ * delete my card, rate my visit (private to the shop), and (v3.2, when the shop allows it) spend MY OWN ready reward
+ * with a swipe, which shows a live ticket the staff check. It never grants any staff action (no stamps, no other card).
  */
 import { Hono } from 'hono';
 import type { AppEnv } from '../http/types';
@@ -18,6 +19,22 @@ import { prepareSave } from '../services/wallet-save';
 import { getProgramForTenant, getRevision, revisionV2 } from '../services/programs';
 import { joinDetails } from '../../shared/schemas/settings';
 import { loadSettings } from './v2';
+import { consentedFirstName, momentFor } from '../services/programs';
+import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
+import { feedbackInput } from '../../shared/schemas/settings';
+import { loadAutomations } from '../services/wallet-auto';
+import { processOutbox } from '../services/outbox';
+import type { Context } from 'hono';
+
+function kickMember(c: Context<AppEnv>, memberId: string) {
+  const provider = walletProvider(c.env);
+  if (!provider) return;
+  c.executionCtx.waitUntil(processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId, limit: 3 }).then(() => undefined, () => undefined));
+}
+
+const REDEEM_REF_RE = /^cr-[A-Za-z0-9_-]{16,60}$/;
+/** How long after a customer's own redeem the live ticket can be shown again (reload, phone locked). */
+export const TICKET_MS = 15 * 60_000;
 
 const JOIN_CODE_RE = /^J[A-Z0-9]{11}$/;
 
@@ -47,6 +64,38 @@ async function publicV2(db: D1Database, tenantId: string) {
   return { kind: v?.kind ?? 'stamps', config: v?.config ?? null, design: v?.design ?? null, joinPage: s.join_page, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
 }
 
+/** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
+async function cardExtras(db: D1Database, m: CardRow, program: { stampsRequired: number; rewardText: string; config?: unknown; kind?: string }) {
+  const [firstName, row, cycle, moment, last, note, rated] = await Promise.all([
+    consentedFirstName(db, m.tenant_id, m.id),
+    db.prepare(`SELECT visit_count FROM members WHERE id = ?`).bind(m.id).first<{ visit_count: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed'`).bind(m.id, m.tenant_id).first<{ n: number }>(),
+    momentFor(db, m.tenant_id, m.program_id),
+    db.prepare(`SELECT reward_text, created_at, bonus_stamps FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed' AND source = 'customer' AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
+      .bind(m.id, m.tenant_id, Date.now() - TICKET_MS).first<{ reward_text: string; created_at: number; bonus_stamps: number }>(),
+    db.prepare(`SELECT message, sent_at FROM campaigns WHERE tenant_id = ? AND status = 'sent' AND audience = 'everyone' ORDER BY sent_at DESC LIMIT 1`).bind(m.tenant_id).first<{ message: string; sent_at: number }>(),
+    db.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first(),
+  ]);
+  const visits = row?.visit_count ?? 0;
+  const vip = (program.config as { earn?: { vip?: { on: boolean; silverAfter: number; silverPerk: string; goldAfter: number; goldPerk: string } } } | null)?.earn?.vip;
+  const level = vip?.on ? (visits >= vip.goldAfter ? { name: 'Gold', perk: vip.goldPerk } : visits >= vip.silverAfter ? { name: 'Silver', perk: vip.silverPerk } : null) : null;
+  let shopNote: { text: string; at: number } | null = note ? { text: note.message, at: note.sent_at } : null;
+  if (!shopNote) {
+    const autos = await loadAutomations(db, m.tenant_id);
+    if (autos.welcome?.enabled && typeof autos.welcome.config.message === 'string' && autos.welcome.config.message) shopNote = { text: autos.welcome.config.message, at: m.created_at };
+  }
+  return {
+    firstName,
+    visits,
+    level,
+    rewardCycle: cycle?.n ?? 0,
+    moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem } : null,
+    ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,
+    shopNote,
+    ratedRecently: Boolean(rated),
+  };
+}
+
 async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
   const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, m.tenant_id, m.program_id);
   const ref = await c.env.DB.prepare(`SELECT provider, saved_at FROM wallet_refs WHERE member_id = ?`).bind(m.id).first<{ provider: string; saved_at: number | null }>();
@@ -57,6 +106,7 @@ async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
       stamps: m.stamps,
       view: cardView(m.stamps, program!.stampsRequired),
       joinedAt: m.created_at,
+      ...(await cardExtras(c.env.DB, m, program!)),
       wallet: {
         mode: provider?.mode ?? 'off',
         label: provider?.label ?? 'Wallet not available on this server',
@@ -121,6 +171,40 @@ export const publicRoutes = new Hono<AppEnv>()
     if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
     const url = await prepareSave(c.env.DB, provider, c.env.APP_ORIGIN, m);
     return c.json({ saveUrl: url, mode: provider.mode, label: provider.label });
+  })
+  /**
+   * v3.2: the customer spends their OWN ready reward with a swipe on the card page (shop setting moment.selfRedeem,
+   * on by default). Same ledger as the counter (stamps guard, thank-you stamps, outbox, audit as 'customer');
+   * idempotent by the client's ref, so a retried swipe never spends two rewards. The page then shows the live ticket.
+   */
+  .post('/card/redeem', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
+    const b = await readJson(c.req.raw);
+    const m = await needCard(c.env.DB, b);
+    const ref = typeof b.ref === 'string' && REDEEM_REF_RE.test(b.ref) ? b.ref : null;
+    if (!ref) throw new ApiError(400, 'VALIDATION_FAILED', 'Missing redeem reference');
+    const status = await c.env.DB.prepare(`SELECT status FROM programs WHERE id = ?`).bind(m.program_id).first<{ status: string }>();
+    if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
+    const moment = await momentFor(c.env.DB, m.tenant_id, m.program_id);
+    if (!moment || !moment.selfRedeem) throw new ApiError(403, 'COUNTER_ONLY', 'Show this card at the counter and the staff will give you your reward.');
+    const loc = await c.env.DB.prepare(`SELECT id FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1`).bind(m.tenant_id).first<{ id: string }>();
+    if (!loc) throw new ApiError(409, 'COUNTER_ONLY', 'Show this card at the counter and the staff will give you your reward.');
+    const r = await redeemReward(c.env.DB, { tenantId: m.tenant_id, locationId: loc.id, memberId: m.id, redemptionRef: ref, staffUserId: CUSTOMER_ACTOR, actorRole: 'customer', bonusStamps: moment.thankYouStamps });
+    kickMember(c, m.id);
+    const fresh = (await memberByToken(c.env.DB, b.cardToken as string))!;
+    return c.json({ ticket: { reward: r.redemption.reward_text, redeemedAt: r.redemption.created_at, thankYouStamps: r.redemption.bonus_stamps ?? 0 }, duplicate: r.duplicate, ...(await cardJson(c, fresh)) }, r.duplicate ? 200 : 201);
+  })
+  /** v3.2: "How was your visit?" — private to the shop (Reviews page), at most one rating per card per 12 hours. */
+  .post('/card/feedback', rateLimit(LIMITS.join), async (c) => {
+    const b = await readJson(c.req.raw);
+    const m = await needCard(c.env.DB, b);
+    const f = feedbackInput.safeParse({ rating: b.rating, comment: typeof b.comment === 'string' ? b.comment : '' });
+    if (!f.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Pick 1 to 5 stars');
+    const recent = await c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first();
+    if (recent) throw new ApiError(409, 'ALREADY_RATED', 'Thanks, you already rated this visit.');
+    const cu = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ?`).bind(m.id).first<{ customer_id: string | null }>();
+    await c.env.DB.prepare(`INSERT INTO feedback (id, tenant_id, customer_id, member_id, rating, comment, source, created_at) VALUES (?, ?, ?, ?, ?, ?, 'card', ?)`)
+      .bind(newId('fbk'), m.tenant_id, cu?.customer_id ?? null, m.id, f.data.rating, f.data.comment || null, Date.now()).run();
+    return c.json({ ok: true }, 201);
   })
   .post('/card/booking', rateLimit(LIMITS.publicCard), async (c) => {
     const m = await needCard(c.env.DB, await readJson(c.req.raw));

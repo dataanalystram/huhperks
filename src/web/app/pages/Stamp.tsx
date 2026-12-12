@@ -13,6 +13,7 @@ import { COUNTER_READY_KINDS, prizeChances, ODDS_WEIGHT, type KindConfig } from 
 import { KIND_META } from '../../../shared/card-model';
 import { inkOn } from '../../../shared/schemas/design';
 import { REGULAR } from '../shared';
+import { Burst, buzz, type Effect } from '../../components/celebrate';
 import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch, preflight, PROBLEM_TEXT, type CamProblem, type QrDetector } from '../../lib/scan';
 
 /** Uniform [0, 1) from the Web Crypto RNG. */
@@ -41,7 +42,15 @@ export function StampPage() {
   const [busy, setBusy] = useState(false);
   const [lastVisit, setLastVisit] = useState<{ id: string; at: number } | null>(null);
   const [spin, setSpin] = useState(false);
-  const pendingRef = useRef<{ key: string; ref: string; qty: number } | null>(null);
+  // WEB-ONLY staff confirm moment (v3.2): the press that fills a card plays a short burst over the card + a buzz.
+  const [fullFx, setFullFx] = useState(0);
+  const [newSlots, setNewSlots] = useState<{ from: number; to: number } | null>(null);
+  const momentEffect = ((rev.config as { moment?: { effect?: Effect } }).moment?.effect ?? 'confetti') as Effect;
+  // One pending press per CUSTOMER: its checkout id + idempotency key are reused only for a retry of the same press on
+  // the same card. v3.2 fix: this used to survive a refused press (e.g. the 4-hour wait), so the NEXT customer's
+  // stamp went out with the previous customer's key and the server refused it as a reused key — every later stamp
+  // failed until the page was reloaded ("counter is not working" with several customers).
+  const pendingRef = useRef<{ key: string; ref: string; qty: number; memberId: string } | null>(null);
   const confirm = useConfirm();
 
   const refreshLists = () => {
@@ -52,6 +61,9 @@ export function StampPage() {
   const choose = useCallback(async (m: { id: string } & Partial<Chosen>) => {
     setBanner(null);
     setLastVisit(null);
+    setFullFx(0);
+    setNewSlots(null);
+    pendingRef.current = null;
     setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
   }, [rev.stampsRequired]);
 
@@ -69,7 +81,8 @@ export function StampPage() {
     if (!chosen || busy) return;
     setBusy(true);
     // Reuse the same checkout id when retrying the same press (network retry, "Stamp again").
-    const p = pendingRef.current && pendingRef.current.qty === qty ? pendingRef.current : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty };
+    const prev = pendingRef.current;
+    const p = prev && prev.qty === qty && prev.memberId === chosen.id ? prev : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty, memberId: chosen.id };
     pendingRef.current = p;
     try {
       const r = await api<{ visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
@@ -81,6 +94,9 @@ export function StampPage() {
       setChosen({ ...chosen, stamps: r.member.stamps, required: r.member.view.required, visits, lastVisitAt: r.visit.createdAt });
       setLastVisit({ id: r.visit.id, at: r.visit.createdAt });
       const ready = r.member.view.rewardsReady > 0;
+      const wasReady = Math.floor(chosen.stamps / chosen.required) > 0;
+      setNewSlots({ from: chosen.stamps % chosen.required, to: ready ? chosen.required : r.member.stamps % r.member.view.required });
+      if (ready && !wasReady) { setFullFx((n) => n + 1); buzz([20, 50, 30]); }
       const got = r.visit.quantity > 1 ? `${r.visit.quantity} stamps${r.visit.doubled ? ' (double stamp day)' : ''}` : 'a stamp';
       setBanner({
         tone: 'ok',
@@ -91,6 +107,9 @@ export function StampPage() {
       refreshLists();
     } catch (e) {
       const f = e as ApiFailure;
+      // Keep the pending press only for something worth retrying as-is (network, 5xx, in-progress) or for the
+      // cooldown's "Stamp again" (same checkout id, new key). Any other answer is final for that key.
+      if (!(f.retryable || f.code === 'COOLDOWN')) pendingRef.current = null;
       if (f.code === 'COOLDOWN') {
         const at = Number(f.fields?.find((x) => x.field === 'lastStampAt')?.message ?? Date.now());
         const hours = f.fields?.find((x) => x.field === 'cooldownHours')?.message ?? '';
@@ -122,9 +141,12 @@ export function StampPage() {
     if (!chosen) return;
     setBusy(true);
     try {
-      const r = await api<{ member: { stamps: number }; redemption: { rewardText: string } }>('POST', `/api/t/${tid}/redemptions`, { memberId: chosen.id, redemptionRef: newKey('red').slice(0, 40) }, { idempotencyKey: newKey('red') });
+      const r = await api<{ member: { stamps: number }; redemption: { rewardText: string; bonusStamps?: number } }>('POST', `/api/t/${tid}/redemptions`, { memberId: chosen.id, redemptionRef: newKey('red').slice(0, 40) }, { idempotencyKey: newKey('red') });
       setChosen({ ...chosen, stamps: r.member.stamps });
-      setBanner({ tone: 'ok', text: prize ? `${customerName(chosen.name, chosen.code)} won ${prize.charAt(0).toLowerCase()}${prize.slice(1)}.` : `${customerName(chosen.name, chosen.code)} got ${r.redemption.rewardText.charAt(0).toLowerCase()}${r.redemption.rewardText.slice(1)}.` });
+      setFullFx(0);
+      setNewSlots(null);
+      const bonus = r.redemption.bonusStamps ? ` ${r.redemption.bonusStamps} thank-you stamp${r.redemption.bonusStamps === 1 ? '' : 's'} added to the new card.` : '';
+      setBanner({ tone: 'ok', text: (prize ? `${customerName(chosen.name, chosen.code)} won ${prize.charAt(0).toLowerCase()}${prize.slice(1)}.` : `${customerName(chosen.name, chosen.code)} got ${r.redemption.rewardText.charAt(0).toLowerCase()}${r.redemption.rewardText.slice(1)}.`) + bonus });
       refreshLists();
     } catch (e) {
       setBanner({ tone: 'err', text: (e as Error).message });
@@ -160,7 +182,7 @@ export function StampPage() {
                   </span>
                 </span>
                 <A className="k-roundbtn" style={{ background: 'var(--k-bg)' }} href={`/app/customers/${chosen.id}`} aria-label={`Open ${customerName(chosen.name, chosen.code)}'s page`}><Icon name="next" /></A>
-                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" onClick={() => { setChosen(null); setBanner(null); }}><Icon name="close" /></button>
+                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" onClick={() => { setChosen(null); setBanner(null); pendingRef.current = null; }}><Icon name="close" /></button>
               </header>
               <section className="k-minicard" style={style} role="group" aria-label="Their card">
                 <span className="k-minicard-top">
@@ -171,13 +193,20 @@ export function StampPage() {
                 </span>
                 <span className="k-slots" style={{ ['--cols' as string]: chosen.required <= 8 ? Math.min(chosen.required, 4) : 6 }}>
                   {Array.from({ length: chosen.required }, (_, i) => (
-                    <span key={i} className="k-slot" data-filled={i < shown} data-last={i === chosen.required - 1}>
+                    <span key={`${i}-${fullFx}-${shown}`} className="k-slot" data-filled={i < shown} data-last={i === chosen.required - 1} data-new={Boolean(newSlots && i >= newSlots.from && i < newSlots.to && i < shown)}>
                       {i < shown ? <Glyph s={rev.design.symbol} /> : i === chosen.required - 1 ? <Glyph s={kind === 'spin' ? 'wheel' : 'gift'} /> : i + 1}
                     </span>
                   ))}
                 </span>
                 <span className="k-minicard-foot"><small>{kind === 'spin' ? 'Prizes' : 'Reward'}</small><b>{rev.rewardText}</b></span>
               </section>
+              {fullFx > 0 && ready > 0 && (
+                <p className="hp-staff-full" role="status" data-testid="staff-full" style={style as React.CSSProperties}>
+                  <span className="hp-staff-seal" aria-hidden="true"><Glyph s={kind === 'spin' ? 'wheel' : 'gift'} /></span>
+                  <span className="k-grow">Card full. {kind === 'spin' ? 'They have a spin waiting.' : `${rev.rewardText} is ready to hand over.`}</span>
+                  <Burst effect={momentEffect} play={fullFx} colours={[rev.design.stampColor, '#FFD54A', '#FFFFFF', '#FF7AA8']} />
+                </p>
+              )}
               {banner && (
                 <p className={`k-banner k-banner--${banner.tone}`} role="status">
                   <span className="k-grow">{banner.text}</span>

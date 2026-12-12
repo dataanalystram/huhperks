@@ -24,7 +24,7 @@ const SEC: Record<string, string> = {
   'cross-origin-opener-policy': 'same-origin',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
 };
-const WORKER_PATHS = /^\/(api\/|media\/|openapi\.json$|healthz$)/;
+const WORKER_PATHS = /^\/(api\/|media\/|brand\/wallet\/gen\/|openapi\.json$|healthz$)/;
 
 function serve(path: string, req: Request, env: Env, alias = false): Response {
   const f = EMBEDDED[path]!;

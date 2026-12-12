@@ -107,6 +107,50 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(undone.loyaltyPoints.balance.string).toBe('0/8');
   });
 
+  // v3.2 root cause of Ram's groomer pass: the card was prepared while staging ran the SIMULATED wallet, so its
+  // wallet_refs row kept the mock provider + fake issuer ids after the switch to Google. Stamps then went to an object
+  // whose class never existed on Google ("object insert 404", dead jobs). Now: no push to a foreign ref, and the next
+  // save re-points the ref to Google's ids and creates class + object with the current balance.
+  it('a card prepared in simulated mode is re-pointed to Google on its next save (no dead 404 jobs)', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'g6@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const program = { template: 'beauty', shopName: 'Pet Business Test', accent: '#B8F000', stampIcon: 'mark', stampsRequired: 6, rewardText: 'A free nail trim', rewardTerms: 'One stamp per paid visit.', bookingUrl: null };
+    const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 6, reward: 'A free nail trim', earn: { cooldownHours: 0 } }, design: { cardColor: '#0F3B2E', stampColor: '#B8F000', background: 'pattern', pattern: 'rings', symbol: 'paw' }, placeType: 'pet' } }, { 'idempotency-key': 'google-shop-0006' });
+    const tid = shop.json.tenantId;
+    await call('PUT', `/api/t/${tid}/automations/welcome`, { enabled: false, config: { message: 'Hi' } });
+    const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const t = cardToken();
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const memberId = (await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode })).json.member.id;
+    // what staging held for Ram's member: a mock ref with the fake issuer
+    await env.DB.prepare(`INSERT INTO wallet_refs (member_id, tenant_id, provider, class_id, object_id, created_at) VALUES (?, ?, 'mock', ?, ?, ?)`)
+      .bind(memberId, tid, `3388000000000000000.hp-stg-${st.json.program.id}`, `3388000000000000000.hp-stg-${memberId}`, Date.now()).run();
+    // a stamp in Google mode: no Google call at all (no interceptor registered), job finishes instead of dying
+    await call('POST', `/api/t/${tid}/visits`, { memberId, checkoutRef: 'stale-ref-1' }, { 'idempotency-key': 'stale-ref-visit-1' });
+    const job = await env.DB.prepare(`SELECT status, last_error FROM outbox WHERE member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(memberId).first<{ status: string; last_error: string }>();
+    expect(job?.status).toBe('done');
+    expect(job?.last_error).toContain('ref from mock');
+    // save: class + object created on Google with the generated paw hero and the current balance, ref re-pointed
+    let classBody: any, objectBody: any;
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(404, {});
+    google.intercept({ path: '/walletobjects/v1/loyaltyClass', method: 'POST', body: (b) => ((classBody = JSON.parse(b)), true) }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(404, {});
+    google.intercept({ path: '/walletobjects/v1/loyaltyObject', method: 'POST', body: (b) => ((objectBody = JSON.parse(b)), true) }).reply(200, {});
+    const save = await call('POST', '/api/public/card/save', { cardToken: t });
+    expect(save.status, JSON.stringify(save.json)).toBe(200);
+    const ref = await env.DB.prepare(`SELECT provider, class_id, object_id, saved_at FROM wallet_refs WHERE member_id = ?`).bind(memberId).first<any>();
+    expect(ref.provider).toBe('google');
+    expect(ref.object_id).toBe(`3388000000022222222.huhperks_${tid}_${memberId}`);
+    expect(ref.class_id).toBe(`3388000000022222222.huhperks_${tid}_${st.json.program.id}`);
+    expect(classBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v1/s-0f3b2e-b8f000-paw-6-0.png');
+    expect(objectBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v1/s-0f3b2e-b8f000-paw-6-1.png');
+    expect(objectBody.loyaltyPoints.balance.string).toBe('1/6');
+    const jwt = decodeJwt(new URL(save.json.saveUrl).pathname.split('/').pop()!) as any;
+    expect(jwt.payload.payload.loyaltyObjects[0]).toEqual({ id: ref.object_id, classId: ref.class_id });
+    expect(jwt.payload.origins).toEqual(['https://perks.test']);
+  });
+
   it('Google outage: visit is recorded, wallet sync stays pending and retries', async () => {
     // access token is cached in-isolate from the first test (same service account)
     const google = fetchMock.get('https://walletobjects.googleapis.com');
@@ -237,7 +281,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     cookie = '';
     await call('POST', '/api/auth/signup', { email: 'g5@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const program = { ...TEMPLATES.barber.defaults, shopName: 'Test Barbers', stampsRequired: 8, rewardText: 'A free cut' };
-    const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 8, reward: 'A free cut', earn: { cooldownHours: 0 } }, design: { cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'rings', symbol: 'scissors' }, placeType: 'barber' } }, { 'idempotency-key': 'google-shop-0005' });
+    const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 8, reward: 'A free cut', earn: { cooldownHours: 0 }, moment: { thankYouStamps: 0 } }, design: { cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'rings', symbol: 'scissors' }, placeType: 'barber' } }, { 'idempotency-key': 'google-shop-0005' });
     const tid = shop.json.tenantId;
     await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } }); // no quiet hours
     await call('PUT', `/api/t/${tid}/automations/welcome`, { enabled: false, config: { message: 'Hi' } });
@@ -279,4 +323,5 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(patches.at(-1).secondaryLoyaltyPoints).toBeNull();
     expect(patches.at(-1).heroImage.sourceUri.uri).toMatch(/huhperks-rings-00\.png$/);
   });
+
 });

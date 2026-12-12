@@ -10,6 +10,8 @@ export type ErrorCode =
   | 'BAD_REQUEST'
   | 'VALIDATION_FAILED'
   | 'COOLDOWN'
+  | 'COUNTER_ONLY'
+  | 'ALREADY_RATED'
   | 'UNAUTHENTICATED'
   | 'FORBIDDEN'
   | 'NOT_FOUND'

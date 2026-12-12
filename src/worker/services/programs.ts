@@ -26,6 +26,8 @@ export function revisionV2(r: RevisionRow): RevisionV2 {
     if (typeof c.reward !== 'string') c.reward = r.reward_text;
     // v1 cards had no wait between stamps; only cards saved with earn rules get the cooldown.
     if (c.earn === undefined) c.earn = { cooldownHours: 0 };
+    // v3.2: likewise, cards saved before the reward moment existed get no thank-you stamps unless the owner sets them.
+    if (c.moment === undefined) c.moment = { thankYouStamps: 0 };
   }
   const cfg = parseKindConfig(kind, cfgRaw);
   const des = parseDesign(desRaw);
@@ -455,4 +457,24 @@ export async function consentedFirstName(db: D1Database, tenantId: string, membe
     .bind(memberId, tenantId)
     .first<{ first_name: string | null }>();
   return r?.first_name ?? null;
+}
+
+/** v3.2: the "When it is full" settings of a program's current revision (stamp-like kinds only; others get none). */
+export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean }
+export async function momentFor(db: D1Database, tenantId: string, programId: string): Promise<MomentSettings | null> {
+  const row = await db
+    .prepare(`SELECT pr.* FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ? AND p.tenant_id = ?`)
+    .bind(programId, tenantId)
+    .first<RevisionRow>();
+  if (!row) return null;
+  const v = revisionV2(row);
+  if (v.kind !== 'stamps' && v.kind !== 'spin') return null;
+  const m = (v.config as { moment?: Partial<MomentSettings> }).moment ?? {};
+  return {
+    effect: m.effect ?? 'confetti',
+    headline: m.headline ?? '{name}, the card is full!',
+    message: m.message ?? '{visits} visits, thank you. {reward} is ready for you.',
+    thankYouStamps: Math.max(0, Math.min(5, m.thankYouStamps ?? 0)),
+    selfRedeem: m.selfRedeem ?? true,
+  };
 }
