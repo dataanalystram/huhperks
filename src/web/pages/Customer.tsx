@@ -26,7 +26,7 @@ function token(): string {
   crypto.getRandomValues(b);
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function cards(): Record<string, string> {
+export function cards(): Record<string, string> {
   try {
     return JSON.parse(localStorage.getItem(CARDS_KEY) ?? '{}');
   } catch {

@@ -37,6 +37,9 @@ function Redirect({ to }: { to: string }) {
   return null;
 }
 
+const StationScreen = lazy(() => import('./pages/Station').then((m) => ({ default: m.StationScreen })));
+const StationStampPage = lazy(() => import('./pages/Station').then((m) => ({ default: m.StationStampPage })));
+
 function Routes() {
   const { path, hash, search } = useLocation();
   let m: RegExpMatchArray | null;
@@ -44,6 +47,8 @@ function Routes() {
   if ((m = path.match(/^\/create(?:\/([a-z_]+))?\/?$/))) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><Wizard step={m[1] ?? 'kind'} /></Suspense>;
   if ((m = path.match(/^\/j\/([A-Z0-9]{12})$/))) return <JoinPage code={m[1]!} />;
   if (path === '/card') return <CardPage t={hash} />;
+  if (path === '/station') return <Suspense fallback={<p aria-busy="true">Loading…</p>}><StationScreen /></Suspense>;
+  if (path === '/s') return <Suspense fallback={<p aria-busy="true">Loading…</p>}><StationStampPage code={hash} /></Suspense>;
   if (path === '/mock-wallet') return <MockWalletPage objectId={search.get('object') ?? ''} />;
   if (path === '/staff') return <Redirect to="/app/stamp" />;
   if (path === '/app' || path.startsWith('/app/')) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><AppRoutes path={path} /></Suspense>;

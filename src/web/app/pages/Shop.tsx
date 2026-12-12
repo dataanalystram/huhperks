@@ -190,24 +190,55 @@ export function FeedbackPage() {
 }
 
 // ================================================================== Counter tablet
+export const STATION_KEY = 'hp_station_token';
 export function StationPage() {
+  const { tid, shopName } = useShop();
+  const { data, reload } = useApi<{ stations: { id: string; label: string | null; created_at: number; last_seen_at: number | null; revoked_at: number | null }[] }>(`/api/t/${tid}/stations`);
+  const saver = useSaver();
+  const confirm = useConfirm();
+  const { setMe } = useSession();
+  const active = (data?.stations ?? []).filter((x) => !x.revoked_at);
   return (
     <section>
+      {confirm.node}
       <Hero title="Counter tablet" sub="Any tablet or old phone can stand by the till, so customers stamp their own card." back={['/app/shop', 'Shop']} navy />
       <div className="k-bento">
         <article className="k-tile k-tile--navy k-span-6">
           <h2 className="k-tile-label">Set it up</h2>
-          <ol className="k-bullets"><li>On the tablet, sign in and open Stamp a card.</li><li>Add it to the home screen.</li><li>Stand it by the till.</li></ol>
-          <A className="k-btn k-btn--lime" href="/app/stamp" style={{ alignSelf: 'flex-start' }}>Open Stamp a card</A>
+          <ol className="k-bullets"><li>On the tablet, sign in and open this page.</li><li>Tap Use this device, below.</li><li>Add it to the home screen and stand it by the till.</li></ol>
         </article>
         <article className="k-tile k-tile--mint k-span-6">
           <h2 className="k-tile-label">No one can cheat</h2>
-          <ul className="k-bullets"><li>One checkout gives one visit. Scanning twice does nothing.</li><li>A wait between stamps stops repeat stamps.</li><li>Every stamp is kept, with who gave it and when.</li></ul>
+          <ul className="k-bullets"><li>The code changes every 20 seconds, so a photo of it stops working.</li><li>One stamp a visit. Scanning again does nothing.</li><li>Every stamp is kept, with which tablet gave it and when.</li></ul>
         </article>
-        <article className="k-tile k-span-12">
-          <h2 className="k-tile-label">Self-stamping mode</h2>
-          <p>A locked counter mode, where the tablet shows a code that changes every few seconds and customers scan it themselves, is coming. Until then, staff stamp from any phone or tablet.</p>
-          <button type="button" className="k-btn k-btn--dark" disabled style={{ alignSelf: 'flex-start' }}>Use this device (coming soon)</button>
+        <article className="k-tile k-span-7">
+          <h2 className="k-tile-label">Make this the counter tablet</h2>
+          <p>For the tablet by the till. It can only show the stamp code, and you are signed out on it, so nobody at the counter can open your settings.</p>
+          <span className="k-actions">
+            <button type="button" className="k-btn k-btn--dark" disabled={saver.busy} data-testid="station-use" onClick={async () => {
+              if (!(await confirm.ask('Use this device as the counter tablet?', `You will be signed out here, and this screen shows ${shopName}'s stamp code for customers.`, 'Use this device'))) return;
+              await saver.run(async () => {
+                const r = await api<{ stationToken: string }>('POST', `/api/t/${tid}/stations`, { label: navigator.userAgent.includes('Android') ? 'Android tablet' : navigator.userAgent.includes('iPad') ? 'iPad' : 'Counter tablet' });
+                localStorage.setItem(STATION_KEY, r.stationToken);
+                await api('POST', '/api/auth/logout').catch(() => undefined);
+                setMe({ user: null, shops: [] });
+                navigate('/station', { replace: true });
+              }, '');
+            }}>Use this device</button>
+            <A className="k-btn" href="/station">See it</A>
+            <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+          </span>
+        </article>
+        <article className="k-tile k-span-5">
+          <h2 className="k-tile-label">Tablets</h2>
+          {active.length === 0 ? <p className="k-empty">No counter tablet yet.</p> : (
+            <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {active.map((x) => (
+                <li key={x.id}><span className="k-rowitem" style={{ cursor: 'default' }}><span className="k-grow"><strong>{x.label ?? 'Counter tablet'}</strong><span className="k-muted">{x.last_seen_at ? `seen ${ago(x.last_seen_at)}` : 'not opened yet'}</span></span>
+                  <button type="button" className="k-btn k-btn--sm" onClick={async () => { if (!(await confirm.ask('Switch this tablet off?', 'It stops showing a working code at once.', 'Switch off'))) return; await api('POST', `/api/t/${tid}/stations/${x.id}/revoke`); await reload(); }}>Switch off</button></span></li>
+              ))}
+            </ul>
+          )}
         </article>
       </div>
     </section>
