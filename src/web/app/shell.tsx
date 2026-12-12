@@ -1,5 +1,5 @@
 /** App shell for signed-in pages: shop context, sticky top nav, phone bottom nav with the Stamp button. */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import './theme.css';
 import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
@@ -9,6 +9,7 @@ import { Icon, money } from './ui';
 import { NEW_SHOP_CURRENCY } from '../../shared/locale-defaults';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign } from '../../shared/schemas/design';
+import { inkOn, photoTone, photoUrl } from '../../shared/schemas/design';
 import type { Settings } from '../../shared/schemas/settings';
 
 export interface Revision {
@@ -145,7 +146,7 @@ function Shell({ children }: { children: ReactNode }) {
   const active = activeFor(path);
   const nav = role !== 'staff' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
   return (
-    <div className="k-app">
+    <div className="k-app" style={appTheme(program?.revision?.design ?? null)}>
       {program?.status === 'test' && (
         <p className="k-test-ribbon">
           {program.wallet.mode === 'google'
@@ -212,4 +213,20 @@ export function currencySymbol(code: string): string {
 export function useShopZone(): string {
   const { settings } = useShop();
   return settings?.money.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/**
+ * The dashboard takes the card's colours (FV: "Your dashboard takes them too"): the stamp colour is the accent, the
+ * card colour the dark tiles, and a photo background tints them with its own tone. Nothing here is a fixed palette.
+ */
+export function appTheme(design: CardDesign | null): CSSProperties | undefined {
+  if (!design) return undefined;
+  const tile = design.background === 'photo' ? photoTone(design.photo) ?? design.cardColor : design.cardColor;
+  return {
+    ['--k-lime' as string]: design.stampColor,
+    ['--k-lime-ink' as string]: inkOn(design.stampColor),
+    ['--k-navy' as string]: tile,
+    ['--k-navy-ink' as string]: inkOn(tile),
+    ...(design.background === 'photo' ? { ['--k-photo' as string]: `url(${photoUrl(design.photo)})` } : {}),
+  };
 }

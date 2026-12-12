@@ -134,7 +134,8 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .k-field > span, .k-label { font-weight: 800; font-size: 0.95rem; }
 .k-help { font-size: 0.88rem; color: var(--k-ink-3); }
-.k-tile--dark .k-help, .k-tile--navy .k-help { color: rgba(255, 255, 255, 0.7); }
+.k-tile--dark .k-help { color: rgba(255, 255, 255, 0.7); }
+.k-tile--navy .k-help { color: color-mix(in srgb, var(--k-navy-ink) 72%, transparent); }
 .k-input, .k-select, .k-textarea { width: 100%; min-height: 48px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-field-edge, rgba(17, 17, 17, 0.56)); background: var(--k-paper); color: var(--k-ink); font: inherit; padding: 10px 14px; }
 .k-textarea { min-height: 104px; resize: vertical; line-height: 1.45; }
 .k-input:focus, .k-select:focus, .k-textarea:focus { outline: 3px solid var(--k-focus); outline-offset: 1px; border-color: var(--k-ink); }
@@ -663,3 +664,9 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-table th, .k-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--k-line); }
 .k-table th { font-weight: 800; color: var(--k-ink-3); font-size: 0.8rem; letter-spacing: 0.04em; }
 .k-table td:not(:first-child), .k-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* v3.2 designer backgrounds: a photo card tints the navy tiles with the photo itself, faint, behind the content */
+.k-app .k-tile--navy { background-image: var(--k-photo, none); background-size: cover; background-position: center; background-blend-mode: soft-light; }
+/* card page: the shop's photo behind everything, faint, on top of the card colour */
+.k-public[data-photo] { position: relative; isolation: isolate; }
+.k-public[data-photo]::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--shop-photo) center / cover no-repeat; opacity: 0.22; pointer-events: none; }

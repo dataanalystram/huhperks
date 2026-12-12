@@ -5,6 +5,7 @@ import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
+import { photoHeroPath, photoTone } from '../../shared/schemas/design';
 
 export interface RevisionV2 {
   kind: ProgramKind;
@@ -310,7 +311,8 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     stampColor: d.stampColor,
     symbol: d.symbol,
     fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
-    heroImageUrl: d.background === 'photo' ? `${origin}/brand/wallet/hero-${d.photo}.jpg` : null,
+    heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
+    heroColor: d.background === 'photo' ? photoTone(d.photo) ?? d.cardColor : d.cardColor,
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
     address: details.address || locs.results[0]?.address || null,

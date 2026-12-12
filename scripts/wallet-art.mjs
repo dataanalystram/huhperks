@@ -1,6 +1,5 @@
 // Builds the public images Google Wallet fetches for passes (Google needs PNG/JPEG at a public https URL):
 //   public/brand/wallet/logo-<symbol>.png  660x660 program logo per stamp symbol (used when a shop has no logo)
-//   public/brand/wallet/hero-<photo>.jpg   1032x336 hero banner per photo background (Ram's own art, see CREDITS)
 // Needs ImageMagick (`magick`) and Playwright's Chromium (CHROMIUM_PATH in the sandbox). Run: node scripts/wallet-art.mjs
 import { execFileSync } from 'node:child_process';
 import { chromium } from '@playwright/test';
@@ -23,7 +22,5 @@ for (const n of names) {
   execFileSync('magick', [`${out}/logo-${n}.png`, '-strip', '-colors', '64', '-define', 'png:compression-level=9', `${out}/logo-${n}.png`]);
 }
 await browser.close();
-for (const p of ['topography', 'terrazzo', 'halftone', 'maze', 'crt', 'porcelain']) {
-  execFileSync('magick', [`public/brand/bg/${p}.webp`, '-resize', '1032x336^', '-gravity', 'center', '-extent', '1032x336', '-strip', '-quality', '82', `${out}/hero-${p}.jpg`]);
-}
+// Photo hero banners (hero-<photo>.jpg) are made by scripts/backgrounds.mjs from the src/themes/backgrounds.json table.
 console.log('wallet art written to', out);

@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
-import { CARD_SWATCHES, PATTERNS, PHOTOS, PHOTO_LABELS, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
+import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 
 // ================================================================== hub
@@ -34,7 +34,7 @@ export function CardHubPage() {
         <div className="k-cardhub-hero">
           <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." wallet="google" />
         </div>
-        <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: rev.design.cardColor && ['#F6F4EE', '#F3D9B1', '#FCE4EC', '#DDE5D5'].includes(rev.design.cardColor) ? '#111' : '#fff' }} aria-label="Change your card: photo, colours, stamp and reward">
+        <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: inkOn(rev.design.cardColor) }} aria-label="Change your card: photo, colours, stamp and reward">
           <span className="k-tile-label">Change your card</span>
           <span className="k-tile-foot k-actions">
             <span className="k-seal" style={{ width: 56, height: 56, background: rev.design.stampColor, color: '#111' }}><Glyph s={rev.design.symbol} /></span>
@@ -204,7 +204,7 @@ function SettingTile({ part, d, onOpen }: { part: PartId; d: CardDraft; onOpen: 
   );
 }
 
-const PATTERN_LABEL: Record<CardDesign['pattern'], string> = { plain: 'Plain', rings: 'Rings', grid: 'Grid', halftone: 'Halftone', pinstripe: 'Pinstripe', contours: 'Contours' };
+const PATTERN_LABEL = PATTERN_LABELS;
 
 // ================================================================== kind picker (coverflow)
 export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }: { draft: CardDraft; current: ProgramKind | null; cards: number; onUse: (k: ProgramKind) => void; onBack?: () => void; cta?: string; footer?: ReactNode }) {
@@ -529,7 +529,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               </span>
               <label className="k-check-row">
                 <input type="checkbox" checked={d.design.watermark} onChange={(e) => des((x) => (x.watermark = e.target.checked))} />
-                <span><strong>Watermark</strong><span className="k-help">Your stamp, large and faint behind the stamps.</span></span>
+                <span><strong>{BACKGROUNDS.watermark.label}</strong><span className="k-help">{BACKGROUNDS.watermark.help}</span></span>
               </label>
             </>
           ) : (
@@ -538,7 +538,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               <span className="k-thumbs" role="radiogroup" aria-label="Photos">
                 {PHOTOS.map((p) => (
                   <button key={p} type="button" role="radio" aria-checked={d.design.photo === p} className="k-thumb" onClick={() => des((x) => (x.photo = p))}>
-                    <span className="k-thumb-art"><img src={`/brand/bg/${p}.webp`} alt="" loading="lazy" /></span>
+                    <span className="k-thumb-art"><img src={photoUrl(p)} alt="" loading="lazy" /></span>
                     {PHOTO_LABELS[p]}
                   </button>
                 ))}
