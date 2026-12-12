@@ -123,7 +123,7 @@ export const authRoutes = new Hono<AppEnv>()
       ).bind(user.id, now, inv.id, user.id, now),
       c.env.DB.prepare(
         `INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
-         SELECT ?, tenant_id, ?, 'staff', 'staff.joined', 'invite', id, '{}', ? FROM invites WHERE id = ? AND accepted_by = ? AND accepted_at = ?`,
+         SELECT ?, tenant_id, ?, role, 'staff.joined', 'invite', id, json_object('role', role), ? FROM invites WHERE id = ? AND accepted_by = ? AND accepted_at = ?`,
       ).bind(newId('aud'), user.id, now, inv.id, user.id, now),
     ]);
     if ((res[0]?.meta.changes ?? 0) === 0) throw new ApiError(410, 'INVITE_INVALID', 'This invite was already used or has expired. Ask the owner for a new one.');

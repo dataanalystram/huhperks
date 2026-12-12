@@ -39,7 +39,7 @@ export interface ProgramView {
 }
 interface ShopCtx {
   tid: string;
-  role: 'owner' | 'staff';
+  role: 'owner' | 'manager' | 'staff';
   shopName: string;
   program: ProgramView | null;
   settings: Settings | null;
@@ -92,7 +92,7 @@ export function AppFrame({ children, title }: { children: ReactNode; title: stri
       </main>
     );
   }
-  const shop = me.shops.find((s) => s.role === 'owner') ?? me.shops[0];
+  const shop = me.shops.find((s) => s.role === 'owner') ?? me.shops.find((s) => s.role === 'manager') ?? me.shops[0];
   if (!shop) {
     return (
       <main className="k-app" id="main">
@@ -113,7 +113,7 @@ export function AppFrame({ children, title }: { children: ReactNode; title: stri
   );
 }
 
-function ShopProvider({ tid, role, name, children }: { tid: string; role: 'owner' | 'staff'; name: string; children: ReactNode }) {
+function ShopProvider({ tid, role, name, children }: { tid: string; role: 'owner' | 'manager' | 'staff'; name: string; children: ReactNode }) {
   const [program, setProgram] = useState<ProgramView | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -142,7 +142,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { path } = useLocation();
   const { shopName, program, role } = useShop();
   const active = activeFor(path);
-  const nav = role === 'owner' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
+  const nav = role !== 'staff' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
   return (
     <div className="k-app">
       {program?.status === 'test' && (
@@ -185,7 +185,7 @@ function Shell({ children }: { children: ReactNode }) {
 export function OwnerOnly({ children }: { children: ReactNode }) {
   const { role } = useShop();
   useEffect(() => {
-    if (role !== 'owner') navigate('/app/stamp', { replace: true });
+    if (role === 'staff') navigate('/app/stamp', { replace: true });
   }, [role]);
-  return role === 'owner' ? <>{children}</> : null;
+  return role !== 'staff' ? <>{children}</> : null;
 }

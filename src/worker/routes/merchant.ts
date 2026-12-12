@@ -28,6 +28,15 @@ import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
 
+/** Per-person staff permissions set on the Team page (defaults: may redeem and sell, no bonus stamps, no reports). */
+async function staffPerms(c: Context<AppEnv>): Promise<{ redeem: boolean; bonus: boolean; sell: boolean; reports: boolean }> {
+  const a = actor(c);
+  const d = { redeem: true, bonus: false, sell: true, reports: false };
+  if (a.role !== 'staff') return { redeem: true, bonus: true, sell: true, reports: true };
+  const r = await c.env.DB.prepare(`SELECT permissions_json FROM tenant_users WHERE tenant_id = ? AND user_id = ?`).bind(a.tenantId, a.userId).first<{ permissions_json: string }>();
+  try { return { ...d, ...(JSON.parse(r?.permissions_json ?? '{}') as object) }; } catch { return d; }
+}
+
 export const STAFF_UNDO_WINDOW_MS = 30 * 60_000;
 export const INVITE_TTL_MS = 72 * 3600_000;
 
@@ -172,7 +181,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const address = str(b.address, 'address', { max: 160, optional: true }) || null;
     const id = newId('loc');
     await c.env.DB.prepare(`INSERT INTO locations (id, tenant_id, name, address, created_at) VALUES (?, ?, ?, ?, ?)`).bind(id, actor(c).tenantId, name, address, Date.now()).run();
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'location.created', subjectType: 'location', subjectId: id });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'location.created', subjectType: 'location', subjectId: id });
     return c.json({ id, name, address }, 201);
   })
   .get('/staff', requireRole('owner'), async (c) => {
@@ -190,13 +199,16 @@ export const tenantRoutes = new Hono<AppEnv>()
     const b = await readJson(c.req.raw);
     const loc = await resolveLocation(c, b.locationId);
     const label = str(b.label, 'label', { max: 40, optional: true }) || null;
+    // v3.2: Staff or Manager. Only the owner can make managers.
+    const role = b.role === 'manager' ? 'manager' : 'staff';
+    if (role === 'manager' && actor(c).role !== 'owner') throw new ApiError(403, 'FORBIDDEN', 'Only the shop owner can add a manager');
     const t = token();
     const id = newId('inv');
     const now = Date.now();
     await c.env.DB.prepare(
-      `INSERT INTO invites (id, tenant_id, token_hash, role, location_id, label, created_by, created_at, expires_at) VALUES (?, ?, ?, 'staff', ?, ?, ?, ?, ?)`,
-    ).bind(id, actor(c).tenantId, await sha256Hex(t), loc, label, actor(c).userId, now, now + INVITE_TTL_MS).run();
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'invite.created', subjectType: 'invite', subjectId: id });
+      `INSERT INTO invites (id, tenant_id, token_hash, role, location_id, label, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, actor(c).tenantId, await sha256Hex(t), role, loc, label, actor(c).userId, now, now + INVITE_TTL_MS).run();
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'invite.created', subjectType: 'invite', subjectId: id, detail: { role } });
     // The token is shown once to the owner and stored only as a hash.
     return c.json({ id, inviteUrl: `${c.env.APP_ORIGIN}/invite#${t}`, expiresAt: now + INVITE_TTL_MS }, 201);
   })
@@ -204,16 +216,18 @@ export const tenantRoutes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE invites SET revoked_at = ? WHERE id = ? AND tenant_id = ? AND accepted_at IS NULL AND revoked_at IS NULL`)
       .bind(Date.now(), c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Invite not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'invite.revoked', subjectType: 'invite', subjectId: c.req.param('id') });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'invite.revoked', subjectType: 'invite', subjectId: c.req.param('id') });
     return c.json({ ok: true });
   })
   .post('/staff/:userId/revoke', requireRole('owner'), async (c) => {
     const uid = c.req.param('userId');
     if (uid === actor(c).userId) throw new ApiError(409, 'CONFLICT', 'You cannot remove yourself');
-    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND role = 'staff' AND revoked_at IS NULL`)
+    // Managers remove staff; the owner removes staff and managers. Nobody removes the owner.
+    const removable = actor(c).role === 'owner' ? `role IN ('staff','manager')` : `role = 'staff'`;
+    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND ${removable} AND revoked_at IS NULL`) // nosemgrep: constant SQL fragment
       .bind(Date.now(), actor(c).tenantId, uid).run();
     if (r.meta.changes === 0) throw notFound('Staff member not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'staff.revoked', subjectType: 'user', subjectId: uid });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'staff.revoked', subjectType: 'user', subjectId: uid });
     return c.json({ ok: true });
   })
   // ------------------------------------------------------------ counter (owner + staff)
@@ -242,7 +256,8 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (!replay && rules && rules.cooldownHours > 0) {
       const last = await c.env.DB.prepare(`SELECT created_at FROM visits WHERE tenant_id = ? AND member_id = ? AND status = 'recorded' ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, memberId).first<{ created_at: number }>();
       if (last && Date.now() - last.created_at < rules.cooldownHours * 3600_000) {
-        const mayOverride = actor(c).role === 'owner' || rules.restampBy === 'anyone';
+        // Owner and managers may always stamp again; staff when the shop lets anyone, or when Team gave them bonus stamps.
+        const mayOverride = actor(c).role !== 'staff' || rules.restampBy === 'anyone' || (await staffPerms(c)).bonus;
         if (b.stampAgain !== true || !mayOverride) {
           throw new ApiError(409, 'COOLDOWN', mayOverride ? 'Stamped recently. Confirm to stamp again.' : 'Stamped recently. Ask the owner to stamp it again.', [
             { field: 'lastStampAt', message: String(last.created_at) },
@@ -287,6 +302,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const redemptionRef = str(b.redemptionRef, 'redemptionRef', { max: 64, pattern: REF_RE });
     const locationId = await resolveLocation(c, b.locationId);
+    if (actor(c).role === 'staff' && !(await staffPerms(c)).redeem) throw new ApiError(403, 'FORBIDDEN', 'You cannot give rewards. Ask the owner or a manager.');
     const pid = await c.env.DB.prepare(`SELECT program_id FROM members WHERE id = ? AND tenant_id = ?`).bind(memberId, actor(c).tenantId).first<{ program_id: string }>();
     const moment = pid ? await momentFor(c.env.DB, actor(c).tenantId, pid.program_id) : null;
     const r = await redeemReward(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, redemptionRef, staffUserId: actor(c).userId, actorRole: actor(c).role, bonusStamps: moment?.thankYouStamps ?? 0 });
@@ -297,7 +313,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   .post('/redemptions/:id/reverse', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);
     const reason = str(b.reason, 'reason', { max: 120 });
-    const r = await reverseRedemption(c.env.DB, { tenantId: actor(c).tenantId, id: c.req.param('id'), actorUserId: actor(c).userId, actorRole: 'owner', reason });
+    const r = await reverseRedemption(c.env.DB, { tenantId: actor(c).tenantId, id: c.req.param('id'), actorUserId: actor(c).userId, actorRole: actor(c).role, reason });
     kickOutbox(c, r.member.id);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     return c.json({ redemption: { id: r.redemption.id, status: 'reversed' }, member: memberJson(r.member, required) });
@@ -354,7 +370,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   })
   .get('/export', requireRole('owner'), async (c) => {
     const data = await exportTenant(c.env.DB, actor(c).tenantId);
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
     if (c.req.query('format') === 'csv') {
       const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc']];
       for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString()]);
@@ -364,14 +380,14 @@ export const tenantRoutes = new Hono<AppEnv>()
     return c.json(data, 200, { 'content-disposition': 'attachment; filename="huhperks-export.json"' });
   })
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
-    await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: 'owner', actorUserId: actor(c).userId });
+    await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: actor(c).role as 'owner' | 'manager', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
     if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {
     const n = await requeueDead(c.env.DB, actor(c).tenantId);
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'wallet.retry', subjectType: 'tenant', subjectId: actor(c).tenantId, detail: { requeued: n } });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'wallet.retry', subjectType: 'tenant', subjectId: actor(c).tenantId, detail: { requeued: n } });
     return c.json({ requeued: n });
   });
 

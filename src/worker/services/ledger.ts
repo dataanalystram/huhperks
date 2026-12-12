@@ -16,7 +16,7 @@ export interface VisitInput {
   memberId: string;
   checkoutRef: string;
   staffUserId: string;
-  actorRole: 'owner' | 'staff';
+  actorRole: 'owner' | 'manager' | 'staff';
   /** stamps for this visit, 1..6 (+2/+3 at the counter, doubled on double-stamp days). Default 1. */
   quantity?: number;
   reason?: 'double_day' | 'bonus' | 'override_cooldown' | null;
@@ -158,7 +158,7 @@ export interface ReverseInput {
   tenantId: string;
   id: string;
   actorUserId: string;
-  actorRole: 'owner' | 'staff';
+  actorRole: 'owner' | 'manager' | 'staff';
   reason: string;
   /** staff may only reverse visits at their own location */
   locationScope?: string | null;
@@ -218,7 +218,7 @@ export interface RedeemInput {
   redemptionRef: string;
   /** the staff user, or CUSTOMER_ACTOR for the customer's own swipe on the card page */
   staffUserId: string;
-  actorRole: 'owner' | 'staff' | 'customer';
+  actorRole: 'owner' | 'manager' | 'staff' | 'customer';
   /** v3.2: the shop's thank-you stamps (moment.thankYouStamps), capped at stamps_required - 1 by the SQL */
   bonusStamps?: number;
   now?: number;

@@ -24,7 +24,7 @@ async function sendNowOrSchedule(c: Context<AppEnv>, campaignId: string) {
   if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not set up on this server, so messages cannot be sent yet. Your message is saved as a draft.');
   const a = actor(c);
   const report = await sendCampaign(c.env.DB, provider, c.env.APP_ORIGIN, a.tenantId, campaignId);
-  await audit(c.env.DB, { tenantId: a.tenantId, actorUserId: a.userId, actorRole: 'owner', action: report.status === 'scheduled' ? 'campaign.scheduled' : 'campaign.sent', subjectType: 'campaign', subjectId: campaignId });
+  await audit(c.env.DB, { tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: report.status === 'scheduled' ? 'campaign.scheduled' : 'campaign.sent', subjectType: 'campaign', subjectId: campaignId });
   return report;
 }
 const zodFail = (errors: { field: string; message: string }[]) => new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', errors);
@@ -74,7 +74,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/settings', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const loc = await c.env.DB.prepare(`SELECT id, name, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1`).bind(t).first();
-    return c.json({ settings: await loadSettings(c.env.DB, t), automations: actor(c).role === 'owner' ? await loadAutomations(c.env.DB, t) : null, location: loc ?? null });
+    return c.json({ settings: await loadSettings(c.env.DB, t), automations: actor(c).role !== 'staff' ? await loadAutomations(c.env.DB, t) : null, location: loc ?? null });
   })
   .put('/settings/:section', requireRole('owner'), async (c) => {
     const section = c.req.param('section');
@@ -92,7 +92,7 @@ export const v2Routes = new Hono<AppEnv>()
       await c.env.DB.prepare(`UPDATE locations SET address = ?, hours_text = ? WHERE id = (SELECT id FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1) AND tenant_id = ?`)
         .bind(d.address || null, d.hours || null, t, t).run();
     }
-    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: 'owner', action: 'settings.saved', subjectType: 'settings', subjectId: section });
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'settings.saved', subjectType: 'settings', subjectId: section });
     return c.json({ section, value: p.value });
   })
   .put('/automations/:kind', requireRole('owner'), async (c) => {
@@ -284,7 +284,7 @@ export const v2Routes = new Hono<AppEnv>()
     await c.env.DB.prepare(
       `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.repeatRule, actor(c).userId, now, now).run();
-    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: 'owner', action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
     if (!sendNow) return c.json({ id, status: 'draft' }, 201);
     const report = await sendNowOrSchedule(c, id);
     return c.json({ id, ...report }, 201);
@@ -322,7 +322,7 @@ export const v2Routes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE locations SET name = ?, address = ?, lock_message = ?, lat = ?, lng = ? WHERE id = ? AND tenant_id = ? AND archived_at IS NULL`)
       .bind(name, address, lock, lat, lng, c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Location not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'location.updated', subjectType: 'location', subjectId: c.req.param('id') });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'location.updated', subjectType: 'location', subjectId: c.req.param('id') });
     return c.json({ id: c.req.param('id'), name, address, lockMessage: lock, lat, lng });
   })
   .get('/locations/stats', requireRole('owner'), async (c) => {
@@ -360,7 +360,7 @@ export const v2Routes = new Hono<AppEnv>()
          (SELECT MAX(created_at) FROM visits v WHERE v.tenant_id = tu.tenant_id AND v.staff_user_id = tu.user_id) AS last_stamp_at
        FROM tenant_users tu JOIN users u ON u.id = tu.user_id WHERE tu.tenant_id = ? AND tu.revoked_at IS NULL ORDER BY tu.created_at`,
     ).bind(monthStart, t).all<Record<string, any>>();
-    return c.json({ members: rows.results.map((r) => ({ userId: r.user_id, role: r.role, name: r.display_name, email: r.email, you: r.user_id === actor(c).userId, stampsThisMonth: r.stamps_month, lastStampAt: r.last_stamp_at, permissions: { redeem: true, bonus: false, sell: true, reports: false, ...JSON.parse(r.permissions_json) } })) });
+    return c.json({ members: rows.results.map((r) => ({ userId: r.user_id, role: r.role, name: r.display_name, email: r.email, you: r.user_id === actor(c).userId, stampsThisMonth: r.stamps_month, lastStampAt: r.last_stamp_at, permissions: r.role === 'staff' ? { redeem: true, bonus: false, sell: true, reports: false, ...JSON.parse(r.permissions_json) } : { redeem: true, bonus: true, sell: true, reports: true } })), viewerRole: actor(c).role });
   })
   .put('/staff/:userId/permissions', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);
@@ -368,6 +368,6 @@ export const v2Routes = new Hono<AppEnv>()
     for (const k of ['redeem', 'bonus', 'sell', 'reports']) perms[k] = b[k] === true;
     const r = await c.env.DB.prepare(`UPDATE tenant_users SET permissions_json = ? WHERE tenant_id = ? AND user_id = ? AND role = 'staff' AND revoked_at IS NULL`).bind(JSON.stringify(perms), actor(c).tenantId, c.req.param('userId')).run();
     if (r.meta.changes === 0) throw notFound('Staff member not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'staff.permissions', subjectType: 'user', subjectId: c.req.param('userId'), detail: perms });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'staff.permissions', subjectType: 'user', subjectId: c.req.param('userId'), detail: perms });
     return c.json({ permissions: perms });
   });

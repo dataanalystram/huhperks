@@ -35,7 +35,7 @@ export function CustomersPage() {
     <section aria-labelledby="cust-title">
       <header className="k-pagehead">
         <h1 id="cust-title">{data ? plural(status === 'everyone' && !debounced ? data.counts.everyone : n, 'customer') : 'Customers'}</h1>
-        {role === 'owner' && <a className="k-link" href={`/api/t/${tid}/export?format=csv`} download>Download the list</a>}
+        {role !== 'staff' && <a className="k-link" href={`/api/t/${tid}/export?format=csv`} download>Download the list</a>}
       </header>
       <div className="k-tile k-custlist">
         <span className="k-actions" style={{ justifyContent: 'space-between' }}>
@@ -63,7 +63,7 @@ export function CustomersPage() {
             </li>
           ))}
         </ul>
-        <p className="k-help">The money is an estimate: {data ? euros(data.avgSpendCents) : '€12'} a visit. {role === 'owner' && <A href="/app/settings" className="k-link">Change it</A>}</p>
+        <p className="k-help">The money is an estimate: {data ? euros(data.avgSpendCents) : '€12'} a visit. {role !== 'staff' && <A href="/app/settings" className="k-link">Change it</A>}</p>
       </div>
     </section>
   );
@@ -187,7 +187,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
             <dt>Card number</dt><dd>{c.code}</dd>
             <dt>The last message you sent</dt><dd>{c.lastMessage ?? 'None yet'}</dd>
           </dl>
-          {role === 'owner' && <button type="button" className="k-link k-link--danger" style={{ alignSelf: 'flex-start', marginTop: 12 }} onClick={del}>Delete this card</button>}
+          {role !== 'staff' && <button type="button" className="k-link k-link--danger" style={{ alignSelf: 'flex-start', marginTop: 12 }} onClick={del}>Delete this card</button>}
         </article>
       </div>
     </section>

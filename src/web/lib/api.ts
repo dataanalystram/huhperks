@@ -45,5 +45,5 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 
 export interface Me {
   user: { id: string; email: string; displayName: string } | null;
-  shops: { tenantId: string; role: 'owner' | 'staff'; locationId: string | null; name: string }[];
+  shops: { tenantId: string; role: 'owner' | 'manager' | 'staff'; locationId: string | null; name: string }[];
 }

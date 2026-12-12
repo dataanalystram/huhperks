@@ -408,7 +408,7 @@ export async function memberByCode(db: D1Database, tenantId: string, code: strin
 }
 
 /** Customer deletes their card: scrub link + code, keep pseudonymous ledger rows for the shop's records. */
-export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner'; actorUserId: string | null; now?: number }) {
+export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner' | 'manager'; actorUserId: string | null; now?: number }) {
   const now = a.now ?? Date.now();
   const scrub = `deleted-${newId('x')}`;
   const res = await db.batch([

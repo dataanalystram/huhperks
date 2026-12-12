@@ -256,11 +256,13 @@ export function FriendsPage() {
 }
 
 // ================================================================== Team
-interface TeamMember { userId: string; role: 'owner' | 'staff'; name: string; email: string; you: boolean; stampsThisMonth: number; lastStampAt: number | null; permissions: Record<'redeem' | 'bonus' | 'sell' | 'reports', boolean> }
+interface TeamMember { userId: string; role: 'owner' | 'manager' | 'staff'; name: string; email: string; you: boolean; stampsThisMonth: number; lastStampAt: number | null; permissions: Record<'redeem' | 'bonus' | 'sell' | 'reports', boolean> }
 export function TeamPage() {
   const { tid } = useShop();
-  const { data, reload } = useApi<{ members: TeamMember[] }>(`/api/t/${tid}/team`);
+  const { data, reload } = useApi<{ members: TeamMember[]; viewerRole?: 'owner' | 'manager' | 'staff' }>(`/api/t/${tid}/team`);
   const [label, setLabel] = useState('');
+  const [role, setRole] = useState<'staff' | 'manager'>('staff');
+  const isOwner = data?.viewerRole === 'owner';
   const [invite, setInvite] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -281,8 +283,8 @@ export function TeamPage() {
                   <span className="k-rowitem" style={{ cursor: 'default' }}>
                     <span className="k-avatar">{initials(m.name)}</span>
                     <span className="k-grow"><strong>{m.name}{m.you ? ' (you)' : ''}</strong><span className="k-muted">{m.email} · {m.lastStampAt ? `last stamp ${ago(m.lastStampAt)}` : 'no stamps yet'}</span></span>
-                    <span className={`k-badge${m.role === 'owner' ? ' k-badge--navy' : ''}`}>{m.role === 'owner' ? 'Owner' : 'Staff'}</span>
-                    {m.role === 'staff' && <button type="button" className="k-btn k-btn--sm" onClick={() => setOpen(open === m.userId ? null : m.userId)}>{open === m.userId ? 'Close' : 'Edit'}</button>}
+                    <span className={`k-badge${m.role !== 'staff' ? ' k-badge--navy' : ''}`} data-testid="role-badge">{m.role === 'owner' ? 'Owner' : m.role === 'manager' ? 'Manager' : 'Staff'}</span>
+                    {!m.you && (m.role === 'staff' || (m.role === 'manager' && isOwner)) && <button type="button" className="k-btn k-btn--sm" onClick={() => setOpen(open === m.userId ? null : m.userId)}>{open === m.userId ? 'Close' : 'Edit'}</button>}
                   </span>
                   {open === m.userId && <MemberEdit tid={tid} m={m} onRemoved={async () => { setOpen(null); await reload(); }} confirm={confirm.ask} />}
                 </li>
@@ -293,9 +295,9 @@ export function TeamPage() {
             <h2 className="k-tile-label">Invite someone</h2>
             <p className="k-help">Make a single-use link for them. It works for 72 hours, and they choose their own password.</p>
             <Field label="Who is it for (optional)"><input className="k-input" placeholder="Saturday staff" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
-            <span className="k-field"><span>Role</span><Seg label="Role" value="staff" onChange={() => undefined} options={[['staff', 'Staff']]} /><small className="k-help">Managers come later in the pilot.</small></span>
+            <span className="k-field"><span>Role</span><Seg label="Role" value={role} onChange={(v) => setRole(v as 'staff' | 'manager')} options={isOwner ? [['staff', 'Staff'], ['manager', 'Manager']] : [['staff', 'Staff']]} /><small className="k-help">{role === 'manager' ? 'Managers can change the card, messages, shop and team, but not the plan.' : 'Staff stamp and find customers; you choose per person what else they may do.'}</small></span>
             <span className="k-actions">
-              <button type="button" className="k-btn k-btn--lime" disabled={saver.busy} onClick={() => saver.run(async () => { const r = await api<{ inviteUrl: string }>('POST', `/api/t/${tid}/invites`, { label: label || undefined }); setInvite(r.inviteUrl); setLabel(''); }, 'Invite link ready. Send it to them; it is shown only once.')}>Make an invite link</button>
+              <button type="button" className="k-btn k-btn--lime" disabled={saver.busy} onClick={() => saver.run(async () => { const r = await api<{ inviteUrl: string }>('POST', `/api/t/${tid}/invites`, { label: label || undefined, role }); setInvite(r.inviteUrl); setLabel(''); }, 'Invite link ready. Send it to them; it is shown only once.')}>Make an invite link</button>
               <Status text={saver.status?.text ?? null} error={saver.status?.error} />
             </span>
             {invite && (
@@ -312,12 +314,12 @@ export function TeamPage() {
             <table className="k-matrix">
               <thead><tr><th scope="col"><span className="k-sr">Permission</span></th><th scope="col">Owner</th><th scope="col">Manager</th><th scope="col">Staff</th></tr></thead>
               <tbody>
-                {[['Stamp and find customers', '✓', '–', '✓'], ['Give rewards', '✓', '–', 'per person'], ['Bonus stamps, revenue', '✓', '–', 'per person'], ['Card, messages, team', '✓', '–', '–'], ['Plan', '✓', '–', '–']].map(([a, ...r]) => (
+                {[['Stamp and find customers', '✓', '✓', '✓'], ['Give rewards, sell passes', '✓', '✓', 'per person'], ['Bonus stamps, revenue', '✓', '✓', 'per person'], ['Card, messages, team', '✓', '✓', '–'], ['Plan', '✓', '–', '–']].map(([a, ...r]) => (
                   <tr key={a}><th scope="row">{a}</th>{r.map((x, i) => <td key={i}>{x}</td>)}</tr>
                 ))}
               </tbody>
             </table>
-            <p className="k-help">The Manager role is not in the pilot yet.</p>
+            <p className="k-help">Only the owner can add or remove managers.</p>
           </article>
           <article className="k-tile">
             <h2 className="k-tile-label">Stamps this month</h2>
@@ -341,10 +343,16 @@ function MemberEdit({ tid, m, onRemoved, confirm }: { tid: string; m: TeamMember
   };
   return (
     <span className="k-subtile" style={{ background: 'var(--k-bg)', margin: '0 0 12px' }}>
-      <Switch label="Give rewards" checked={p.redeem} onChange={(v) => set('redeem', v)} />
-      <Switch label="Give bonus stamps" checked={p.bonus} onChange={(v) => set('bonus', v)} />
-      <Switch label="Sell passes" checked={p.sell} onChange={(v) => set('sell', v)} />
-      <Switch label="See revenue and reports" checked={p.reports} onChange={(v) => set('reports', v)} />
+      {m.role === 'staff' ? (
+        <>
+          <Switch label="Give rewards" checked={p.redeem} onChange={(v) => set('redeem', v)} />
+          <Switch label="Give bonus stamps" sub="Also lets them stamp a card again within the wait." checked={p.bonus} onChange={(v) => set('bonus', v)} />
+          <Switch label="Sell passes" checked={p.sell} onChange={(v) => set('sell', v)} />
+          <Switch label="See revenue and reports" checked={p.reports} onChange={(v) => set('reports', v)} />
+        </>
+      ) : (
+        <p className="k-help">Managers can do everything except the plan.</p>
+      )}
       <Status text={saver.status?.text ?? null} error={saver.status?.error} />
       <button type="button" className="k-btn k-btn--danger" style={{ alignSelf: 'flex-start' }} onClick={async () => {
         if (!(await confirm(`Remove ${m.name}?`, 'They can no longer sign in to your shop.', 'Remove from team'))) return;
