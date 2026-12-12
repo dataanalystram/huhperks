@@ -15,6 +15,9 @@ import { inkOn } from '../../../shared/schemas/design';
 import { REGULAR } from '../shared';
 import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch, preflight, PROBLEM_TEXT, type CamProblem, type QrDetector } from '../../lib/scan';
 
+/** Uniform [0, 1) from the Web Crypto RNG. */
+const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
+
 interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number }
 interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
 interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }[] }
@@ -441,10 +444,11 @@ function SpinDialog({ cfg, colour, who, onDone }: { cfg: KindConfig['spin']; col
   useEffect(() => {
     ref.current?.showModal();
     const total = cfg.prizes.reduce((a, p) => a + ODDS_WEIGHT[p.odds], 0);
-    let r = Math.random() * total;
+    // crypto RNG (not Math.random): the spin decides a real prize
+    let r = rand01() * total;
     const idx = cfg.prizes.findIndex((p) => (r -= ODDS_WEIGHT[p.odds]) < 0);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => setAngle(360 * 5 + Math.random() * 360), 50);
+    setTimeout(() => setAngle(360 * 5 + rand01() * 360), 50);
     const t = setTimeout(() => setWon(cfg.prizes[Math.max(0, idx)]!.title), reduce ? 200 : 3100);
     return () => clearTimeout(t);
   }, [cfg.prizes]);

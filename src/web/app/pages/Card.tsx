@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
-import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
+import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { CARD_SWATCHES, PATTERNS, PHOTOS, PHOTO_LABELS, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
@@ -21,7 +21,6 @@ export function CardHubPage() {
   const cards = nums.data?.cards ?? 0;
   const inWallet = Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
   const earn = earnSummary(rev.kind, rev.config);
-  const moment = (rev.config as Partial<KindConfig['stamps']>).moment;
   const reward = (rev.config as any).reward ?? (rev.config as any).line ?? rev.rewardText;
   return (
     <section aria-labelledby="card-title">
@@ -33,7 +32,7 @@ export function CardHubPage() {
       </header>
       <div className="k-cardhub">
         <div className="k-cardhub-hero">
-          <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." />
+          <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." wallet="google" />
         </div>
         <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: rev.design.cardColor && ['#F6F4EE', '#F3D9B1', '#FCE4EC', '#DDE5D5'].includes(rev.design.cardColor) ? '#111' : '#fff' }} aria-label="Change your card: photo, colours, stamp and reward">
           <span className="k-tile-label">Change your card</span>
@@ -48,9 +47,10 @@ export function CardHubPage() {
           <span className="k-num k-tile-foot">{earn.big}</span>
           <span className="k-tile-sub">{earn.line}</span>
         </A>
-        <A className="k-tile k-tile--mint" href="/app/reward" aria-label={`When it is full they see: ${fillPlaceholders(moment?.headline ?? '{name}, the card is full!', { name: 'Lena', visits: 8, reward })}`}>
+        <A className="k-tile k-tile--mint" href="/app/reward" aria-label="When it is full: the pass shows the full card, a Rewards field and your message">
           <span className="k-tile-label">When it is full</span>
-          <strong className="k-tile-foot" style={{ fontSize: '1.5rem', fontWeight: 900, letterSpacing: '-0.03em' }}>{fillPlaceholders(moment?.headline ?? '{name}, the card is full!', { name: 'Lena', visits: 8, reward })}</strong>
+          <strong className="k-tile-foot" style={{ fontSize: '1.5rem', fontWeight: 900, letterSpacing: '-0.03em' }}>{rewardLine(reward)} is ready</strong>
+          <span className="k-tile-sub">Full-card picture, a Rewards field and your message.</span>
         </A>
         <A className="k-tile" href="/app/join-page">
           <span className="k-tile-label">The page they join on</span>
@@ -74,7 +74,8 @@ export function DesignPage() {
   const [d, setD] = useState<CardDraft>(() => draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
-  const [wallet, setWallet] = useState<'apple' | 'google'>('apple');
+  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full'>('auto');
   const saver = useSaver();
   const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
   const cards = nums.data?.cards ?? 0;
@@ -100,7 +101,10 @@ export function DesignPage() {
     setD((x) => fn(structuredClone(x)));
   };
   const cfg = d.config as any;
-  const sampleFilled = part === 'reward' && (d.kind === 'stamps' || d.kind === 'spin') ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
+  const stampKind = d.kind === 'stamps' || d.kind === 'spin';
+  const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
+  // Preview at a chosen balance: empty, halfway or full (the reward-ready state); "auto" follows the part being edited.
+  const sampleFilled = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : Math.floor(cfg.stamps / 2)) : partFilled;
 
   const doPublish = () =>
     saver.run(async () => {
@@ -134,12 +138,16 @@ export function DesignPage() {
           <A className="k-roundbtn" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back'}><Icon name="back" /></A>
           <Seg label="Show it in" value={wallet} onChange={setWallet} options={[['apple', 'Apple Wallet'], ['google', 'Google Wallet']]} light />
         </span>
+        {stampKind && (
+          <Seg label="Show the card" value={stage} onChange={setStage} options={[['auto', 'Now'], ['empty', 'Empty'], ['mid', 'Halfway'], ['full', 'Full']]} light />
+        )}
         <span className="k-preview-stage">
           <Pass kind={d.kind} config={d.config} design={d.design} shopName={d.shopName || rev.shopName} logoUrl={d.logoUrl} wallet={wallet} filled={sampleFilled} />
         </span>
         <span className="k-preview-foot">
           <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>{cards === 0 ? 'Nobody has this card yet.' : `${plural(cards, 'person has', 'people have')} this card.`}</span>
           {wallet === 'apple' && <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>Apple Wallet is a design preview for now.</span>}
+          {wallet === 'google' && stampKind && !walletHero(d.kind, d.design, cfg.stamps, 0) && <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>This design has no stamp picture on the Google pass yet. The pass shows the count instead.</span>}
           {dirty && <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={saver.busy} onClick={doPublish}>Publish changes</button>}
           <Status text={saver.status?.text ?? null} error={saver.status?.error} />
         </span>
@@ -628,4 +636,9 @@ function SwatchRow({ label, value, options, onChange }: { label: string; value: 
       </span>
     </span>
   );
+}
+
+/** The owner's reward wording without a trailing full stop ("A free cut"). */
+function rewardLine(s: string): string {
+  return s.trim().replace(/[.!]+$/, '');
 }

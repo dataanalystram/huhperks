@@ -3,7 +3,9 @@ import { useRef, useState } from 'react';
 import { A } from '../../lib/router';
 import { api } from '../../lib/api';
 import { useShop } from '../shell';
-import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useSaver } from '../ui';
+import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSaver } from '../ui';
+import { NotifyCounter } from './Messages';
+import { WALLET_LIMITS, notificationTitle } from '../../../shared/wallet-rules';
 import { Glyph, MiniQr, Pass, Seal } from '../pass';
 import { draftFrom, isStampKind, publish, type StampCfg } from '../cardState';
 import { fillPlaceholders, lowerFirst, KIND_META } from '../../../shared/card-model';
@@ -147,119 +149,86 @@ export function ProgramsPage() {
 }
 
 // ================================================================== When it is full
-const EFFECTS: [RewardMoment['effect'], string, string][] = [
-  ['confetti', 'Confetti', 'Paper confetti from both sides'],
-  ['stamp_rain', 'Stamp rain', 'Your own stamp falls from the top'],
-  ['fireworks', 'Fireworks', 'Rockets that pop into colour'],
-  ['sparkle', 'Sparkle', 'Soft twinkling stars'],
-  ['burst', 'Burst', 'One big pop from the middle'],
-];
+/**
+ * "When it is full" shows what Google Wallet really does when the last stamp lands, nothing more:
+ *  1. the hero switches to the full-card picture (the same PNG the server sends; no animation is shown because Google
+ *     documents still images and HuhPerks has not seen a GIF animate on a device yet: HERO_MOTION_CONFIRMED_ON_DEVICE),
+ *  2. a "Rewards 1" field appears next to Stamps,
+ *  3. the shop's reward-ready message is added to the pass (a notification outside quiet hours, within Google's
+ *     3-per-pass-per-day limit; otherwise added quietly). Saved as the reward_ready automation.
+ * The earlier confetti / fireworks "effect" picker and the swipe-to-redeem overlay were removed: Wallet cannot play
+ * them and staff, not customers, redeem rewards.
+ */
+interface Auto { enabled: boolean; config: { message: string; bonusStamps?: number } }
 
 export function RewardPage() {
-  const { tid, program, setProgram, shopName } = useShop();
+  const { tid, program, shopName, settings } = useShop();
   const rev = program!.revision!;
-  const hasMoment = 'moment' in (rev.config as object);
-  const [m, setM] = useState<RewardMoment>(() => structuredClone((rev.config as StampCfg).moment ?? { effect: 'confetti', headline: '{name}, the card is full!', message: '{visits} visits, thank you. {reward} is ready for you.', thankYouStamps: 1 }));
-  const [playing, setPlaying] = useState(false);
-  const saver = useSaver();
-  const msgRef = useRef<HTMLTextAreaElement>(null);
+  const stampKind = isStampKind(rev.kind);
   const cfg = rev.config as StampCfg;
-  const reward = rev.kind === 'spin' ? cfg.line ?? 'Spin the wheel for a prize' : (cfg.reward ?? rev.rewardText);
-  const visits = cfg.stamps ?? 8;
-  const insert = (tok: string) => {
-    const el = msgRef.current;
-    const at = el?.selectionStart ?? m.message.length;
-    const next = `${m.message.slice(0, at)}${tok}${m.message.slice(el?.selectionEnd ?? at)}`.slice(0, 200);
-    setM({ ...m, message: next });
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(at + tok.length, at + tok.length);
-    });
+  const visits = cfg.stamps ?? rev.stampsRequired ?? 8;
+  const data = useApi<{ automations: Record<string, Auto> | null }>(`/api/t/${tid}/settings`);
+  const [rr, setRr] = useState<Auto | null>(null);
+  const [view, setView] = useState<'before' | 'full'>('full');
+  const saver = useSaver();
+  const auto = rr ?? data.data?.automations?.reward_ready ?? null;
+  const msg = auto?.config.message ?? '';
+  const max = WALLET_LIMITS.notifyExpanded - 1;
+  const set = (a: Auto) => {
+    saver.setStatus(null);
+    setRr(a);
   };
-  const save = () =>
-    saver.run(async () => {
-      const d = draftFrom(rev);
-      (d.config as StampCfg).moment = m;
-      setProgram(await publish(tid, program!, d));
-    }, 'Saved. The next full card plays this moment.');
+  const save = () => saver.run(async () => {
+    const r = await api<Auto>('PUT', `/api/t/${tid}/automations/reward_ready`, { enabled: auto!.enabled, config: { ...auto!.config, message: msg.trim() } });
+    setRr(r);
+  }, auto?.enabled ? 'Saved. The next full card gets this message.' : 'Saved. Full cards will not get a message.');
+  const links = [settings?.details?.address ? 'Find Us' : null, rev.bookingUrl ? 'Book A Visit' : null, 'Privacy'].filter(Boolean) as string[];
   return (
     <section aria-labelledby="rw-title">
-      <Hero title="When it is full" sub="What customers see on their phone when the card fills up." back={['/app/card', 'Card']} navy />
+      <Hero title="When it is full" sub="What their Google Wallet pass does when the last stamp lands." back={['/app/card', 'Card']} navy />
       <div className="k-sidegrid">
         <article className="k-tile" aria-labelledby="rw-title">
-          <h2 id="rw-title" className="k-sr">Reward moment</h2>
-          {!hasMoment && <p className="k-banner k-banner--info">{KIND_META[rev.kind].name} cards have no full-card moment. This page applies to stamp, spin and points cards.</p>}
-          <span className="k-field">
-            <span>Effect</span>
-            <small className="k-help">Plays when the last stamp lands.</small>
-            <Options label="Effect" navy cols={2} value={m.effect} onChange={(v) => setM({ ...m, effect: v })} options={EFFECTS} />
-          </span>
-          <Field label="Headline"><input className="k-input" maxLength={60} value={m.headline} onChange={(e) => setM({ ...m, headline: e.target.value })} /></Field>
-          <Field label="Message" help={`${m.message.length}/200`}>
-            <textarea ref={msgRef} className="k-textarea" maxLength={200} value={m.message} onChange={(e) => setM({ ...m, message: e.target.value })} />
-          </Field>
-          <span className="k-field">
-            <span>Placeholders</span>
-            <small className="k-help">Tap one to add it to your message.</small>
-            <span className="k-actions">
-              <button type="button" className="k-btn k-btn--sm" onClick={() => insert('{name}')}>Add {'{name}'}, their first name</button>
-              <button type="button" className="k-btn k-btn--sm" onClick={() => insert('{visits}')}>Add {'{visits}'}, how many visits</button>
-              <button type="button" className="k-btn k-btn--sm" onClick={() => insert('{reward}')}>Add {'{reward}'}, your reward</button>
-            </span>
-          </span>
-          <span className="k-field">
-            <span>Thank-you stamps</span>
-            <small className="k-help">Bonus stamps on their next card, for a head start.</small>
-            <Stepper label="thank-you stamps" value={m.thankYouStamps} min={0} max={5} onChange={(v) => setM({ ...m, thankYouStamps: v })} unit={(v) => `${v} thank-you ${v === 1 ? 'stamp' : 'stamps'}`} />
-          </span>
-          <span className="k-actions">
-            <button type="button" className="k-btn k-btn--lime" disabled={!hasMoment || saver.busy || m.headline.trim().length === 0 || m.message.trim().length === 0} onClick={save}>Save reward moment</button>
-            <button type="button" className="k-btn" onClick={() => setPlaying(true)}><Icon name="play" size={16} /> Play the moment</button>
-            <Status text={saver.status?.text ?? null} error={saver.status?.error} />
-          </span>
-          {m.headline.trim().length === 0 && <p className="k-err">Add a headline.</p>}
-          <p className="k-help">Staff give the reward at the counter.</p>
+          <h2 id="rw-title" className="k-tile-label">On their pass</h2>
+          {!stampKind && <p className="k-banner k-banner--info">{KIND_META[rev.kind].name} cards have no full card. This page is for stamp and spin cards.</p>}
+          <ol className="k-bullets">
+            <li>The stamp picture changes to the full card.</li>
+            <li>A {rev.kind === 'spin' ? 'Spins' : 'Rewards'} field with 1 appears next to Stamps.</li>
+            <li>Your message below is added to the pass.</li>
+          </ol>
+          {auto ? (
+            <>
+              <Switch label="Add a message when the card fills" shown={auto.enabled ? 'Message on' : 'Message off'} checked={auto.enabled} onChange={(v) => set({ ...auto, enabled: v })} />
+              <Field label="Message" help={<NotifyCounter text={msg} id="rw-count" />}>
+                <textarea className="k-textarea" aria-describedby="rw-count" maxLength={max + 20} value={msg} disabled={!auto.enabled} onChange={(e) => set({ ...auto, config: { ...auto.config, message: e.target.value } })} />
+              </Field>
+              <p className="k-help">It shows as a phone alert from {notificationTitle(shopName)} outside your quiet hours, and Google allows three alerts per pass a day. Otherwise the message is added to the pass without an alert.</p>
+              <span className="k-actions">
+                <button type="button" className="k-btn k-btn--lime" disabled={!stampKind || saver.busy || (auto.enabled && (msg.trim().length === 0 || msg.length > max))} onClick={save}>Save</button>
+                <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+              </span>
+            </>
+          ) : (
+            <p className="k-help" role="status">{data.error ?? 'Loading your message…'}</p>
+          )}
+          <p className="k-help">Staff give the reward at the counter. Using it puts the card back to empty, and the next stamp starts a fresh card.</p>
         </article>
         <aside className="k-stack-col k-sticky">
-          <span className="k-phone" role="group" aria-label="Preview of the reward moment on a customer's phone">
-            <span className="k-phone-screen" style={{ background: '#f2f2f2', padding: 14, gap: 10, alignItems: 'center' }}>
-              <strong style={{ alignSelf: 'flex-start' }}>Reward ready</strong>
-              <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena" filled={visits} />
-              {playing && <Moment m={m} shopName={shopName} reward={reward} visits={visits} colour={rev.design.stampColor} symbol={rev.design.symbol} onClose={() => setPlaying(false)} />}
-            </span>
-          </span>
-          <p className="k-help">The preview uses a sample customer called Lena.</p>
+          <Seg label="Show the pass" value={view} onChange={setView} options={[['before', 'One to go'], ['full', 'Full']]} />
+          <Pass
+            kind={rev.kind}
+            config={rev.config}
+            design={rev.design}
+            shopName={shopName}
+            logoUrl={rev.logoUrl}
+            wallet="google"
+            filled={view === 'full' ? visits : visits - 1}
+            details={{ terms: rev.rewardTerms, links, messages: view === 'full' && auto?.enabled && msg.trim() ? [{ header: notificationTitle(shopName), body: msg.trim() }] : [] }}
+          />
+          <p className="k-help">The preview uses the same pictures the pass gets. Google Wallet shows them as still images.</p>
           <NextLink href="/app/join-page" label="The page they join on" />
         </aside>
       </div>
     </section>
-  );
-}
-
-function Moment({ m, shopName, reward, visits, colour, symbol, onClose }: { m: RewardMoment; shopName: string; reward: string; visits: number; colour: string; symbol: any; onClose: () => void }) {
-  const [v, setV] = useState(0);
-  const pieces = Array.from({ length: m.effect === 'burst' ? 18 : 26 }, (_, i) => i);
-  return (
-    <span className="k-moment" role="dialog" aria-label="Reward moment">
-      <span className={`k-fx k-fx--${m.effect === 'sparkle' ? 'sparkle' : m.effect === 'burst' || m.effect === 'fireworks' ? 'burst' : 'fall'}`} aria-hidden="true">
-        {pieces.map((i) => {
-          const ang = (i / pieces.length) * Math.PI * 2;
-          const style: Record<string, string | number> = m.effect === 'sparkle' ? { left: `${(i * 37) % 100}%`, top: `${(i * 53) % 100}%`, background: i % 2 ? '#fff' : colour, animationDelay: `${(i % 7) * 0.15}s` }
-            : m.effect === 'burst' || m.effect === 'fireworks' ? { background: i % 2 ? '#fff' : colour, ['--dx']: `${Math.cos(ang) * 140}px`, ['--dy']: `${Math.sin(ang) * 140}px`, animationDelay: m.effect === 'fireworks' ? `${(i % 3) * 0.3}s` : '0s' }
-            : { left: `${(i * 37) % 100}%`, background: m.effect === 'stamp_rain' ? 'transparent' : i % 3 ? colour : '#fff', animationDelay: `${(i % 9) * 0.18}s` };
-          return <i key={i} style={style}>{m.effect === 'stamp_rain' && <Glyph s={symbol} size={16} />}</i>;
-        })}
-      </span>
-      <small style={{ letterSpacing: '.12em', fontWeight: 800 }}>{shopName.toUpperCase()}</small>
-      <h2>{fillPlaceholders(m.headline, { name: 'Lena', visits, reward })}</h2>
-      <p>{fillPlaceholders(m.message, { name: 'Lena', visits, reward })}</p>
-      <label className="k-field" style={{ width: '100%' }}>
-        <span className="k-help" style={{ color: '#fff' }}>Swipe to redeem. Or press Enter.</span>
-        <input type="range" min={0} max={100} value={v} aria-label="Swipe to redeem" onChange={(e) => setV(Number(e.target.value))} onKeyDown={(e) => e.key === 'Enter' && setV(100)} style={{ accentColor: colour }} />
-      </label>
-      {v >= 100 ? <strong>Redeemed (preview).</strong> : null}
-      <button type="button" className="k-btn k-btn--sm" onClick={onClose}>Not now</button>
-    </span>
   );
 }
 
