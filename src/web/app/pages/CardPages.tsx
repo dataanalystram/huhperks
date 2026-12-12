@@ -6,6 +6,7 @@ import { useCurrency, useShop } from '../shell';
 import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSaver } from '../ui';
 import { NotifyCounter } from './Messages';
 import type { Growth } from './Shop';
+import { EMBED_STYLES, embedSnippet, type EmbedStyle } from '../../../shared/embed';
 import { WALLET_LIMITS, notificationTitle } from '../../../shared/wallet-rules';
 import { Glyph, MiniQr, Pass, Seal } from '../pass';
 import { draftFrom, isStampKind, publish, type StampCfg } from '../cardState';
@@ -320,6 +321,7 @@ export function JoinPageSettings() {
             </span>
             <span role="status" className="k-status">{copied ? 'Join link copied.' : ''}</span>
           </article>
+          <WebsiteButtons />
           <article className="k-tile">
             <Field label="Headline" help="The big line at the top."><input className="k-input" maxLength={60} value={jp.headline} onChange={(e) => setJp({ ...jp, headline: e.target.value })} /></Field>
             <Field label="Welcome text" help={`${jp.welcome.length}/200`}><textarea className="k-textarea" maxLength={200} value={jp.welcome} onChange={(e) => setJp({ ...jp, welcome: e.target.value })} /></Field>
@@ -364,6 +366,44 @@ export function JoinPageSettings() {
         </aside>
       </div>
     </section>
+  );
+}
+
+// ================================================================== Buttons for your website (read-only snippets)
+function WebsiteButtons() {
+  const { program, shopName } = useShop();
+  const rev = program!.revision!;
+  const [style, setStyle] = useState<EmbedStyle>('card');
+  const [show, setShow] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const cfg = rev.config as { stamps?: number; reward?: string };
+  const html = embedSnippet(style, {
+    joinUrl: program!.joinUrl,
+    shopName,
+    cardColor: rev.design.cardColor,
+    stampColor: rev.design.stampColor,
+    stamps: isStampKind(rev.kind) ? cfg.stamps ?? null : null,
+    reward: cfg.reward ?? rev.rewardText,
+    logoUrl: rev.logoUrl ? new URL(rev.logoUrl, window.location.origin).href : null,
+  });
+  const doc = `<!doctype html><html><body style="margin:0;padding:24px;min-height:220px;background:#f4f4f2;font-family:system-ui">${html}</body></html>`;
+  return (
+    <article className="k-tile" data-testid="website-buttons">
+      <h2 className="k-tile-label">Buttons for your website</h2>
+      <p className="k-help">Pick the one you like and copy the code. Each one opens your join page, where people get your card.</p>
+      <Seg label="Button styles" value={style} onChange={(v) => { setStyle(v); setCopied(false); }} options={EMBED_STYLES.map(([id, label]) => [id, label] as [EmbedStyle, string])} />
+      <span className="k-browser" aria-label="Preview of the button on a website">
+        <span className="k-browser-bar" aria-hidden="true"><i /><i /><i /></span>
+        <iframe title="Button preview" className="k-browser-frame" sandbox="" srcDoc={doc} />
+      </span>
+      <p className="k-help">Your card&apos;s colours and words. When you change your card, the code changes too: copy it again.</p>
+      <span className="k-actions">
+        <button type="button" className="k-btn k-btn--lime" onClick={async () => { await navigator.clipboard.writeText(html).catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 2500); }}>{copied ? 'Code copied' : 'Copy code'}</button>
+        <button type="button" className="k-btn" aria-expanded={show} onClick={() => setShow(!show)}>{show ? 'Hide the code' : 'Show the code'}</button>
+      </span>
+      {show && <textarea className="k-textarea k-code" readOnly aria-label="The code for your website" value={html} rows={6} onFocus={(e) => e.target.select()} />}
+      <p className="k-help">To add one, paste the code into an HTML or Embed block on your website. Wix, Squarespace, Shopify and WordPress all have one. People who join from it show as Your website on the Posters page.</p>
+    </article>
   );
 }
 

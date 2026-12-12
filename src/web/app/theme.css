@@ -670,3 +670,10 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 /* card page: the shop's photo behind everything, faint, on top of the card colour */
 .k-public[data-photo] { position: relative; isolation: isolate; }
 .k-public[data-photo]::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--shop-photo) center / cover no-repeat; opacity: 0.22; pointer-events: none; }
+
+/* v3.2 Buttons for your website: preview in a plain browser frame, read-only code */
+.k-browser { display: flex; flex-direction: column; border: 1px solid var(--k-line-strong); border-radius: var(--k-radius-sm); overflow: hidden; background: var(--k-paper); }
+.k-browser-bar { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--k-line); }
+.k-browser-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--k-line-strong); }
+.k-browser-frame { width: 100%; height: 260px; border: 0; display: block; }
+.k-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; word-break: break-all; }
