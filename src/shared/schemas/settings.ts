@@ -3,6 +3,7 @@
  * Every JSON column in migration 0002 has a schema here. The Worker validates before writing.
  */
 import { z } from 'zod';
+import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
 
 const clean = (max: number, min = 0) =>
   z
@@ -36,14 +37,14 @@ export const detailsSection = z
       .default(''),
     website: clean(120).default(''),
   })
-  .default({});
+  .prefault({});
 export const moneySection = z
   .object({
     avgSpendCents: z.number().int().min(0).max(100_000).default(1200),
     currency: z.literal('EUR').default('EUR'),
     timezone: z.literal('Europe/Dublin').default('Europe/Dublin'),
   })
-  .default({});
+  .prefault({});
 export const joinPageSection = z
   .object({
     headline: clean(60, 1).default('Get your stamp card'),
@@ -52,20 +53,20 @@ export const joinPageSection = z
     askBirthday: z.boolean().default(true),
     askEmail: z.boolean().default(false),
   })
-  .default({});
+  .prefault({});
 export const messagingSection = z
   .object({
     quietFrom: z.number().int().min(0).max(23).default(21),
     quietUntil: z.number().int().min(0).max(23).default(9),
     maxPerWeek: z.number().int().min(1).max(3).default(3),
   })
-  .default({});
+  .prefault({});
 export const friendsSection = z
   .object({ on: z.boolean().default(true), extraStamps: z.number().int().min(1).max(5).default(1), maxRewards: z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(10) })
-  .default({});
+  .prefault({});
 export const reviewsSection = z
   .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), googleLink: optHttps })
-  .default({});
+  .prefault({});
 
 export const SETTINGS_SECTIONS = {
   details: detailsSection,
@@ -91,16 +92,17 @@ export function defaultSettings(): Settings {
 // ------------------------------------------------------------------ automations
 export const AUTOMATION_KINDS = ['welcome', 'birthday', 'win_back', 'review_request', 'reward_ready', 'slipping_away', 'referral_thanks'] as const;
 export const automationConfig = z.object({
-  message: clean(200, 1),
+  // Sent as a Wallet notification: Google's expanded body limit is < 80 characters.
+  message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
   bonusStamps: z.number().int().min(0).max(5).default(0),
   afterDays: z.number().int().min(1).max(365).optional(),
 });
 export const AUTOMATION_DEFAULTS: Record<(typeof AUTOMATION_KINDS)[number], { enabled: boolean; config: z.infer<typeof automationConfig> }> = {
-  welcome: { enabled: false, config: { message: 'Welcome! Your first stamp is on the card.', bonusStamps: 0 } },
+  welcome: { enabled: true, config: { message: 'Thanks for joining. Show this card at the counter on every visit.', bonusStamps: 0 } },
   birthday: { enabled: true, config: { message: 'Happy birthday! There is a bonus stamp on your card.', bonusStamps: 1 } },
   win_back: { enabled: false, config: { message: 'It has been a while. Come by and we will add a bonus stamp.', bonusStamps: 1, afterDays: 30 } },
   review_request: { enabled: false, config: { message: 'How was your visit? Tap to tell us.', bonusStamps: 0, afterDays: 1 } },
-  reward_ready: { enabled: true, config: { message: 'Your reward is ready. Show this card next time.', bonusStamps: 0 } },
+  reward_ready: { enabled: true, config: { message: 'That\'s your card full. Your reward is waiting at the counter.', bonusStamps: 0 } },
   slipping_away: { enabled: true, config: { message: 'We miss you! Drop in this week for a bonus stamp.', bonusStamps: 1 } },
   referral_thanks: { enabled: false, config: { message: 'Your friend came in. Thank you! A bonus stamp is on your card.', bonusStamps: 1 } },
 };
@@ -119,7 +121,7 @@ export const campaignOffer = z.object({
 });
 export const campaignDraft = z.object({
   audience: z.enum(AUDIENCES).default('everyone'),
-  message: clean(178, 1),
+  message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
   offer: campaignOffer.nullable().default(null),
   sendAt: z.number().int().positive().nullable().default(null),
   repeatRule: z
@@ -129,6 +131,14 @@ export const campaignDraft = z.object({
     .default(null),
 });
 export type CampaignDraft = z.infer<typeof campaignDraft>;
+
+/** The message plus the offer line is the notification body Google shows: it must stay under 80 characters. */
+export const campaignDraftChecked = campaignDraft.superRefine((d, ctx) => {
+  const n = notificationBody(d.message, d.offer).length;
+  if (n >= WALLET_LIMITS.notifyExpanded) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['message'], message: `Keep the message and offer under ${WALLET_LIMITS.notifyExpanded} characters together (now ${n}).` });
+  }
+});
 
 // ------------------------------------------------------------------ venue page modules (future pages)
 export const MODULES = ['loyalty', 'join', 'menu', 'wifi', 'feedback', 'links', 'hours', 'about', 'gallery', 'events'] as const;
@@ -165,7 +175,7 @@ export const menuItem = z.object({
   allergens: z.array(z.enum(ALLERGENS)).max(14).default([]),
   mayContain: z.array(z.enum(ALLERGENS)).max(14).default([]),
   dietary: z.array(z.enum(['vegan', 'vegetarian', 'gluten_free', 'dairy_free', 'halal', 'spicy'])).max(6).default([]),
-  availability: availability.default({}),
+  availability: availability.prefault({}),
   soldOut: z.boolean().default(false),
 });
 export const LINK_KINDS = ['booking', 'ordering', 'events', 'gift_cards', 'jobs', 'website', 'instagram', 'reviews', 'custom'] as const;

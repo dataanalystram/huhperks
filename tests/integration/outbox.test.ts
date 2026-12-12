@@ -15,9 +15,9 @@ async function setup() {
   const mock = new MockWalletProvider(db(), ORIGIN, 'tst');
   // a saved pass: wallet ref + initial object, as the save flow does
   await db().prepare(`INSERT INTO wallet_refs (member_id, tenant_id, provider, class_id, object_id, created_at) VALUES (?, ?, 'mock', ?, ?, ?)`)
-    .bind(m.memberId, shop.tenantId, mock.classId(shop.programId), mock.objectId(m.memberId), Date.now()).run();
+    .bind(m.memberId, shop.tenantId, mock.classId(shop.tenantId, shop.programId), mock.objectId(shop.tenantId, m.memberId), Date.now()).run();
   const visit = (ref: string) => recordVisit(db(), { tenantId: shop.tenantId, locationId: shop.locationId, memberId: m.memberId, checkoutRef: ref, staffUserId: shop.staffId, actorRole: 'staff' });
-  const obj = async () => db().prepare(`SELECT version, body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(mock.objectId(m.memberId)).first<{ version: number; body_json: string }>();
+  const obj = async () => db().prepare(`SELECT version, body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(mock.objectId(shop.tenantId, m.memberId)).first<{ version: number; body_json: string }>();
   const member = async () => db().prepare(`SELECT stamps, version, wallet_synced_version FROM members WHERE id = ?`).bind(m.memberId).first<{ stamps: number; version: number; wallet_synced_version: number }>();
   return { shop, m, mock, visit, obj, member };
 }
@@ -95,11 +95,12 @@ describe('wallet outbox (D1 + mock provider)', () => {
     const { shop, visit } = await setup();
     await visit('f1');
     const bad: WalletProvider = {
-      mode: 'google', label: 'x', classId: (p) => p, objectId: (m) => m,
+      mode: 'google', label: 'x', classId: (_t, p) => p, objectId: (_t, m) => m,
       verifyIssuer: async () => ({ ok: true, retryable: false, detail: '' }),
       ensureClass: async () => ({ ok: true, retryable: false, detail: '' }),
       upsertObject: async (): Promise<ProviderResult> => ({ ok: false, retryable: false, detail: 'object patch 403' }),
       saveUrl: async () => '', expireObject: async () => ({ ok: true, retryable: false, detail: '' }),
+      addMessage: async () => ({ ok: true, retryable: false, detail: '' }), readBack: async () => null,
     };
     await processOutbox(db(), bad, ORIGIN);
     const j = await db().prepare(`SELECT status, last_error FROM outbox WHERE tenant_id = ?`).bind(shop.tenantId).first();
@@ -123,11 +124,12 @@ describe('wallet outbox (D1 + mock provider)', () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const slow: WalletProvider = {
-      mode: 'google', label: 'slow', classId: (p) => p, objectId: (x) => x,
+      mode: 'google', label: 'slow', classId: (_t, p) => p, objectId: (_t, x) => x,
       verifyIssuer: async () => ({ ok: true, retryable: false, detail: '' }),
       ensureClass: async () => ({ ok: true, retryable: false, detail: '' }),
       upsertObject: async (_p: ProgramSnapshot, s: MemberSnapshot) => { await gate; pushed.push(s.version); return { ok: true, retryable: false, detail: '' }; },
       saveUrl: async () => '', expireObject: async () => ({ ok: true, retryable: false, detail: '' }),
+      addMessage: async () => ({ ok: true, retryable: false, detail: '' }), readBack: async () => null,
     };
     const first = processOutbox(db(), slow, ORIGIN);
     await new Promise((r) => setTimeout(r, 20));

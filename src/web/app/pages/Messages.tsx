@@ -1,7 +1,7 @@
 /**
  * Messages: lock-screen composer (audience, message, offer, schedule) with a live preview, automatic
- * messages (slipping away, birthday, limits) and saved drafts. Nothing is sent in v2: push messages
- * arrive with Wallet live mode, and the page says so.
+ * messages (slipping away, birthday, limits) and saved messages. Send = Google Wallet addMessage (everyone: on the
+ * card class; a segment: on each saved pass). In mock mode it goes to the simulated wallet and the page says so.
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
@@ -9,6 +9,23 @@ import { useShop } from '../shell';
 import { Seal } from '../pass';
 import { Field, Status, Stepper, Switch, ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import type { Audience, Settings } from '../../../shared/schemas/settings';
+import { WALLET_LIMITS, notificationBody, notificationTitle } from '../../../shared/wallet-rules';
+
+/**
+ * Google's notification limits (brand guidelines): body < 40 characters collapsed, < 80 expanded. The counter counts
+ * the exact body that is sent (message + offer line) and blocks sending at 80.
+ */
+export function NotifyCounter({ text, id }: { text: string; id: string }) {
+  const n = text.length;
+  const max = WALLET_LIMITS.notifyExpanded - 1;
+  const over = n > max;
+  const long = !over && n >= WALLET_LIMITS.notifyCollapsed;
+  return (
+    <small id={id} className="k-help" role="status" aria-live="polite" data-over={over || undefined}>
+      {n}/{max} characters{over ? ' — too long for a Wallet notification. Shorten it to send.' : long ? ' — fine; the collapsed alert shows the first 39.' : ''}
+    </small>
+  );
+}
 
 const AUD_LABEL: Record<Audience, string> = {
   everyone: 'Everyone', new: 'New', regulars: 'Regulars', close_to_reward: 'Close to a reward', one_away: 'One stamp away', reward_waiting: 'Reward waiting',
@@ -16,19 +33,22 @@ const AUD_LABEL: Record<Audience, string> = {
 };
 const FIRST: Audience[] = ['everyone', 'reward_waiting', 'slipping_away'];
 const TEMPLATES: [string, string][] = [
-  ['Rainy day', 'Grey out there? Come in for something warm. Double stamps until Sunday.'],
-  ['Something new', 'Something new just landed on the counter. Come and try it this week.'],
-  ['We miss you', 'It has been a while! Drop in this week and we will add a bonus stamp.'],
+  // Under 40 characters so the collapsed lock-screen alert shows all of it, with room for an offer line (< 80 total).
+  ['Rainy day', 'Grey out there? Warm up with us today.'],
+  ['Something new', 'Something new is on the counter.'],
+  ['We miss you', 'It has been a while! Drop in this week.'],
 ];
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number }[];
+  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number }[];
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number } }>;
   messaging: Settings['messaging'];
-  sending: { live: boolean; note: string };
+  sending: { live: boolean; mode: 'google' | 'mock' | 'off'; savedPasses: number; note: string };
 }
 
+const STATUS_LABEL: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled' };
+interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; queued: number; notify: boolean; failures: string[] }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 function offerLine(o: Offer): string {
   const until = new Date(`${o.lastDay}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
@@ -52,7 +72,9 @@ export function MessagesPage() {
   const saver = useSaver();
   const confirm = useConfirm();
   const n = data?.audiences[aud] ?? 0;
-  const preview = `${msg || 'Your message shows here.'}${offer ? ` · ${offerLine(offer)}.` : ''}`;
+  const body = notificationBody(msg, offer);
+  const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
+  const preview = body || 'Your message shows here.';
   const save = () =>
     saver.run(async () => {
       await api('POST', `/api/t/${tid}/campaigns`, { audience: aud, message: msg, offer, sendAt: later ? new Date(later).getTime() : null });
@@ -61,6 +83,28 @@ export function MessagesPage() {
       setLater(null);
       await reload();
     }, 'Saved. Find it under Saved messages.');
+  const sendReport = (r: SendResult) =>
+    r.status === 'scheduled'
+      ? 'Scheduled. It goes out at the time you picked.'
+      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
+  const send = async () => {
+    if (!msg.trim()) return;
+    const when = later ? new Date(later).getTime() : null;
+    const ok = await confirm.ask(
+      when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
+      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You cannot unsend it.',
+      when ? 'Schedule' : 'Send now',
+    );
+    if (!ok) return;
+    await saver.run(async () => {
+      const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns`, { audience: aud, message: msg, offer, sendAt: when, send: true });
+      setMsg('');
+      setOffer(null);
+      setLater(null);
+      await reload();
+      return r;
+    }, (r) => sendReport(r as SendResult));
+  };
   const tomorrow10 = () => {
     const d = new Date(Date.now() + 86400000);
     d.setHours(10, 0, 0, 0);
@@ -79,7 +123,8 @@ export function MessagesPage() {
           ))}
           {!more && <button type="button" className="k-chip" onClick={() => setMore(true)}>More</button>}
         </span>
-        <textarea className="k-textarea k-msg-text" aria-label="Your message" placeholder="Write something worth coming in for" maxLength={178} value={msg} onChange={(e) => setMsg(e.target.value)} />
+        <textarea className="k-textarea k-msg-text" aria-label="Your message" placeholder="Write something worth coming in for" maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="msg-count" value={msg} onChange={(e) => setMsg(e.target.value)} />
+        <NotifyCounter id="msg-count" text={body} />
         <span className="k-chips" aria-label="Start from">
           {TEMPLATES.map(([l, t]) => (
             <button key={l} type="button" className="k-link" onClick={() => setMsg(t)}>{l}</button>
@@ -121,12 +166,12 @@ export function MessagesPage() {
           </section>
         )}
         <span className="k-actions">
-          <button type="button" className="k-btn k-btn--lime" disabled title={data?.sending.note}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
+          <button type="button" className="k-btn k-btn--lime" disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy} onClick={() => void send()}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
           {!offer && <button type="button" className="k-link" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
           <button type="button" className="k-link" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Send it later' : 'Send it now instead'}</button>
-          <button type="button" className="k-link" disabled={!msg.trim() || saver.busy} onClick={save}>Save it</button>
+          <button type="button" className="k-link" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save it</button>
         </span>
-        <p className="k-help">{data?.sending.note ?? 'Push messages arrive with Wallet live mode.'}{data && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it would wait until the morning.' : ''}</p>
+        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
         <Status text={saver.status?.text ?? null} error={saver.status?.error} />
       </article>
       <article className="k-tile k-tile--dark k-msg-preview" aria-label="Lock screen preview">
@@ -136,7 +181,7 @@ export function MessagesPage() {
             <span className="k-lock-time">9:41</span>
             <span className="k-notif" style={{ ['--pass-stamp' as string]: rev.design.stampColor }}>
               <Seal design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} />
-              <span><b>{shopName} <small style={{ fontWeight: 500, opacity: 0.6 }}>now</small></b><p>{preview}</p></span>
+              <span><b>{notificationTitle(shopName)} <small style={{ fontWeight: 500, opacity: 0.6 }}>now</small></b><p>{preview}</p></span>
             </span>
           </span>
         </span>
@@ -145,19 +190,34 @@ export function MessagesPage() {
       <article className="k-tile k-msg-sent" aria-labelledby="saved-h">
         <h2 id="saved-h" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Saved messages</h2>
         <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-          {data && data.campaigns.length === 0 && <li className="k-empty">Messages you save show up here. Nothing has been sent yet.</li>}
+          {data && data.campaigns.length === 0 && <li className="k-empty">Messages you save or send show up here.</li>}
           {data?.campaigns.map((c) => (
             <li key={c.id} className="k-rowitem" style={{ cursor: 'default' }}>
               <span className="k-grow">
                 <strong>{c.message}</strong>
-                <span className="k-muted">Draft · {AUD_LABEL[c.audience]}{c.sendAt ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · saved {ago(c.updatedAt)}</span>
+                <span className="k-muted">{STATUS_LABEL[c.status] ?? c.status} · {AUD_LABEL[c.audience]}{c.sendAt && c.status !== 'sent' ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · {c.sentAt ? `sent ${ago(c.sentAt)}` : `saved ${ago(c.updatedAt)}`}</span>
               </span>
-              <span className="k-badge">0 got it</span>
-              <button type="button" className="k-link k-link--danger" onClick={async () => {
+              <span className="k-badge">{c.delivered} got it</span>
+              {c.status === 'draft' && data.sending.live && (
+                <button type="button" className="k-link" disabled={saver.busy} onClick={async () => {
+                  if (!(await confirm.ask('Send this message now?', data.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;
+                  await saver.run(async () => {
+                    const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns/${c.id}/send`);
+                    await reload();
+                    return r;
+                  }, (r) => sendReport(r as SendResult));
+                }}>Send</button>
+              )}
+              {c.status === 'draft' && <button type="button" className="k-link k-link--danger" onClick={async () => {
                 if (!(await confirm.ask('Delete this draft?', 'The saved message goes. Nothing was sent.', 'Delete draft'))) return;
                 await api('POST', `/api/t/${tid}/campaigns/${c.id}/delete`);
                 await reload();
-              }}>Delete</button>
+              }}>Delete</button>}
+              {c.status === 'scheduled' && <button type="button" className="k-link k-link--danger" onClick={async () => {
+                if (!(await confirm.ask('Cancel this message?', 'It will not be sent. You can write a new one any time.', 'Cancel message'))) return;
+                await api('POST', `/api/t/${tid}/campaigns/${c.id}/cancel`);
+                await reload();
+              }}>Cancel</button>}
             </li>
           ))}
         </ul>
@@ -167,6 +227,8 @@ export function MessagesPage() {
 }
 
 function AutoTiles({ tid, data }: { tid: string; data: Data }) {
+  const [welcome, setWelcome] = useState(data.automations.welcome!);
+  const s0 = useSaver();
   const [slip, setSlip] = useState(data.automations.slipping_away!);
   const [bday, setBday] = useState(data.automations.birthday!);
   const [lim, setLim] = useState(data.messaging);
@@ -174,6 +236,13 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   const s2 = useSaver();
   const s3 = useSaver();
   const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return;
+    if (welcome.enabled && !welcome.config.message.trim()) return;
+    const t = setTimeout(() => void s0.run(() => api('PUT', `/api/t/${tid}/automations/welcome`, welcome), 'Saved.'), 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [welcome]);
   useEffect(() => {
     if (first.current) return;
     const t = setTimeout(() => void s1.run(() => api('PUT', `/api/t/${tid}/automations/slipping_away`, slip), 'Saved.'), 500);
@@ -198,18 +267,29 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   return (
     <section className="k-msg-auto" aria-labelledby="auto-h">
       <h2 id="auto-h" className="k-msg-autoh">Sent for you</h2>
+      <p className="k-help k-msg-autonote">The welcome note and the reward-ready message (set under Card, When it is full) go out by themselves. The two below are saved now; sending them by themselves comes in a later update.</p>
+      <article className="k-tile">
+        <h3 className="k-tile-label">When they save the card</h3>
+        <p className="k-tile-sub">Once, added to the pass the first time they save it. No alert: they are looking at it already.</p>
+        <Switch shown={welcome.enabled ? 'On' : 'Off'} label="Add a welcome note to new passes" checked={welcome.enabled} onChange={(v) => setWelcome({ ...welcome, enabled: v })} />
+        <textarea className="k-textarea" aria-label="The welcome note on a new pass" value={welcome.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="welcome-count" onChange={(e) => setWelcome({ ...welcome, config: { ...welcome.config, message: e.target.value } })} />
+        <NotifyCounter id="welcome-count" text={welcome.config.message} />
+        <Status text={s0.status?.text ?? null} error={s0.status?.error} />
+      </article>
       <article className="k-tile k-tile--lime">
         <h3 className="k-tile-label">When someone slips away</h3>
         <p className="k-tile-sub">Once, when they are later than usual.</p>
         <Switch shown={slip.enabled ? 'On' : 'Off'} label="Write to people who are slipping away" checked={slip.enabled} onChange={(v) => setSlip({ ...slip, enabled: v })} />
-        <textarea className="k-textarea" aria-label="What they get when they slip away" value={slip.config.message} maxLength={200} onChange={(e) => setSlip({ ...slip, config: { ...slip.config, message: e.target.value } })} />
+        <textarea className="k-textarea" aria-label="What they get when they slip away" value={slip.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="slip-count" onChange={(e) => setSlip({ ...slip, config: { ...slip.config, message: e.target.value } })} />
+        <NotifyCounter id="slip-count" text={slip.config.message} />
         <Status text={s1.status?.text ?? null} error={s1.status?.error} />
       </article>
       <article className="k-tile k-tile--mint">
         <h3 className="k-tile-label">On their birthday</h3>
         <p className="k-tile-sub">A happy birthday, with a bonus stamp.</p>
         <Switch shown={bday.enabled ? 'On' : 'Off'} label="Write to people on their birthday" checked={bday.enabled} onChange={(v) => setBday({ ...bday, enabled: v })} />
-        <textarea className="k-textarea" aria-label="What they get on their birthday" value={bday.config.message} maxLength={200} onChange={(e) => setBday({ ...bday, config: { ...bday.config, message: e.target.value } })} />
+        <textarea className="k-textarea" aria-label="What they get on their birthday" value={bday.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="bday-count" onChange={(e) => setBday({ ...bday, config: { ...bday.config, message: e.target.value } })} />
+        <NotifyCounter id="bday-count" text={bday.config.message} />
         <Field label="Bonus stamps">
           <Stepper label="Bonus stamps" value={bday.config.bonusStamps ?? 1} min={0} max={5} onChange={(v) => setBday({ ...bday, config: { ...bday.config, bonusStamps: v } })} />
         </Field>
@@ -217,7 +297,7 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
       </article>
       <article className="k-tile">
         <h3 className="k-tile-label">Never too much</h3>
-        <p className="k-tile-sub">Nothing goes out in quiet hours, except news about their own card, like a reward.</p>
+        <p className="k-tile-sub">No phone alerts in quiet hours. A note about their own card, like a reward, still lands on the pass, just without the alert.</p>
         <span className="k-grid2">
           <Field label="Quiet from">
             <select className="k-select" value={lim.quietFrom} onChange={(e) => setLim({ ...lim, quietFrom: Number(e.target.value) })}>{hours.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select>

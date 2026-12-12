@@ -42,6 +42,14 @@ async function verifySig(jwt: string) {
   return crypto.subtle.verify('RSASSA-PKCS1-v1_5', pub, sig, new TextEncoder().encode(`${h}.${p}`));
 }
 
+/** The one-time welcome note added on first save (GET the object, then addMessage). Returns the captured message. */
+function welcomeIntercept(google: ReturnType<typeof fetchMock.get>) {
+  const got: { message?: any } = {};
+  google.intercept({ path: /\/loyaltyObject\/[^/]+$/, method: 'GET' }).reply(200, { messages: [] });
+  google.intercept({ path: /\/loyaltyObject\/[^/]+\/addMessage$/, method: 'POST', body: (b) => ((got.message = JSON.parse(b).message), true) }).reply(200, {});
+  return got;
+}
+
 describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
   it('join -> save -> stamp -> pass updated in place', async () => {
     const google = fetchMock.get('https://walletobjects.googleapis.com');
@@ -62,18 +70,22 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(join.json.card.wallet.mode).toBe('google');
 
     let classBody: any, objectBody: any;
-    google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(404, {});
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(404, {});
     google.intercept({ path: '/walletobjects/v1/loyaltyClass', method: 'POST', body: (b) => ((classBody = JSON.parse(b)), true) }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(404, {});
     google.intercept({ path: '/walletobjects/v1/loyaltyObject', method: 'POST', body: (b) => ((objectBody = JSON.parse(b)), true) }).reply(200, {});
+    const welcome = welcomeIntercept(google);
     const save = await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     expect(save.status).toBe(200);
+    // first save adds the welcome note once, as plain TEXT (no alert), headed with the shop name
+    expect(welcome.message).toMatchObject({ messageType: 'TEXT', body: 'Thanks for joining. Show this card at the counter on every visit.' });
+    expect(welcome.message.id).toMatch(/^welcome_mbr_/);
     const jwt = save.json.saveUrl.replace('https://pay.google.com/gp/v/save/', '');
     expect(await verifySig(jwt)).toBe(true);
     const { payload } = decodeJwt(jwt);
     expect(payload).toMatchObject({ iss: 'huhperks-test@example.iam.gserviceaccount.com', aud: 'google', typ: 'savetowallet', origins: [ORIGIN] });
     const objId = (payload.payload as any).loyaltyObjects[0].id;
-    expect(objId).toMatch(/^3388000000022222222\.hp-loc-mbr_/);
+    expect(objId).toMatch(new RegExp(`^3388000000022222222\\.huhperks_${tid}_mbr_`));
     expect(classBody).toMatchObject({ countryCode: 'IE', reviewStatus: 'UNDER_REVIEW' });
     expect(objectBody).toMatchObject({ id: objId, state: 'ACTIVE', loyaltyPoints: { balance: { string: '0/8' } } });
 
@@ -105,8 +117,9 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
     const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
-    google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(200, {});
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
+    welcomeIntercept(google);
     await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const lookup = await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode });
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(503, {});
@@ -122,5 +135,148 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const p = await call('POST', `/api/t/${tid}/wallet/process`);
     expect(p.json.done).toBe(1);
     expect((await call('POST', '/api/public/card', { cardToken: t })).json.card.wallet.syncPending).toBe(false);
+  });
+
+  it('Messages: "everyone" = addMessage on the class (TEXT_AND_NOTIFY); a shop edit PATCHes the class', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'g3@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const shop = await call('POST', '/api/shops', { program: TEMPLATES.barber.defaults }, { 'idempotency-key': 'google-shop-0003' });
+    const tid = shop.json.tenantId;
+    await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } });
+    const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const t = cardToken();
+    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
+    welcomeIntercept(google);
+    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const classId = `3388000000022222222.huhperks_${tid}_${st.json.program.id}`;
+    let added: any;
+    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`, method: 'GET' }).reply(200, { id: classId, messages: [] });
+    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}/addMessage`, method: 'POST', body: (b) => ((added = JSON.parse(b)), true) }).reply(200, {});
+    const sent = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Open late Friday.', send: true });
+    expect(sent.status).toBe(201);
+    expect(sent.json).toMatchObject({ status: 'sent', classMessages: 1, reachedPasses: 1, notify: true });
+    expect(added.message).toMatchObject({ id: sent.json.id, body: 'Open late Friday.', messageType: 'TEXT_AND_NOTIFY' });
+    // Shop details change -> class PATCH carrying the new address as a "Find Us" map link (after the response, via waitUntil)
+    let patched: any;
+    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`, method: 'PATCH', body: (b) => ((patched = JSON.parse(b)), true) }).reply(200, {});
+    await call('PUT', `/api/t/${tid}/settings/details`, { value: { address: '1 Main St, Limerick' } });
+    expect(patched.linksModuleData.uris.find((x: any) => x.id === 'map')).toEqual({ id: 'map', description: 'Find Us', uri: 'https://maps.google.com/?q=1%20Main%20St%2C%20Limerick' });
+    expect(patched.textModulesData.map((x: any) => x.id)).toEqual(['reward', 'terms']);
+    expect(patched.messages).toBeUndefined();
+  });
+
+  it('one confirmed checkout = one PATCH of the SAME object (hero for the new balance + loyaltyPoints); retries add nothing; QR never changes', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'g4@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    // Test data only: a coffee card in the reference "Arcade Rings" design (9 stamps), which has pre-rendered artwork.
+    const program = { ...TEMPLATES.cafe.defaults, shopName: 'Test Coffee', stampsRequired: 9, rewardText: 'A free coffee' };
+    const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 9, reward: 'A free coffee', earn: { cooldownHours: 0 } }, design: { cardColor: '#191918', stampColor: '#D5FF39', background: 'pattern', pattern: 'rings', symbol: 'cup' }, placeType: 'cafe' } }, { 'idempotency-key': 'google-shop-0004' });
+    expect(shop.status).toBe(201);
+    const tid = shop.json.tenantId;
+    const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const t = cardToken();
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Aoife', consent: true } });
+    const code = join.json.card.memberCode;
+
+    let saved: any;
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH', body: (b) => ((saved = JSON.parse(b)), true) }).reply(200, {});
+    welcomeIntercept(google);
+    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    expect(saved.loyaltyPoints.balance.string).toBe('0/9');
+    expect(saved.heroImage.sourceUri.uri).toMatch(/^https:\/\/perks\.test\/brand\/wallet\/themes\/coffee-rings-[0-9a-f]{8}\/huhperks-rings-00\.png$/);
+    expect(saved.accountName).toBe('Aoife');
+    const objId = saved.id;
+
+    // Count every PATCH to this object from here on.
+    const patches: any[] = [];
+    google.intercept({ path: `/walletobjects/v1/loyaltyObject/${encodeURIComponent(objId)}`, method: 'PATCH', body: (b) => (patches.push(JSON.parse(b)), true) }).reply(200, {}).persist();
+    const lookup = await call('POST', `/api/t/${tid}/lookup`, { code });
+    const memberId = lookup.json.member.id;
+    const visit = (key: string, ref = 'coffee-chk-1') => call('POST', `/api/t/${tid}/visits`, { memberId, checkoutRef: ref }, { 'idempotency-key': key });
+
+    const first = await visit('coffee-visit-0001');
+    expect(first.status).toBe(201);
+    expect(first.json.member.stamps).toBe(1);
+    expect(patches).toHaveLength(1);
+    expect(patches[0].id).toBe(objId); // the same pass, updated in place
+    expect(patches[0].loyaltyPoints.balance.string).toBe('1/9');
+    expect(patches[0].heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-01\.png$/);
+    expect(patches[0].heroImage.contentDescription.defaultValue.value).toBe('1 of 9 coffee stamps');
+
+    // Retry with the SAME idempotency key (network retry): replayed answer, no stamp, no PATCH.
+    const replay = await visit('coffee-visit-0001');
+    expect(replay.json.member.stamps).toBe(1);
+    // Double-tap: same checkout, new keys, sent together: still one stamp, still one PATCH.
+    const [a, b] = await Promise.all([visit('coffee-visit-0002'), visit('coffee-visit-0003')]);
+    expect([a.json.member.stamps, b.json.member.stamps]).toEqual([1, 1]);
+    await call('POST', `/api/t/${tid}/wallet/process`);
+    expect(patches).toHaveLength(1);
+    const visits = await env.DB.prepare(`SELECT COUNT(*) AS n FROM visits WHERE member_id = ? AND status = 'recorded'`).bind(memberId).first<{ n: number }>();
+    expect(visits?.n).toBe(1);
+    const jobs = await env.DB.prepare(`SELECT COUNT(*) AS n FROM outbox WHERE member_id = ?`).bind(memberId).first<{ n: number }>();
+    expect(jobs?.n).toBe(1);
+
+    // A second, different checkout -> exactly one more PATCH, hero 02, same object, same QR.
+    await visit('coffee-visit-0004', 'coffee-chk-2');
+    expect(patches).toHaveLength(2);
+    expect(patches[1].loyaltyPoints.balance.string).toBe('2/9');
+    expect(patches[1].heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-02\.png$/);
+    for (const p of [saved, ...patches]) {
+      expect(p.id).toBe(objId);
+      expect(p.barcode).toEqual({ type: 'QR_CODE', value: code, alternateText: code });
+      expect(p.accountId).toBe(code);
+    }
+  });
+  it('full card: hero switches to the full picture, Rewards 1, one reward-ready alert per cycle (never re-sent on retry)', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'g5@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const program = { ...TEMPLATES.barber.defaults, shopName: 'Test Barbers', stampsRequired: 8, rewardText: 'A free cut' };
+    const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 8, reward: 'A free cut', earn: { cooldownHours: 0 } }, design: { cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'rings', symbol: 'scissors' }, placeType: 'barber' } }, { 'idempotency-key': 'google-shop-0005' });
+    const tid = shop.json.tenantId;
+    await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } }); // no quiet hours
+    await call('PUT', `/api/t/${tid}/automations/welcome`, { enabled: false, config: { message: 'Hi' } });
+    const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const t = cardToken();
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
+    const patches: any[] = [];
+    google.intercept({ path: /\/loyaltyObject\/[^/]+$/, method: 'PATCH', body: (b) => (patches.push(JSON.parse(b)), true) }).reply(200, {}).persist();
+    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }); // welcome off: no message calls
+    const memberId = (await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode })).json.member.id;
+    for (let i = 1; i <= 7; i++) await call('POST', `/api/t/${tid}/visits`, { memberId, checkoutRef: `full-${i}` }, { 'idempotency-key': `full-visit-000${i}` });
+    expect(patches.at(-1).loyaltyPoints.balance.string).toBe('7/8');
+    expect(patches.at(-1).secondaryLoyaltyPoints).toBeNull();
+    // the 8th stamp fills the card: PATCH with the full-card hero + Rewards 1, then ONE reward-ready message with an alert
+    // (undici may call a body matcher more than once per request, so captured bodies are keyed by message id; the
+    // single wallet_messages row below and the absence of further interceptors prove exactly one send)
+    const addedById = new Map<string, any>();
+    google.intercept({ path: /\/loyaltyObject\/[^/]+$/, method: 'GET' }).reply(200, { messages: [] });
+    google.intercept({ path: /\/loyaltyObject\/[^/]+\/addMessage$/, method: 'POST', body: (b) => (addedById.set(JSON.parse(b).message.id, JSON.parse(b).message), true) }).reply(200, {});
+    await call('POST', `/api/t/${tid}/visits`, { memberId, checkoutRef: 'full-8' }, { 'idempotency-key': 'full-visit-0008' });
+    const full = patches.at(-1);
+    expect(full.loyaltyPoints.balance.string).toBe('8/8');
+    expect(full.secondaryLoyaltyPoints).toEqual({ label: 'Rewards', balance: { int: 1 } });
+    expect(full.heroImage.sourceUri.uri).toMatch(/\/barber-navy-8-[0-9a-f]{8}\/huhperks-rings-08\.png$/); // static PNG: no motion unless the shop is listed
+    const added = [...addedById.values()];
+    expect(added.map((m) => `${m.id} ${m.messageType}`)).toEqual([`rr_${memberId}_0 TEXT_AND_NOTIFY`]);
+    expect(added[0]).toMatchObject({ header: 'Test Barbers', messageType: 'TEXT_AND_NOTIFY', body: "That's your card full. Your reward is waiting at the counter." });
+    expect(added[0].id).toBe(`rr_${memberId}_0`);
+    // re-sync of the same full card (owner "process now" after a retry) does not send it again (no interceptor left)
+    await call('POST', `/api/public/card/save`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    expect(added).toHaveLength(1);
+    const rows = await env.DB.prepare(`SELECT message_id, notify FROM wallet_messages WHERE tenant_id = ?`).bind(tid).all<{ message_id: string; notify: number }>();
+    expect(rows.results).toEqual([{ message_id: `rr_${memberId}_0`, notify: 1 }]);
+    // redeem -> back to 0/8, Rewards cleared with null, empty-card hero
+    const red = await call('POST', `/api/t/${tid}/redemptions`, { memberId, redemptionRef: 'full-red-1' }, { 'idempotency-key': 'full-redeem-0001' });
+    expect(red.status).toBe(201);
+    expect(patches.at(-1).loyaltyPoints.balance.string).toBe('0/8');
+    expect(patches.at(-1).secondaryLoyaltyPoints).toBeNull();
+    expect(patches.at(-1).heroImage.sourceUri.uri).toMatch(/huhperks-rings-00\.png$/);
   });
 });

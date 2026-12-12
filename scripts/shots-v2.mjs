@@ -18,7 +18,7 @@ async function call(method, path, body, extra = {}) {
   if (!r.ok && !extra.allow) throw new Error(`${method} ${path} ${r.status} ${t.slice(0, 200)}`);
   return j;
 }
-const rnd = () => Math.random().toString(36).slice(2, 8);
+const rnd = () => crypto.randomUUID().replace(/-/g, '').slice(0, 6);
 const idem = () => ({ 'idempotency-key': `k-${rnd()}${rnd()}` });
 const email = `owner.${rnd()}@example.test`;
 await call('POST', '/api/auth/signup', { email, password: 'correct-horse-9', displayName: 'Ram', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
@@ -55,7 +55,7 @@ const routes = [
   ['team', '/app/team'], ['locations', '/app/locations'], ['account', '/app/account'], ['billing', '/app/billing'],
   ['join-public', `/j/${joinCode}`], ['card-public', `/card#${tokens[0]}`], ['privacy', '/privacy'], ['credits', '/credits'], ['wizard-kind', '/create/kind'], ['wizard-place', '/create/place'], ['landing', '/'],
 ].filter(([n]) => !only || only.includes(n));
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', args: ['--no-proxy-server'] });
+const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-proxy-server'] });
 for (const w of [1280, 390]) {
   const ctx = await browser.newContext({ viewport: { width: w, height: w === 390 ? 844 : 900 }, deviceScaleFactor: 1 });
   const [name, value] = cookie.split('=');

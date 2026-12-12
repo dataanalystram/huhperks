@@ -20,11 +20,11 @@ export class Api {
 
 export const program = { template: 'cafe', shopName: 'E2E Milk Bar', accent: '#B8F000', stampIcon: 'cup', stampsRequired: 8, rewardText: 'A free coffee', rewardTerms: 'One stamp per paid visit. No cash value.', bookingUrl: null };
 
-export async function seedShop(opts: { kind?: string; config?: Record<string, unknown>; customers?: { name: string; visits: number }[] } = {}) {
+export async function seedShop(opts: { kind?: string; config?: Record<string, unknown>; design?: Record<string, unknown>; customers?: { name: string; visits: number }[] } = {}) {
   const a = new Api();
   const email = `v2-${Date.now().toString(36)}${rnd()}@example.test`;
   await a.call('POST', '/api/auth/signup', { email, password: 'correct-horse-9', displayName: 'Owner', turnstileToken: TT });
-  const shop = await a.call('POST', '/api/shops', { program, v2: { kind: opts.kind ?? 'stamps', config: { stamps: 8, reward: 'A free coffee', earn: { cooldownHours: 0 }, ...(opts.config ?? {}) }, design: {}, placeType: 'cafe' } }, { 'idempotency-key': `k-${rnd()}${rnd()}` });
+  const shop = await a.call('POST', '/api/shops', { program, v2: { kind: opts.kind ?? 'stamps', config: { stamps: 8, reward: 'A free coffee', earn: { cooldownHours: 0 }, ...(opts.config ?? {}) }, design: opts.design ?? {}, placeType: 'cafe' } }, { 'idempotency-key': `k-${rnd()}${rnd()}` });
   const tid = shop.tenantId as string;
   const st = await a.call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
   const joinCode = st.program.joinCode as string;

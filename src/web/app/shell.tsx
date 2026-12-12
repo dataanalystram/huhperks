@@ -145,7 +145,13 @@ function Shell({ children }: { children: ReactNode }) {
   const nav = role === 'owner' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
   return (
     <div className="k-app">
-      {program?.status === 'test' && <p className="k-test-ribbon">Test mode: simulated Wallet, no real passes are issued.</p>}
+      {program?.status === 'test' && (
+        <p className="k-test-ribbon">
+          {program.wallet.mode === 'google'
+            ? 'Test mode: real Google Wallet passes, only for the test accounts on your Google issuer.'
+            : 'Test mode: simulated Wallet, no real passes are issued.'}
+        </p>
+      )}
       <header className="k-header">
         <div className="k-header-in">
           <A className="k-shopname" href="/app">{shopName}</A>

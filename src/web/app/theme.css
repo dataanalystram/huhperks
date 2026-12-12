@@ -280,6 +280,26 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-gdl dd { margin: 0; font-weight: 700; text-align: right; }
 .k-gfoot { padding: 8px 16px 14px; font-size: 0.8rem; opacity: 0.75; border-top: 1px solid color-mix(in srgb, var(--pass-ink) 18%, transparent); }
 
+/* Google Wallet loyalty layout (mirrors Google's template: logo, issuer, program title, QR + code, row 1, hero) */
+.k-gw { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 0; background: var(--gw-bg); color: var(--gw-ink); }
+.k-gw-logo { width: 56px; height: 56px; border-radius: 50%; background: #fff; color: #111; display: grid; place-items: center; overflow: hidden; }
+.k-gw-logo img { width: 100%; height: 100%; object-fit: cover; }
+.k-gw-logo svg { width: 30px; height: 30px; }
+.k-gw-issuer { margin-top: 8px; font-size: 0.82rem; font-weight: 600; padding: 0 16px; }
+.k-gw-title { margin-top: 4px; font-size: 1.45rem; line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; padding: 0 18px; overflow-wrap: anywhere; }
+.k-gw-code { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 12px; }
+.k-gw-code .k-qrbox { background: #fff; padding: 10px; border-radius: 14px; line-height: 0; }
+.k-gw-code > span:last-child { font-size: 0.78rem; letter-spacing: 0.08em; font-weight: 700; }
+.k-gw-row { align-self: stretch; display: flex; justify-content: space-between; gap: 12px; padding: 12px 18px 0; text-align: left; }
+.k-gw-row small { display: block; font-size: 0.78rem; opacity: 0.85; }
+.k-gw-row b { display: block; font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.k-gw-hero { align-self: stretch; margin-top: 12px; line-height: 0; }
+.k-gw-hero img { width: 100%; height: auto; display: block; aspect-ratio: 1032 / 812; }
+.k-gw-details { display: flex; flex-direction: column; gap: 6px; padding: 10px; background: color-mix(in srgb, var(--gw-ink, #000) 6%, #1d1f24); }
+.k-gw-tile { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; background: #2e3440; color: #fff; font-size: 0.82rem; }
+.k-gw-tile b { font-size: 0.86rem; }
+.k-gw-link { flex-direction: row; font-weight: 700; color: #a8c7fa; }
+
 /* ------------------------------------------------------------------ studio (card designer) */
 .k-studio { display: grid; grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.5fr); gap: var(--k-gap); align-items: start; }
 .k-preview { position: sticky; top: calc(var(--k-header) + 16px); border-radius: var(--k-radius); background: var(--k-lime); padding: 18px; display: flex; flex-direction: column; gap: 14px; align-items: center; min-height: calc(100svh - var(--k-header) - 40px); }
@@ -302,7 +322,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
   .k-preview { position: static; min-height: 0; order: 2; }
   .k-studio-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 420px) { .k-studio-tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .k-settile { min-height: 120px; padding: 16px; } .k-settile .k-value--big { font-size: 2.6rem; } }
+@media (max-width: 420px) { .k-studio-tiles { grid-template-columns: 1fr 1fr; gap: 10px; } .k-settile { min-height: 120px; padding: 16px; } .k-settile .k-value--big { font-size: 2.6rem; } .k-settile .k-art > svg { width: 46px; height: 46px; } .k-settile .k-art { right: 12px; bottom: 12px; } }
 
 /* coverflow (kind picker) */
 .k-flow { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 8px 0 24px; }
@@ -317,15 +337,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-flow-ctl .k-btn--lime { min-width: 200px; }
 
 /* reward moment overlay */
-.k-moment { position: absolute; inset: 0; border-radius: inherit; background: rgba(17, 17, 17, 0.92); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; overflow: hidden; z-index: 3; }
-.k-moment h2 { font-size: 1.8rem; font-weight: 900; }
-.k-fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.k-fx i { position: absolute; top: -20px; width: 10px; height: 14px; border-radius: 2px; animation: k-fall 1.8s linear infinite; }
-@keyframes k-fall { to { transform: translateY(520px) rotate(540deg); } }
-.k-fx--sparkle i { border-radius: 50%; width: 6px; height: 6px; animation: k-twinkle 1.2s ease-in-out infinite; top: auto; }
-@keyframes k-twinkle { 50% { opacity: 0.1; transform: scale(0.4); } }
-.k-fx--burst i { top: 50%; left: 50%; animation: k-burst 1.1s var(--k-ease) infinite; }
-@keyframes k-burst { from { transform: translate(0, 0); opacity: 1; } to { transform: translate(var(--dx), var(--dy)); opacity: 0; } }
 
 /* phone frame + lock screen */
 .k-phone { width: min(100%, 300px); border-radius: 38px; background: #0e0e0e; padding: 10px; box-shadow: 0 18px 40px rgba(17, 17, 17, 0.25); }
@@ -395,7 +406,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-today { display: grid; gap: var(--k-gap); grid-template-columns: 1.25fr 1fr 0.9fr; grid-template-areas: 'hero qr in' 'hero qr card' 'week stamp card'; grid-template-rows: auto auto auto; }
 .k-today-hero { grid-area: hero; min-height: 340px; justify-content: flex-start; }
 .k-today-h { font-size: clamp(2rem, 4vw, 3.3rem); font-weight: 900; max-width: 11ch; position: relative; z-index: 1; }
-.k-today-hero .k-tile-sub { position: relative; z-index: 1; font-size: 1.1rem; max-width: 24ch; }
+.k-today-hero .k-tile-sub { position: relative; z-index: 1; font-size: 1.1rem; max-width: 24ch; opacity: 0.86; }
 .k-today-hero .k-coin { width: 260px; height: 260px; right: -50px; bottom: -70px; }
 .k-today-qr { grid-area: qr; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .k-today-qrbtn { border: 0; background: #fff; border-radius: 22px; padding: 14px; cursor: pointer; line-height: 0; }
@@ -406,10 +417,24 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-today-mini { width: 100%; display: grid; place-items: center; }
 .k-today-mini .k-pass { box-shadow: none; width: 100%; }
 .k-today-week { grid-area: week; min-height: 190px; }
+.k-weekbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 96px; align-items: end; }
+.k-weekbar { display: grid; grid-template-rows: 16px 1fr 16px; height: 100%; align-items: end; justify-items: stretch; text-align: center; }
+.k-weekbar b { font-size: 0.75rem; font-weight: 800; line-height: 16px; }
+.k-weekbar i { display: block; border-radius: 6px 6px 3px 3px; background: rgba(17, 17, 17, 0.32); min-height: 4px; align-self: end; }
+.k-weekbar[data-zero='true'] i { background: rgba(17, 17, 17, 0.12); }
+.k-weekbar[data-today='true'] i { background: var(--k-ink); }
+.k-weekbar small { font-size: 0.75rem; font-weight: 700; color: #4a4a4a; line-height: 16px; }
 .k-today-stamp { grid-area: stamp; min-height: 190px; }
 .k-scanicon { width: 56px; height: 56px; border-radius: 16px; background: var(--k-dark); color: var(--k-lime); display: grid; place-items: center; }
 @media (max-width: 1050px) { .k-today { grid-template-columns: 1fr 1fr; grid-template-areas: 'hero hero' 'qr in' 'qr card' 'week stamp' 'week card'; } }
-@media (max-width: 640px) { .k-today { grid-template-columns: 1fr 1fr; grid-template-areas: 'hero hero' 'in stamp' 'qr qr' 'week week' 'card card'; } .k-today-hero { min-height: 220px; } }
+@media (max-width: 640px) {
+  .k-today { grid-template-columns: 1fr 1fr; grid-template-areas: 'hero hero' 'in stamp' 'qr qr' 'week week' 'card card'; }
+  /* Phone: the lime coin sits in its own corner below the text, so the greeting and subtitle stay on dark (contrast). */
+  .k-today-hero { min-height: 0; padding-bottom: 132px; }
+  .k-today-h { font-size: 2rem; max-width: none; }
+  .k-today-hero .k-tile-sub { max-width: none; }
+  .k-today-hero .k-coin { width: 150px; height: 150px; right: -24px; bottom: -34px; }
+}
 
 /* ------------------------------------------------------------------ Stamp */
 .k-stampgrid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--k-gap); align-items: start; }
@@ -417,7 +442,16 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-scanbig { min-height: 260px; justify-content: space-between; width: 100%; }
 .k-scanbig--compact { min-height: 0; flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px; }
 .k-scanbig--compact .k-scanicon { width: 44px; height: 44px; border-radius: 12px; }
-.k-scanner video { width: 100%; max-height: 320px; border-radius: var(--k-radius-md); object-fit: cover; outline: 4px solid var(--k-lime); outline-offset: -4px; }
+.k-scanner-idle { display: contents; }
+.k-scanner-idle .k-scanvideo { display: none; }
+.k-scanvideo { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 360px; background: #000; border-radius: var(--k-radius-md); object-fit: cover; outline: 4px solid var(--k-lime); outline-offset: -4px; }
+.k-scanvideo[hidden] { display: none; }
+.k-scantools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.k-btn--ghostdark { background: var(--k-dark-2); color: #fff; border: 1px solid rgba(255, 255, 255, 0.24); }
+.k-btn--ghostdark[aria-pressed='true'] { background: var(--k-lime); color: var(--k-dark); }
+.k-scanproblem { background: #fff; color: #111; align-items: center; flex-wrap: wrap; }
+.k-scan-type { align-self: flex-start; min-height: 44px; }
+.k-link--light { color: #fff; align-self: flex-start; min-height: 44px; }
 .k-chosen-head { display: flex; align-items: flex-start; gap: 8px; }
 .k-chosen-head .k-grow { flex: 1; min-width: 0; }
 .k-minicard { border-radius: var(--k-radius-md); background: var(--pass-bg); color: var(--pass-ink); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -434,7 +468,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-counterstats dd { margin: 0; font-size: 2rem; font-weight: 900; letter-spacing: -0.04em; }
 .k-stamp-find { position: sticky; top: calc(var(--k-header) + 16px); max-height: calc(100svh - var(--k-header) - 40px); overflow: auto; }
 @media (max-width: 900px) { .k-stampgrid { grid-template-columns: 1fr; } .k-stamp-find { position: static; max-height: none; } }
-@media (max-width: 900px) { .k-stampgrid { display: flex; flex-direction: column; } .k-stamp-left { display: contents; } .k-stamp-find { order: 2; } .k-counter-tile { order: 3; } }
+@media (max-width: 900px) { .k-stampgrid { display: flex; flex-direction: column; align-items: stretch; } .k-stamp-left { display: contents; } .k-stamp-find { order: 2; } .k-counter-tile { order: 3; } }
 
 /* ------------------------------------------------------------------ Customers */
 .k-custlist { gap: 14px; }
@@ -471,6 +505,12 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-msg-auto { grid-area: autos; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-gap); }
 .k-msg-autoh { grid-column: 1 / -1; font-size: var(--k-h2); font-weight: 900; margin-top: 12px; }
 .k-msg-sent { grid-area: sent; }
+.k-msg-autonote { grid-column: 1 / -1; margin-top: -6px; }
+@media (max-width: 640px) {
+  .k-msg-preview .k-phone-screen { min-height: 300px; }
+  .k-msg-sent .k-rowitem { flex-wrap: wrap; }
+  .k-msg-sent .k-rowitem > .k-grow { flex-basis: 100%; }
+}
 @media (max-width: 1050px) { .k-msg { grid-template-columns: 1fr; grid-template-areas: 'compose' 'preview' 'autos' 'sent'; } .k-msg-auto { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ Card hub + designer */
@@ -492,8 +532,10 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-dots--big i:first-child { margin-left: 0; }
 .k-tile-bg { position: absolute; inset: 0; opacity: 0.9; }
 .k-tile-bg .k-pass-art { position: absolute; inset: 0; }
-.k-pips { display: grid; grid-template-columns: repeat(4, 22px); gap: 6px; top: var(--k-pad); bottom: auto !important; }
+/* Stamps tile: the circles sit bottom-right, level with the big number, so they never run into the label (top-left). */
+.k-pips { display: grid; grid-template-columns: repeat(4, 22px); gap: 6px; top: auto; bottom: var(--k-pad) !important; right: var(--k-pad) !important; }
 .k-pips i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--k-ink); }
+@media (max-width: 420px) { .k-pips { grid-template-columns: repeat(4, 15px); gap: 5px; bottom: 16px !important; right: 16px !important; } .k-pips i { width: 15px; height: 15px; } }
 .k-prizerow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; gap: 10px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--k-line); }
 .k-levelrow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.2fr) auto; gap: 10px; align-items: end; padding-bottom: 10px; border-bottom: 1px solid var(--k-line); }
 @media (max-width: 640px) { .k-prizerow, .k-levelrow { grid-template-columns: 1fr 1fr; } }
@@ -594,3 +636,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-app [tabindex='-1']:focus:not(:focus-visible), .k-app h1[tabindex='-1']:focus { outline: none; }
 /* Pass labels inherit the pass ink (Astryx gives bare <small> a grey that fails contrast on dark cards). */
 .k-pass small, .k-gpass small, .k-minicard small { color: inherit; }
+.k-help[data-over] { color: var(--k-danger); font-weight: 700; }
+/* Google preview: text never sits on the card's bottom edge when the design has no hero picture */
+.k-gw > :last-child:not(.k-gw-hero) { margin-bottom: 16px; }

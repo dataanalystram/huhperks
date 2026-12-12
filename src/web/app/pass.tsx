@@ -9,6 +9,8 @@ import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
 import { inkOn } from '../../shared/schemas/design';
 import { passModel } from '../../shared/card-model';
 import { useQr } from '../components/cards';
+import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
+import { heroFile, stripFile, themeFor } from '../../worker/wallet/artwork';
 
 export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
   cup: <path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8ZM17 9h2a2 2 0 1 1 0 4h-2M8 3v2m4-2v2" />,
@@ -126,6 +128,96 @@ export interface PassProps {
   wallet?: 'apple' | 'google';
   qrValue?: string;
   hideCode?: boolean;
+  /** Google Wallet layout only: the details screen under the pass (messages, Reward, Terms, links), as Google lists it. */
+  details?: { terms?: string; messages?: { header: string; body: string }[]; links?: string[] };
+  /** Google Wallet layout only: the consented first name shown on row 2 (hidden when absent, like the real pass). */
+  firstName?: string | null;
+}
+
+/**
+ * The Google Wallet hero for this design and balance: the SAME public PNG the server puts in object.heroImage
+ * (pre-rendered theme artwork, keyed by design + balance). Designs without a theme get no stamp picture on the pass,
+ * so the preview shows none either. The animated GIF is only used once it has been confirmed on a device
+ * (HERO_MOTION_CONFIRMED_ON_DEVICE), and never with prefers-reduced-motion.
+ */
+export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null): { png: string; gif: string | null; alt: string } | null {
+  if (design.background === 'photo') return { png: `/brand/wallet/hero-${design.photo}.jpg`, gif: null, alt: '' };
+  if (total == null || filled == null) return null;
+  const theme = themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total);
+  if (!theme) return null;
+  const f = Math.max(0, Math.min(filled, total));
+  const motion = HERO_MOTION_CONFIRMED_ON_DEVICE && heroFile(theme, f, true) !== stripFile(f);
+  return { png: `${theme.path}/${stripFile(f)}`, gif: motion ? `${theme.path}/${heroFile(theme, f, true)}` : null, alt: `${f} of ${total} ${theme.unit}` };
+}
+
+function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code: string }) {
+  const { m } = p;
+  const bg = walletBackground(p.design.cardColor);
+  const ink = inkOn(bg);
+  const stampKind = p.kind === 'stamps' || p.kind === 'spin';
+  const cfg = p.config as { stamps?: number; reward?: string; line?: string };
+  const total = stampKind ? m.slots?.total ?? null : null;
+  const filled = stampKind ? m.slots?.filled ?? null : null;
+  const ready = stampKind && total != null && filled != null && filled >= total ? 1 : 0;
+  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? 0, shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind } });
+  const hero = walletHero(p.kind, p.design, total, filled);
+  const d = p.details;
+  return (
+    <figure className="k-gphone" aria-label={`${title} in Google Wallet, ${m.headLabel}: ${m.headValue}${ready ? ', reward ready' : ''}`} style={{ margin: 0 }}>
+      <span className="k-gscreen" style={{ display: 'block', background: bg, color: ink }}>
+        <span className="k-gstatus"><span>9:30</span><span aria-hidden="true">▾ ▮</span></span>
+        <span className="k-gtop" aria-hidden="true"><span>←</span><span>☆</span></span>
+        <span className="k-gw" style={{ ['--gw-bg' as string]: bg, ['--gw-ink' as string]: ink }}>
+          <span className="k-gw-logo">
+            {p.logoUrl ? <img src={p.logoUrl} alt="" /> : <Glyph s={p.design.symbol} />}
+          </span>
+          <span className="k-gw-issuer">{p.shopName}</span>
+          <span className="k-gw-title">{title}</span>
+          {!p.hideCode && (
+            <span className="k-gw-code">
+              <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${p.code}`} size={104} />
+              <span>{p.code}</span>
+            </span>
+          )}
+          <span className="k-gw-row">
+            <span><small>{m.headLabel}</small><b>{m.headValue}</b></span>
+            {ready > 0 && <span style={{ textAlign: 'right' }}><small>{p.kind === 'spin' ? 'Spins' : 'Rewards'}</small><b>{ready}</b></span>}
+          </span>
+          {p.firstName && <span className="k-gw-row"><span><b>{p.firstName}</b></span></span>}
+          {hero ? (
+            <span className="k-gw-hero">
+              {hero.gif ? (
+                <picture>
+                  <source srcSet={hero.png} media="(prefers-reduced-motion: reduce)" />
+                  <img src={hero.gif} alt={hero.alt} width={1032} height={812} />
+                </picture>
+              ) : (
+                <img src={hero.png} alt={hero.alt} width={1032} height={812} />
+              )}
+            </span>
+          ) : (
+            m.block && (
+              <span className="k-pass-block" role="img" aria-label={m.alt}>
+                <small>{m.block.eyebrow}</small>
+                <b>{m.block.big}</b>
+                <span>{m.block.sub}</span>
+              </span>
+            )
+          )}
+        </span>
+        {d && (
+          <span className="k-gw-details" aria-label="Pass details">
+            {(d.messages ?? []).map((x, i) => (
+              <span key={i} className="k-gw-tile"><b>{x.header}</b><span>{x.body}</span></span>
+            ))}
+            {stampKind && <span className="k-gw-tile"><b>{p.kind === 'spin' ? 'Prizes' : 'Reward'}</b><span>{`${cfg.reward ?? cfg.line ?? ''} after ${total} paid visits`}</span></span>}
+            {d.terms && <span className="k-gw-tile"><b>Terms</b><span>{d.terms}</span></span>}
+            {(d.links ?? []).map((l) => <span key={l} className="k-gw-tile k-gw-link">{l}</span>)}
+          </span>
+        )}
+      </span>
+    </figure>
+  );
 }
 
 export function Pass(p: PassProps) {
@@ -154,45 +246,7 @@ export function Pass(p: PassProps) {
       )}
     </>
   );
-  if (p.wallet === 'google') {
-    return (
-      <figure className="k-gphone" aria-label={`${m.passName} in Google Wallet, ${m.headLabel}: ${m.headValue}`} style={{ margin: 0 }}>
-        <span className="k-gscreen" style={{ display: 'block' }}>
-          <span className="k-gstatus"><span>9:30</span><span>▾ ▮</span></span>
-          <span className="k-gtop" aria-hidden="true"><span>←</span><span>☆</span></span>
-          <span className="k-gpass" style={{ ...style, display: 'block' }}>
-            <CardArt design={p.design} tall />
-            <span className="k-pass-head">
-              <Seal design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
-              <strong>{p.shopName}</strong>
-            </span>
-            <span className="k-gname" style={{ display: 'block' }}>{m.passName}</span>
-            <span className="k-pass-code">
-              <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} size={110} />
-              <span>{code}</span>
-            </span>
-            <span className="k-pass-head" style={{ paddingTop: 0 }}>
-              <span className="k-pass-kv" style={{ textAlign: 'left' }}>
-                <small>{m.headLabel}</small>
-                <b>{m.headValue}</b>
-              </span>
-            </span>
-            {body}
-            <dl className="k-gdl">
-              <dt>Member name</dt>
-              <dd>{member}</dd>
-              <dt>Member ID</dt>
-              <dd>{code}</dd>
-              {m.fields.filter((f) => f.label !== 'Member').map((f) => (
-                <FieldPair key={f.label} f={f} />
-              ))}
-            </dl>
-            <span className="k-gfoot" style={{ display: 'block' }}>Your card online</span>
-          </span>
-        </span>
-      </figure>
-    );
-  }
+  if (p.wallet === 'google') return <GoogleWalletPass {...p} m={m} code={code} />;
   return (
     <figure className={`k-pass${m.fields.length > 3 ? ' k-pass--four' : ''}`} style={{ ...style, margin: 0 }} aria-label={`${m.passName} in Apple Wallet, ${m.headLabel}: ${m.headValue}`}>
       <CardArt design={p.design} tall />
@@ -220,15 +274,6 @@ export function Pass(p: PassProps) {
         </span>
       )}
     </figure>
-  );
-}
-
-function FieldPair({ f }: { f: { label: string; value: string } }) {
-  return (
-    <>
-      <dt>{f.label}</dt>
-      <dd>{f.value}</dd>
-    </>
   );
 }
 

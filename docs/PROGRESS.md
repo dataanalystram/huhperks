@@ -1,3 +1,37 @@
+# v3 real Google Wallet (branch build/v3-real-wallet) — 12 Dec 2026
+
+Draft PR `build/v3-real-wallet` → `build/v2-arcade` (never merged by the agent).
+
+- [x] Real Google Wallet mode on staging (demo issuer, `WALLET_MODE=auto`), class per shop+program, object per member, messages
+- [x] **First real-device save (Ram, Android, 12 Dec): the pass saved and showed 1/8. Verified: save + class/object render only.**
+- [x] Pass follows Google's loyalty guidance (brand guidelines + loyalty template): checklist R1–R19 in `docs/GOOGLE-WALLET-SETUP.md` §8, one unit test per rule (`tests/unit/wallet-guidelines.test.ts`). Against the previous builder 15 of the 19 failed (R1, R2, R4–R8, R12–R19); all 19 pass now
+- [x] Stamp artwork from the shared renderer `chatgpt/wallet-layering` (from `main` @ `74f3379`, not merged): one versioned 1032×812 PNG per balance, no text, `object.heroImage` PATCHed with `loyaltyPoints` on every stamp/redeem
+- [x] Title: `programName` = card name or "Free cut after 8"; `issuerName` = shop. First name only with consent. Card code once (under the QR). "Rewards" only when > 0 (cleared with `null` on PATCH — confirmed by Google readback)
+- [x] Messages composer: live counter for Google's notification limits (< 80, collapsed < 40), API rejects longer; class/object keep 3 messages
+- [x] Retry safety: same idempotency key or a double-tap with new keys → no extra stamp, no second PATCH, same object, same QR (integration test + live staging smoke)
+- [x] Ram's saved staging pass re-patched in place (same object, `hasUsers: true`), confirmed by Google GET readback
+- [ ] Device check of the new layout, a live stamp on the phone, retry, undo (O1/W8)
+- [ ] Hero GIF motion on a real device is **still unconfirmed** (OPEN-ISSUES W11); previews show still pictures only
+
+## v3 verification (12 Dec 2026, 13:30–15:00 GMT)
+- `node chatgpt/wallet-layering/test.mjs`: PASS ("shared background, all ten balances, badge, and an artwork-only PATCH payload.")
+- typecheck clean; Vitest **201/201** (95 unit + 106 integration)
+- Playwright (local `wrangler dev` :8788): desktop **34 passed**; Pixel 7 **32 passed, 2 skipped**; iPhone 14 viewport **32 passed, 2 skipped** (skips = desktop-only keyboard checks). The Messages e2e now checks the notification counter; its old "Send it then stays disabled" assertion predates v3 mock sending and was updated
+- sloplint: hallmark render tier, 14 URLs (landing, join, card, invite, staff counter, 9 app routes incl. Messages): **0 FAIL**, 19 REFLEX, 20 WARN
+- Staging: version **`d4e7b91b-addd-4119-aa6f-a608331d09ac`**, Worker upload 4626.35 KiB / **gzip 2190.91 KiB** (Free limit 3 MB). With the artwork embedded and Clerk still in, the bundle measured 3002.13 KiB gzip, so the embed script now leaves out the unused Clerk chunk (`EMBED_CLERK=1` puts it back).
+- Live staging smoke (`scripts/staging-wallet-smoke.mjs`, synthetic coffee shop, test data): class `programName="Free coffee after 9"`, template present, 2 text modules; object hero `huhperks-rings-00.png` → stamp → `1/9` + `huhperks-rings-01.png` (Google GET); same-key retry + double-tap: still 1, no wallet job, barcode unchanged; 9/9 shows `Rewards 1`, redeem → `0/9`, Rewards absent, hero 00, barcode unchanged.
+- Ram's pass (`…_mbr_syyYloij4cse7Lv7fxJ9CA`), Google GET after the re-patch: `Stamps 1/8`, hero `barber-navy-8-69726b81/huhperks-rings-01.png`, no accountName (no consented name), accountId = barcode = alternateText = card code, no object text modules, no Rewards field; class `programName="Free cut after 8"`, `issuerName="HuhPerks Test Barbers"`, `#1b2a41`, badge logo, text modules Reward + Terms, links Find Us + Privacy, `classTemplateInfo` with card/details/list overrides, no `accountIdLabel`.
+
+## v3.1 finish verification (12 Dec 2026, 16:15–17:30 GMT)
+- Fixes in this round: the 15 semgrep findings from CI (crypto RNG instead of `Math.random` for the spin and synthetic ids; the 11 `huhperks-sql-template-interpolation` hits in v2 routes / wallet messages / mock adapter were reviewed: only constant SQL fragments are interpolated and every value is a `?` binding, so each carries a reasoned `nosemgrep`), the Wizard save race (a pending debounced draft write could put the draft back after save; seen in CI `edges.spec.ts`), stable Wallet artwork URLs (Worker serves `/brand/wallet/themes/*` first, older theme folders answer from the current one), zod 3.25.76 → 4.6.7 (GHSA-mrhx-c7xc-m3w5, blocking `npm audit --omit=dev`), and the phone card-designer tiles (gift/kind icon no longer runs into the tile title at ≤ 420 px).
+- Staging: version **`b81357d3-9228-400c-92a8-1cad006c1f95`** (embedded config), upload 5665.27 KiB / **gzip 2566.64 KiB** (Free limit 3 MB). `scripts/check-theme-urls.mjs` **42/42 OK** for all 4 published theme folders, including the old `barber-navy-8-69726b81`. Ram's pass hero `barber-navy-8-0ce224d8/huhperks-rings-01.png` → 200 image/png.
+- typecheck clean; Vitest **212/212** (18 files).
+- Playwright (local `wrangler dev` :8788): desktop **36 passed, 1 skipped**; Pixel 7 **34 passed, 3 skipped**; iPhone 14 viewport **34 passed, 3 skipped** (skips = desktop-only keyboard checks + the screenshot spec, which runs only with `SHOTS_DIR`). On desktop `flow.spec.ts` "owner makes a card in the wizard" failed once with "Please complete the quick check" (the local Worker's real Siteverify call) and passed on the single retry.
+- Live security suite against staging **16/16** (before and after the last deploy). `npm audit --omit=dev`: 0. Full `npm audit`: 10 dev-only (vitest/tinypool/wrangler/miniflare chain, report-only per policy; osv-scanner 2.2.2 with `osv-scanner.toml`: no issues). Semgrep (CI rule set, 257 applicable rules): **0 findings**.
+- sloplint (hallmark, render tier, 15 URLs: landing, join, card, invite, staff counter, 10 app routes): **0 FAIL**, 18 REFLEX, 21 WARN.
+- Screenshots (synthetic, simulated Wallet): `work/shots-v3/{desktop,phone,iphone}-*.png` (outside the repo).
+- Not touched: production Worker, production D1, `perks.huhbyteai.com`, DNS.
+
 # v2 rebuild (branch build/v2-arcade) — checklist
 
 Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signed-in app, card studio, wizard and customer pages follow the reference product's layout and UX in a neutral, token-driven HuhPerks theme (`src/web/app/theme.css`). Schema first, then tab by tab, each finished and tested before the next. Draft PR `build/v2-arcade` → `build/v1`: https://github.com/dataanalystram/huhperks/pull/3 (never merged by the agent).
