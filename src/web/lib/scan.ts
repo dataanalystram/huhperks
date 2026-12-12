@@ -44,6 +44,7 @@ export function cameraProblem(err: unknown): CamProblem {
     case 'AbortError':
       return 'in-use';
     case 'TypeError':
+    case 'NotSupportedError':
       return 'unsupported';
     default:
       return 'failed';

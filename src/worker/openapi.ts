@@ -67,6 +67,7 @@ export const OPS: Record<string, Record<string, Op>> = {
     get: { tag: 'v2', summary: 'Audience counts, messages (draft/scheduled/sent + delivered count), automations, quiet hours, wallet sending mode', auth: 'owner' },
     post: { tag: 'v2', summary: 'Save a message (audience, message, offer, sendAt, repeatRule). With send:true it is sent to Wallet now (or scheduled when sendAt is later)', auth: 'owner', errors: ['VALIDATION_FAILED', 'WALLET_UNAVAILABLE', 'CONFLICT'] },
   },
+  '/api/t/{tid}/dev/wallet/{memberId}': { get: { tag: 'dev', summary: 'Non-production: read a pass and its class back from the wallet provider (Google GET)', auth: 'owner', errors: ['NOT_FOUND', 'WALLET_UNAVAILABLE'] } },
   '/api/t/{tid}/campaigns/{id}/send': { post: { tag: 'v2', summary: 'Send a saved message to Wallet: everyone = one addMessage per card class; a segment = one addMessage per saved pass (batched, cron finishes). TEXT_AND_NOTIFY unless quiet hours or 3 alerts/pass/24h reached', auth: 'owner', errors: ['NOT_FOUND', 'CONFLICT', 'WALLET_UNAVAILABLE'] } },
   '/api/t/{tid}/campaigns/{id}/delete': { post: { tag: 'v2', summary: 'Delete a draft', auth: 'owner', errors: ['NOT_FOUND'] } },
   '/api/t/{tid}/locations/{id}': { put: { tag: 'v2', summary: 'Edit a location: name, address, map point, lock-screen message', auth: 'owner', errors: ['VALIDATION_FAILED', 'NOT_FOUND'] } },

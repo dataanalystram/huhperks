@@ -20,9 +20,9 @@ function greeting(d = new Date()) {
 
 function latestLine(l: TodayData['latest'], reward: string): string {
   if (!l) return 'Your first customer shows up here.';
-  const who = l.first_name ?? `Card ${l.tail}`;
+  const who = l.first_name ?? `Card …${l.tail}`;
   switch (l.kind) {
-    case 'join': return `${who} got your card.`;
+    case 'join': return l.first_name ? `${l.first_name} got your card.` : `A new customer got your card (…${l.tail}).`;
     case 'stamp': return `${who} got a stamp.`;
     case 'redeem': return `${who} got ${reward.charAt(0).toLowerCase() + reward.slice(1)}.`;
     case 'prize': return `${who} won a prize.`;
@@ -91,11 +91,16 @@ export function TodayPage() {
       <A className="k-tile k-today-week" href={role === 'owner' ? '/app/numbers' : '/app/customers'} aria-label={`${plural(data?.visits7 ?? 0, 'visit')} in the last seven days. See all your numbers`}>
         <span className="k-tile-label">7 days</span>
         <span className="k-num">{data?.visits7 ?? '–'}</span>
-        <span className="k-minibars k-tile-foot" aria-hidden="true">
-          {(data?.last7 ?? Array.from({ length: 7 }, () => ({ visits: 0, day: 0 }))).map((d, i) => (
-            <i key={i} style={{ height: `${Math.max(6, (d.visits / max) * 100)}%` }} />
+        <span className="k-weekbars k-tile-foot" aria-hidden="true">
+          {(data?.last7 ?? Array.from({ length: 7 }, (_, i) => ({ visits: 0, day: Date.now() - (6 - i) * 86400000 }))).map((d, i, all) => (
+            <span key={i} className="k-weekbar" data-zero={d.visits === 0} data-today={i === all.length - 1}>
+              <b>{d.visits || ''}</b>
+              <i style={{ height: `${d.visits ? Math.max(14, (d.visits / max) * 100) : 4}%` }} />
+              <small>{new Intl.DateTimeFormat('en-IE', { weekday: 'narrow', timeZone: 'Europe/Dublin' }).format(new Date(d.day))}</small>
+            </span>
           ))}
         </span>
+        {data && data.visits7 === 0 && <span className="k-help">No visits in the last seven days yet.</span>}
       </A>
 
       <A className="k-tile k-tile--lime k-today-stamp" href="/app/stamp">

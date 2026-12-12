@@ -395,7 +395,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-today { display: grid; gap: var(--k-gap); grid-template-columns: 1.25fr 1fr 0.9fr; grid-template-areas: 'hero qr in' 'hero qr card' 'week stamp card'; grid-template-rows: auto auto auto; }
 .k-today-hero { grid-area: hero; min-height: 340px; justify-content: flex-start; }
 .k-today-h { font-size: clamp(2rem, 4vw, 3.3rem); font-weight: 900; max-width: 11ch; position: relative; z-index: 1; }
-.k-today-hero .k-tile-sub { position: relative; z-index: 1; font-size: 1.1rem; max-width: 24ch; }
+.k-today-hero .k-tile-sub { position: relative; z-index: 1; font-size: 1.1rem; max-width: 24ch; opacity: 0.86; }
 .k-today-hero .k-coin { width: 260px; height: 260px; right: -50px; bottom: -70px; }
 .k-today-qr { grid-area: qr; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .k-today-qrbtn { border: 0; background: #fff; border-radius: 22px; padding: 14px; cursor: pointer; line-height: 0; }
@@ -406,10 +406,24 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-today-mini { width: 100%; display: grid; place-items: center; }
 .k-today-mini .k-pass { box-shadow: none; width: 100%; }
 .k-today-week { grid-area: week; min-height: 190px; }
+.k-weekbars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 96px; align-items: end; }
+.k-weekbar { display: grid; grid-template-rows: 16px 1fr 16px; height: 100%; align-items: end; justify-items: stretch; text-align: center; }
+.k-weekbar b { font-size: 0.75rem; font-weight: 800; line-height: 16px; }
+.k-weekbar i { display: block; border-radius: 6px 6px 3px 3px; background: rgba(17, 17, 17, 0.32); min-height: 4px; align-self: end; }
+.k-weekbar[data-zero='true'] i { background: rgba(17, 17, 17, 0.12); }
+.k-weekbar[data-today='true'] i { background: var(--k-ink); }
+.k-weekbar small { font-size: 0.75rem; font-weight: 700; color: #4a4a4a; line-height: 16px; }
 .k-today-stamp { grid-area: stamp; min-height: 190px; }
 .k-scanicon { width: 56px; height: 56px; border-radius: 16px; background: var(--k-dark); color: var(--k-lime); display: grid; place-items: center; }
 @media (max-width: 1050px) { .k-today { grid-template-columns: 1fr 1fr; grid-template-areas: 'hero hero' 'qr in' 'qr card' 'week stamp' 'week card'; } }
-@media (max-width: 640px) { .k-today { grid-template-columns: 1fr 1fr; grid-template-areas: 'hero hero' 'in stamp' 'qr qr' 'week week' 'card card'; } .k-today-hero { min-height: 220px; } }
+@media (max-width: 640px) {
+  .k-today { grid-template-columns: 1fr 1fr; grid-template-areas: 'hero hero' 'in stamp' 'qr qr' 'week week' 'card card'; }
+  /* Phone: the lime coin sits in its own corner below the text, so the greeting and subtitle stay on dark (contrast). */
+  .k-today-hero { min-height: 0; padding-bottom: 132px; }
+  .k-today-h { font-size: 2rem; max-width: none; }
+  .k-today-hero .k-tile-sub { max-width: none; }
+  .k-today-hero .k-coin { width: 150px; height: 150px; right: -24px; bottom: -34px; }
+}
 
 /* ------------------------------------------------------------------ Stamp */
 .k-stampgrid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--k-gap); align-items: start; }
@@ -443,7 +457,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-counterstats dd { margin: 0; font-size: 2rem; font-weight: 900; letter-spacing: -0.04em; }
 .k-stamp-find { position: sticky; top: calc(var(--k-header) + 16px); max-height: calc(100svh - var(--k-header) - 40px); overflow: auto; }
 @media (max-width: 900px) { .k-stampgrid { grid-template-columns: 1fr; } .k-stamp-find { position: static; max-height: none; } }
-@media (max-width: 900px) { .k-stampgrid { display: flex; flex-direction: column; } .k-stamp-left { display: contents; } .k-stamp-find { order: 2; } .k-counter-tile { order: 3; } }
+@media (max-width: 900px) { .k-stampgrid { display: flex; flex-direction: column; align-items: stretch; } .k-stamp-left { display: contents; } .k-stamp-find { order: 2; } .k-counter-tile { order: 3; } }
 
 /* ------------------------------------------------------------------ Customers */
 .k-custlist { gap: 14px; }
@@ -480,6 +494,12 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-msg-auto { grid-area: autos; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-gap); }
 .k-msg-autoh { grid-column: 1 / -1; font-size: var(--k-h2); font-weight: 900; margin-top: 12px; }
 .k-msg-sent { grid-area: sent; }
+.k-msg-autonote { grid-column: 1 / -1; margin-top: -6px; }
+@media (max-width: 640px) {
+  .k-msg-preview .k-phone-screen { min-height: 300px; }
+  .k-msg-sent .k-rowitem { flex-wrap: wrap; }
+  .k-msg-sent .k-rowitem > .k-grow { flex-basis: 100%; }
+}
 @media (max-width: 1050px) { .k-msg { grid-template-columns: 1fr; grid-template-areas: 'compose' 'preview' 'autos' 'sent'; } .k-msg-auto { grid-template-columns: 1fr; } }
 
 /* ------------------------------------------------------------------ Card hub + designer */
