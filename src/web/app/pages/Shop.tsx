@@ -246,7 +246,7 @@ export function FriendsPage() {
             <select className="k-select" value={f.maxRewards} onChange={(e) => setF({ ...f, maxRewards: Number(e.target.value) as Settings['friends']['maxRewards'] })}>{[3, 5, 10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}</select>
           </Field>
           <span className="k-subtile" style={{ background: 'var(--k-bg)' }}><strong>An invite looks like this</strong><code style={{ wordBreak: 'break-all' }}>{program!.joinUrl}?ref=LENA42</code></span>
-          <p className="k-help">Invites from cards turn on with Wallet live mode; your settings are kept.</p>
+          <p className="k-help">Customers share the invite link from their card page; you see who joined through a friend here.</p>
           <Status text={saver.status?.text ?? null} error={saver.status?.error} />
         </article>
         <article className="k-tile k-span-5"><h2 className="k-tile-label">Who brings the most</h2><p className="k-empty">Customers who bring friends show up here.</p></article>
@@ -463,6 +463,7 @@ export function AccountPage() {
 
 // ================================================================== Plan
 export function BillingPage() {
+  const { program } = useShop();
   return (
     <section>
       <Hero title="Plan" sub="HuhPerks is free during the pilot. There is nothing to pay and no card to add." back={['/app/shop', 'Shop']} navy />
@@ -471,7 +472,7 @@ export function BillingPage() {
         <article className="k-tile k-tile--navy k-span-12">
           <h2 className="k-tile-label">What is in the pilot</h2>
           <ul className="k-bullets k-two-col">
-            <li>Google Wallet card (simulated until the issuer is verified)</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Message drafts and automatic messages (sending arrives with Wallet live mode)</li><li>Numbers on visits and who came back</li>
+            <li>{program?.wallet.mode === 'google' ? 'Real Google Wallet passes (test mode: only test accounts on the Google issuer can save until Google approves publishing)' : program?.wallet.mode === 'mock' ? 'Google Wallet card (this server runs a simulated wallet)' : 'Google Wallet card'}</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Wallet messages, plus automatic welcome, reward-ready, birthday and win-back messages</li><li>Numbers on visits and who came back</li>
           </ul>
         </article>
       </div>

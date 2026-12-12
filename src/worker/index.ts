@@ -142,8 +142,15 @@ app.get('/brand/wallet/themes/*', async (c) => {
  * no member data, immutable. Anything that is not an exact valid spec is a 404.
  */
 app.get('/brand/wallet/gen/*', async (c) => {
+  // Edge cache first: each design + balance is drawn once per colo, so Google's repeated fetches cost no CPU.
+  const cache = typeof caches !== 'undefined' ? (caches as unknown as { default?: Cache }).default : undefined;
+  const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
+  const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
+  if (hit) return hit;
   const r = await genHeroResponse(new URL(c.req.url).pathname);
-  return r ?? c.notFound();
+  if (!r) return c.notFound();
+  if (cache) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));
+  return r;
 });
 
 /** Logos for passes and pages. Strict headers: served as an image only, never as a document. */

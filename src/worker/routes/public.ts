@@ -112,6 +112,8 @@ async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
         label: provider?.label ?? 'Wallet not available on this server',
         prepared: Boolean(ref),
         syncPending: Boolean(ref) && m.wallet_synced_version < m.version,
+        /** Google issuer still in demo mode: only its test accounts can save (WALLET_ISSUER_PUBLISHED !== 'true'). */
+        testMode: provider?.mode === 'google' && c.env.WALLET_ISSUER_PUBLISHED !== 'true',
       },
     },
     program,

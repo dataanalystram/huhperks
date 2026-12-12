@@ -13,3 +13,8 @@ CREATE TRIGGER redemptions_bonus_to_ledger AFTER INSERT ON redemptions WHEN NEW.
          'redemption-bonus:' || NEW.id, 'counter', NEW.id, NEW.staff_user_id, json_object('reason', 'thank_you'), NEW.created_at
   FROM members m WHERE m.id = NEW.member_id;
 END;
+
+-- Thank-you stamps were saved as 1 by the old schema default but never applied before v3.2. Every revision that exists
+-- when this migration runs was written before v3.2, so the implicit 1 becomes 0 (owners opt in on "When it is full").
+UPDATE program_revisions SET config_json = json_set(config_json, '$.moment.thankYouStamps', 0)
+WHERE json_valid(config_json) AND json_extract(config_json, '$.moment.thankYouStamps') IS NOT NULL;

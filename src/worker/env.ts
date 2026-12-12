@@ -40,6 +40,8 @@ export interface Env {
   RL_STAMP?: RateLimit;
   /** Apple Wallet is designed, not shipped. Must stay "false". */
   APPLE_WALLET_ENABLED?: string;
+  /** "true" once Google approves publishing for the issuer (any Google account can save). Unset = demo mode. */
+  WALLET_ISSUER_PUBLISHED?: string;
 }
 
 export interface Actor {

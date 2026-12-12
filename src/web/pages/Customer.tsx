@@ -221,7 +221,7 @@ interface PublicV2 {
 interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number }
 interface CardResp {
   card: {
-    memberCode: string; stamps: number; view: CardView; wallet: { mode: string; label: string; prepared: boolean; syncPending: boolean };
+    memberCode: string; stamps: number; view: CardView; wallet: { mode: string; label: string; prepared: boolean; syncPending: boolean; testMode?: boolean };
     // v3.2 extras (older servers omit them)
     firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
     moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
@@ -396,13 +396,16 @@ export function CardPage({ t }: { t: string }) {
           <p className="k-banner" role="status">Your latest stamp is recorded. Your Wallet pass will catch up shortly.</p>
         )}
         <section className="k-form" aria-label="Save to your phone">
-          {card.wallet.mode === 'google' && isAndroid() && (
-            <button type="button" className="hp-gwallet" onClick={() => void save()} disabled={saving} aria-label="Add to Google Wallet">
-              <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={60} />
-            </button>
-          )}
-          {card.wallet.mode === 'google' && !isAndroid() && (
-            <p>Google Wallet works on Android phones. On this device, keep this page: bookmark it or add it to your home screen, and show the code at the counter.</p>
+          {card.wallet.mode === 'google' && (
+            <>
+              <button type="button" className="hp-gwallet" onClick={() => void save()} disabled={saving} aria-label="Add to Google Wallet" data-testid="gwallet-save">
+                <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={60} />
+              </button>
+              {!isAndroid() && <small className="k-help">On a computer, Google saves the pass to your account and it appears in Wallet on your Android phone.</small>}
+              {card.wallet.testMode && (
+                <small className="k-help" data-testid="wallet-test-note">This shop is in test mode: Google only lets the shop&apos;s test accounts save the pass for now. If Google says the pass can&apos;t be added, keep this page and show the code at the counter. Your stamps still count.</small>
+              )}
+            </>
           )}
           {card.wallet.mode === 'mock' && (
             <button type="button" className="k-btn k-btn--lime k-btn--block" disabled={saving} onClick={() => void save()}>Save to simulated wallet (test)</button>
