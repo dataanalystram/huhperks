@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { useShop } from '../shell';
+import { useCash, useShop, useShopZone } from '../shell';
 import { Seal } from '../pass';
 import { Field, Status, Stepper, Switch, ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import type { Audience, Settings } from '../../../shared/schemas/settings';
@@ -50,18 +50,20 @@ interface Data {
 const STATUS_LABEL: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled' };
 interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; queued: number; notify: boolean; failures: string[] }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-function offerLine(o: Offer): string {
+function offerLine(o: Offer, cash: (cents: number) => string): string {
   const until = new Date(`${o.lastDay}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
-  const what = o.kind === 'percent_off' ? `${o.value}% off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'amount_off' ? `€${o.value} off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'free_item' ? `${o.onWhat || 'something'} free` : `${plural(o.value, 'bonus stamp')}`;
+  const what = o.kind === 'percent_off' ? `${o.value}% off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'amount_off' ? `${cash(o.value * 100)} off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'free_item' ? `${o.onWhat || 'something'} free` : `${plural(o.value, 'bonus stamp')}`;
   return `${what}, until ${until}`;
 }
-function inQuiet(m: Settings['messaging'], d = new Date()): boolean {
-  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(d));
+function inQuiet(m: Settings['messaging'], tz: string, d = new Date()): boolean {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', hour12: false }).format(d)) % 24;
   return m.quietFrom > m.quietUntil ? h >= m.quietFrom || h < m.quietUntil : h >= m.quietFrom && h < m.quietUntil;
 }
 
 export function MessagesPage() {
   const { tid, shopName, program } = useShop();
+  const tz = useShopZone();
+  const cash = useCash();
   const rev = program!.revision!;
   const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns`);
   const [aud, setAud] = useState<Audience>('everyone');
@@ -156,7 +158,7 @@ export function MessagesPage() {
                 <input className="k-input" type="date" value={offer.lastDay} min={isoDay(Date.now())} onChange={(e) => setOffer({ ...offer, lastDay: e.target.value })} />
               </Field>
             </span>
-            <p className="k-help">It goes on their card, for one use: {offerLine(offer)}.</p>
+            <p className="k-help">It goes on their card, for one use: {offerLine(offer, cash)}.</p>
           </section>
         )}
         {later !== null && (
@@ -171,7 +173,7 @@ export function MessagesPage() {
           <button type="button" className="k-link" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Send it later' : 'Send it now instead'}</button>
           <button type="button" className="k-link" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save it</button>
         </span>
-        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
+        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging, tz) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
         <Status text={saver.status?.text ?? null} error={saver.status?.error} />
       </article>
       <article className="k-tile k-tile--dark k-msg-preview" aria-label="Lock screen preview">

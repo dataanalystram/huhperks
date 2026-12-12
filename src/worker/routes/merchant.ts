@@ -28,6 +28,8 @@ import { storeLogo, MAX_LOGO_BYTES } from '../services/assets';
 import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
+import { shopZone } from './v2';
+import { zoneParts } from '../../shared/tz';
 
 /** Per-person staff permissions set on the Team page (defaults: may redeem and sell, no bonus stamps, no reports). */
 async function staffPerms(c: Context<AppEnv>): Promise<{ redeem: boolean; bonus: boolean; sell: boolean; reports: boolean }> {
@@ -269,8 +271,8 @@ export const tenantRoutes = new Hono<AppEnv>()
         reason = 'override_cooldown';
       }
     }
-    const dublinDay = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Dublin' })).getDay();
-    const doubled = Boolean(rules?.doubleDays.includes(dublinDay));
+    const shopDay = zoneParts(await shopZone(c.env.DB, actor(c).tenantId), Date.now()).weekday;
+    const doubled = Boolean(rules?.doubleDays.includes(shopDay));
     if (doubled) reason = reason ?? 'double_day';
     const quantity = asked * (doubled ? 2 : 1);
     const r = await recordVisit(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, checkoutRef, staffUserId: actor(c).userId, actorRole: actor(c).role, quantity, reason });

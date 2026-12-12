@@ -1,11 +1,12 @@
 /** Audience segments for Messages (members m, programs p, current revision pr, customers cu). */
+import { zoneParts } from '../../shared/tz';
 import type { Audience } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 export const REGULAR_AFTER = 4; // a regular = came for the fourth time
 
 /** SQL condition per audience segment (members m joined to customers cu; :now and :dayStart bound in order). */
-export function audienceSql(a: Audience): { where: string; binds: (now: number, dayStart: number) => unknown[] } {
+export function audienceSql(a: Audience): { where: string; binds: (now: number, dayStart: number, tz: string) => unknown[] } {
   const ago = (d: number) => ({ where: `(m.last_visit_at IS NULL OR m.last_visit_at < ?)`, binds: (now: number) => [now - d * DAY] });
   switch (a) {
     case 'everyone': return { where: '1=1', binds: () => [] };
@@ -19,7 +20,7 @@ export function audienceSql(a: Audience): { where: string; binds: (now: number, 
     case 'no_visit_30': return ago(30);
     case 'no_visit_60': return ago(60);
     case 'no_visit_90': return ago(90);
-    case 'birthday_month': return { where: `cu.birthday_month = ?`, binds: (now) => [Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', month: 'numeric' }).format(new Date(now)))] };
+    case 'birthday_month': return { where: `cu.birthday_month = ?`, binds: (now, _day, tz) => [zoneParts(tz, now).month] };
   }
 }
 

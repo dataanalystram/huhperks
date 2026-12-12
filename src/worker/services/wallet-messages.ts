@@ -12,18 +12,16 @@ import { ApiError, notFound } from '../lib/errors';
 import type { WalletMessage, WalletProvider } from '../wallet/provider';
 import { audienceSql, MEMBER_FROM } from './audience';
 import { loadProgramSnapshot } from './programs';
-import { moneySection, parseSection } from '../../shared/schemas/settings';
+import { parseSection } from '../../shared/schemas/settings';
 import type { Audience } from '../../shared/schemas/settings';
 import { notificationBody, notificationTitle } from '../../shared/wallet-rules';
+import { shopZone } from '../routes/v2';
 
 const DAY = 86400_000;
 export const NOTIFY_PER_DAY = 3;
 const BATCH = 8;
 
-/** The shop's time zone when the caller has none (the Money section's default). */
-export const DEFAULT_TZ = moneySection.parse({}).timezone;
-
-export function inQuietHours(m: { quietFrom: number; quietUntil: number }, now: number, tz: string = DEFAULT_TZ): boolean {
+export function inQuietHours(m: { quietFrom: number; quietUntil: number }, now: number, tz: string): boolean {
   const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', hour12: false }).format(new Date(now))) % 24;
   if (m.quietFrom === m.quietUntil) return false;
   return m.quietFrom > m.quietUntil ? h >= m.quietFrom || h < m.quietUntil : h >= m.quietFrom && h < m.quietUntil;
@@ -78,13 +76,14 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
 
   const msgRow = await db.prepare(`SELECT json FROM tenant_settings WHERE tenant_id = ? AND section = 'messaging'`).bind(tenantId).first<{ json: string }>();
   const messaging = parseSection('messaging', msgRow ? JSON.parse(msgRow.json) : {});
-  const quiet = messaging.ok ? inQuietHours(messaging.value as { quietFrom: number; quietUntil: number }, now) : false;
+  const tz = await shopZone(db, tenantId);
+  const quiet = messaging.ok ? inQuietHours(messaging.value as { quietFrom: number; quietUntil: number }, now, tz) : false;
   const header = await shopHeader(db, tenantId);
   const q = audienceSql(c.audience);
   // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   const members = await db
     .prepare(`SELECT m.id, m.customer_id, m.program_id, w.object_id FROM ${MEMBER_FROM.replace('FROM members m', 'members m LEFT JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ?')} AND ${q.where} LIMIT 5000`)
-    .bind(provider.mode, tenantId, ...q.binds(now, now))
+    .bind(provider.mode, tenantId, ...q.binds(now, now, tz))
     .all<{ id: string; customer_id: string; program_id: string; object_id: string | null }>();
   const withPass = members.results.filter((m) => m.object_id);
   const report: SendReport = { status: 'sending', reachedPasses: 0, skippedNoPass: members.results.length - withPass.length, classMessages: 0, queued: 0, notify: !quiet, failures: [] };

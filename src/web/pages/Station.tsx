@@ -6,6 +6,8 @@ import { MiniQr } from '../app/pass';
 import { inkOn } from '../../shared/schemas/design';
 import { cards } from './Customer';
 import '../app/theme.css';
+import { cardDesign } from '../../shared/schemas/design';
+const DEFAULT_DESIGN = cardDesign.parse({});
 
 const STATION_KEY = 'hp_station_token';
 
@@ -52,8 +54,8 @@ export function StationScreen() {
       </main>
     );
   }
-  const card = d?.design?.cardColor ?? '#111111';
-  const accent = d?.design?.stampColor ?? '#B8F000';
+  const card = d?.design?.cardColor ?? DEFAULT_DESIGN.cardColor;
+  const accent = d?.design?.stampColor ?? DEFAULT_DESIGN.stampColor;
   return (
     <main className="hp-station" style={{ background: card, color: inkOn(card) }} data-testid="station">
       <header className="hp-station-top">

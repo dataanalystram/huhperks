@@ -7,8 +7,9 @@ import { useEffect, useRef, useState } from 'react';
 import { A, navigate } from '../../lib/router';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
-import { useShop } from '../shell';
-import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money, plural, useApi, useConfirm, useSaver } from '../ui';
+import { currencySymbol, useShop } from '../shell';
+import { AUTO_SEND_FROM_HOUR } from '../../../shared/schemas/settings';
+import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money as fmtMoney, plural, useApi, useConfirm, useSaver } from '../ui';
 import { MiniQr } from '../pass';
 import type { Settings } from '../../../shared/schemas/settings';
 
@@ -112,10 +113,17 @@ export function SettingsPage() {
           <h2 className="k-tile-label">Money and time</h2>
           <span className="k-grid2">
             <Field label="Average spend per visit" help="Used to estimate revenue.">
-              <Stepper label="Average spend per visit in euro" value={Math.round(money.avgSpendCents / 100)} min={0} max={1000} onChange={(v) => setMoney({ ...money, avgSpendCents: v * 100 })} unit={(v) => `€${v}`} />
+              <Stepper label={`Average spend per visit in ${money.currency}`} value={Math.round(money.avgSpendCents / 100)} min={0} max={1000} onChange={(v) => setMoney({ ...money, avgSpendCents: v * 100 })} unit={(v) => `${currencySymbol(money.currency)}${v}`} />
             </Field>
-            <Field label="Currency"><input className="k-input" readOnly value="EUR" /></Field>
-            <Field label="Time zone" help="Automatic messages go out at 10 am here."><input className="k-input" readOnly value="Europe/Dublin" /></Field>
+            <Field label="Currency" help="Three letters, like EUR or GBP.">
+              <input className="k-input" list="k-currencies" maxLength={3} value={money.currency} onChange={(e) => setMoney({ ...money, currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, '') })} />
+              <datalist id="k-currencies">{currencyCodes().map((c) => <option key={c} value={c} />)}</datalist>
+            </Field>
+            <Field label="Time zone" help={`Automatic messages go out at ${hourLabel(AUTO_SEND_FROM_HOUR)} here.`}>
+              <select className="k-select" value={money.timezone} onChange={(e) => setMoney({ ...money, timezone: e.target.value })}>
+                {timeZones(money.timezone).map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+              </select>
+            </Field>
           </span>
           <span className="k-actions">
             <button type="button" className="k-btn k-btn--lime" disabled={saver.busy} onClick={save}>Save settings</button>
@@ -274,7 +282,7 @@ export function FriendsPage() {
       <div className="k-bento">
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">Took the invite</h2><span className="k-num" data-testid="friends-took">{g ? g.friends.tookInvite : '…'}</span></article>
         <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Came in</h2><span className="k-num" data-testid="friends-came">{g ? g.friends.cameIn : '…'}</span></article>
-        <article className="k-tile k-tile--navy k-span-3 k-kpi"><h2 className="k-tile-label">Spent with you</h2><span className="k-num">{g ? money(g.friends.spentCents, g.friends.currency) : '…'}</span><span className="k-help">{g ? `${plural(g.friends.visits, 'visit')}, at ${money(settings!.money.avgSpendCents, settings!.money.currency)} each` : ''}</span></article>
+        <article className="k-tile k-tile--navy k-span-3 k-kpi"><h2 className="k-tile-label">Spent with you</h2><span className="k-num">{g ? fmtMoney(g.friends.spentCents, g.friends.currency) : '…'}</span><span className="k-help">{g ? `${plural(g.friends.visits, 'visit')}, at ${fmtMoney(settings!.money.avgSpendCents, settings!.money.currency)} each` : ''}</span></article>
         <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">A new customer costs</h2><span className="k-num">{plural(f.extraStamps * 2, 'stamp')}</span></article>
         <article className="k-tile k-span-7">
           <Switch label="Bring a friend" shown="What they get" sub="Both get it when you stamp the friend's card." checked={f.on} onChange={(v) => setF({ ...f, on: v })} />
@@ -527,4 +535,13 @@ export function BillingPage() {
       </div>
     </section>
   );
+}
+
+const hourLabel = (h: number) => new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(new Date(2000, 0, 1, h));
+function timeZones(current: string): string[] {
+  const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
+  return all.includes(current) || !current ? all : [current, ...all];
+}
+function currencyCodes(): string[] {
+  return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency') : [];
 }

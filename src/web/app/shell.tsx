@@ -5,7 +5,8 @@ import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import { AuthPanel } from '../components/AuthPanel';
-import { Icon } from './ui';
+import { Icon, money } from './ui';
+import { NEW_SHOP_CURRENCY } from '../../shared/locale-defaults';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign } from '../../shared/schemas/design';
 import type { Settings } from '../../shared/schemas/settings';
@@ -188,4 +189,27 @@ export function OwnerOnly({ children }: { children: ReactNode }) {
     if (role === 'staff') navigate('/app/stamp', { replace: true });
   }, [role]);
   return role !== 'staff' ? <>{children}</> : null;
+}
+
+/** Money in this shop's currency (Shop details), and the shop's time zone. */
+export function useCash() {
+  const { code } = useCurrency();
+  return (cents: number) => money(cents, code);
+}
+/** The shop's currency code + symbol. Outside a shop (the first-run wizard) it is the tenants default the new shop gets. */
+export function useCurrency(): { code: string; symbol: string } {
+  const c = useContext(Ctx);
+  const code = c?.settings?.money.currency || NEW_SHOP_CURRENCY;
+  return { code, symbol: currencySymbol(code) };
+}
+export function currencySymbol(code: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? code;
+  } catch {
+    return code;
+  }
+}
+export function useShopZone(): string {
+  const { settings } = useShop();
+  return settings?.money.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 }

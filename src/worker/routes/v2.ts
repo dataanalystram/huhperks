@@ -3,6 +3,7 @@
  * sections, automations, campaign drafts, locations, feedback, team permissions.
  * Same rules as merchant.ts: requireRole first, tenant_id in every statement, foreign ids are 404.
  */
+import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -29,13 +30,14 @@ async function sendNowOrSchedule(c: Context<AppEnv>, campaignId: string) {
 }
 const zodFail = (errors: { field: string; message: string }[]) => new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', errors);
 
-/** Start of today in Europe/Dublin, as epoch ms. */
-export function dublinDayStart(now = Date.now()): number {
-  const d = new Date(now);
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d);
-  const g = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  const sinceMidnight = ((g('hour') % 24) * 3600 + g('minute') * 60 + g('second')) * 1000 + d.getMilliseconds();
-  return now - sinceMidnight;
+/** The shop's own time zone and currency (tenants row), used when Shop details leaves them on "the shop's own". */
+export async function shopLocale(db: D1Database, tenantId: string): Promise<{ timezone: string; currency: string }> {
+  const t = await db.prepare(`SELECT timezone, currency FROM tenants WHERE id = ?`).bind(tenantId).first<{ timezone: string; currency: string }>();
+  return { timezone: t && isTimeZone(t.timezone) ? t.timezone : 'UTC', currency: t && isCurrency(t.currency) ? t.currency : 'EUR' };
+}
+/** The time zone a shop runs on: Shop details, else the tenants row. */
+export async function shopZone(db: D1Database, tenantId: string): Promise<string> {
+  return (await loadSettings(db, tenantId)).money.timezone;
 }
 
 export async function loadSettings(db: D1Database, tenantId: string): Promise<Settings> {
@@ -46,17 +48,22 @@ export async function loadSettings(db: D1Database, tenantId: string): Promise<Se
     const p = parseSection(r.section as SettingsSection, JSON.parse(r.json));
     if (p.ok) (s as Record<string, unknown>)[r.section] = p.value;
   }
+  if (!s.money.timezone || !s.money.currency) {
+    const own = await shopLocale(db, tenantId);
+    s.money = { ...s.money, timezone: s.money.timezone || own.timezone, currency: s.money.currency || own.currency };
+  }
   return s;
 }
 
 async function audienceCounts(db: D1Database, tenantId: string) {
   const now = Date.now();
-  const day = dublinDayStart(now);
+  const tz = await shopZone(db, tenantId);
+  const day = dayStartIn(tz, now);
   const out: Record<string, number> = {};
   for (const a of AUDIENCES) {
     const q = audienceSql(a);
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day)).first<{ n: number }>())?.n ?? 0;
+    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
   }
   return out;
 }
@@ -93,6 +100,13 @@ export const v2Routes = new Hono<AppEnv>()
         .bind(d.address || null, d.hours || null, t, t).run();
     }
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'settings.saved', subjectType: 'settings', subjectId: section });
+    // Money: a saved time zone / currency also becomes the shop's own (tenants row); '' answers with the shop's own.
+    if (section === 'money') {
+      const m = p.value as Settings['money'];
+      if (m.timezone) await c.env.DB.prepare(`UPDATE tenants SET timezone = ? WHERE id = ?`).bind(m.timezone, t).run();
+      if (m.currency) await c.env.DB.prepare(`UPDATE tenants SET currency = ? WHERE id = ?`).bind(m.currency, t).run();
+      return c.json({ section, value: (await loadSettings(c.env.DB, t)).money });
+    }
     return c.json({ section, value: p.value });
   })
   .put('/automations/:kind', requireRole('owner'), async (c) => {
@@ -112,7 +126,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/today', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const now = Date.now();
-    const day = dublinDayStart(now);
+    const day = dayStartIn(await shopZone(c.env.DB, t), now);
     const inToday = await c.env.DB.prepare(
       `SELECT m.id, cu.first_name, m.member_code FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE m.tenant_id = ? AND m.status = 'active' AND m.last_visit_at >= ? ORDER BY m.last_visit_at DESC LIMIT 6`,
@@ -146,7 +160,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/members', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const now = Date.now();
-    const day = dublinDayStart(now);
+    const day = dayStartIn(await shopZone(c.env.DB, t), now);
     const status = c.req.query('status') ?? 'everyone';
     const q = (c.req.query('q') ?? '').trim().slice(0, 40);
     let where = '1=1';
@@ -225,7 +239,7 @@ export const v2Routes = new Hono<AppEnv>()
     const broughtBack = await one(`SELECT COUNT(*) AS n FROM campaign_deliveries WHERE tenant_id = ? AND came_back_at >= ?`, t, since);
     const weeks: { weekStart: number; visits: number; afterMessage: number }[] = [];
     const nWeeks = Math.ceil(days / 7);
-    const today = dublinDayStart(now);
+    const today = dayStartIn(await shopZone(c.env.DB, t), now);
     for (let i = nWeeks - 1; i >= 0; i--) {
       const from = today - (i * 7 + 6) * DAY;
       const v = await one(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ? AND created_at < ?`, t, from, from + 7 * DAY);

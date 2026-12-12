@@ -35,7 +35,7 @@
 .hp-ticket-in { min-height: 100%; max-width: 380px; margin: 0 auto; padding: 40px 20px; display: flex; flex-direction: column; justify-content: center; gap: 16px; }
 .hp-ticket-lead { text-align: center; font-weight: 700; margin: 0; opacity: 0.86; }
 .hp-ticket { position: relative; overflow: hidden; border-radius: 28px; padding: 22px 22px 24px; color: #141414; display: flex; flex-direction: column; gap: 6px; isolation: isolate;
-  background: linear-gradient(120deg, #c9b8ff, #ffb3d9, #ffd3a5, #e8ff9a, #a9f0ff, #c9b8ff);
+  background: linear-gradient(120deg, var(--t2), var(--t4), var(--t1), var(--t5), var(--t6), var(--t2));
   background-size: 400% 400%; animation: hp-drift 9s ease-in-out infinite alternate, hp-pop 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) both; box-shadow: 0 30px 80px -30px rgba(255, 180, 220, 0.55); }
 /* a soft light band that sweeps across the card: the "this is live" glint */
 .hp-ticket::after { content: ''; position: absolute; inset: -40%; z-index: -1; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.55) 50%, transparent 60%); animation: hp-glint 3.6s ease-in-out infinite; }
@@ -53,7 +53,7 @@
 .hp-ticket-date, .hp-ticket-meta { font-size: 0.92rem; opacity: 0.8; }
 .hp-ticket-pill { align-self: flex-start; margin-top: 10px; background: #141414; color: #fff; border-radius: 999px; padding: 7px 12px; font-size: 0.85rem; font-weight: 700; }
 .hp-ticket-foot { text-align: center; font-size: 0.8rem; line-height: 1.5; opacity: 0.62; margin: 0; }
-.hp-ticket-done { min-height: 52px; border-radius: 999px; border: 0; background: #d5ff39; color: #111; font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer; }
+.hp-ticket-done { min-height: 52px; border-radius: 999px; border: 0; background: var(--t-accent); color: var(--t-accent-ink); font: inherit; font-weight: 800; font-size: 1rem; cursor: pointer; }
 
 /* ---------------- staff confirm (stamp screen) ---------------- */
 .hp-staff-full { position: relative; overflow: hidden; border-radius: 18px; padding: 14px 16px; display: flex; gap: 12px; align-items: center; background: var(--pass-stamp, #d5ff39); color: var(--pass-stamp-ink, #111); font-weight: 800; animation: hp-pop 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) both; }

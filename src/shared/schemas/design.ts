@@ -58,3 +58,31 @@ export function inkOn(hexColour: string): '#111111' | '#FFFFFF' {
   const l = rgb[0]! * 0.2126 + rgb[1]! * 0.7152 + rgb[2]! * 0.0722;
   return l > 0.179 ? '#111111' : '#FFFFFF';
 }
+
+/** Mix two #RRGGBB colours (t = share of b). */
+export function mixHex(a: string, b: string, t: number): string {
+  const pa = a.slice(1).match(/../g)!.map((x) => parseInt(x, 16));
+  const pb = b.slice(1).match(/../g)!.map((x) => parseInt(x, 16));
+  return `#${pa.map((v, i) => Math.round(v + (pb[i]! - v) * t).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/** Rotate the hue of a #RRGGBB colour by `deg` degrees, keeping saturation and lightness. */
+export function rotateHue(hexColour: string, deg: number): string {
+  const [r, g, b] = hexColour.slice(1).match(/../g)!.map((x) => parseInt(x, 16) / 255) as [number, number, number];
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = d === 0 ? 0 : max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h = (h * 60 + deg + 360) % 360;
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [rr, gg, bb] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return `#${[rr, gg, bb].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/**
+ * Celebration + live-ticket colours, all from the card's own two colours: the stamp colour, a light and a deep version
+ * of it, two neighbours on the colour wheel, and the card colour lifted towards the stamp. No fixed palette.
+ */
+export function celebrationColours(cardColor: string, stampColor: string): string[] {
+  const light = mixHex(stampColor, '#FFFFFF', 0.45);
+  return [stampColor, light, mixHex(stampColor, cardColor, 0.35), rotateHue(light, 40), rotateHue(light, -40), mixHex(cardColor, stampColor, 0.5)];
+}

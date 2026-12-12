@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
-import { useShop } from '../shell';
+import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
 import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
@@ -269,6 +269,7 @@ type Setter = (fn: (x: CardDraft) => CardDraft) => void;
 
 export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
   const c = d.config as any;
+  const { symbol: cur } = useCurrency();
   const place = placeById(d.placeType);
   const H = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => (
     <>
@@ -359,8 +360,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <Options label="How they earn" cols={2} value={c.earnBy} options={[['spend', 'By what they spend'], ['visit', 'The same every visit']]} onChange={(v) => cfg((x) => (x.earnBy = v))} />
           {c.earnBy === 'spend' ? (
             <>
-              <span className="k-readout">{c.pointsPerEuro}<small>{c.pointsPerEuro === 1 ? 'point' : 'points'} for every €1</small></span>
-              <Slider label="Points for every €1 spent" min={1} max={10} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
+              <span className="k-readout">{c.pointsPerEuro}<small>{c.pointsPerEuro === 1 ? 'point' : 'points'} for every {cur}1</small></span>
+              <Slider label={`Points for every ${cur}1 spent`} min={1} max={10} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
               <p className="k-help">Whoever is at the counter types the bill when they scan the card.</p>
             </>
           ) : (
@@ -412,8 +413,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <H sub="Up to three amounts your customers can pick at the counter.">How much can they top up?</H>
           <span className="k-grid3">
             {[0, 1, 2].map((i) => (
-              <Field key={i} label={`Amount ${i + 1} in EUR`}>
-                <span className="k-affix"><span>€</span><input className="k-input" type="number" min={1} value={c.amountsCents[i] != null ? c.amountsCents[i] / 100 : ''} onChange={(e) => cfg((x) => { const v = Number(e.target.value); const arr = [...x.amountsCents]; if (!e.target.value) arr.splice(i, 1); else arr[i] = Math.round(v * 100); x.amountsCents = arr.filter((n: number) => n > 0).slice(0, 3); if (!x.amountsCents.length) x.amountsCents = [2000]; })} /></span>
+              <Field key={i} label={`Amount ${i + 1} in ${cur}`}>
+                <span className="k-affix"><span>{cur}</span><input className="k-input" type="number" min={1} value={c.amountsCents[i] != null ? c.amountsCents[i] / 100 : ''} onChange={(e) => cfg((x) => { const v = Number(e.target.value); const arr = [...x.amountsCents]; if (!e.target.value) arr.splice(i, 1); else arr[i] = Math.round(v * 100); x.amountsCents = arr.filter((n: number) => n > 0).slice(0, 3); if (!x.amountsCents.length) x.amountsCents = [2000]; })} /></span>
               </Field>
             ))}
           </span>
@@ -446,8 +447,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
       return (
         <>
           <H sub="They pay you at your till. HuhPerks never takes a share.">{d.kind === 'membership' ? `What does it cost a ${c.period}?` : 'What does the pack cost?'}</H>
-          <Field label={d.kind === 'membership' ? `Price a ${c.period} in EUR` : 'Price of the pack in EUR'}>
-            <span className="k-affix"><span>€</span><input className="k-input" type="number" min={1} value={c.priceCents / 100} onChange={(e) => cfg((x) => (x.priceCents = Math.max(100, Math.round(Number(e.target.value) * 100) || 100)))} /></span>
+          <Field label={d.kind === 'membership' ? `Price a ${c.period} in ${cur}` : `Price of the pack in ${cur}`}>
+            <span className="k-affix"><span>{cur}</span><input className="k-input" type="number" min={1} value={c.priceCents / 100} onChange={(e) => cfg((x) => (x.priceCents = Math.max(100, Math.round(Number(e.target.value) * 100) || 100)))} /></span>
           </Field>
           <p className="k-help">That is {euro(Math.round(c.priceCents / c.visits))} a visit, for {plural(c.visits, 'visit')}.</p>
         </>

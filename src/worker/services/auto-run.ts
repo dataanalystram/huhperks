@@ -21,10 +21,12 @@ import { notificationTitle } from '../../shared/wallet-rules';
 import type { WalletProvider } from '../wallet/provider';
 import { loadAutomations } from './wallet-auto';
 import { inQuietHours, notifyBudgetLeft, record } from './wallet-messages';
+import { shopLocale } from '../routes/v2';
+import { AUTO_SEND_FROM_HOUR } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 /** Automatic messages go out from 10:00 shop time (as the Shop details page says). */
-export const SEND_FROM_HOUR = 10;
+export const SEND_FROM_HOUR = AUTO_SEND_FROM_HOUR;
 const MAX_SENDS = 10;
 /** Message-id prefixes that count towards the weekly cap (campaign ids are counted by campaign_id). */
 const CAPPED = ['bday_', 'slip_', 'winb_'];
@@ -91,7 +93,7 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
     const messaging = parseSection('messaging', raw('messaging'));
     const money = parseSection('money', raw('money'));
     if (!messaging.ok || !money.ok) continue;
-    const tz = money.value.timezone;
+    const tz = money.value.timezone || (await shopLocale(db, tid)).timezone;
     const local = localParts(tz, now);
     if (local.hour < SEND_FROM_HOUR || inQuietHours(messaging.value, now, tz)) { skip('quiet_or_early'); continue; }
     for (const kind of kinds) {

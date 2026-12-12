@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import { A } from '../../lib/router';
 import { api } from '../../lib/api';
-import { useShop } from '../shell';
+import { useCurrency, useShop } from '../shell';
 import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSaver } from '../ui';
 import { NotifyCounter } from './Messages';
 import type { Growth } from './Shop';
@@ -29,6 +29,7 @@ function NextLink({ href, label }: { href: string; label: string }) {
 
 // ================================================================== What they earn
 export function ProgramsPage() {
+  const { code, symbol: cur } = useCurrency();
   const { tid, program, setProgram } = useShop();
   const rev = program!.revision!;
   const stampKind = isStampKind(rev.kind);
@@ -46,7 +47,7 @@ export function ProgramsPage() {
   const reward = rev.kind === 'spin' ? cfg.line ?? 'a spin' : cfg.reward;
   const summary = [
     `${cfg.stamps} stamps for ${lowerFirst(reward)}`,
-    e.model === 'per_visit' ? '1 stamp per visit' : e.model === 'per_item' ? '1 stamp per item' : `1 stamp per €${e.amountPerStampCents / 100} spent`,
+    e.model === 'per_visit' ? '1 stamp per visit' : e.model === 'per_item' ? '1 stamp per item' : `1 stamp per ${cur}${e.amountPerStampCents / 100} spent`,
     ...(e.doubleDays.length ? [`Double stamps on ${e.doubleDays.map((d) => DAY_LONG[d]).join(', ')}`] : []),
     ...(e.vip.on ? [`Silver after ${e.vip.silverAfter} visits, Gold after ${e.vip.goldAfter}`] : []),
     ...(e.passes.length ? [`${e.passes.length} prepaid ${e.passes.length === 1 ? 'pass' : 'passes'} on sale`] : []),
@@ -74,8 +75,8 @@ export function ProgramsPage() {
             ]} />
             <span className="k-grid2">
               {e.model === 'per_amount' && (
-                <Field label="Amount for one stamp (EUR)" help={`A €${(e.amountPerStampCents / 100) * 3} bill gives 3 stamps.`}>
-                  <Stepper label="Amount for one stamp" value={e.amountPerStampCents / 100} min={1} max={100} onChange={(v) => set((x) => (x.amountPerStampCents = v * 100))} unit={(v) => `€${v}`} />
+                <Field label={`Amount for one stamp (${code})`} help={`A ${cur}${(e.amountPerStampCents / 100) * 3} bill gives 3 stamps.`}>
+                  <Stepper label="Amount for one stamp" value={e.amountPerStampCents / 100} min={1} max={100} onChange={(v) => set((x) => (x.amountPerStampCents = v * 100))} unit={(v) => `${cur}${v}`} />
                 </Field>
               )}
               <Field label="Wait between stamps" help="Hours before the same card can be stamped again.">
@@ -124,8 +125,8 @@ export function ProgramsPage() {
               <span key={i} className="k-prizerow">
                 <Field label="Name"><input className="k-input" maxLength={40} value={p.name} onChange={(ev) => set((x) => (x.passes[i]!.name = ev.target.value))} /></Field>
                 <Field label="Visits"><input className="k-input" type="number" min={1} max={100} value={p.visits} onChange={(ev) => set((x) => (x.passes[i]!.visits = Math.max(1, Math.min(100, Number(ev.target.value) || 1))))} /></Field>
-                <Field label="Price (EUR)"><input className="k-input" type="number" min={0} value={p.priceCents == null ? '' : p.priceCents / 100} onChange={(ev) => set((x) => (x.passes[i]!.priceCents = ev.target.value ? Math.round(Number(ev.target.value) * 100) : null))} /></Field>
-                <span className="k-help">{p.priceCents ? `€${(p.priceCents / 100 / p.visits).toFixed(2)} per visit` : 'Not sold yet'}</span>
+                <Field label={`Price (${code})`}><input className="k-input" type="number" min={0} value={p.priceCents == null ? '' : p.priceCents / 100} onChange={(ev) => set((x) => (x.passes[i]!.priceCents = ev.target.value ? Math.round(Number(ev.target.value) * 100) : null))} /></Field>
+                <span className="k-help">{p.priceCents ? `${cur}${(p.priceCents / 100 / p.visits).toFixed(2)} per visit` : 'Not sold yet'}</span>
                 <button type="button" className="k-link" onClick={() => set((x) => x.passes.splice(i, 1))}>Remove</button>
               </span>
             ))}
