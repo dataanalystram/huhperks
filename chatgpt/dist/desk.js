@@ -1,0 +1,717 @@
+/* Private browser-local merchant prototype. No remote accounts, messages or payments. */
+const deskKey='huhperks-merchant-v1';
+const deskHas=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+const demoPeople=[{id:'maya',name:'Maya C.',mark:'MC',tone:'violet'},{id:'ari',name:'Ari K.',mark:'AK',tone:'coral'},{id:'leo',name:'Leo M.',mark:'LM',tone:'green'}];
+const deskTabs=[['today','Today','◈'],['counter','Counter','▦'],['customers','Customers','◉'],['messages','Messages','✉'],['card','Your card','▱'],['numbers','Numbers','▥'],['shop','Shop','⌂']];
+let deskFilter='all',deskSearch='',deskNotice='',deskMemory;
+let deskCustomerPage=1,deskCustomerSort='recent',deskCustomerSamples=false;
+const deskPageSize=25;
+let deskCardView='android',deskPosterFormat='a4',deskPosterStyle='brand';
+const deskReset=()=>({id:'maya',sequence:1,open:null,members:{},events:[],drafts:[],config:{},poster:false});
+function getDesk(){
+ if(deskMemory)return deskMemory;
+ try{const parsed=JSON.parse(localStorage.getItem(deskKey));if(parsed&&Array.isArray(parsed.events)&&parsed.members)deskMemory=parsed;}catch{}
+ return deskMemory|| (deskMemory=deskReset());
+}
+function putDesk(){try{localStorage.setItem(deskKey,JSON.stringify(getDesk()));}catch{}}
+function deskProgram(){const t=state.tpl?tpl():templates[1], configured=!!(state.tpl&&state.done);
+ return {t,name:(typeof state.shop==='string'?state.shop.trim():'')||t.shop,reward:state.reward||t.reward,rule:state.qualify||t.join,count:state.tpl?countFor():6,color:palette.some(([,c])=>c===state.color)?state.color:t.color,location:(typeof state.location==='string'?state.location.trim():''),design:cardDesignClean(state.cardDesign),look:['arcade','clean','mono','titanium'].includes(state.look)?state.look:'arcade',mark:stampSafe(state.mark)?state.mark:'custom',configured};}
+const deskHref=(p)=>'#dashboard/'+p;
+const deskNum=(n)=>new Intl.NumberFormat('en-IE').format(n);
+function deskMember(d,id){return d.members[id]||null;}
+function deskEvent(d,type,id,extra={}){d.events.unshift({type,id,time:new Date().toISOString(),...extra});}
+function deskMetric(d){const m=Object.values(d.members);const visits=d.events.filter(e=>e.type==='stamp'&&!e.void);return {members:m.length,visits:visits.length,repeats:m.filter(x=>x.visits>=2).length,rewards:d.events.filter(e=>e.type==='redeem').length};}
+const deskArt=(p,n)=>labArt({...p.t,mark:p.mark==='custom'?undefined:p.mark},p.name,p.reward,p.color,Math.min(n,p.count),p.count,p.look,logo,p.design);
+function deskQr(real=false){if(real)return '<img class="desk-qr desk-qr-real" src="assets/join-preview-qr.svg" width="216" height="216" alt="QR code to open the private HuhPerks join preview">';return '<svg class="desk-qr" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="3" fill="#fff"/><path fill="#25203d" d="M4 4h12v12H4zm22 0h12v12H26zM4 26h12v12H4zM20 5h3v7h-3zm-1 12h6v5h-6zM5 19h8v4H5zm10 3h7v4h-7zm9 3h6v6h-6zm8-6h5v9h-5zm-13 9h3v9h-3zm10 5h8v4h-8z"/><path fill="#fff" d="M7 7h6v6H7zm22 0h6v6h-6zM7 29h6v6H7z"/><path fill="#25203d" d="M9 9h2v2H9zm22 0h2v2h-2zM9 31h2v2H9z"/></svg>';}
+function deskButton(title,action,opts={}){return '<button type="button" class="desk-btn '+(opts.alt?'desk-btn-alt':'')+'" data-desk-action="'+action+'" '+(opts.off?'disabled':'')+'>'+title+'</button>';}
+const deskLink=(title,path,alt=false)=>'<a class="desk-btn '+(alt?'desk-btn-alt':'')+'" href="'+deskHref(path)+'">'+title+'</a>';
+function deskAvatar(p){return '<span class="desk-avatar" data-tone="'+p.tone+'" aria-hidden="true">'+p.mark+'</span>';}
+function deskMetrics(d){const m=deskMetric(d);
+ return '<div class="desk-metrics">'+[['Cards saved',m.members,'Demo members'],['Paid visits',m.visits,'After voids'],['Repeat guests',m.repeats,'2+ paid visits'],['Rewards used',m.rewards,'Verified in demo']].map(([label,n,sub])=>'<div class="desk-metric"><span>'+label+'</span><strong>'+deskNum(n)+'</strong><small>'+sub+'</small></div>').join('')+'</div>';
+}
+function deskActivity(d,limit=6){
+ const labels={join:'Saved a demo card',stamp:'Paid visit stamped',redeem:'Reward redeemed',void:'Stamp voided',cycle:'Started a new card cycle'};
+ const rows=d.events.slice(0,limit).map(e=>{const p=demoPeople.find(x=>x.id===e.id);return '<li>'+deskAvatar(p)+'<div><strong>'+p.name+'</strong><span>'+labels[e.type]+(e.void?' · voided':'')+'</span></div><time datetime="'+esc(e.time)+'">'+esc(new Intl.DateTimeFormat('en-IE',{hour:'2-digit',minute:'2-digit',timeZone:deskRegion()[2]}).format(new Date(e.time)))+'</time></li>';}).join('');
+ return rows?'<ul class="desk-activity">'+rows+'</ul>':'<p class="desk-empty">Nothing at the till yet. Try a practice checkout and it will appear here.</p>';
+}
+function nextDeskMove(d){
+ const m=deskMetric(d);
+ if(!m.members)return ['Try a join first','Nobody has saved a card in this workspace. Run a practice join to see what the customer sees.','Open the counter','counter'];
+ if(!m.visits)return ['Test one paid visit','You have a demo member but no confirmed checkout. Make sure a scan alone earns nothing.','Test a stamp','counter'];
+ if(Object.values(d.members).some(m=>m.balance>=deskProgram().count&&!m.redeemed))return ['Check the reward handover','A demo card is full. Open that customer’s card at the counter to test redemption, separately from payment.','Open customers','customers'];
+ if(!m.repeats)return ['Test a second visit','You’ve recorded a paid visit. Open a new checkout for the same demo customer and check the repeat count.','Open the counter','counter'];
+ return ['Check what changed','There’s enough practice activity to compare cards saved, paid visits and repeat customers. This is not a revenue estimate.','See the numbers','numbers'];
+}
+function deskHeading(kicker,title,sub,extra=''){return '<div class="desk-heading"><div><span class="desk-eyebrow">'+kicker+'</span><h1 tabindex="-1">'+title+'</h1><p>'+sub+'</p></div>'+extra+'</div>';}
+function deskShopGlyph(p){
+ const mark=p.t.id==='custom'?state.mark:p.t.id;
+ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(stampSymbols[mark]||stampSymbols.custom)+'</svg>';
+}
+function shopArcadeArt(p){
+ const kind=p.t.id, brew=['cafe','bakery','restaurant'].includes(kind),cuts=['barber','beauty'].includes(kind);
+ const shell=brew
+  ? '<path class="arc-cream" d="M75 64h99l-15 80c-3 15-14 20-30 20h-13c-14 0-22-9-24-20z"/><path class="arc-coral" d="M81 86h88l-9 49H90z"/><path class="arc-lime" d="M71 56q0-12 12-12h81q12 0 15 13l1 10H70z"/><path d="M99 35c-11-8 9-12 3-20m25 20c-11-8 10-12 4-20m25 20c-11-8 8-12 4-20"/><path d="M108 104h1m33 0h1m-28 11q12 11 22 0"/>'
+  : cuts
+  ? '<path class="arc-coral" d="M114 91 71 29q-9-15 7-14l60 59zm18-12 49-64q15-1 6 14l-42 61z"/><path class="arc-lime" d="M133 79c-9-1-18 6-24 13-21-9-46 6-46 31 0 20 18 37 39 34 21-4 30-20 27-37 12 0 21-8 22-18 2-11-8-22-18-23z"/><path class="arc-cream" d="M112 125a15 15 0 1 1-30 0 15 15 0 1 1 30 0"/><path class="arc-lime" d="M144 99c17-8 41 5 41 26 0 23-26 39-46 25-16-11-16-32-3-45z"/><path class="arc-cream" d="M169 125a13 13 0 1 1-26 0 13 13 0 1 1 26 0"/><circle class="arc-cream" cx="133" cy="96" r="6"/>'
+  : '<path class="arc-coral" d="M73 64h103l8 86q2 15-13 15H83q-15 0-14-15z"/><path class="arc-cream" d="M101 68V52a25 25 0 0 1 50 0v16h-11V53a14 14 0 0 0-28 0v15z"/><path class="arc-lime" d="M97 91h57v41H97z"/><path d="M110 105h1m29 0h1m-26 9q10 10 20 0"/>';
+ return '<svg class="counter-arcade-drawing" viewBox="0 0 248 224" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path class="arc-track" d="M33 193h179M43 198h145"/><path d="M19 93h27M30 80h24M197 85h29M201 100h35M17 141h20"/><g class="arc-character" transform="rotate(-10 124 102)">'+shell+'<path d="M82 112 57 113 48 94m125 15 24-5 9-19"/><path class="arc-cream" d="M37 87q2-9 11-7l7 10-5 11-11-2zm163-9 9-8 9 2 3 10-7 9-13-3z"/><path d="M112 153l-9 19-16 7m62-25 16 17 10 6"/><path class="arc-lime" d="M89 166l13 6 1 12H76l1-8zm77 1 12 6 7 11h-27l-5-7z"/><path class="arc-coral" d="M53 182q6 8 20 8h100q15 0 23-8l-5 11q-5 7-20 7H73q-15 0-20-10z"/><circle class="arc-cream" cx="86" cy="206" r="7"/><circle class="arc-cream" cx="164" cy="206" r="7"/></g><path class="arc-lime" d="m218 31 4 11 11 3-11 5-4 10-4-10-10-5 10-3zM27 29l3 7 8 3-8 3-3 7-3-7-8-3 8-3z"/></g></svg>';
+}
+function qrSprayStage(){
+ const dots=[];const random=i=>{const x=Math.sin(81.72+i*78.23)*43758.5453;return x-Math.floor(x);};
+ for(let i=0;i<88;i++){
+  const side=i%4, along=13+random(i*3)*214, across=4+random(i*3+1)*16;
+  const x=side===0?along:side===1?238-across:side===2?along:across;
+  const y=side===0?across:side===1?along:side===2?238-across:along;
+  dots.push('<circle class="spray-dot '+(i%4?'':'spray-dot-alt')+'" cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+(.38+random(i*3+2)*2.1).toFixed(1)+'" style="--dot-delay:'+(Math.round(i/88*440))+'ms"/>');
+ }
+ return '<div class="qr-spray-stage" data-qr-spray>'+deskQr(true)+'<svg class="qr-paint" viewBox="0 0 240 240" aria-hidden="true"><defs><mask id="qr-paint-gutter"><rect width="240" height="240" fill="white"/><rect x="23" y="23" width="194" height="194" fill="black"/></mask></defs><g mask="url(#qr-paint-gutter)"><path class="spray-rails" pathLength="1" d="M17 56V27q0-12 11-12h43m107 0h35q12 0 12 12v37m0 113v38q0 11-13 11h-39m-111 0H27q-11 0-11-11v-48"/><g>'+dots.join('')+'</g><g class="spray-jet"><path d="M4 13 30 3m-21 17 26-9M4 23l24-4" fill="none" stroke="currentColor" stroke-width="2.7" stroke-linecap="round"/><circle cx="29" cy="3" r="2"/><circle cx="38" cy="9" r="1.6"/></g></g></svg><svg class="spray-hand" viewBox="0 0 59 59" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round" transform="rotate(-24 27 33)"><path class="spray-can-body" d="M12 19h23l4 24q1 7-5 7H13q-6 0-5-7z"/><path class="spray-can-top" d="M13 18v-5q0-4 4-4h14q4 0 4 4v5zm6-9V5h8v4"/><path class="spray-grip" d="M44 48 36 42h-8q-5 0-5-4v-3q0-3 4-3h7l-4-4q-3-3-1-6 2-2 5 1l10 8q6 4 6 11l5 8-7 5z"/><path d="M14 30h7m-8 6h7M24 7h3"/></g></svg></div>';
+}
+let sprayStartTimer;
+function runQrSpray(){
+ const el=root.querySelector('[data-qr-spray]'),img=el?.querySelector('img');
+ if(!el||!img||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const play=()=>{if(!el.isConnected||!img.naturalWidth)return;clearTimeout(sprayStartTimer);el.classList.remove('is-spraying');sprayStartTimer=setTimeout(()=>{if(el.isConnected)el.classList.add('is-spraying');},32);};
+ if(img.complete)play();else img.addEventListener('load',play,{once:true});
+}
+const deskRegions={ie:['Ireland','EUR','Europe/Dublin'],gb:['United Kingdom','GBP','Europe/London'],us:['United States','USD','America/New_York']};
+const deskRegion=()=>{const key=getDesk().config?.region;return deskHas(deskRegions,key)?deskRegions[key]:deskRegions.ie;};
+const deskDay=(time=new Date())=>{
+ const parts=new Intl.DateTimeFormat('en-IE',{timeZone:deskRegion()[2],year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(time));
+ const pick=type=>parts.find(x=>x.type===type)?.value;
+ return pick('year')+'-'+pick('month')+'-'+pick('day');
+};
+function shopGreeting(){
+ const hour=Number(new Intl.DateTimeFormat('en-IE',{timeZone:deskRegion()[2],hour:'numeric',hourCycle:'h23'}).format(new Date()));
+ return hour<12?'Good morning.':hour<18?'Good afternoon.':'Good evening.';
+}
+function deskToday(d,p){
+ const next=nextDeskMove(d),m=deskMetric(d);
+ const chosen=deskMember(d,d.id)||Object.values(d.members)[0];
+ const day=deskDay();
+ const countToday=d.events.filter(e=>e.type==='stamp'&&!e.void&&deskDay(e.time)===day).length;
+ return deskHeading('Today at '+esc(p.name),shopGreeting(),'Here’s what’s happening at your counter.',deskLink('Stamp a card','counter'))+
+ (m.members===0?'<section class="desk-panel rehearsal-invite"><div><span class="desk-eyebrow">FIRST SHIFT</span><h2>Try it before your first customer.</h2><p>Save a card, confirm a paid visit and see the reward unlock with practice data.</p></div>'+deskLink('Start a rehearsal','rehearsal')+'</section>':'')+
+ '<div class="arcade-workbench"><section class="arcade-ticket" aria-labelledby="counter-ticket-title"><div class="arcade-cover"><span>HuhPerks counter print</span>'+shopArcadeArt(p)+'<div class="arcade-checks" aria-hidden="true"></div></div><div class="arcade-ticket-scan"><span class="arcade-shop-name">'+esc(p.name)+'</span>'+qrSprayStage()+'<h2 id="counter-ticket-title">Join the rewards club.</h2><p>'+esc(p.reward)+' after '+p.count+' stamps.</p><div class="desk-actions"><a class="desk-btn" href="#join-preview">Try the join page</a>'+deskLink('Printable sign','poster',true)+'</div><div class="spray-caption"><small>Private practice QR</small><button type="button" class="spray-replay" data-spray-replay>Replay paint</button></div></div></section>'+
+ '<div class="arcade-workbench-side"><a class="arcade-sales-note" href="#dashboard/numbers"><span>Paid visits today</span><strong>'+deskNum(countToday)+'</strong><span>See the numbers</span></a><article class="desk-panel arcade-card-shelf"><div><h2>Your card</h2>'+deskLink('Preview','card',true)+'</div>'+deskArt(p,chosen?.balance||0)+'</article></div></div>'+
+ '<div class="desk-below-today"><article class="desk-panel desk-next"><h2>'+esc(next[0])+'</h2><p>'+esc(next[1])+'</p><p class="desk-record-note">'+m.members+' saved / '+m.repeats+' returned / '+m.rewards+' redeemed</p>'+deskLink(next[2],next[3],true)+'</article><article class="desk-panel desk-board-log"><h2>Recent activity</h2>'+deskActivity(d,4)+'</article></div>';
+}
+let joinPreviewSaved=false;
+function renderJoinPreview(){
+ const p=deskProgram();
+ root.innerHTML='<section class="join-preview-page"><article class="join-preview-shell"><a class="join-back" href="#dashboard/today">Back to the practice dashboard</a><div class="today-mark">'+deskShopGlyph(p)+'</div><h1>'+esc(p.name)+'</h1><p>'+esc(p.reward)+' after '+p.count+' paid visits.</p>'+deskArt(p,0)+(joinPreviewSaved?'<p role="status">Sample card shown. No account or Wallet pass was created, and no stamp was awarded.</p>':'<button type="button" class="desk-btn" id="join-preview-save">Show a sample saved card</button>')+'<p class="join-preview-note">Private practice page. Do not use this QR with customers.</p></article></section>';
+}
+document.addEventListener('click',e=>{if(e.target.closest('#join-preview-save')){joinPreviewSaved=true;renderJoinPreview();root.querySelector('[role=status]')?.setAttribute('tabindex','-1');root.querySelector('[role=status]')?.focus();}});
+function deskCounter(d,p){
+ const pick=demoPeople.find(x=>x.id===d.id)||demoPeople[0],member=deskMember(d,pick.id),open=d.open;
+ const tx=open?.id===pick.id?open:null,blocked=open?.status==='ready'&&open.id!==pick.id,full=member&&member.balance>=p.count;
+ const latest=member&&d.events.find(e=>e.id===pick.id&&e.type==='stamp'&&!e.void&&e.cycle===member.cycle);
+ return deskHeading('Staff station','Counter','Find the customer. Confirm only after they pay.',deskLink('Try a rehearsal','rehearsal',true))+
+ '<div class="desk-columns desk-counter-cols"><article class="desk-panel counter-controls"><h2>Find their card</h2><div class="desk-picks">'+demoPeople.map(x=>'<button type="button" class="desk-person-pick" data-desk-person="'+x.id+'" aria-pressed="'+(x.id===d.id)+'">'+deskAvatar(x)+'<span>'+x.name+'</span></button>').join('')+'</div>'+
+ '<div class="desk-counter-flow">'+(!member?'<h3>Try the customer join</h3><p>Simulate saving a card for '+pick.name+'. This creates a demo member, not a stamp.</p>'+deskButton('Save sample customer card','join'):'<h3>'+member.balance+' / '+p.count+' stamps</h3><p>'+esc(p.rule)+'</p>'+
+ (member.redeemed?'<p class="desk-pill">Reward redeemed</p>'+deskButton('Start next reward cycle','cycle', {alt:true}):full?'<p class="desk-pill">Reward ready</p>'+deskButton('Redeem reward','redeem'):tx?.status==='ready'?'<p>Checkout #'+tx.serial+' is open. Confirm only after the qualifying visit is paid.</p>'+deskButton('Confirm paid visit','stamp'):tx?.status==='stamped'?'<p>Checkout #'+tx.serial+' is recorded.</p>'+deskButton('Recorded', 'stamp',{off:true})+deskButton('Open next checkout','checkout',{alt:true}):'<p>No checkout open for this member.</p>'+(blocked?'<div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-desk-open-person="'+open.id+'">Return to open checkout</button>'+deskButton('Cancel open checkout','cancel',{alt:true})+'</div>':deskButton('Open checkout','checkout')))+
+ (latest&&!member.redeemed?'<div class="desk-quiet-action">'+deskButton('Undo last stamp','undo',{alt:true})+'</div>':''))+'</div></article>'+
+ '<article class="desk-panel desk-preview-panel counter-customer"><h2>Customer card</h2>'+deskArt(p,member?.balance||0)+'<p>This is the same card after each stamp. No real Wallet pass or camera is used.</p></article></div><article class="desk-panel"><span class="desk-eyebrow">RECENT</span><h2>Till activity</h2>'+deskActivity(d)+'</article>';
+}
+const deskSampleNames=['Aisling','Alex','Amara','Aoife','Ari','Casey','Ciara','Dara','Eabha','Finley','Ishaan','Jamie','Leo','Luca','Maya','Niamh','Orla','Rory','Sam','Zara'];
+function deskDirectory(d,p){
+ if(deskCustomerSamples)return Array.from({length:1000},(_,i)=>{
+  const first=deskSampleNames[i%deskSampleNames.length],last=String.fromCharCode(65+Math.floor(i/deskSampleNames.length)%26),id='HP-'+String(i+1).padStart(4,'0'),visits=(i*17+2)%14;
+  return {id,name:first+' '+last+'.',mark:first[0]+last,tone:['violet','coral','green'][i%3],visits,balance:visits?p.count-(i%p.count):0,redeemed:false,today:i%13===0,last:Date.now()-(i%90)*86400000-i,fixture:true};
+ });
+ return demoPeople.filter(x=>d.members[x.id]).map(x=>{
+  const m=d.members[x.id],last=d.events.find(e=>e.id===x.id&&e.type==='stamp'&&!e.void);
+  return {...x,...m,code:profileCards[x.id],today:!!last&&deskDay(last.time)===deskDay(),last:last?Date.parse(last.time):0};
+ });
+}
+const rdy=(x,p)=>x.balance>=p.count&&!x.redeemed;
+function deskRows(d,p){
+ const q=deskSearch.toLowerCase().trim();
+ const list=deskDirectory(d,p).filter(x=>!q||(x.name+' '+(x.code||x.id)).toLowerCase().includes(q)).filter(x=>deskFilter==='all'||(deskFilter==='today'&&x.today)||(deskFilter==='repeat'&&x.visits>=2)||(deskFilter==='ready'&&rdy(x,p)));
+ list.sort((a,b)=>deskCustomerSort==='name'?a.name.localeCompare(b.name):deskCustomerSort==='stamps'?b.balance-a.balance||b.last-a.last:b.last-a.last);
+ const pages=Math.max(1,Math.ceil(list.length/deskPageSize));deskCustomerPage=Math.min(pages,Math.max(1,deskCustomerPage));
+ const start=(deskCustomerPage-1)*deskPageSize, rows=list.slice(start,start+deskPageSize);
+ if(!rows.length)return '<p class="desk-empty" role="status">No customers match. Try a different filter or search.</p>';
+ return '<ul class="customer-rows">'+rows.map(x=>'<li class="desk-member-row">'+deskAvatar(x)+'<div>'+(x.fixture?'<strong>'+esc(x.name)+'</strong>':'<a class="profile-row-link" href="'+profileHref(x.id)+'"><strong>'+esc(x.name)+'</strong></a>')+'<small>'+esc(x.code||x.id)+' · '+x.visits+' paid '+(x.visits===1?'visit':'visits')+'</small></div><span class="customer-stamps"><b>'+x.balance+'/'+p.count+'</b> stamps</span>'+(x.fixture?'<small class="customer-fixture">Sample only</small>':'<button type="button" class="desk-btn desk-btn-alt" data-desk-open-person="'+x.id+'">Open at counter</button>')+'</li>').join('')+'</ul><div class="customer-pagination"><p role="status">'+(start+1)+'–'+(start+rows.length)+' of '+deskNum(list.length)+'</p><div><button type="button" class="desk-btn desk-btn-alt" data-customer-page="-1" '+(deskCustomerPage===1?'disabled':'')+'>Previous</button><button type="button" class="desk-btn desk-btn-alt" data-customer-page="1" '+(deskCustomerPage===pages?'disabled':'')+'>Next</button></div></div>';
+}
+function deskCustomers(d,p){
+ const data=deskDirectory(d,p);
+ return deskHeading('Customer list','Customers','Search names or card codes. Use the filters to find whoever needs attention.', '<button type="button" class="desk-btn desk-btn-alt" data-customer-fixtures aria-pressed="'+deskCustomerSamples+'">'+(deskCustomerSamples?'Back to practice customers':'Try 1,000 sample customers')+'</button>')+
+ '<div class="customer-index"><article><strong>'+deskNum(data.length)+'</strong><span>'+(deskCustomerSamples?'Fictional customers':'Saved cards')+'</span></article><article><strong>'+deskNum(data.filter(x=>x.today).length)+'</strong><span>Here today</span></article><article><strong>'+deskNum(data.filter(x=>rdy(x,p)).length)+'</strong><span>Reward ready</span></article></div>'+
+ (!deskCustomerSamples&&!d.members.maya?'<div class="desk-panel profile-example"><p>Try the customer view with a fictional card.</p><button class="desk-btn desk-btn-alt" type="button" data-profile-example>Open Maya’s example</button></div>':'')+
+ '<article class="desk-panel customer-list">'+(deskCustomerSamples?'<p class="desk-quiet">Generated test data. These cards cannot be changed at the till and don’t affect reports.</p>':'')+'<div class="desk-toolbar customer-toolbar"><div class="desk-filter" aria-label="Filter customers">'+[['all','Everyone'],['today','Here today'],['repeat','Repeat guests'],['ready','Reward ready']].map(([k,n])=>'<button type="button" data-desk-filter="'+k+'" aria-pressed="'+(deskFilter===k)+'">'+n+'</button>').join('')+'</div><label>Name or card code<input type="search" id="desk-search" maxlength="60" value="'+esc(deskSearch)+'" placeholder="e.g. Maya or HP-0001"></label><label>Sort by<select id="desk-customer-sort">'+[['recent','Recent visit'],['name','Name'],['stamps','Most stamps']].map(([v,n])=>'<option value="'+v+'" '+(v===deskCustomerSort?'selected':'')+'>'+n+'</option>').join('')+'</select></label></div><div id="desk-members">'+deskRows(d,p)+'</div></article>';
+}
+function deskMessages(d,p){
+ const draft=d.drafts[0]||{},text=draft.text||'',audience=draft.audience||'all';
+ return deskHeading('Drafts only','Messages','Write a note and preview it on a lock screen. Nothing is sent.')+
+ '<div class="desk-columns"><form id="desk-message-form" class="desk-panel"><h2>Write a message</h2><div class="desk-filter">'+[['winback','Invite them back'],['reward','Reward ready'],['news','Shop news']].map(([k,n])=>'<button type="button" data-desk-message="'+k+'">'+n+'</button>').join('')+'</div><label>Preview audience<select name="audience">'+[['all','All demo members'],['repeat','Repeat guests'],['ready','Members with a reward ready']].map(([k,n])=>'<option value="'+k+'" '+(audience===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>Message<textarea name="text" maxlength="180" required placeholder="Write an optional update…">'+esc(text)+'</textarea></label><button class="desk-btn" type="submit">Save draft</button><p class="desk-quiet">Saving is local. No push, email, scheduling or outreach.</p></form><article class="desk-panel desk-lock-pad"><div class="desk-lock"><span>DEMO LOCK SCREEN</span><strong>10:24</strong><section><b>'+esc(p.name)+'</b><p id="desk-lock-text">'+esc(text||'Your draft will appear here.')+'</p></section></div></article></div>';
+}
+let studioSampleBalance=null,studioLastPattern='legacy';
+const studioLooks=[['arcade','Arcade'],['clean','Paper'],['mono','After Hours'],['titanium','Titanium']];
+const studioMarks=[['custom','Match business type'],['cafe','Coffee cup'],['barber','Scissors'],['pet','Paw'],['heart','Heart'],['beauty','Sparkle'],['fitness','Dumbbell'],['bakery','Croissant'],['florist','Flower'],['bolt','Lightning'],['retail','Shopping bag'],['gift','Gift'],['restaurant','Cloche'],['auto','Car']];
+const studioGlyph=(path)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+let studioLogoDraft=null, studioLogoRead=0, studioPhotoDraft=null, studioPhotoRead=0;
+// 21st.dev's tilt/spotlight interaction is a motion reference only.
+function studioStampShowcase(p){
+ const kind=p.design.badge, index=Math.max(0,studioMarks.findIndex(([k])=>k===p.mark));
+ const [code,iconName]=studioMarks[index], actual=code==='custom'?p.t.id:code;
+ const glyph=studioGlyph(stampSymbols[actual]||stampSymbols.custom);
+ const title=kind==='seal'?'Name initials':kind==='logo'?'Shop logo':iconName;
+ const img=kind==='logo'&&p.branding?'<img src="'+esc(p.branding)+'" alt="">':'';
+ const face=kind==='seal'?'<span>'+esc(cardInitials(p.name))+'</span>':kind==='logo'?(img||'<span>'+esc(cardInitials(p.name))+'</span>'):glyph;
+ const legacy=p.design.mode==='legacy';
+ const ink=p.design.fill||(legacy&&p.look==='mono'?'#f2f6ff':legacy&&p.look==='titanium'?'#2556e8':p.color);
+ return {html:face,title:code==='custom'&&kind==='symbol'?'Business symbol':title,ink,index,
+  mode:kind==='seal'?'Pressed name seal':kind==='logo'?(img?'Your uploaded mark':'Initials until you add a logo'):'Embossed symbol',
+  more:kind!=='symbol'?'':String(index+1).padStart(2,'0')+' / '+String(studioMarks.length).padStart(2,'0')};
+}
+function studioUpdateStampStage(f,p){
+ const stage=f.querySelector('#studio-stamp-stage');
+ if(!stage)return;
+ const x=studioStampShowcase(p);
+ const key=JSON.stringify([x.html,x.title,x.ink,x.mode,x.more]);
+ if(stage.dataset.previewKey!==key){
+  stage.dataset.previewKey=key;stage.style.setProperty('--press-colour',x.ink);
+  const relief=stage.querySelector('.studio-press-relief');relief.innerHTML=x.html;
+  stage.querySelector('#studio-press-label').textContent=x.title;
+  stage.querySelector('#studio-press-mode').textContent=x.mode;
+  stage.querySelector('#studio-press-index').textContent=x.more;
+  if(f.dataset.studioView==='stamp'&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&relief.animate){
+   for(const a of relief.getAnimations())a.cancel();
+   relief.animate([{opacity:.55,transform:'rotateY(-27deg) scale(.93)'},{opacity:1,transform:'rotateY(0deg) scale(1)'}],{duration:280,easing:'cubic-bezier(.15,.75,.22,1)'});
+  }
+ }
+ f.querySelector('.studio-symbol-controls').hidden=p.design.badge!=='symbol';
+ f.querySelector('#studio-press-logo-cta').hidden=p.design.badge!=='logo'||!!p.branding;
+ for(const b of f.querySelectorAll('[data-studio-symbol]'))b.tabIndex=b.dataset.studioSymbol===p.mark?0:-1;
+}
+function studioSelectStamp(f,key,focus=false,shiftRail=true){
+ if(!studioMarks.some(([k])=>k===key))return;
+ f.elements.mark.value=key;updateStudioPreview();
+ const rail=f.querySelector('#studio-symbol-grid'),button=rail?.querySelector('[data-studio-symbol="'+key+'"]');
+ if(!rail||!button||rail.hidden)return;
+ if(focus)button.focus({preventScroll:true});
+ if(shiftRail){
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const r=rail.getBoundingClientRect(),b=button.getBoundingClientRect(),shift=b.left-r.left-(r.width-b.width)/2;
+  rail.scrollTo({left:rail.scrollLeft+shift,behavior:reduced?'instant':'smooth'});
+ }
+}
+function studioStepStamp(f,step,focus=false){
+ const index=Math.max(0,studioMarks.findIndex(([k])=>k===f.elements.mark.value));
+ const next=(index+step+studioMarks.length)%studioMarks.length;
+ studioSelectStamp(f,studioMarks[next][0],focus);
+}
+function studioMotionAllowed(){return matchMedia('(hover: hover) and (pointer: fine)').matches&&!matchMedia('(prefers-reduced-motion: reduce)').matches;}
+document.addEventListener('pointermove',e=>{
+ const stage=e.target.closest?.('#studio-stamp-stage');
+ if(!stage||e.pointerType!=='mouse'||!studioMotionAllowed())return;
+ const r=stage.getBoundingClientRect(),x=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y=Math.max(0,Math.min(1,(e.clientY-r.top)/r.height));
+ stage.style.setProperty('--seal-ry',((x-.5)*16).toFixed(2)+'deg');
+ stage.style.setProperty('--seal-rx',((.5-y)*12).toFixed(2)+'deg');
+ stage.style.setProperty('--seal-x',(x*100).toFixed(1)+'%');
+ stage.style.setProperty('--seal-y',(y*100).toFixed(1)+'%');
+});
+document.addEventListener('pointerout',e=>{
+ const stage=e.target.closest?.('#studio-stamp-stage');
+ if(!stage||(e.relatedTarget instanceof Node&&stage.contains(e.relatedTarget)))return;
+ for(const k of ['--seal-ry','--seal-rx','--seal-x','--seal-y'])stage.style.removeProperty(k);
+});
+document.addEventListener('keydown',e=>{
+ const b=e.target.closest?.('#studio-symbol-grid [data-studio-symbol]');
+ if(!b||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+ const f=b.closest('#desk-card-form');if(!f)return;
+ e.preventDefault();
+ if(e.key==='Home'||e.key==='End')studioSelectStamp(f,studioMarks[e.key==='Home'?0:studioMarks.length-1][0],true);
+ else studioStepStamp(f,e.key==='ArrowRight'?1:-1,true);
+});
+function studioDesignDraft(f,fd){
+ const get=k=>fd.get(k);
+ const upload=studioPhotoDraft??cardDesignClean(state.cardDesign).upload;
+ return cardDesignClean({mode:get('designMode'),base:get('designBase'),line:f.elements.designLine.value,fill:get('designFillOn')?get('designFill'):'',
+  same:!!get('designLink'),opacity:get('designStrength'),shade:get('designShade'),crop:get('designCrop'),
+  photo:get('designPhoto'),badge:get('designBadge'),watermark:!!get('designWatermark'),upload,own:get('designSource')==='upload'});
+}
+function studioDesignFields(p,part){
+ const d=p.design;
+ const input=(key,label,value)=>'<label>'+label+'<input type="color" name="'+key+'" value="'+value+'"></label>';
+ const check=(key,label,on)=>'<label class="studio-check"><input type="checkbox" name="'+key+'" '+(on?'checked':'')+'>'+label+'</label>';
+ const slider=(key,label,value,min,max)=>'<label>'+label+'<input type="range" name="'+key+'" min="'+min+'" max="'+max+'" '+(key==='designCrop'?'step="50"':'')+' value="'+value+'"></label>';
+ const cards=cardPatterns.map(([key,title])=>{
+  const thumb=key==='photo'?'<img src="assets/jade-crt.webp" alt="" loading="lazy">':'<svg aria-hidden="true" viewBox="0 0 480 185"><rect width="480" height="185" fill="#121224"/><g stroke="#a49cff" color="#a49cff" fill="none" stroke-width="2">'+cardPatternPaths(key==='legacy'?'contour':key)+'</g></svg>';
+  return '<button type="button" class="studio-pattern" data-design-mode="'+key+'" aria-pressed="'+(d.mode===key)+'">'+thumb+'<span>'+title+'</span></button>';
+ }).join('');
+ const combos='<div class="studio-combos" role="group" aria-label="Colour palettes">'+cardPalettes.map(([id,n,b,l,f])=>'<button type="button" class="desk-btn desk-btn-alt" data-design-palette="'+id+'"><span aria-hidden="true"><i style="background:'+b+'"></i><i style="background:'+l+'"></i><i style="background:'+f+'"></i></span>'+n.replace('&','&amp;')+'</button>').join('')+'</div>';
+ const photos=cardPhotos.map((n,i)=>{const v=String(i+1).padStart(2,'0');return '<option value="'+v+'" '+(d.photo===v?'selected':'')+'>'+v+' · '+esc(n)+'</option>';}).join('');
+ if(part==='colours')return '<p>Choose the colours for your card.</p><div data-design-part="legacy-colour" class="studio-option-info"><span>The original artwork keeps its own card and line colours. Choose a pattern or photo to customise them.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="background">Choose a background</button></div>'+
+ '<div data-design-part="base">'+combos+'<div class="studio-fields">'+input('designBase','Card colour',d.base)+'</div></div>'+
+ '<div data-design-part="line">'+check('designLink','Match line colour to stamp colour',d.same)+'<div class="studio-fields">'+input('designLine','Line colour',d.line)+slider('designStrength','Line intensity',d.opacity,5,85)+'</div></div>';
+ return '<fieldset class="studio-design-panel" data-studio-panel="background" hidden><legend>What’s behind your card?</legend><p>Choose a line pattern, your original artwork or a photo.</p>'+
+ '<div class="studio-mode-switch" role="group" aria-label="Background source"><button type="button" data-studio-art-mode="pattern">Pattern</button><button type="button" data-studio-art-mode="photo">Photo or gallery</button></div><select name="designMode" hidden aria-label="Selected background">'+[...cardPatterns,['photo','Photo']].map(([key,title])=>'<option value="'+key+'" '+(key===d.mode?'selected':'')+'>'+title+'</option>').join('')+'</select><div class="studio-patterns" data-design-part="patterns" role="group" aria-label="Background style">'+cards+'</div><div class="studio-detail-strip"><span class="desk-eyebrow">Live stamp strip</span><div id="studio-detail-strip"></div></div>'+
+ '<div data-design-part="photo"><div class="studio-fields"><label>Image source<select name="designSource"><option value="gallery">Gallery</option><option value="upload" '+(d.own?'selected':'')+'>My photo</option></select></label><label>Gallery image<select name="designPhoto">'+photos+'</select></label></div>'+
+ '<label class="studio-upload">Upload a background<input id="studio-photo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-photo-info"></label><p class="studio-note" id="studio-photo-info" role="status">'+(d.upload?'A photo is stored in this browser.':'PNG, JPG or WebP up to 5 MB. The photo stays in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" data-studio-remove-photo>Remove my photo</button>'+
+ '<div class="studio-fields">'+slider('designShade','Tint strength',d.shade,0,85)+slider('designCrop','Crop focus',d.crop,0,100)+'</div></div>'+
+ '<div data-design-part="watermark">'+check('designWatermark','Add a subtle initials watermark',d.watermark)+'</div></fieldset>';
+}
+function studioDraft(p,f){
+ const fd=new FormData(f),value=k=>String(fd.get(k)||'').trim();
+ const next=Number(value('count'));
+ return {...p,design:studioDesignDraft(f,fd),branding:studioLogoDraft??logo,name:value('name')||p.name,reward:value('reward')||p.reward,
+  count:Number.isInteger(next)&&next>=2&&next<=12?next:p.count,
+  color:palette.some(([,c])=>c===value('color'))?value('color'):p.color,
+  look:studioLooks.some(([v])=>v===value('look'))?value('look'):p.look,
+  mark:stampSafe(value('mark'))?value('mark'):p.mark};
+}
+// Decorative QR pattern. It deliberately omits QR format and payload data.
+const studioSampleQR=(()=>{
+ const size=29, cells=[];
+ const finders=[[0,0],[22,0],[0,22]];
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const box=finders.find(([a,b])=>x>=a-1&&x<a+8&&y>=b-1&&y<b+8);
+  let dark;
+  if(box){const u=x-box[0],v=y-box[1];dark=u>=0&&u<=6&&v>=0&&v<=6&&(u===0||u===6||v===0||v===6||(u>=2&&u<=4&&v>=2&&v<=4));}
+  else dark=((x*89+y*41+x*y*23+(x^y)*11)%101)<49;
+  if(dark)cells.push('M'+x+' '+y+'h1v1h-1z');
+ }
+ return '<svg aria-hidden="true" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><path fill="#111" d="'+cells.join('')+'"/></svg>';
+})();
+function studioFrame(p,options={}){
+ const platform=options.platform||deskCardView,apple=platform==='apple',n=options.balance??Math.min(3,p.count-1);
+ const remain=p.count-n, ready=remain===0&&!options.redeemed;
+ const stage=options.redeemed?'Reward redeemed':ready?'Reward ready':n===0?'Your first stamp awaits':remain+' '+(remain===1?'stamp':'stamps')+' to go';
+ const t={...p.t,mark:p.mark==='custom'?undefined:p.mark};
+ const branding=p.branding??logo;
+ const design=renderStampArt(t,p.color,p.look,n,p.count,!!options.redeemed,undefined,p.design,p.name,branding,!!options.editor);
+ const logoHTML=branding?'<img alt="" src="'+esc(branding)+'">':'<span aria-hidden="true">'+(stampSymbols[t.mark||t.id]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">'+stampSymbols[t.mark||t.id]+'</svg>':'✦')+'</span>';
+ if(options.editor){
+  const nLabel=n+' of '+p.count+' stamps';
+  const qr='<div class="studio-scan" aria-label="Sample checkout QR, not scannable"><div class="studio-scan-paper">'+studioSampleQR+(apple?'<span>HP-DEMO</span>':'')+'</div>'+(!apple?'<span>HP-DEMO</span>':'')+'<small>NOT SCANNABLE</small></div>';
+  const badge='<div class="studio-logo">'+logoHTML+'</div>';
+  const score='<div class="studio-balance"><span>Stamps</span><b class="studio-score" aria-label="'+nLabel+'">'+n+'<span> / '+p.count+'</span></b></div>';
+  const member='Sample member',remaining=ready?'Reward ready':remain+' to go';
+  const reward='<div class="studio-reward" data-ready="'+ready+'"><span>Reward</span><strong>'+esc(p.reward)+'</strong></div>';
+  const data=(title,value)=>'<div><dt>'+title+'</dt><dd>'+value+'</dd></div>';
+  const details='<dl class="wallet-google-fields">'+data('Member name',member)+data('Member ID','HP-DEMO')+'<div><dt>Reward</dt><dd>'+reward.replace('<span>Reward</span>','')+'</dd></div>'+data('To go',remaining)+'</dl>';
+  const custom=p.design.mode!=='legacy';
+  const css=' style="--merchant-ink:'+(p.design.fill||p.color)+(custom?';--wallet-base:'+p.design.base+';--wallet-text:'+cardTextInk(p.design.base):'')+'"';
+  const title='<strong>'+esc(p.name)+'</strong>';
+  const label=esc(p.name)+' loyalty card';
+  if(apple)return '<div class="studio-phone studio-wallet-preview wallet-apple" data-device="apple"'+css+'><article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+score+'</div>'+design+'<div class="wallet-apple-fields">'+reward+'<div><span>To go</span><b>'+remaining+'</b></div><div><span>Member</span><b>'+member+'</b></div></div>'+qr+'</article></div>';
+  return '<div class="studio-phone studio-wallet-preview wallet-google" data-device="android"'+css+'><div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>◢ ▰ ▮</span></div><div class="wallet-google-nav" aria-hidden="true"><span>‹</span><span>☆</span></div><article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+'<p>'+esc(p.name)+' stamp card</p></div>'+qr+score+design+details+'</article></div>';
+ }
+ return '<div class="studio-phone" data-device="'+platform+'" style="--merchant-ink:'+p.color+'"><div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>● ▰</span></div><div class="studio-wallet-name">'+(apple?'Apple Wallet concept':'Google Wallet concept')+'</div><article class="studio-pass" aria-label="'+esc(p.name)+' loyalty card"><div class="studio-pass-head"><div class="studio-logo">'+logoHTML+'</div><strong>'+esc(p.name)+'</strong><b class="studio-score" aria-label="'+n+' of '+p.count+' stamps">'+n+'<span> / '+p.count+'</span></b></div>'+design+'<div class="studio-reward" data-ready="'+ready+'"><span>'+stage+'</span><strong>'+esc(p.reward)+'</strong></div>'+(n>0?'<div class="studio-member"><span>Sample member</span><b>HP-DEMO</b></div>':'')+'</article></div>';
+}
+function studioTapSlot(el){
+ const n=Number(el.dataset.studioSlot);
+ if(!Number.isInteger(n)||n<1||n>12)return;
+ const keyboard=document.activeElement===el;
+ studioSampleBalance=studioSampleBalance===n?0:n;updateStudioPreview();
+ if(keyboard)root.querySelector('#studio-frame [data-studio-slot="'+n+'"]')?.focus({preventScroll:true});
+}
+document.addEventListener('keydown',e=>{
+ const slot=e.target.closest?.('#studio-frame [data-studio-slot]');
+ if(slot&&(e.key==='Enter'||e.key===' ')){e.preventDefault();studioTapSlot(slot);}
+});
+// Match the art direction of the approved demo on first use only.
+function studioAppearance(p){
+ if(state.tpl||state.cardDesign||state.shop)return p;
+ return {...p,color:'#d5ff39',design:cardDesignClean({mode:'rings',base:'#191918',line:'#efe6cf',fill:'#d5ff39',same:false,opacity:13})};
+}
+function updateStudioPreview(){
+ const f=root.querySelector('#desk-card-form'),frame=root.querySelector('#studio-frame');
+ if(!f||!frame)return;
+ const draft=studioDraft(studioAppearance(deskProgram()),f), mode=draft.design.mode;
+ studioKindPaint(f,draft);
+ const bento=f.querySelector('#studio-overview');if(bento)bento.innerHTML=studioBentoCards(draft);
+ const balance=studioSampleBalance===null?(f.dataset.studioView==='reward'?draft.count-1:Math.min(3,draft.count-1)):Math.min(studioSampleBalance,draft.count);
+ frame.innerHTML=studioFrame(draft,{editor:true,balance});
+ const milestone=f.querySelector('#studio-reward-milestone');if(milestone)milestone.textContent=draft.count+' stamps unlock this reward.';
+ const customer=f.querySelector('#studio-reward-customer');if(customer)customer.textContent=draft.reward;
+ const range=f.querySelector('#studio-count-range');if(range){range.value=draft.count;f.querySelector('#studio-count-value').textContent=draft.count;}
+ for(const b of f.querySelectorAll('[data-studio-reward]'))b.setAttribute('aria-pressed',String(f.elements.reward.value.trim()===b.dataset.studioReward));
+ for(const b of f.querySelectorAll('[data-studio-art-mode]'))b.setAttribute('aria-pressed',String(b.dataset.studioArtMode===(mode==='photo'?'photo':'pattern')));
+ for(const b of f.querySelectorAll('[data-studio-symbol]'))b.setAttribute('aria-pressed',String(b.dataset.studioSymbol===draft.mark));
+ for(const b of f.querySelectorAll('[data-studio-badge]'))b.setAttribute('aria-pressed',String(b.dataset.studioBadge===draft.design.badge));
+ f.querySelector('#studio-symbol-grid').hidden=draft.design.badge!=='symbol';
+ studioUpdateStampStage(f,draft);
+ f.querySelector('#studio-remove-logo').hidden=!draft.branding;
+ const detail=f.querySelector('#studio-detail-strip'), rendered=frame.querySelector('.stamp-panel');
+ if(detail&&rendered){const strip=rendered.cloneNode(true);strip.setAttribute('role','img');for(const x of strip.querySelectorAll('[data-studio-slot]'))for(const k of ['data-studio-slot','tabindex','role','aria-label'])x.removeAttribute(k);detail.replaceChildren(strip);}
+ for(const b of f.querySelectorAll('[data-design-mode]'))b.setAttribute('aria-pressed',String(b.dataset.designMode===mode));
+ for(const section of f.querySelectorAll('[data-design-part]')){
+  const part=section.dataset.designPart;
+  section.hidden=part==='photo'?mode!=='photo':part==='patterns'?mode==='photo':part==='legacy-colour'?mode!=='legacy':part==='line'?['legacy','plain','photo'].includes(mode):mode==='legacy';
+ }
+ f.elements.designLine.disabled=draft.design.same;
+ f.elements.designFill.disabled=!f.elements.designFillOn.checked;
+
+ for(const swatch of f.querySelectorAll('[data-studio-color]')) swatch.setAttribute('aria-pressed',String(swatch.dataset.studioColor===f.elements.color.value));
+ for(const b of root.querySelectorAll('[data-card-preview]'))b.setAttribute('aria-pressed',String(b.dataset.cardPreview===deskCardView));
+}
+function deskStudio(p){
+ return '<article class="desk-panel desk-mobile-studio"><div class="studio-preview-header"><span class="desk-eyebrow">CUSTOMER VIEW</span><div class="desk-filter" role="group" aria-label="Phone preview">'+[['android','Google Wallet'],['apple','Apple Wallet']].map(([k,v])=>'<button type="button" data-card-preview="'+k+'" aria-pressed="'+(k===deskCardView)+'">'+v+'</button>').join('')+'</div></div><div id="studio-frame" class="studio-frame" tabindex="-1" aria-live="polite">'+studioFrame(p,{editor:true})+'</div><p class="studio-note">Tap a stamp to preview progress. No real stamps are added.</p></article>';
+}
+const studioSections=[
+ ['kind','Kind of card'],['count','Stamps'],['reward','Reward'],['gift','Gift on the way'],
+ ['colours','Colours'],['background','Background'],['stamp','Stamp'],['identity','Name and logo']
+];
+function studioBentoCards(p){
+ const d=p.design, origin=d.mode==='legacy';
+ const stamp=d.fill||(origin&&p.look==='mono'?'#f2f6ff':origin&&p.look==='titanium'?'#2556e8':p.color), ink=d.same?stamp:d.line;
+ const base=origin?({titanium:'#e4e9f2',clean:'#f4f6fd',mono:'#111726'}[p.look]||'#142143'):d.base;
+ const badgeKey=p.mark==='custom'?p.t.id:p.mark, badge=stampSymbols[badgeKey]||stampSymbols.custom;
+ const svg=(mark)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+mark+'</svg>';
+ const emboss=d.badge==='seal'?'<span>'+esc(cardInitials(p.name))+'</span>':d.badge==='logo'&&p.branding?'<img alt="" src="'+esc(p.branding)+'">':svg(badge);
+ const paper=d.mode==='photo'?(d.own&&d.upload?'My photo':cardPhotos[Number(d.photo)-1]):cardPatterns.find(([k])=>k===d.mode)?.[1]||'Original artwork';
+ const back=d.mode==='photo'?'<img class="studio-tile-photo" alt="" src="'+esc(d.own&&d.upload?d.upload:'assets/card-backgrounds/'+d.photo+'.webp')+'">':'<svg class="studio-tile-art" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="'+(d.mode==='legacy'?'#9b95ab':ink)+'" color="'+ink+'" opacity=".65" stroke-width="2.4">'+cardPatternPaths(d.mode==='legacy'?'rings':d.mode)+'</g></svg>';
+ const summaries={
+  kind:'<strong>Stamps</strong><span class="studio-dash-seal" aria-hidden="true"></span>',
+  count:'<strong>'+p.count+'</strong><span class="studio-tile-pips" aria-hidden="true">'+Array.from({length:p.count},()=>'<i></i>').join('')+'</span>',
+  reward:'<strong>'+esc(p.reward)+'</strong>',
+  gift:'<strong>None</strong><span class="studio-tile-gift" aria-hidden="true">'+svg(stampSymbols.gift)+'</span>',
+  colours:'<span class="studio-tile-swatches" aria-hidden="true"><i style="background:'+base+'"></i><i style="background:'+stamp+'"></i><i style="background:'+ink+'"></i></span>',
+  background:back+'<strong>'+esc(paper)+'</strong>',
+  stamp:d.badge==='symbol'&&badgeKey==='cafe'?'<img class="studio-tile-ceramic" src="assets/studio-coffee-ceramic.webp" alt="" aria-hidden="true">':'<span class="studio-tile-stamp" aria-hidden="true">'+emboss+'</span>',
+  identity:'<strong>'+esc(p.name)+'</strong><span class="studio-tile-logo" aria-hidden="true">'+(p.branding?'<img alt="" src="'+esc(p.branding)+'">':svg(badge))+'</span>'
+ };
+ return studioSections.map(([k,label])=>'<button type="button" class="studio-bento-tile" data-open-studio-panel="'+k+'" aria-label="'+label+'"><span class="studio-tile-label">'+label+'</span>'+summaries[k]+'<span class="studio-tile-arrow" aria-hidden="true">›</span></button>').join('');
+}
+function studioShowPanel(f,k,focus=true){
+ const choice=studioSections.findIndex(x=>x[0]===k);
+ const show=choice===-1?'overview':k;
+ if(show==='kind'&&f.dataset.studioView!=='kind')studioKindIndex=0;
+ f.dataset.studioView=show;studioSampleBalance=null;
+ f.querySelector('#studio-overview').hidden=show!=='overview';
+ for(const x of f.querySelectorAll('[data-studio-panel]'))x.hidden=x.dataset.studioPanel!==show;
+ f.querySelector('.studio-focus-nav').hidden=show==='overview';
+ f.querySelector('.studio-focus-actions').hidden=show==='overview';
+ f.querySelector('#studio-bento-title').hidden=show!=='overview';
+ f.querySelector('#studio-focus-position').textContent=choice===-1?'':String(choice+1).padStart(2,'0')+' / '+String(studioSections.length).padStart(2,'0')+' · '+studioSections[choice][1];
+ const next=f.querySelector('[data-studio-next]');
+ next.hidden=choice===-1||choice===studioSections.length-1;
+ next.textContent=next.hidden?'':'Next: '+studioSections[choice+1][1]+' →';
+ updateStudioPreview();
+ if(focus){
+  const current=show==='overview'?f.querySelector('#studio-bento-title'):f.querySelector('[data-studio-panel="'+show+'"] legend');
+  current?.focus({preventScroll:true});
+  if(innerWidth<=700)f.scrollIntoView({block:'start'});
+ }
+}
+function deskCard(d,p){
+ p=studioAppearance(p);
+ studioLogoDraft=null;studioLogoRead++;studioPhotoDraft=null;studioPhotoRead++;
+ studioSampleBalance=null;studioLastPattern=p.design.mode==='photo'?'legacy':p.design.mode;
+ const opts=(rows,picked)=>rows.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===picked?'selected':'')+'>'+esc(l)+'</option>').join('');
+ const panel=(name,title,content)=>'<fieldset data-studio-panel="'+name+'" hidden><legend tabindex="-1">'+title+'</legend>'+content+'</fieldset>';
+ const colors='<div class="studio-swatches" role="group" aria-label="Colour swatches">'+palette.map(([l,v])=>'<button type="button" aria-label="'+esc(l)+'" title="'+esc(l)+'" data-studio-color="'+esc(v)+'" aria-pressed="'+(v===p.color)+'" style="--swatch:'+esc(v)+'"><span></span></button>').join('')+'</div>';
+ const kind=panel('kind','Which card fits your shop?',studioKindChooser(p));
+ const count=panel('count','How many stamps fill the card?','<p>Pick a target from 2 to 12 stamps.</p><div class="studio-count-control"><output id="studio-count-value" aria-hidden="true">'+p.count+'</output><span>stamps</span><input id="studio-count-range" type="range" min="2" max="12" value="'+p.count+'" aria-label="Stamp target"><label>Stamps to earn it<input type="number" name="count" required min="2" max="12" value="'+p.count+'"></label></div>');
+ const ideas=[...new Set([p.reward,...(suggestions[p.t.id]||suggestions.custom)])].slice(0,4);
+ const reward=panel('reward','What do they get when it’s full?','<p id="studio-reward-milestone">'+p.count+' stamps unlock this reward.</p><div class="studio-reward-options" role="group" aria-label="Suggested rewards">'+ideas.map(r=>'<button type="button" data-studio-reward="'+esc(r)+'">'+esc(r)+'</button>').join('')+'</div><label>Or write your own<input name="reward" required maxlength="80" placeholder="e.g. A coffee on us" value="'+esc(p.reward)+'"></label><div class="studio-reward-callout"><span class="desk-eyebrow">WHAT CUSTOMERS SEE</span><strong id="studio-reward-customer">'+esc(p.reward)+'</strong><button class="desk-btn desk-btn-alt" type="button" data-studio-full>Preview a full card</button></div>');
+ const gift=panel('gift','A small gift on the way?','<p>A gift before the main reward is a separate perk.</p><div class="studio-option-info"><strong>No gift</strong><span>No additional gift is issued in the practice checkout. Customers can still earn the main reward.</span></div>');
+ const colour=panel('colours','Which colours? ',studioDesignFields(p,'colours')+'<label>Accent colour<select name="color">'+opts(palette.map(([l,v])=>[v,l]),p.color)+'</select></label>'+colors+'<div class="studio-fields"><label>Custom stamp colour<input name="designFill" type="color" value="'+(p.design.fill||p.color)+'" '+(p.design.fill?'':'disabled')+'></label></div><label class="studio-check"><input type="checkbox" name="designFillOn" '+(p.design.fill?'checked':'')+'>Use custom stamp colour</label>');
+ const background=studioDesignFields(p).replace('<legend>','<legend tabindex="-1">');
+ const badgeOptions=[['symbol','Symbol'],['seal','Name initials'],['logo','Shop logo']];
+ const showcase='<div id="studio-stamp-stage" class="studio-stamp-stage"><span class="studio-press-kicker">STAMP PREVIEW</span><div class="studio-press-light" aria-hidden="true"></div><div class="studio-press-angle" aria-hidden="true"><div class="studio-press-seal"><div class="studio-press-relief"></div></div></div><div class="studio-press-caption"><div><strong id="studio-press-label" aria-live="polite"></strong><small id="studio-press-mode"></small></div><span id="studio-press-index"></span></div></div>';
+ const thumbnails=studioMarks.map(([k,t])=>'<button type="button" data-studio-symbol="'+k+'"><i aria-hidden="true">'+studioGlyph(stampSymbols[k==='custom'?p.t.id:k]||stampSymbols.custom)+'</i><span>'+t+'</span></button>').join('');
+ const selectors='<div class="studio-symbol-controls"><div class="studio-template-heading"><span>Stamp templates</span><div><button type="button" data-studio-stamp-step="-1" aria-label="Previous stamp template">‹</button><button type="button" data-studio-stamp-step="1" aria-label="Next stamp template">›</button></div></div><div id="studio-symbol-grid" class="studio-symbol-grid studio-symbol-rail" role="group" aria-label="Stamp symbols">'+thumbnails+'</div><small>Swipe the templates or use the arrow keys to browse.</small></div>';
+ const stamp=panel('stamp','What is your stamp?','<p>Try a design and see it on the Wallet preview.</p><div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>');
+ const identity=panel('identity','Your name and logo','<label>Name on the card<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label class="studio-upload">Add your logo <input id="studio-logo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-logo-info"></label><p class="studio-note" id="studio-logo-info" role="status">Optional. PNG, JPG or WebP under 1 MB. This logo stays in your browser session.</p><button class="desk-btn desk-btn-alt" type="button" id="studio-remove-logo" hidden>Remove logo</button>');
+ return deskHeading('Card studio','Your card','Choose a tile to change one thing at a time.','<button class="desk-btn desk-btn-alt studio-jump" type="button" data-studio-jump="editor">Edit design</button>')+
+ '<div class="card-editor-bento studio-workspace studio-bento-layout">'+deskStudio(p)+'<div class="studio-side"><form class="desk-panel studio-bento-form" id="desk-card-form" data-studio-view="overview" novalidate><h2 id="studio-bento-title" tabindex="-1">Change your card</h2><div id="studio-overview" class="studio-bento-grid" role="group" aria-label="Card settings">'+studioBentoCards(p)+'</div><div class="studio-focus-nav" hidden><button type="button" data-open-studio-panel="overview">‹ Back to your card</button><span id="studio-focus-position"></span></div>'+kind+count+reward+gift+colour+background+stamp+identity+
+ '<div class="studio-focus-actions desk-actions" hidden><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="overview">Done</button><button type="button" class="desk-btn" data-studio-next></button></div><div class="desk-actions studio-save-actions"><button class="desk-btn" type="submit">Save practice card</button><button type="reset" class="desk-btn desk-btn-alt">Discard edits</button><button type="button" class="desk-btn desk-btn-alt studio-jump" data-studio-jump="preview">See preview</button></div><p id="studio-save-status" class="studio-note" role="status">Edits stay in the preview until you save them to this browser.</p></form><article class="desk-panel card-style-utility"><span>See it in use</span>'+deskLink('Counter sign','poster',true)+deskLink('Simulate a visit','counter',true)+deskLink('Rehearse a full visit','rehearsal')+'<a href="#join-preview" class="desk-btn desk-btn-alt">Join preview</a></article></div></div>';
+}
+/* The rehearsal uses the same checkout rules as the counter, but never its data. */
+let rehearsalRun=null;
+function deskRehearsal(_d,saved){
+ if(!rehearsalRun)rehearsalRun={data:deskReset(),program:{...saved},feedback:'',duplicate:'untested'};
+ if(!rehearsalRun.data.members[rehearsalRun.data.id])rehearsalRun.program={...saved};
+ const {data:d,program:p,feedback,duplicate}=rehearsalRun;
+ const m=d.members[d.id],tx=d.open,joined=!!m,paid=m?.visits||0,bal=m?.balance||0;
+ const ready=joined&&bal>=p.count&&!m.redeemed,complete=!!m?.redeemed;
+ const phase=!joined?0:paid===0?1:!ready&&!complete?2:3;
+ const steps=['Save a card','Confirm a paid visit','Fill the card','Redeem the reward'];
+ const headings=['A customer walks in','One payment, one stamp','A reason to come back',complete?'Reward handed over':'Reward unlocked'];
+ const explain=[
+  'Play the customer first. Save a sample card and see that it starts with zero stamps.',
+  'Switch to staff. Open a checkout first, then confirm the qualifying visit. Opening the checkout doesn’t add a stamp.',
+  'Each return visit needs a separate checkout and confirmation. Replay the last confirmation if you want to check that it can’t add a second stamp.',
+  complete?'This sample reward was redeemed once. A fresh rehearsal starts with an empty card.':'The card is full. Switch to staff to mark the reward as handed over.'
+ ];
+ const ctl=(action,copy,show=true,alt=false)=>show?'<button type="button" class="desk-btn '+(alt?'desk-btn-alt':'')+'" data-rehearse="'+action+'">'+copy+'</button>':'';
+ const controls='<div class="rehearsal-controls">'+
+  ctl('join','Save sample card',!joined)+
+  ctl('checkout',paid?'Open next checkout':'Open checkout',joined&&!complete&&!ready&&tx?.status!=='ready')+
+  ctl('stamp','Confirm paid visit',tx?.status==='ready')+
+  ctl('cancel','Cancel checkout',tx?.status==='ready',true)+
+  ctl('replay','Check repeat confirmation',tx?.status==='stamped'&&!complete,true)+
+  ctl('redeem','Redeem sample reward',ready)+
+  ctl('reset','Start a fresh rehearsal',complete||joined&&(saved.count!==p.count||saved.name!==p.name||saved.reward!==p.reward||saved.rule!==p.rule||saved.color!==p.color||saved.look!==p.look||saved.mark!==p.mark),!complete)+'</div>';
+ const duplicateCopy=duplicate==='blocked'?'Repeat blocked. The stamp count stayed the same.':duplicate==='failed'?'Unexpected result. Stop and report this check.':'Not checked in this run.';
+ return deskHeading('Counter rehearsal','Try a visit before going live','One practice customer, from joining to claiming the reward.',deskLink('Back to card','card',true))+
+  '<ol class="rehearsal-steps" aria-label="Rehearsal progress">'+steps.map((label,i)=>'<li '+(i===phase&&!complete?'aria-current="step"':'')+' data-done="'+(i<phase||complete)+'"><b aria-hidden="true">'+(i<phase||complete?'✓':i+1)+'</b><span>'+label+'</span></li>').join('')+'</ol>'+
+  '<div class="rehearsal-grid"><section class="desk-panel rehearsal-main"><span class="rehearsal-role">'+(!joined?'CUSTOMER VIEW':'STAFF VIEW')+'</span><h2>'+headings[phase]+'</h2><p>'+explain[phase]+'</p>'+controls+'<p class="rehearsal-feedback" id="rehearsal-feedback" role="status" tabindex="-1">'+esc(feedback||'Practice only. No payment, Google Wallet pass or customer record is created.')+'</p></section>'+
+  '<section class="desk-panel rehearsal-view"><span class="desk-eyebrow">CUSTOMER CARD · PRACTICE</span><div class="studio-frame">'+studioFrame(p,{platform:'android',balance:bal,redeemed:complete})+'</div><p>'+(joined?'This is the same sample card after each visit.':'Preview of the card before saving.')+'</p></section>'+
+  '<section class="desk-panel rehearsal-results"><h2>Run receipt</h2><dl class="rehearsal-receipt" aria-label="Rehearsal results"><div><dt>Card saved</dt><dd>'+(joined?'Yes, with zero stamps':'Not yet')+'</dd></div><div><dt>Paid visits recorded</dt><dd>'+paid+'</dd></div><div><dt>Repeat confirmation</dt><dd>'+duplicateCopy+'</dd></div><div><dt>Reward</dt><dd>'+(complete?'Redeemed once':ready?'Ready to redeem':'Not earned yet')+'</dd></div></dl>'+
+  '<div class="rehearsal-boundaries"><strong>Before your first real customer</strong><p>Save a real Android pass, then check one stamp updates on that same pass. Rehearsal results never count toward Customers or Numbers.</p>'+deskLink('Test the shared ledger','pilot',true)+'</div></section></div>';
+
+}
+function changeRehearsal(action){
+ if(action==='reset'){rehearsalRun=null;drawDesk(true);return;}
+ const run=rehearsalRun;if(!run)return;
+ if(action==='replay'){
+  if(run.data.open?.status!=='stamped')return;
+  const before=run.data.members[run.data.id].balance;
+  const result=deskTransition(run.data,run.program,'stamp');
+  run.duplicate=!result&&run.data.members[run.data.id].balance===before?'blocked':'failed';
+  run.feedback=run.duplicate==='blocked'?'Repeat confirmation blocked. No extra stamp was added.':'Unexpected result. Stop and report this check.';
+ }else{
+  const result=deskTransition(run.data,run.program,action);
+  if(!result)return;
+  run.feedback=result;
+ }
+ drawDesk();
+ root.querySelector('#rehearsal-feedback')?.focus({preventScroll:true});
+}
+
+let pilotView=null,pilotPending=false,pilotNeedsRefresh=false,pilotMessage='',pilotEpoch=0;
+const pilotNames={join:'Card saved',open:'Checkout opened',stamp:'Paid visit recorded',cancel:'Checkout cancelled',redeem:'Reward redeemed',restart:'New reward cycle'};
+function pilotRender(){
+ const el=root.querySelector('#pilot-panel');if(!el)return;
+ const v=pilotView;
+ const ctl=(action,copy,show=true,alt=false)=>show?'<button type="button" class="desk-btn '+(alt?'desk-btn-alt':'')+'" data-pilot="'+action+'" '+(pilotPending||pilotNeedsRefresh&&action!=='refresh'?'disabled':'')+'>'+copy+'</button>':'';
+ let controls=ctl('refresh',v?'Refresh balance':'Load ledger',true,true);
+ let card='',history='';
+ if(v){
+  const p={t:templates[1],name:'Flat Out Coffee',reward:'Free regular coffee',color:templates[1].color,count:v.goal,mark:'custom',look:'arcade',branding:''};
+  controls=ctl('join','Save sample card',v.phase==='empty')+
+   ctl('open','Open checkout',v.balance<v.goal&&['active','stamped'].includes(v.phase))+
+   ctl('stamp','Confirm paid visit',v.phase==='checkout')+ctl('cancel','Cancel checkout',v.phase==='checkout',true)+
+   ctl('redeem','Redeem sample reward',v.balance===v.goal&&v.phase==='stamped')+
+   ctl('restart','Start next reward cycle',v.phase==='redeemed')+controls;
+  card=studioFrame(p,{platform:'android',balance:v.balance,redeemed:v.phase==='redeemed'});
+  history='<h2>Ledger history</h2>'+(v.events.length?'<ol class="pilot-events">'+v.events.map(e=>'<li><strong>'+esc(pilotNames[e.action]||'Action recorded')+'</strong><span>'+e.stampCount+' / '+v.goal+' stamps</span></li>').join('')+'</ol>':'<p>No checkouts yet. Saving the sample card starts at zero.</p>');
+ }
+ el.innerHTML='<div class="pilot-grid"><section class="desk-panel pilot-main"><span class="rehearsal-role">PRIVATE TEST · FICTIONAL CARD</span><h2>Flat Out Coffee</h2><p>Open this test on a second device signed in to the same ChatGPT account, then refresh it after the first device records a visit.</p><div class="desk-actions pilot-controls">'+controls+'</div><p id="pilot-status" role="status" tabindex="-1">'+esc(pilotMessage||(pilotPending?'Checking the shared balance…':'Ready when you are.'))+'</p><p class="pilot-wallet"><strong>Wallet:</strong> not connected. A recorded visit updates the shared ledger, not the Android pass.</p></section>'+
+  '<section class="desk-panel pilot-card"><span class="desk-eyebrow">CUSTOMER CARD · TEST ONLY</span>'+(card?'<div class="studio-frame">'+card+'</div>':'<p>The card appears here when the ledger loads.</p>')+'</section>'+
+  '<section class="desk-panel pilot-history">'+(history||'<h2>Ledger history</h2><p>No ledger loaded.</p>')+'</section></div>';
+}
+async function pilotAction(action){
+ if(pilotPending)return;
+ const epoch=pilotEpoch,isRefresh=action==='refresh',v=pilotView;
+ if(!isRefresh&&(!v||pilotNeedsRefresh))return;
+ pilotPending=true;pilotMessage=isRefresh?'Checking the shared balance…':'Saving to the shared ledger…';pilotRender();
+ try{
+  const result=await fetch('/api/pilot-checkout',isRefresh?{cache:'no-store'}:{
+   method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,revision:v.revision,checkoutId:v.checkoutId})
+  });
+  const json=result.headers.get('content-type')?.includes('application/json')?await result.json():null;
+  if(epoch!==pilotEpoch)return;
+  if(json?.view){pilotView=json.view;pilotNeedsRefresh=false;}else pilotNeedsRefresh=true;
+  pilotMessage=result.ok&&json?.view?(isRefresh?'Shared balance is up to date.':(pilotNames[action]||'Saved')+'.'):
+   result.status===409?'Nothing extra was added. The shared balance is now up to date.':
+   result.status===401?'Sign in to this private Site with ChatGPT, then reload.':
+   isRefresh?'Couldn’t load the shared ledger. Try refreshing the balance.':'Couldn’t verify that this was saved. Refresh the balance before retrying.';
+ }catch{if(epoch===pilotEpoch){pilotNeedsRefresh=true;pilotMessage=isRefresh?'Couldn’t load the shared ledger. Try refreshing the balance.':'Couldn’t verify that this was saved. Refresh the balance before retrying.';}}
+ finally{if(epoch===pilotEpoch){
+  pilotPending=false;pilotRender();
+  if(!isRefresh)root.querySelector('#pilot-status')?.focus({preventScroll:true});
+ }}
+}
+function pilotPage(){
+ pilotEpoch++;pilotView=null;pilotMessage='';pilotPending=false;pilotNeedsRefresh=false;
+ queueMicrotask(()=>{if(location.hash==='#dashboard/pilot')pilotAction('refresh');});
+ return deskHeading('Shared checkout test','One paid visit. One stamp.','Test a saved balance across devices without sending anything to a customer.',deskLink('Back to rehearsal','rehearsal',true))+'<div id="pilot-panel"></div>';
+}
+
+function deskVisitChart(d){
+ const week=[];
+ for(let i=6;i>=0;i--){
+  const t=new Date(deskDay()+'T12:00:00Z');t.setUTCDate(t.getUTCDate()-i);
+  week.push({day:t.toISOString().slice(0,10),short:new Intl.DateTimeFormat('en-IE',{weekday:'short',timeZone:'UTC'}).format(t),count:0});
+ }
+ d.events.filter(e=>e.type==='stamp'&&!e.void).forEach(e=>{const x=week.find(r=>r.day===deskDay(e.time));if(x)x.count++;});
+ const max=Math.max(1,...week.map(x=>x.count));
+ return '<ol class="desk-visit-chart" aria-label="Confirmed paid visits each day">'+week.map(x=>'<li aria-label="'+esc(x.short)+': '+x.count+' paid visits"><strong>'+x.count+'</strong><div><i style="--level:'+Math.round(x.count/max*100)+'%"></i></div><small>'+esc(x.short)+'</small></li>').join('')+'</ol>';
+}
+function deskNumbers(d){
+ const m=deskMetric(d),rate=m.members?Math.round(m.repeats/m.members*100):null;
+ return deskHeading('Practice data','Numbers','Confirmed visits and repeat customers. No revenue projections.')+deskMetrics(d)+
+ '<div class="desk-columns number-bento"><article class="desk-panel"><h2>Paid visits by day</h2>'+deskVisitChart(d)+'</article><article class="desk-panel repeat-spot"><h2>Who came back?</h2><strong>'+(rate===null?'—':rate+'%')+'</strong><p>'+m.repeats+' of '+m.members+' saved cards have at least two confirmed visits. This doesn’t tell us what caused the return.</p><div class="desk-bar" role="presentation"><i style="width:'+(rate||0)+'%"></i></div></article></div><article class="desk-panel"><h2>Activity log</h2>'+deskActivity(d,12)+'</article>';
+}
+function deskShop(d,p){
+ const c=d.config||{};
+ return deskHeading('Practice workspace','Shop settings','Change this browser’s practice shop. Nothing is connected to real staff or customers.')+
+ '<div class="desk-columns"><form class="desk-panel" id="desk-shop-form"><h2>Shop details</h2><label>Shop name<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label>Town or neighbourhood<input name="location" maxlength="45" value="'+esc(p.location)+'"></label><label>Country or region<select name="region">'+Object.entries(deskRegions).map(([v,info])=>'<option value="'+v+'" '+(info===deskRegion()?'selected':'')+'>'+info[0]+'</option>').join('')+'</select></label><p class="desk-quiet">Currency: '+deskRegion()[1]+' · Time zone: '+deskRegion()[2]+'</p><button class="desk-btn" type="submit">Save shop details</button></form><article class="desk-panel"><h2>Counter &amp; access</h2><dl class="desk-pairs"><div><dt>Counter device</dt><dd>Test the staff flow in this browser.</dd></div><div><dt>Staff &amp; locations</dt><dd>One practice workspace. No invites, multi-shop access or GPS yet.</dd></div><div><dt>Plan</dt><dd>Private demo. No subscriptions or charges.</dd></div><div><dt>Data</dt><dd>Only fictional members and practice actions in this browser.</dd></div></dl><div class="desk-actions">'+deskLink('Try counter mode','counter',true)+deskLink('View the counter poster','poster',true)+'</div></article></div>'+
+ '<form class="desk-panel" id="desk-options-form"><span class="desk-eyebrow">Planning only</span><h2>Reviews &amp; referrals</h2><p>Save what you would try in a pilot. These preferences don’t trigger anything.</p><div class="desk-columns"><label>Offer an optional review after this many paid visits<input name="reviewAfter" type="number" min="1" max="30" value="'+(Number.isInteger(c.reviewAfter)&&c.reviewAfter>=1&&c.reviewAfter<=30?c.reviewAfter:3)+'"></label><label>Referral bonus after a friend’s verified first purchase<select name="bonus"><option value="0" '+(!c.bonus?'selected':'')+'>No bonus</option><option value="1" '+(c.bonus===1?'selected':'')+'>One stamp each</option></select></label></div><p>Ask for honest reviews without rewarding or filtering them.</p><button class="desk-btn" type="submit">Save pilot preferences</button></form>';
+}
+function deskPoster(d,p){return deskHeading('COUNTER KIT','Join sign','Preview a counter sign. Its QR opens a private practice page, not live customer signup.',deskLink('Back to card','card',true))+
+ '<div class="desk-columns"><article class="desk-panel"><h2>Put it by the till.</h2><p>A future live poster would open your customer join page.</p><div class="desk-filter" aria-label="Poster format">'+[['a4','A4'],['a5','A5'],['tent','Table tent']].map(([k,v])=>'<button type="button" data-poster-format="'+k+'" aria-pressed="'+(k===deskPosterFormat)+'">'+v+'</button>').join('')+'</div><div class="desk-filter" aria-label="Poster theme">'+[['brand','Arcade'],['paper','Paper']].map(([k,v])=>'<button type="button" data-poster-style="'+k+'" aria-pressed="'+(k===deskPosterStyle)+'">'+v+'</button>').join('')+'</div><div class="desk-actions">'+deskButton('Print sample','print',{alt:true})+deskLink('Test the join flow','counter')+'</div></article><article class="desk-poster" data-size="'+deskPosterFormat+'" data-style="'+deskPosterStyle+'"><span>HuhPerks counter print</span><h2>'+esc(p.name)+'</h2>'+(deskPosterStyle==='brand'?shopArcadeArt(p):'')+deskQr(true)+'<strong>OPEN THE PRIVATE JOIN DEMO</strong><p>'+esc(p.reward)+' after '+p.count+' stamps</p></article></div>';}
+const sameHuhPerksWordmark=(href)=>'<a class="word desk-wordmark" href="'+href+'" aria-label="HuhPerks home">Huh<span>Perks</span><i>✦</i></a>';
+function drawDemoLogin(){
+ const p=deskProgram();
+ root.innerHTML='<section class="arcade-signin"><header>'+sameHuhPerksWordmark('#home')+'<a href="#home" class="desk-sign-back">Back to HuhPerks</a></header><div class="arcade-signin-layout"><div class="arcade-signin-copy"><h1 tabindex="-1">Back to the till.</h1><p>Open your private demo or make a sample card first.</p><div class="desk-actions"><a class="desk-btn" href="#dashboard/today">Open demo workspace</a><a class="desk-btn desk-btn-alt" href="#maker">Make a demo card</a></div><p class="arcade-signin-note">No sign-in, email or password is collected in this preview.</p></div><div class="arcade-signin-art"><span>HuhPerks counter print</span>'+shopArcadeArt(p)+'<div class="arcade-checks" aria-hidden="true"></div></div></div></section>';
+ root.querySelector('h1')?.focus({preventScroll:true});
+}
+function deskNavLinks(tabs,tab,compact=false){
+ return tabs.map(([key,name,ic])=>'<a href="'+deskHref(key)+'" '+(tab===key?'aria-current="page"':'')+'><span class="desk-nav-icon" aria-hidden="true">'+ic+'</span><span>'+(compact&&key==='card'?'Card':name)+'</span></a>').join('');
+}
+function drawDesk(focus=false){
+ const route=(location.hash.split('/')[1]||'today'),d=getDesk(),p=deskProgram(),pages={program:programmePage,today:deskToday,counter:deskCounter,customers:deskCustomers,customer:deskCustomer,messages:deskMessages,card:deskCard,numbers:deskNumbers,shop:deskShop,poster:deskPoster,rehearsal:deskRehearsal,pilot:pilotPage};
+ const tab=deskHas(pages,route)?route:'today';
+ const quick=deskTabs.filter(t=>['today','counter','customers','card'].includes(t[0]));
+ const more=deskTabs.filter(t=>['messages','numbers','shop'].includes(t[0]));
+ const navTab=tab==='customer'?'customers':['poster','program'].includes(tab)?'card':['rehearsal','pilot'].includes(tab)?'counter':tab;
+ const shopName=esc(p.name);
+ root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'?' studio-editorial-page':'')+'"><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></div><div class="arcade-deck-meta"><span class="dark-practice-label">Practice mode</span>'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
+
+ if(tab==='today')runQrSpray();
+ if(tab==='card'){
+  updateStudioPreview();
+  if(location.hash==='#dashboard/card/kinds'){const f=root.querySelector('#desk-card-form');if(f)studioShowPanel(f,'kind',false);}
+ }
+ if(tab==='program'){const f=root.querySelector('#programme-form');if(f)programmePaint(f);}
+ if(focus)root.querySelector('h1')?.focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+ const menu=root.querySelector('.dark-more[open]');
+ if(menu&&(!menu.contains(e.target)||e.target.closest('a')))menu.open=false;
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const menu=root.querySelector('.dark-more[open]');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}}});
+function deskTransition(d,p,type,options={}){
+ const id=d.id,m=d.members[id],t=d.open,c=t?.id===id?t:null;
+ let feedback=''; 
+ if(type==='join'&&!m){d.members[id]={balance:0,visits:0,cycle:1,redeemed:false};deskEvent(d,'join',id);feedback='Sample card saved. No stamp added.';}
+ if(type==='checkout'&&m&&!m.redeemed&&m.balance<p.count&&t?.status!=='ready'){d.open={id,serial:d.sequence++,status:'ready'};feedback='Checkout is open. Confirm after payment.';}
+ if(type==='cancel'&&t?.status==='ready'){d.open=null;feedback='Checkout cancelled. No stamp was added.';}
+ const quantity=options.quantity??1;
+ if(type==='stamp'&&m&&c?.status==='ready'&&!m.redeemed&&[1,2,3].includes(quantity)&&m.balance+quantity<=p.count){c.status='stamped';m.balance+=quantity;m.visits++;deskEvent(d,'stamp',id,{serial:c.serial,cycle:m.cycle,quantity,balanceAfter:m.balance,goal:p.count,cents:options.cents??null,currency:options.currency??null});feedback=m.balance===p.count?'Stamp'+(quantity===1?'':'s')+' added. A reward is ready.':(quantity===1?'One stamp':quantity+' stamps')+' added for checkout #'+c.serial+'.';}
+ if(type==='undo'&&m&&!m.redeemed){const e=d.events.find(e=>e.type==='stamp'&&e.id===id&&!e.void&&e.cycle===m.cycle);if(e){e.void=true;m.balance=Math.max(0,m.balance-(e.quantity||1));m.visits=Math.max(0,m.visits-1);if(c&&c.serial===e.serial)c.status='void';deskEvent(d,'void',id,{serial:e.serial});feedback='Last stamp voided and recorded.';}}
+ if(type==='redeem'&&m&&!m.redeemed&&m.balance>=p.count){m.redeemed=true;deskEvent(d,'redeem',id,{cycle:m.cycle});feedback='Reward redeemed once for this card cycle.';}
+ if(type==='cycle'&&m?.redeemed){m.balance=0;m.redeemed=false;m.cycle++;if(c)d.open=null;deskEvent(d,'cycle',id);feedback='New reward cycle started. Previous visits are retained.';}
+ return feedback;
+}
+function deskMutation(type,b){
+ const feedback=deskTransition(getDesk(),deskProgram(),type);
+ if(!feedback)return;
+ if(type==='stamp'||type==='redeem')burst(b);
+ deskNotice=feedback;putDesk();drawDesk();root.querySelector('.desk-notice')?.setAttribute('tabindex','-1');root.querySelector('.desk-notice')?.focus({preventScroll:true});
+}
+document.addEventListener('click',e=>{
+ const slot=e.target.closest('#studio-frame [data-studio-slot]');
+ if(slot){studioTapSlot(slot);return;}
+ const b=e.target.closest('button');
+ if(!b||!location.hash.startsWith('#dashboard'))return;
+ if(b.dataset.pilot&&location.hash==='#dashboard/pilot'){pilotAction(b.dataset.pilot);return;}
+ if(b.dataset.rehearse&&location.hash==='#dashboard/rehearsal'){changeRehearsal(b.dataset.rehearse);return;}
+ const d=getDesk();
+ if(b.hasAttribute('data-studio-remove-photo')){
+  const f=b.closest('#desk-card-form');
+  if(f){studioPhotoRead++;studioPhotoDraft='';f.elements.designSource.value='gallery';f.querySelector('#studio-photo-upload').value='';f.querySelector('#studio-photo-info').textContent='Photo removed from this draft. Save to keep the change.';updateStudioPreview();}return;
+ }
+ if(b.dataset.openStudioPanel){
+  const f=b.closest('#desk-card-form');if(f)studioShowPanel(f,b.dataset.openStudioPanel);return;
+ }
+ if(b.hasAttribute('data-studio-next')){
+  const f=b.closest('#desk-card-form'), i=f?studioSections.findIndex(x=>x[0]===f.dataset.studioView):-1;
+  if(i>=0&&i<studioSections.length-1)studioShowPanel(f,studioSections[i+1][0]);return;
+ }
+ if(b.dataset.studioStampStep){const f=b.closest('#desk-card-form');if(f)studioStepStamp(f,b.dataset.studioStampStep==='-1'?-1:1);return;}
+ if(b.dataset.studioSymbol){const f=b.closest('#desk-card-form');if(f)studioSelectStamp(f,b.dataset.studioSymbol);return;}
+ if(b.dataset.studioReward||b.dataset.studioBadge||b.dataset.studioArtMode||b.hasAttribute('data-studio-full')||b.id==='studio-remove-logo'){
+  const f=b.closest('#desk-card-form');if(!f)return;
+  if(b.dataset.studioReward){f.elements.reward.value=b.dataset.studioReward;studioSampleBalance=null;}
+  if(b.dataset.studioBadge)f.elements.designBadge.value=b.dataset.studioBadge;
+  if(b.dataset.studioArtMode){if(b.dataset.studioArtMode==='photo'&&f.elements.designMode.value!=='photo')studioLastPattern=f.elements.designMode.value;f.elements.designMode.value=b.dataset.studioArtMode==='photo'?'photo':studioLastPattern;}
+  if(b.hasAttribute('data-studio-full'))studioSampleBalance=studioDraft(deskProgram(),f).count;
+  if(b.id==='studio-remove-logo'){studioLogoRead++;studioLogoDraft='';f.querySelector('#studio-logo-upload').value='';f.querySelector('#studio-logo-info').textContent='Logo removed from this draft.';f.querySelector('#studio-logo-upload').focus();}
+  updateStudioPreview();return;
+ }
+ if(b.dataset.designPalette){
+  const f=b.closest('#desk-card-form'),p=cardPalettes.find(r=>r[0]===b.dataset.designPalette);
+  if(f&&p){
+   f.elements.designBase.value=p[2];f.elements.designLine.value=p[3];f.elements.designFill.value=p[4];
+   f.elements.designLink.checked=false;f.elements.designFillOn.checked=true;updateStudioPreview();
+  }return;
+ }
+ if(b.dataset.designMode){
+  const f=b.closest('#desk-card-form');
+  if(f){f.elements.designMode.value=b.dataset.designMode; updateStudioPreview();}return;
+ }
+ if(b.hasAttribute('data-customer-fixtures')){deskCustomerSamples=!deskCustomerSamples;deskCustomerPage=1;deskFilter='all';deskSearch='';drawDesk(true);root.querySelector('[data-customer-fixtures]')?.focus();return;}
+ if(b.dataset.customerPage){deskCustomerPage+=Number(b.dataset.customerPage);const e=root.querySelector('#desk-members');if(e)e.innerHTML=deskRows(d,deskProgram());(e?.querySelector('[data-customer-page="'+b.dataset.customerPage+'"]:not(:disabled)')||e?.querySelector('[data-customer-page]:not(:disabled)'))?.focus();return;}
+ if(b.hasAttribute('data-spray-replay')){runQrSpray();return;}
+ if(b.dataset.deskAction){if(b.dataset.deskAction==='print')print();else deskMutation(b.dataset.deskAction,b);return;}
+ if(b.dataset.studioJump==='editor'){const f=root.querySelector('#desk-card-form');if(f)studioShowPanel(f,'overview');return;}
+ if(b.dataset.studioJump){const to=root.querySelector(b.dataset.studioJump==='editor'?'#desk-card-form h2':'#studio-frame');to?.scrollIntoView({block:'start'});to?.focus({preventScroll:true});return;}
+ if(b.dataset.studioColor){const f=b.closest('#desk-card-form');if(f){f.elements.color.value=b.dataset.studioColor;updateStudioPreview();}return;}
+ if(b.dataset.cardPreview){deskCardView=b.dataset.cardPreview;updateStudioPreview();return;}
+ for(const [key,assign] of [['posterFormat',v=>deskPosterFormat=v],['posterStyle',v=>deskPosterStyle=v]]){if(b.dataset[key]){const v=b.dataset[key];assign(v);drawDesk();const attr=key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase());root.querySelector('[data-'+attr+'="'+v+'"]')?.focus();return;}}
+ if(b.dataset.deskPerson){if(d.id!==b.dataset.deskPerson&&d.open?.status==='ready'){deskNotice='Finish this checkout or switch back to it before opening another.';}else{deskNotice='';}d.id=b.dataset.deskPerson;putDesk();drawDesk();root.querySelector('[data-desk-person="'+d.id+'"]')?.focus();return;}
+ if(b.dataset.deskOpenPerson){d.id=b.dataset.deskOpenPerson;putDesk();if(location.hash==='#dashboard/counter'){deskNotice='';drawDesk(true);}else location.hash='dashboard/counter';return;}
+ if(b.dataset.deskFilter){deskFilter=b.dataset.deskFilter;deskCustomerPage=1;drawDesk();root.querySelector('[data-desk-filter="'+deskFilter+'"]')?.focus();return;}
+ if(b.dataset.deskMessage){const samples={winback:'Fancy another visit? Your stamp card is ready when you are.',reward:'Your reward is ready. Show your card next time you’re in.',news:'A little something new at the shop. Pop by when it suits you.'};const t=root.querySelector('#desk-message-form textarea');t.value=samples[b.dataset.deskMessage];root.querySelector('#desk-lock-text').textContent=t.value;t.focus();}
+});
+document.addEventListener('input',e=>{const n=e.target;
+ if(n.closest('#desk-card-form')){if(n.id==='studio-count-range')n.form.elements.count.value=n.value;if(n.name==='reward'||n.name==='count'||n.id==='studio-count-range')studioSampleBalance=null;updateStudioPreview();}
+ if(n.id==='desk-search'){deskSearch=n.value;deskCustomerPage=1;const x=root.querySelector('#desk-members');if(x)x.innerHTML=deskRows(getDesk(),deskProgram());}
+ if(n.matches('#desk-message-form textarea'))root.querySelector('#desk-lock-text').textContent=n.value||'Your draft will appear here.';
+});
+document.addEventListener('change',e=>{
+ if(e.target.id==='studio-photo-upload'){
+  const input=e.target,file=input.files[0], msg=root.querySelector('#studio-photo-info'), seq=++studioPhotoRead;
+  if(!file)return;
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5242880){
+   input.value='';msg.textContent='Choose a PNG, JPG or WebP under 5 MB.';return;
+  }
+  const reader=new FileReader(), image=new Image();
+  image.onload=()=>{
+   if(seq!==studioPhotoRead||!input.isConnected)return;
+   const f=input.form, canvas=document.createElement('canvas'), k=Math.min(1,1032/Math.max(image.width,image.height));
+   canvas.width=Math.max(1,Math.round(image.width*k));canvas.height=Math.max(1,Math.round(image.height*k));
+   const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   const payload=canvas.toDataURL('image/webp',.78);
+   if(!cardImageSafe(payload)){msg.textContent='This image is too detailed. Try a smaller picture.';return;}
+   studioPhotoDraft=payload;f.elements.designSource.value='upload';updateStudioPreview();
+   msg.textContent='Photo ready. Save to keep it in this browser.';
+  };
+  image.onerror=()=>{if(seq===studioPhotoRead&&input.isConnected)msg.textContent='This photo couldn’t be opened.';};
+  reader.onload=()=>{if(seq===studioPhotoRead&&input.isConnected)image.src=String(reader.result);};reader.onerror=image.onerror;reader.readAsDataURL(file);return;
+ }
+ if(e.target.id==='studio-logo-upload'){
+  const input=e.target,file=input.files[0],msg=root.querySelector('#studio-logo-info'),seq=++studioLogoRead;
+  if(!file)return;
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1000000){input.value='';msg.textContent='Choose PNG, JPG or WebP under 1 MB.';return;}
+  const reader=new FileReader();reader.onload=()=>{
+   const candidate=new Image();candidate.onload=()=>{if(seq!==studioLogoRead||!input.isConnected)return;studioLogoDraft=String(reader.result);updateStudioPreview();msg.textContent='Logo preview ready. Save to use it in this session.';};
+   candidate.onerror=()=>{if(seq===studioLogoRead&&input.isConnected){input.value='';msg.textContent='This file could not be opened as an image.';}};
+   candidate.src=String(reader.result);
+  };
+  reader.readAsDataURL(file);return;
+ }
+ if(e.target.closest('#desk-card-form'))updateStudioPreview();if(e.target.id!=='desk-customer-sort')return;deskCustomerSort=e.target.value;deskCustomerPage=1;const list=root.querySelector('#desk-members');if(list)list.innerHTML=deskRows(getDesk(),deskProgram());});
+document.addEventListener('reset',e=>{if(e.target.id==='desk-card-form'){studioLogoDraft=null;studioLogoRead++;studioPhotoDraft=null;studioPhotoRead++;requestAnimationFrame(()=>{updateStudioPreview();const msg=root.querySelector('#studio-save-status');if(msg)msg.textContent='Unsaved edits discarded.';});}});
+document.addEventListener('submit',e=>{const f=e.target;
+ if(f.id==='desk-card-form'){
+  e.preventDefault();
+  const invalid=Array.from(f.elements).find(el=>el.willValidate&&!el.validity.valid);
+  if(invalid){studioShowPanel(f,invalid.closest('[data-studio-panel]')?.dataset.studioPanel,false);invalid.reportValidity();return;}
+  const next=studioDraft(deskProgram(),f),where=state.location;
+  if(!state.tpl)selectTemplate(next.t);
+  Object.assign(state,{shop:next.name,reward:next.reward,count:next.count,color:next.color,look:next.look,mark:next.mark,location:where,cardDesign:next.design});logo=next.branding;studioLogoDraft=null;studioLogoRead++;f.querySelector('#studio-logo-upload').value='';f.querySelector('#studio-logo-info').textContent=logo?'Logo saved for this browser session.':'No logo added.';save();
+  studioPhotoDraft=null;studioPhotoRead++;
+  f.querySelector('#studio-photo-upload').value='';
+  f.querySelector('#studio-photo-info').textContent=next.design.upload?'Photo saved to this browser.':'PNG, JPG or WebP up to 5 MB. The photo stays in this browser.';
+
+  for(const [k,v] of Object.entries({designMode:next.design.mode,designBase:next.design.base,designLine:next.design.line,designFill:next.design.fill||next.color,designStrength:next.design.opacity,designShade:next.design.shade,designCrop:next.design.crop,designSource:next.design.own?'upload':'gallery',designPhoto:next.design.photo,designBadge:next.design.badge,name:next.name,reward:next.reward,count:next.count,color:next.color,look:next.look,mark:next.mark})){
+   const el=f.elements.namedItem(k);el.value=v;el.defaultValue=v;
+   if(el.tagName==='SELECT')for(const o of el.options)o.defaultSelected=o.value===v;
+  }
+  for(const [k,v] of Object.entries({designLink:next.design.same,designFillOn:!!next.design.fill,designWatermark:next.design.watermark})){f.elements[k].checked=v;f.elements[k].defaultChecked=v;}
+  updateStudioPreview();const label=root.querySelector('.arcade-deck-shop');if(label){label.textContent=next.name;label.title=next.name;}root.querySelector('#studio-save-status').textContent='Saved for this browser’s practice workspace.';return;
+ }
+if(!['desk-message-form','desk-shop-form','desk-options-form'].includes(f.id))return;e.preventDefault();const fd=new FormData(f), d=getDesk();
+ if(f.id==='desk-message-form'){const message=String(fd.get('text')||'').trim();if(!message)return;d.drafts=[{text:message.slice(0,180),audience:String(fd.get('audience')||'all')}];putDesk();deskNotice='Draft saved in this browser. Nothing was sent.';}
+ else if(f.id==='desk-options-form'){const n=Number(fd.get('reviewAfter'));if(!Number.isInteger(n)||n<1||n>30)return;d.config={...d.config,reviewAfter:n,bonus:Number(fd.get('bonus'))===1?1:0};putDesk();deskNotice='Pilot preferences saved. Nothing was activated.';}
+ else {const name=String(fd.get('name')||'').trim();if(!name)return;state.shop=name.slice(0,45);state.location=String(fd.get('location')||'').trim().slice(0,45);const reg=String(fd.get('region')||'ie');if(deskHas(deskRegions,reg)){d.config={...d.config,region:reg};putDesk();}save();deskNotice='Practice shop details saved.';}
+ drawDesk(true);
+});
