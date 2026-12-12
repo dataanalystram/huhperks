@@ -31,9 +31,11 @@ await call('PUT', `/api/t/${tid}/settings/details`, { value: { address: '12 Mark
 const names = ['Lena', 'Aoife', 'Cian', 'Maya', 'Tom', ''];
 const tok = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
 const members = [];
+const tokens = [];
 for (const [i, n] of names.entries()) {
   const saved = cookie; cookie = '';
-  const j = await call('POST', `/api/public/join/${joinCode}`, { cardToken: tok(), turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: n ? { firstName: n, consent: true, birthdayMonth: 4, birthdayDay: 4 } : {} }, { noCookie: true });
+  const ct = tok(); tokens.push(ct);
+  const j = await call('POST', `/api/public/join/${joinCode}`, { cardToken: ct, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: n ? { firstName: n, consent: true, birthdayMonth: 4, birthdayDay: 4 } : {} }, { noCookie: true });
   cookie = saved;
   const m = await call('POST', `/api/t/${tid}/lookup`, { code: j.card.memberCode });
   members.push(m.member);
@@ -51,7 +53,7 @@ const routes = [
   ['programs', '/app/programs'], ['reward', '/app/reward'], ['join-page', '/app/join-page'], ['poster', '/app/poster'],
   ['shop', '/app/shop'], ['settings', '/app/settings'], ['feedback', '/app/feedback'], ['station', '/app/station'], ['friends', '/app/friends'],
   ['team', '/app/team'], ['locations', '/app/locations'], ['account', '/app/account'], ['billing', '/app/billing'],
-  ['join-public', `/j/${joinCode}`], ['wizard-kind', '/create/kind'], ['wizard-place', '/create/place'], ['landing', '/'],
+  ['join-public', `/j/${joinCode}`], ['card-public', `/card#${tokens[0]}`], ['privacy', '/privacy'], ['credits', '/credits'], ['wizard-kind', '/create/kind'], ['wizard-place', '/create/place'], ['landing', '/'],
 ].filter(([n]) => !only || only.includes(n));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium', args: ['--no-proxy-server'] });
 for (const w of [1280, 390]) {
