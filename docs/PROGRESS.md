@@ -1,21 +1,53 @@
 # v2 rebuild (branch build/v2-arcade) — checklist
 
-Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signed-in app, card studio, wizard and customer pages follow the reference product's layout and UX in a neutral, token-driven HuhPerks theme (`src/web/app/theme.css`). Schema first, then tab by tab, each finished and tested before the next.
+Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signed-in app, card studio, wizard and customer pages follow the reference product's layout and UX in a neutral, token-driven HuhPerks theme (`src/web/app/theme.css`). Schema first, then tab by tab, each finished and tested before the next. Draft PR `build/v2-arcade` → `build/v1` (never merged by the agent).
 
-- [x] Data model v2: `migrations/0002_v2_modules.sql`, `docs/data-model-v2.md`, zod schemas `src/shared/schemas/*`, tests (unit 16, integration 5)
+- [x] Data model v2: `migrations/0002_v2_modules.sql`, `docs/data-model-v2.md`, zod schemas `src/shared/schemas/*`, tests (unit 16, integration 6)
 - [x] v2 API (`src/worker/routes/v2.ts` + merchant.ts changes) + OpenAPI + 14 integration tests
-- [x] App shell: neutral theme tokens, top nav Today/Customers/Messages/Card/Shop + "Stamp a card", phone bottom nav with Stamp button
-- [x] Today (`/app`) — e2e `e2e/v2.spec.ts` "Today"
-- [x] Stamp a card (`/app/stamp`) — find, +1/+2/+3, regular banner, cooldown "Stamp again", reward / spin, undo — e2e "Stamp" ×2
-- [x] Customers list + detail — e2e "Customers"
-- [x] Messages (drafts only; sending off until Wallet live mode) — e2e "Messages"
-- [x] Card hub + designer (8 kinds, all parts) + What they earn + When it is full + Join page + Posters — e2e: one per kind (8) + parts + sub-pages
-- [x] Numbers — e2e "Numbers"
-- [x] Shop hub + Shop details, Reviews, Counter tablet, Bring a friend, Team, Locations, Account, Plan — e2e "Shop hub and every sub-page"
-- [ ] Public join / card pages in the shop's design
-- [ ] Signed-out onboarding wizard (12 steps per kind)
-- [ ] Arcade landing (prototype port)
-- [ ] Tests, sloplint, screenshots, staging redeploy, live security suite
+- [x] App shell: neutral theme tokens, top nav Today/Customers/Messages/Card/Shop + "Stamp a card", phone bottom nav with Stamp button, one global skip link (e2e)
+- [x] Today, Stamp a card, Customers, Messages (drafts only), Card hub + designer (8 kinds), Numbers, Shop hub + sub-pages — e2e in `e2e/v2.spec.ts`
+- [x] Public join / card pages in the shop's design (`1dada52`, `1b8ecac`)
+- [x] Signed-out onboarding wizard (`/create/<step>`, per-kind steps) (`ebb8ccd`)
+- [x] Arcade landing (prototype port) (`1b8ecac`)
+- [x] sloplint 0 FAIL (`075c43c`), screenshots (`d3bcd4c`), staging migrated + redeployed, staging smoke + live security suite (`cffc7b3`)
+- [ ] Physical Android / live Google Wallet acceptance — blocked on issuer credentials (O1); everything Wallet-side is the **mock** adapter
+- [ ] Ram's review of the draft PR and the open decisions in `docs/OPEN-ISSUES.md` (V-section)
+
+## v2 per-screen status (12 Dec 2026)
+Legend: **Done** = built, wired to the API, covered by e2e on desktop + Pixel 7 + iPhone 14 (Chromium viewports); **Partial** = works but has a listed gap; **Mock** = depends on a simulated provider. Screenshots: `test-results/shots-v2/{1280,390}-<name>.png`.
+
+| Screen | Route | Status | e2e | Notes |
+|---|---|---|---|---|
+| Landing (arcade) | `/` | Done | flow: CTA, keyboard skip link | Cards on the page are illustrations |
+| Onboarding wizard | `/create/<step>` | Done | v2: Stamps, Spin, Points, Coupon end to end + sign-up | Default 4-hour stamp cooldown (V2); custom join link text not supported (V7) |
+| Sign in / sign up | `/signin` | Done | flow, edges | Native email+password; Clerk adapter off |
+| Today | `/app` | Done | v2 "Today", skip link | |
+| Stamp a card | `/app/stamp` | Done (stamps) | v2 "Stamp" ×2 | Counter flows for non-stamp kinds not built (V8) |
+| Customers list + detail | `/app/customers[/id]` | Done | v2 "Customers" | Export = "Download the list" |
+| Messages | `/app/campaigns` | Partial | v2 "Messages" | Drafts + automations only; sending is off until Wallet live mode |
+| Card hub | `/app/card` | Done | v2 sub-pages | |
+| Card designer (8 kinds) | `/app/card/design?part=` | Done | v2 one per kind + parts | Own photo upload "coming soon" (V6); prepaid needs legal check (V5) |
+| What they earn / When it is full | `/app/reward`, `/app/programs` | Done | v2 sub-pages | |
+| Join page settings | `/app/join-page` | Partial | v2 sub-pages | Custom join link text not supported (V7) |
+| Posters + story image | `/app/poster` | Done | v2 sub-pages | |
+| Numbers | `/app/numbers` | Done | v2 "Numbers" | Money figures are estimates from paid visits |
+| Shop hub, Shop details, Reviews | `/app/shop`, `/app/settings`, `/app/feedback` | Done | v2 "Shop hub" | |
+| Counter tablet | `/app/station` | Partial | v2 "Shop hub" | Self-stamp mode partial (V9) |
+| Bring a friend | `/app/friends` | Partial | v2 "Shop hub" | Invites partial (V9) |
+| Team | `/app/team` | Partial | v2 "Shop hub" | Manager role is UI only, not in DB (V4) |
+| Locations, Account, Plan | `/app/locations`, `/app/account`, `/app/billing` | Done | v2 "Shop hub" | Plan = free pilot, no billing |
+| Public join page | `/j/<code>` | Done | v2 "Public join page", flow | Details without consent → 400 (V3) |
+| Public card page | `/card#<token>` | Mock | flow | "Save to simulated wallet (test)"; Google Wallet button only in live mode |
+| Privacy, Credits | `/privacy`, `/credits` | Done | flow | Privacy text is a draft pending legal review (O2) |
+| Audit view, JSON export, wallet-failure simulation | — | Missing in v2 UI | API + v1 tests only | V1 |
+
+## v2 verification (12 Dec 2026, 06:00–07:00 GMT)
+- typecheck clean; Vitest **153/153** (55 unit + 98 D1 integration, 15 files).
+- Playwright (local `wrangler dev` :8788): desktop **29 passed**; Pixel 7 **27 passed, 2 skipped**; iPhone 14 viewport **27 passed, 2 skipped** (skips = desktop-only keyboard checks). Pixel 7 / iPhone 14 ran on the build before the duplicate app skip link was removed (no visual or phone-path change); desktop re-ran after it.
+- sloplint (hallmark, render tier, 13 URLs: landing, join, card, invite, 9 app routes): **0 FAIL, 17 REFLEX, 19 WARN** (was 2 FAIL: "STAMPS" 2.59:1 on the customer card; 158 words on one landing screen).
+- Screenshots: 34 routes × 1280/390 in `test-results/shots-v2/`.
+- Staging: `0002_v2_modules.sql` applied to `huhperks-staging` only (backup taken before); 19/19 new tables and 7 mirror triggers present. Deployed with `wrangler.embedded.jsonc` → version **`fb79d550-1ecb-4417-a799-122269063ebd`**; Worker upload 5041.82 KiB / **gzip 1902.91 KiB** (Free limit 3 MB; the Static Assets config would be 81 KiB gzip). Staging smoke `scripts/staging-smoke-v2.mjs` **13/13** (landing, `/app` sign-in, v2 API on migrated D1, phone join page with the real Turnstile test widget, card page). Live security suite **16/16**.
+- Not touched: production D1, production Worker, DNS, `perks.huhbyteai.com`.
 
 Reused from the ChatGPT prototype (`chatgpt/` on main @ 8713086): stamp symbol paths (`app.js stampSymbols`), background line art (`card-design.js cardPatternPaths`), WCAG ink pick (`cardTextInk` = `inkOn`), 6 of the 20 card background WebPs (Ram's own art), kind list / coverflow interaction model (`card-kind.js`), money-in-cents rule (`program-rules.js`).
 
