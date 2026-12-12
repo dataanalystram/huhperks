@@ -1,7 +1,7 @@
 /**
  * Messages: lock-screen composer (audience, message, offer, schedule) with a live preview, automatic
- * messages (slipping away, birthday, limits) and saved drafts. Nothing is sent in v2: push messages
- * arrive with Wallet live mode, and the page says so.
+ * messages (slipping away, birthday, limits) and saved messages. Send = Google Wallet addMessage (everyone: on the
+ * card class; a segment: on each saved pass). In mock mode it goes to the simulated wallet and the page says so.
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
@@ -23,12 +23,14 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number }[];
+  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number }[];
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number } }>;
   messaging: Settings['messaging'];
-  sending: { live: boolean; note: string };
+  sending: { live: boolean; mode: 'google' | 'mock' | 'off'; savedPasses: number; note: string };
 }
 
+const STATUS_LABEL: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled' };
+interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; queued: number; notify: boolean; failures: string[] }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 function offerLine(o: Offer): string {
   const until = new Date(`${o.lastDay}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
@@ -61,6 +63,28 @@ export function MessagesPage() {
       setLater(null);
       await reload();
     }, 'Saved. Find it under Saved messages.');
+  const sendReport = (r: SendResult) =>
+    r.status === 'scheduled'
+      ? 'Scheduled. It goes out at the time you picked.'
+      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
+  const send = async () => {
+    if (!msg.trim()) return;
+    const when = later ? new Date(later).getTime() : null;
+    const ok = await confirm.ask(
+      when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
+      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You cannot unsend it.',
+      when ? 'Schedule' : 'Send now',
+    );
+    if (!ok) return;
+    await saver.run(async () => {
+      const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns`, { audience: aud, message: msg, offer, sendAt: when, send: true });
+      setMsg('');
+      setOffer(null);
+      setLater(null);
+      await reload();
+      return r;
+    }, (r) => sendReport(r as SendResult));
+  };
   const tomorrow10 = () => {
     const d = new Date(Date.now() + 86400000);
     d.setHours(10, 0, 0, 0);
@@ -121,12 +145,12 @@ export function MessagesPage() {
           </section>
         )}
         <span className="k-actions">
-          <button type="button" className="k-btn k-btn--lime" disabled title={data?.sending.note}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
+          <button type="button" className="k-btn k-btn--lime" disabled={!data?.sending.live || !msg.trim() || saver.busy} onClick={() => void send()}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
           {!offer && <button type="button" className="k-link" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
           <button type="button" className="k-link" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Send it later' : 'Send it now instead'}</button>
           <button type="button" className="k-link" disabled={!msg.trim() || saver.busy} onClick={save}>Save it</button>
         </span>
-        <p className="k-help">{data?.sending.note ?? 'Push messages arrive with Wallet live mode.'}{data && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it would wait until the morning.' : ''}</p>
+        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
         <Status text={saver.status?.text ?? null} error={saver.status?.error} />
       </article>
       <article className="k-tile k-tile--dark k-msg-preview" aria-label="Lock screen preview">
@@ -145,19 +169,29 @@ export function MessagesPage() {
       <article className="k-tile k-msg-sent" aria-labelledby="saved-h">
         <h2 id="saved-h" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Saved messages</h2>
         <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-          {data && data.campaigns.length === 0 && <li className="k-empty">Messages you save show up here. Nothing has been sent yet.</li>}
+          {data && data.campaigns.length === 0 && <li className="k-empty">Messages you save or send show up here.</li>}
           {data?.campaigns.map((c) => (
             <li key={c.id} className="k-rowitem" style={{ cursor: 'default' }}>
               <span className="k-grow">
                 <strong>{c.message}</strong>
-                <span className="k-muted">Draft · {AUD_LABEL[c.audience]}{c.sendAt ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · saved {ago(c.updatedAt)}</span>
+                <span className="k-muted">{STATUS_LABEL[c.status] ?? c.status} · {AUD_LABEL[c.audience]}{c.sendAt && c.status !== 'sent' ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · {c.sentAt ? `sent ${ago(c.sentAt)}` : `saved ${ago(c.updatedAt)}`}</span>
               </span>
-              <span className="k-badge">0 got it</span>
-              <button type="button" className="k-link k-link--danger" onClick={async () => {
+              <span className="k-badge">{c.delivered} got it</span>
+              {c.status === 'draft' && data.sending.live && (
+                <button type="button" className="k-link" disabled={saver.busy} onClick={async () => {
+                  if (!(await confirm.ask('Send this message now?', data.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;
+                  await saver.run(async () => {
+                    const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns/${c.id}/send`);
+                    await reload();
+                    return r;
+                  }, (r) => sendReport(r as SendResult));
+                }}>Send</button>
+              )}
+              {c.status === 'draft' && <button type="button" className="k-link k-link--danger" onClick={async () => {
                 if (!(await confirm.ask('Delete this draft?', 'The saved message goes. Nothing was sent.', 'Delete draft'))) return;
                 await api('POST', `/api/t/${tid}/campaigns/${c.id}/delete`);
                 await reload();
-              }}>Delete</button>
+              }}>Delete</button>}
             </li>
           ))}
         </ul>

@@ -10,11 +10,22 @@ import { id as newId } from '../lib/crypto';
 import { requireRole } from '../http/session';
 import { readJson, str } from '../http/security';
 import { audit } from '../services/ledger';
+import { walletProvider } from '../wallet';
+import { sendCampaign } from '../services/wallet-messages';
+import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
+export { REGULAR_AFTER };
 import { AUDIENCES, AUTOMATION_DEFAULTS, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraft, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
-export const REGULAR_AFTER = 4; // a regular = came for the fourth time
 const actor = (c: Context<AppEnv>) => c.get('actor');
+async function sendNowOrSchedule(c: Context<AppEnv>, campaignId: string) {
+  const provider = walletProvider(c.env);
+  if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not set up on this server, so messages cannot be sent yet. Your message is saved as a draft.');
+  const a = actor(c);
+  const report = await sendCampaign(c.env.DB, provider, c.env.APP_ORIGIN, a.tenantId, campaignId);
+  await audit(c.env.DB, { tenantId: a.tenantId, actorUserId: a.userId, actorRole: 'owner', action: report.status === 'scheduled' ? 'campaign.scheduled' : 'campaign.sent', subjectType: 'campaign', subjectId: campaignId });
+  return report;
+}
 const zodFail = (errors: { field: string; message: string }[]) => new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', errors);
 
 /** Start of today in Europe/Dublin, as epoch ms. */
@@ -44,31 +55,6 @@ async function loadAutomations(db: D1Database, tenantId: string) {
   for (const r of rows.results) if (out[r.kind]) out[r.kind] = { enabled: !!r.enabled, config: JSON.parse(r.config_json) };
   return out;
 }
-
-/** SQL condition per audience segment (members m joined to customers cu; :now and :dayStart bound in order). */
-function audienceSql(a: Audience): { where: string; binds: (now: number, dayStart: number) => unknown[] } {
-  const ago = (d: number) => ({ where: `(m.last_visit_at IS NULL OR m.last_visit_at < ?)`, binds: (now: number) => [now - d * DAY] });
-  switch (a) {
-    case 'everyone': return { where: '1=1', binds: () => [] };
-    case 'new': return { where: `m.visit_count <= 1`, binds: () => [] };
-    case 'regulars': return { where: `m.visit_count >= ${REGULAR_AFTER}`, binds: () => [] };
-    case 'close_to_reward': return { where: `m.stamps < pr.stamps_required AND m.stamps >= pr.stamps_required - 2`, binds: () => [] };
-    case 'one_away': return { where: `m.stamps = pr.stamps_required - 1`, binds: () => [] };
-    case 'reward_waiting': return { where: `m.stamps >= pr.stamps_required`, binds: () => [] };
-    case 'slipping_away': return { where: `m.visit_count >= 2 AND m.last_visit_at < ? AND m.last_visit_at >= ?`, binds: (now) => [now - 21 * DAY, now - 60 * DAY] };
-    case 'no_visit_14': return ago(14);
-    case 'no_visit_30': return ago(30);
-    case 'no_visit_60': return ago(60);
-    case 'no_visit_90': return ago(90);
-    case 'birthday_month': return { where: `cu.birthday_month = ?`, binds: (now) => [Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', month: 'numeric' }).format(new Date(now)))] };
-  }
-}
-
-const MEMBER_FROM = `FROM members m
-  JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
-  JOIN program_revisions pr ON pr.id = p.current_revision_id
-  LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
-  WHERE m.tenant_id = ? AND m.status = 'active'`;
 
 async function audienceCounts(db: D1Database, tenantId: string) {
   const now = Date.now();
@@ -264,17 +250,35 @@ export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ Messages (drafts only; nothing is sent in v2)
   .get('/campaigns', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
-    const rows = await c.env.DB.prepare(`SELECT id, status, audience, message, offer_json, send_at, repeat_rule, created_at, updated_at FROM campaigns WHERE tenant_id = ? ORDER BY updated_at DESC LIMIT 50`).bind(t).all<Record<string, any>>();
+    const rows = await c.env.DB.prepare(
+      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
+              (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered
+       FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC LIMIT 50`,
+    ).bind(t).all<Record<string, any>>();
+    const provider = walletProvider(c.env);
+    const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered })),
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
-      sending: { live: false, note: 'Push messages arrive with Wallet live mode. Drafts are saved; nothing is sent yet.' },
+      sending: provider
+        ? {
+            live: true,
+            mode: provider.mode,
+            savedPasses: saved,
+            note: provider.mode === 'google'
+              ? 'Messages go to the cards saved in Google Wallet. Google shows at most 3 lock-screen alerts per card a day; after that, or in your quiet hours, the message is added to the card without an alert.'
+              : 'Test mode: messages go to the simulated wallet only. Nothing reaches a phone.',
+          }
+        : { live: false, mode: 'off', savedPasses: 0, note: 'Wallet is not set up on this server, so messages cannot be sent yet. Drafts are saved.' },
     });
   })
   .post('/campaigns', requireRole('owner'), async (c) => {
-    const p = campaignDraft.safeParse(await readJson(c.req.raw));
+    const raw = await readJson(c.req.raw);
+    const sendNow = raw.send === true;
+    delete raw.send;
+    const p = campaignDraft.safeParse(raw);
     if (!p.success) throw zodFail(p.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
     const t = actor(c).tenantId;
     const id = newId('cmp');
@@ -283,7 +287,13 @@ export const v2Routes = new Hono<AppEnv>()
       `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.repeatRule, actor(c).userId, now, now).run();
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: 'owner', action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
-    return c.json({ id, status: 'draft' }, 201);
+    if (!sendNow) return c.json({ id, status: 'draft' }, 201);
+    const report = await sendNowOrSchedule(c, id);
+    return c.json({ id, ...report }, 201);
+  })
+  .post('/campaigns/:id/send', requireRole('owner'), async (c) => {
+    const report = await sendNowOrSchedule(c, c.req.param('id'));
+    return c.json({ id: c.req.param('id'), ...report });
   })
   .post('/campaigns/:id/delete', requireRole('owner'), async (c) => {
     const r = await c.env.DB.prepare(`DELETE FROM campaigns WHERE id = ? AND tenant_id = ? AND status = 'draft'`).bind(c.req.param('id'), actor(c).tenantId).run();

@@ -417,7 +417,16 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-scanbig { min-height: 260px; justify-content: space-between; width: 100%; }
 .k-scanbig--compact { min-height: 0; flex-direction: row; align-items: center; gap: 14px; padding: 14px 18px; }
 .k-scanbig--compact .k-scanicon { width: 44px; height: 44px; border-radius: 12px; }
-.k-scanner video { width: 100%; max-height: 320px; border-radius: var(--k-radius-md); object-fit: cover; outline: 4px solid var(--k-lime); outline-offset: -4px; }
+.k-scanner-idle { display: contents; }
+.k-scanner-idle .k-scanvideo { display: none; }
+.k-scanvideo { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 360px; background: #000; border-radius: var(--k-radius-md); object-fit: cover; outline: 4px solid var(--k-lime); outline-offset: -4px; }
+.k-scanvideo[hidden] { display: none; }
+.k-scantools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.k-btn--ghostdark { background: var(--k-dark-2); color: #fff; border: 1px solid rgba(255, 255, 255, 0.24); }
+.k-btn--ghostdark[aria-pressed='true'] { background: var(--k-lime); color: var(--k-dark); }
+.k-scanproblem { background: #fff; color: #111; align-items: center; flex-wrap: wrap; }
+.k-scan-type { align-self: flex-start; min-height: 44px; }
+.k-link--light { color: #fff; align-self: flex-start; min-height: 44px; }
 .k-chosen-head { display: flex; align-items: flex-start; gap: 8px; }
 .k-chosen-head .k-grow { flex: 1; min-width: 0; }
 .k-minicard { border-radius: var(--k-radius-md); background: var(--pass-bg); color: var(--pass-ink); padding: 16px; display: flex; flex-direction: column; gap: 12px; }

@@ -222,12 +222,12 @@ export function useApi<T>(path: string | null, deps: unknown[] = []) {
 export function useSaver() {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
-  const run = useCallback(async (fn: () => Promise<unknown>, ok: string) => {
+  const run = useCallback(async (fn: () => Promise<unknown>, ok: string | ((result: unknown) => string)) => {
     setBusy(true);
     setStatus(null);
     try {
-      await fn();
-      setStatus({ text: ok });
+      const result = await fn();
+      setStatus({ text: typeof ok === 'function' ? ok(result) : ok });
       return true;
     } catch (e) {
       const f = e as ApiFailure;

@@ -62,7 +62,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(join.json.card.wallet.mode).toBe('google');
 
     let classBody: any, objectBody: any;
-    google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(404, {});
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(404, {});
     google.intercept({ path: '/walletobjects/v1/loyaltyClass', method: 'POST', body: (b) => ((classBody = JSON.parse(b)), true) }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(404, {});
     google.intercept({ path: '/walletobjects/v1/loyaltyObject', method: 'POST', body: (b) => ((objectBody = JSON.parse(b)), true) }).reply(200, {});
@@ -73,7 +73,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const { payload } = decodeJwt(jwt);
     expect(payload).toMatchObject({ iss: 'huhperks-test@example.iam.gserviceaccount.com', aud: 'google', typ: 'savetowallet', origins: [ORIGIN] });
     const objId = (payload.payload as any).loyaltyObjects[0].id;
-    expect(objId).toMatch(/^3388000000022222222\.hp-loc-mbr_/);
+    expect(objId).toMatch(new RegExp(`^3388000000022222222\\.huhperks_${tid}_mbr_`));
     expect(classBody).toMatchObject({ countryCode: 'IE', reviewStatus: 'UNDER_REVIEW' });
     expect(objectBody).toMatchObject({ id: objId, state: 'ACTIVE', loyaltyPoints: { balance: { string: '0/8' } } });
 
@@ -105,7 +105,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
     const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
-    google.intercept({ path: /\/loyaltyClass\//, method: 'PUT' }).reply(200, {});
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
     await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const lookup = await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode });
@@ -123,4 +123,34 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(p.json.done).toBe(1);
     expect((await call('POST', '/api/public/card', { cardToken: t })).json.card.wallet.syncPending).toBe(false);
   });
+
+  it('Messages: "everyone" = addMessage on the class (TEXT_AND_NOTIFY); a shop edit PATCHes the class', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'g3@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const shop = await call('POST', '/api/shops', { program: TEMPLATES.barber.defaults }, { 'idempotency-key': 'google-shop-0003' });
+    const tid = shop.json.tenantId;
+    await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } });
+    const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const t = cardToken();
+    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
+    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const classId = `3388000000022222222.huhperks_${tid}_${st.json.program.id}`;
+    let added: any;
+    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`, method: 'GET' }).reply(200, { id: classId, messages: [] });
+    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}/addMessage`, method: 'POST', body: (b) => ((added = JSON.parse(b)), true) }).reply(200, {});
+    const sent = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Open late Friday.', send: true });
+    expect(sent.status).toBe(201);
+    expect(sent.json).toMatchObject({ status: 'sent', classMessages: 1, reachedPasses: 1, notify: true });
+    expect(added.message).toMatchObject({ id: sent.json.id, body: 'Open late Friday.', messageType: 'TEXT_AND_NOTIFY' });
+    // Shop details change -> class PATCH carrying the new hours (after the response, via waitUntil)
+    let patched: any;
+    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`, method: 'PATCH', body: (b) => ((patched = JSON.parse(b)), true) }).reply(200, {});
+    await call('PUT', `/api/t/${tid}/settings/details`, { value: { hours: 'Tue to Sat, 9 to 6' } });
+    expect(patched.textModulesData.find((x: any) => x.id === 'hours').body).toBe('Tue to Sat, 9 to 6');
+    expect(patched.messages).toBeUndefined();
+  });
 });
+
