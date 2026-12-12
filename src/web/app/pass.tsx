@@ -6,7 +6,8 @@
 import type { ReactNode } from 'react';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
-import { inkOn, photoHeroPath, photoUrl } from '../../shared/schemas/design';
+import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schemas/design';
+import { patternSvg } from '../../shared/patterns';
 import { passModel } from '../../shared/card-model';
 import { useQr } from '../components/cards';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
@@ -38,33 +39,25 @@ export function Glyph({ s, size }: { s: keyof typeof SYMBOLS; size?: number }) {
   );
 }
 
-function patternPaths(mode: CardDesign['pattern']): ReactNode {
-  const list = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
-  switch (mode) {
-    case 'rings': return list(19, (i) => <ellipse key={i} cx="437" cy="107" rx={13 + i * 19} ry={11 + i * 16} />);
-    case 'contours': return list(15, (i) => { const y = 12 * i - 65; return <path key={i} d={`M-16 ${y} C70 ${y + 70} 128 ${y - 28} 239 ${y + 35} S411 ${y + 112} 503 ${y + 21}`} />; });
-    case 'pinstripe': return list(32, (i) => <path key={i} d={`M${i * 25 - 260} 188 l215 -200`} />);
-    case 'grid': return [...list(19, (i) => <path key={`v${i}`} d={`M${i * 27} 0 v185`} />), ...list(9, (i) => <path key={`h${i}`} d={`M0 ${i * 24} H480`} />)];
-    case 'halftone': return <g fill="currentColor" stroke="none">{list(14, (j) => list(42, (i) => <circle key={`${i}-${j}`} cx={i * 12} cy={j * 15} r={Math.round((0.5 + 3 * (i / 41) ** 1.7) * 10) / 10} />))}</g>;
-    default: return null;
-  }
-}
-
 export function CardArt({ design, tall }: { design: CardDesign; tall?: boolean }) {
   if (design.background === 'photo') {
+    const pos = design.photoCrop <= 0 ? 'left center' : design.photoCrop >= 100 ? 'right center' : 'center';
     return (
       <span className="k-pass-art" aria-hidden="true">
-        <img src={photoUrl(design.photo)} alt="" loading="lazy" style={{ opacity: 0.85 }} />
+        <img src={photoUrl(design.photo)} alt="" loading="lazy" style={{ objectPosition: pos }} />
+        <i className="k-pass-tint" style={{ background: design.cardColor, opacity: design.photoShade / 100 }} />
       </span>
     );
   }
   const ink = inkOn(design.cardColor);
+  const pat = patternById(design.pattern);
+  const line = pat.fixed?.line ?? (design.lineSame || !design.lineColor ? design.stampColor : design.lineColor);
   return (
     <span className="k-pass-art" aria-hidden="true">
       <svg viewBox={tall ? '0 0 480 700' : '0 0 480 185'} preserveAspectRatio="xMidYMid slice">
-        <g fill="none" stroke={design.stampColor} color={design.stampColor} strokeWidth="1.25" opacity={design.pattern === 'plain' ? 0 : 0.32}>
-          {patternPaths(design.pattern)}
-        </g>
+        {pat.fixed && <rect width="480" height={tall ? 700 : 185} fill={pat.fixed.base} />}
+        {/* patternSvg builds markup from constants only (src/shared/patterns.ts) */}
+        <g fill="none" stroke={line} color={line} strokeWidth="1.25" opacity={design.lineOpacity / 100} dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator) }} />
         {design.watermark && (
           <g transform="translate(300 40) scale(7)" fill="none" stroke={ink} strokeWidth="1.2" opacity="0.07">
             {SYMBOLS[design.symbol]}

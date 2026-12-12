@@ -681,3 +681,20 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 /* v3.2: a logo fills the seal edge to edge */
 .k-seal--logo { background: var(--k-paper); }
 .k-thumb:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* v3.2 photo tint (prototype 'Tint strength') */
+.k-pass-art { position: absolute; }
+.k-pass-tint { position: absolute; inset: 0; pointer-events: none; }
+
+/* v3.2 designer (ported from the prototype): live stamp strip, palettes */
+.k-strip { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--k-radius-sm); aspect-ratio: 480 / 185; display: flex; align-items: center; padding: 0 6%; }
+.k-strip-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 62%; }
+.k-strip-slots i { aspect-ratio: 1; border-radius: 50%; border: 2px dashed; display: grid; place-items: center; }
+.k-strip-slots i[data-on='true'] { border-style: solid; }
+.k-strip-slots svg { width: 60%; height: 60%; }
+.k-palettes { display: flex; flex-wrap: wrap; gap: 8px; }
+.k-palette-dots { display: inline-flex; margin-right: 6px; }
+.k-palette-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--k-line); margin-left: -4px; }
+.k-palette-dots i:first-child { margin-left: 0; }
+.k-thumb-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.k-colorwell { width: 56px; height: 40px; border: 1px solid var(--k-line-strong); border-radius: 10px; padding: 2px; background: none; }
