@@ -59,3 +59,53 @@ test('Stamp: cooldown asks "Stamp again"', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Stamp again' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Cian got a stamp.' })).toBeVisible();
 });
+
+test('Customers: counts, filters in the URL, search, detail with stamps and delete', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 4 }, { name: 'Tom', visits: 1 }, { name: 'Maya', visits: 0 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/customers');
+  await expect(page.getByRole('heading', { name: '3 customers' })).toBeVisible();
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /Regulars/ }).click();
+  await expect(page).toHaveURL(/status=regular/);
+  await expect(page.getByRole('link', { name: /Lena/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Tom/ })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: /Everyone/ }).click();
+  await page.getByLabel('Find a customer by name or card number').fill('zzz');
+  await expect(page.getByText('No one by that name.')).toBeVisible();
+  await page.getByLabel('Find a customer by name or card number').fill('Tom');
+  await page.getByRole('link', { name: /Tom/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
+  await page.getByRole('button', { name: 'Give 2 stamps' }).click();
+  await expect(page.getByRole('group', { name: 'Their card' })).toContainText('3/8');
+  await expect(page.getByText('Got 2 stamps at once')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete this card' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete this card' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete the card' }).click();
+  await expect(page).toHaveURL(/\/app\/customers$/);
+  await expect(page.getByRole('heading', { name: '2 customers' })).toBeVisible();
+});
+
+test('Messages: audience counts, template, offer, schedule, save draft, automations; send stays off', async ({ page, context }) => {
+  const s = await seedShop({ customers: [{ name: 'Lena', visits: 1 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/campaigns');
+  await expect(page.getByRole('button', { name: 'Send to 1 person' })).toBeDisabled();
+  await page.getByRole('group', { name: 'Who gets it' }).getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('group', { name: 'Who gets it' }).getByRole('button', { name: /Birthday this month/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Rainy day' }).click();
+  await expect(page.getByLabel('Lock screen preview')).toContainText('Grey out there?');
+  await page.getByRole('button', { name: 'Add an offer' }).click();
+  await expect(page.getByLabel('Lock screen preview')).toContainText('20% off');
+  await page.getByRole('button', { name: 'Send it later' }).click();
+  await expect(page.getByRole('button', { name: 'Send it then' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Save it' }).click();
+  await expect(page.getByText('Saved. Find it under Saved messages.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saved messages' }).locator('..')).toContainText('Grey out there?');
+  await page.getByRole('switch', { name: 'Write to people on their birthday' }).click();
+  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
+  await expect(page.locator('.k-msg-auto .k-tile--mint').getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
+});

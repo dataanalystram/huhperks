@@ -55,11 +55,11 @@ export function Coin({ symbol, className = 'k-coin' }: { symbol?: ReactNode; cla
 }
 
 // ------------------------------------------------------------------ controls
-export function Switch({ checked, onChange, label, sub, id }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; id?: string }) {
+export function Switch({ checked, onChange, label, sub, id, shown }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; id?: string; shown?: string }) {
   return (
     <span className="k-switchrow">
       <span>
-        <strong id={id ? `${id}-l` : undefined}>{label}</strong>
+        <strong id={id ? `${id}-l` : undefined}>{shown ?? label}</strong>
         {sub && <span className="k-help">{sub}</span>}
       </span>
       <button type="button" role="switch" aria-checked={checked} aria-label={label} className="k-switch" onClick={() => onChange(!checked)} />
