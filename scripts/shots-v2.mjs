@@ -18,7 +18,7 @@ async function call(method, path, body, extra = {}) {
   if (!r.ok && !extra.allow) throw new Error(`${method} ${path} ${r.status} ${t.slice(0, 200)}`);
   return j;
 }
-const rnd = () => Math.random().toString(36).slice(2, 8);
+const rnd = () => crypto.randomUUID().replace(/-/g, '').slice(0, 6);
 const idem = () => ({ 'idempotency-key': `k-${rnd()}${rnd()}` });
 const email = `owner.${rnd()}@example.test`;
 await call('POST', '/api/auth/signup', { email, password: 'correct-horse-9', displayName: 'Ram', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });

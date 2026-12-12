@@ -170,13 +170,34 @@ for (const [i, [kind, name]] of KINDS.entries()) {
   });
 }
 
+test('Card designer: the Stamps tile label never overlaps its circles (every viewport)', async ({ page, context }) => {
+  const s = await seedShop({ config: { stamps: 12 } });
+  await signIn(context, s.api);
+  await page.goto('/app/card/design');
+  const tile = page.locator('.k-settile.k-tile--lime').filter({ has: page.locator('.k-pips') }).first();
+  await expect(tile).toBeVisible();
+  // the text itself (a Range), not the element boxes: the number's span is a wide block
+  const textBox = (sel: string) => tile.locator(sel).evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y, width: b.width, height: b.height }; });
+  const [label, pips, value, box] = await Promise.all([textBox('.k-tile-label'), tile.locator('.k-pips').boundingBox(), textBox('.k-value'), tile.boundingBox()]);
+  const hit = (a: any, b: any) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(hit(label, pips), 'label vs circles').toBe(false);
+  expect(hit(value, pips), 'number vs circles').toBe(false);
+  // the circles stay inside the tile
+  expect(pips!.x + pips!.width).toBeLessThanOrEqual(box!.x + box!.width);
+  expect(pips!.y + pips!.height).toBeLessThanOrEqual(box!.y + box!.height);
+});
+
 test('Card designer: stamps parts change the live preview; colours, background, stamp symbol', async ({ page, context }) => {
   const s = await seedShop();
   await signIn(context, s.api);
   await page.goto('/app/card/design?part=stamps');
   await expect(page.getByRole('heading', { name: 'How many stamps fill the card?' })).toBeVisible();
   await page.getByRole('slider', { name: 'Stamps on a full card' }).fill('10');
+  // Google Wallet layout is the default preview (Android first); the count is the pass's "Stamps" field
+  await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 3\/10/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Apple Wallet' }).click();
   await expect(page.getByRole('img', { name: '3 of 10' })).toBeVisible();
+  await page.getByRole('button', { name: 'Google Wallet' }).click();
   await page.getByRole('button', { name: 'Next: Reward' }).click();
   await expect(page.getByText('The reward for 10 stamps.')).toBeVisible();
   await page.getByRole('button', { name: 'A free pastry' }).click();
@@ -208,13 +229,24 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByText('Saved. Wallet cards update in a minute.')).toBeVisible();
   await page.getByRole('link', { name: /When it is full/ }).click();
   await expect(page).toHaveURL(/\/app\/reward$/);
-  await page.getByRole('button', { name: /Stamp rain/ }).click();
-  await page.getByRole('button', { name: /Add \{name\}/ }).click();
-  await page.getByRole('button', { name: 'Play the moment' }).click();
-  await expect(page.getByRole('dialog', { name: 'Reward moment' })).toContainText('Lena');
-  await page.getByRole('button', { name: 'Not now' }).click();
-  await page.getByRole('button', { name: 'Save reward moment' }).click();
-  await expect(page.getByText('Saved. The next full card plays this moment.')).toBeVisible();
+  // Only what Wallet really does: no effect picker, no moment overlay, no customer "swipe to redeem"
+  await expect(page.getByRole('button', { name: /Confetti|Stamp rain|Fireworks|Play the moment/ })).toHaveCount(0);
+  await expect(page.getByText('The stamp picture changes to the full card.')).toBeVisible();
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await expect(box).toHaveValue("That's your card full. Your reward is waiting at the counter.");
+  await box.fill('Card full! Your free coffee is waiting at the counter, Lena.');
+  await expect(page.getByText(/60\/79 characters — fine; the collapsed alert shows the first 39\./)).toBeVisible();
+  await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 8\/8, reward ready/ })).toBeVisible();
+  await expect(page.getByLabel('Pass details')).toContainText('Card full! Your free coffee is waiting at the counter, Lena.');
+  await page.getByRole('group', { name: 'Show the pass' }).getByRole('button', { name: 'One to go' }).click();
+  await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 7\/8$/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
+  // too long for a Wallet notification -> Save is blocked
+  await page.getByRole('textbox', { name: 'Message' }).fill('x'.repeat(80));
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.goto('/app/join-page');
   await page.getByLabel('Headline').fill('Get our coffee card');
   await page.getByRole('switch', { name: 'Ask for their email' }).click();
@@ -346,3 +378,22 @@ for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['poi
     await expect(page.getByRole('link', { name: `Lumen ${kind}` }).first()).toBeVisible();
   });
 }
+
+test('Google preview uses the real pass pictures: empty, halfway, full (reward ready) for a design with stamp artwork', async ({ page, context }) => {
+  const s = await seedShop({ config: { stamps: 8, reward: 'A free cut' }, design: { cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'rings', symbol: 'scissors' } });
+  await signIn(context, s.api);
+  await page.goto('/app/card/design');
+  const stage = page.getByRole('group', { name: 'Show the card' });
+  const hero = page.locator('.k-gw-hero img');
+  await stage.getByRole('button', { name: 'Empty' }).click();
+  await expect(hero).toHaveAttribute('src', /\/brand\/wallet\/themes\/barber-navy-8-[0-9a-f]{8}\/huhperks-rings-00\.png$/);
+  await stage.getByRole('button', { name: 'Halfway' }).click();
+  await expect(hero).toHaveAttribute('src', /huhperks-rings-04\.png$/);
+  await expect(page.getByRole('figure', { name: /Stamps: 4\/8$/ })).toBeVisible();
+  await stage.getByRole('button', { name: 'Full' }).click();
+  await expect(hero).toHaveAttribute('src', /huhperks-rings-08\.png$/); // static PNG: motion is not confirmed on a device
+  await expect(page.getByRole('figure', { name: /Stamps: 8\/8, reward ready/ })).toContainText('Rewards');
+  await hero.scrollIntoViewIfNeeded();
+  await expect.poll(() => hero.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth === 1032 && img.naturalHeight === 812)).toBe(true);
+  await expect(page.locator('img[src$=".gif"]')).toHaveCount(0);
+});
