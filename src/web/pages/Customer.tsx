@@ -13,6 +13,9 @@ import { StampGlyph, Wordmark } from '../components/brand';
 import { A, navigate, useTitle } from '../lib/router';
 import { api, ApiFailure } from '../lib/api';
 import { useTurnstile } from '../lib/turnstile';
+import '../app/theme.css';
+import { Pass, Seal } from '../app/pass';
+import { inkOn } from '../../shared/schemas/design';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
 const PENDING_KEY = 'huhperks.pendingJoin.v1';
@@ -70,6 +73,7 @@ export function JoinPage({ code }: { code: string }) {
   const [data, setData] = useState<{ accepting: boolean; mode: string; program: PublicProgram; wallet: { mode: string; label: string }; turnstileSiteKey?: string | null } | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
+  const [details, setDetails] = useState({ firstName: '', email: '', birthdayMonth: null as number | null, birthdayDay: null as number | null, consent: false });
   const existing = cards()[code];
   const human = useTurnstile(data && data.accepting && !existing ? data.turnstileSiteKey : null, 'join');
 
@@ -94,7 +98,7 @@ export function JoinPage({ code }: { code: string }) {
     localStorage.setItem(PENDING_KEY, JSON.stringify({ ...pending, [code]: t }));
     try {
       const turnstileToken = await human.getToken();
-      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken });
+      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : {} });
       remember(code, t);
       delete pending[code];
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
@@ -125,43 +129,83 @@ export function JoinPage({ code }: { code: string }) {
       </main>
     );
   }
-  const p = data.program;
+  const p = data.program as PublicProgram & PublicV2;
+  const jp = p.joinPage ?? { headline: 'Get your stamp card', welcome: '', welcomeStamp: true, askBirthday: true, askEmail: false };
+  const design = p.design ?? { cardColor: '#111111', stampColor: p.accent, background: 'pattern', pattern: 'rings', photo: 'topography', watermark: false, stampStyle: 'symbol', symbol: 'cup' };
+  const ink = inkOn(design.cardColor);
+  const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
   return (
-    <main className="hp-customer" style={{ ['--accent' as string]: p.accent }}>
-      <ShopHeader program={p} />
-      {data.mode !== 'live' && <p className="hp-testflag">Test card for rehearsals</p>}
-      <section className="hp-join-offer" aria-label="Reward">
-        <Text as="p" size="xl" weight="semibold">
-          {p.rewardText} after {p.stampsRequired} paid visits.
-        </Text>
-        <WebStampCard program={{ ...p, bookingUrl: null }} stamps={0} logoUrl={p.logoUrl} />
-        <details className="hp-terms">
-          <summary>Reward terms</summary>
-          <p>{p.rewardTerms}</p>
-        </details>
+    <main className="k-public" style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink }}>
+      <section className="k-public-in" aria-labelledby="join-h">
+        <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
+          <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
+          <strong>{p.shopName}</strong>
+          {data.mode !== 'live' && <span className="k-badge" style={{ background: '#fff4d6', color: '#4a3200' }}>Test card</span>}
+        </span>
+        <h1 id="join-h">{jp.headline}</h1>
+        {jp.welcome && <p>{jp.welcome}</p>}
+        {p.kind && Boolean(p.config) && (
+          <span style={{ display: 'grid', placeItems: 'center' }}>
+            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member="You" filled={jp.welcomeStamp ? 1 : 0} hideCode />
+          </span>
+        )}
+        {!data.accepting ? (
+          <p className="k-form">{p.shopName} is not taking new cards right now. Existing cards still work.</p>
+        ) : existing ? (
+          <span className="k-form">
+            <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => navigate(`/card#${existing}`)}>Open my card</button>
+            <span className="k-help">You already joined on this phone.</span>
+          </span>
+        ) : (
+          <form className="k-form" onSubmit={(e) => { e.preventDefault(); void join(); }} aria-label="Get your card">
+            <label className="k-field"><span>First name</span><input className="k-input" id="join-firstName" autoComplete="given-name" placeholder="Lena" maxLength={40} value={details.firstName} onChange={(e) => setDetails({ ...details, firstName: e.target.value })} /><small className="k-help">Optional. Staff see it when they stamp your card.</small></label>
+            {jp.askEmail && <label className="k-field"><span>Email <small className="k-help">Optional</small></span><input className="k-input" type="email" autoComplete="email" placeholder="you@email.com" maxLength={120} value={details.email} onChange={(e) => setDetails({ ...details, email: e.target.value })} /></label>}
+            {jp.askBirthday && (
+              <fieldset className="k-field" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="k-label">Birthday <small className="k-help">Optional, for a birthday stamp</small></legend>
+                <span className="k-grid2" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                  <select className="k-select" id="join-birthday" aria-label="Birthday, month" value={details.birthdayMonth ?? ''} onChange={(e) => setDetails({ ...details, birthdayMonth: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">Month</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+                  </select>
+                  <select className="k-select" aria-label="Birthday, day" value={details.birthdayDay ?? ''} onChange={(e) => setDetails({ ...details, birthdayDay: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">Day</option>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                  </select>
+                </span>
+              </fieldset>
+            )}
+            <label className="k-check-row">
+              <input type="checkbox" id="join-consent" checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} />
+              <span>{p.shopName} may keep these details and my visits to run my card. I can delete it any time. <A href="/privacy">Privacy</A></span>
+            </label>
+            <div ref={human.ref} className="hp-humancheck" />
+            <button type="submit" className="k-btn k-btn--lime k-btn--block" disabled={busy || (needsConsent && !details.consent)}>Get my card</button>
+            {needsConsent && !details.consent && <small className="k-help">Tick the box to keep your name or birthday, or leave them empty.</small>}
+            <small className="k-help">Then add it to your phone&apos;s Wallet. No app needed.</small>
+          </form>
+        )}
+        {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
+        {(p.visit?.hours || p.visit?.address) && (
+          <section aria-labelledby="visit-h">
+            <h2 id="visit-h" style={{ fontSize: '0.9rem', letterSpacing: '0.1em' }}>VISIT US</h2>
+            <dl className="k-dl" style={{ color: 'inherit' }}>
+              {p.visit.hours && <><dt style={{ color: 'inherit', opacity: 0.75 }}>Opening hours</dt><dd>{p.visit.hours}</dd></>}
+              {p.visit.address && <><dt style={{ color: 'inherit', opacity: 0.75 }}>Address</dt><dd><a href={`https://www.google.com/maps/search/${encodeURIComponent(p.visit.address)}`} target="_blank" rel="noreferrer">{p.visit.address}</a></dd></>}
+            </dl>
+          </section>
+        )}
+        <p className="k-foot">Stamp card by HuhPerks · <A href="/privacy">Privacy</A></p>
       </section>
-      {!data.accepting ? (
-        <Banner status="info" title="Not taking new cards right now" description={`${p.shopName} has paused new sign-ups. Existing cards still work.`} />
-      ) : existing ? (
-        <>
-          <Button label="Open my card" variant="primary" size="lg" width="100%" onClick={() => navigate(`/card#${existing}`)} />
-          <Text size="sm" color="secondary">
-            You already joined on this device.
-          </Text>
-        </>
-      ) : (
-        <>
-          <div ref={human.ref} className="hp-humancheck" />
-          <Button label={`Get my ${p.shopName} card`} variant="primary" size="lg" width="100%" isLoading={busy} onClick={() => void join()} />
-          <Text size="sm" color="secondary">
-            No password, email, phone number or payment. Your card is linked to this phone{data.wallet.mode === 'google' ? ' and your Google Wallet' : ''}.
-          </Text>
-        </>
-      )}
-      {error && <Banner status="error" title="That didn't work" description={error.message} />}
-      <PoweredBy />
     </main>
   );
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+interface PublicV2 {
+  kind?: import('../../shared/schemas/programs').ProgramKind;
+  config?: unknown;
+  design?: { cardColor: string; stampColor: string; [k: string]: unknown } | null;
+  joinPage?: { headline: string; welcome: string; welcomeStamp: boolean; askBirthday: boolean; askEmail: boolean };
+  visit?: { hours: string; address: string; instagram: string };
 }
 
 interface CardResp {
