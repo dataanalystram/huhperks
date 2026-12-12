@@ -15,11 +15,15 @@ import { statusCopy, validateProgram } from '../../shared/program';
 import { cardView } from '../../shared/rules';
 import { recordVisit, redeemReward, reverseRedemption, reverseVisit, audit, type MemberState } from '../services/ledger';
 import {
-  createTenantWithOwner, deleteMember, getProgramForTenant, getRevision, memberByCode, publishChecks, revisionToInput, saveRevision, setStatus,
+  createTenantWithOwner, deleteMember, getProgramForTenant, getRevision, memberByCode, publishChecks, revisionToInput, revisionV2, saveRevision, setStatus,
+  type RevisionV2,
 } from '../services/programs';
+import { PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
+import { parseDesign } from '../../shared/schemas/design';
+import type { ProgramInput } from '../../shared/program';
 import { processOutbox, requeueDead } from '../services/outbox';
 import { storeLogo, MAX_LOGO_BYTES } from '../services/assets';
-import { walletProvider } from '../wallet';
+import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
 
@@ -37,14 +41,14 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
   const provider = walletProvider(c.env);
   const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google'`).bind(p.id).first<{ verified_at: number | null }>();
   const loc = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM locations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ n: number }>();
-  const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: c.env.WALLET_MODE, issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
+  const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: walletModeOf(c.env), issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
   return {
     id: p.id,
     status: p.status,
-    statusText: statusCopy(p.status, c.env.WALLET_MODE),
+    statusText: statusCopy(p.status, walletModeOf(c.env)),
     joinUrl: `${c.env.APP_ORIGIN}/j/${p.join_code}`,
     joinCode: p.join_code,
-    revision: rev ? { id: rev.id, number: rev.revision, ...revisionToInput(rev), logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id } : null,
+    revision: rev ? { id: rev.id, number: rev.revision, ...revisionToInput(rev), ...revisionV2(rev), logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id } : null,
     checks: { test: publishChecks({ ...base, target: 'test' }), live: publishChecks({ ...base, target: 'live' }) },
     wallet: { mode: provider?.mode ?? 'off', label: provider?.label ?? 'Wallet not configured' },
   };
@@ -92,8 +96,11 @@ export const shopRoutes = new Hono<AppEnv>()
   /** Sign-in-on-save: the first save of a draft creates the shop, its first location and program. */
   .post('/', requireUser, idempotent(), async (c) => {
     const u = c.get('user')!;
-    const b = await readJson(c.req.raw);
-    const v = validateProgram(b.program);
+    const b = await readJson(c.req.raw, 32_768);
+    const v2 = b.v2 === undefined ? null : parseV2(b.v2);
+    const raw = { ...(b.program as Record<string, unknown>) };
+    if (v2) applyV2ToInput(raw, v2);
+    const v = validateProgram(raw);
     if (!v.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', v.errors);
     const existing = await myShops(c.env.DB, u.id);
     if (existing.some((s) => s.role === 'owner')) throw new ApiError(409, 'CONFLICT', 'You already own a shop. Edit it from your dashboard.');
@@ -102,7 +109,7 @@ export const shopRoutes = new Hono<AppEnv>()
       tenantName: v.value.shopName,
       locationName: typeof b.locationName === 'string' && b.locationName.trim() ? str(b.locationName, 'locationName', { max: 60 }) : 'Main shop',
     });
-    await saveRevision(c.env.DB, { tenantId, userId: u.id, input: v.value });
+    await saveRevision(c.env.DB, { tenantId, userId: u.id, input: v.value, v2 });
     return c.json({ tenantId, locationId, program: await programState(c, tenantId) }, 201);
   });
 
@@ -114,11 +121,14 @@ export const tenantRoutes = new Hono<AppEnv>()
     return c.json({ program: p, role: actor(c).role });
   })
   .put('/program', requireRole('owner'), idempotent({ required: false }), async (c) => {
-    const b = await readJson(c.req.raw);
-    const v = validateProgram(b.program);
+    const b = await readJson(c.req.raw, 32_768);
+    const v2 = b.v2 === undefined ? null : parseV2(b.v2);
+    const raw = { ...(b.program as Record<string, unknown>) };
+    if (v2) applyV2ToInput(raw, v2);
+    const v = validateProgram(raw);
     if (!v.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', v.errors);
     const logo = b.logoAssetId === null ? null : typeof b.logoAssetId === 'string' ? b.logoAssetId : (await currentLogo(c));
-    await saveRevision(c.env.DB, { tenantId: actor(c).tenantId, userId: actor(c).userId, input: v.value, logoAssetId: logo });
+    await saveRevision(c.env.DB, { tenantId: actor(c).tenantId, userId: actor(c).userId, input: v.value, logoAssetId: logo, v2 });
     return c.json({ program: await programState(c, actor(c).tenantId) });
   })
   .post('/program/logo', requireRole('owner'), async (c) => {
@@ -134,7 +144,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (target !== 'test' && target !== 'live' && target !== 'paused') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be test, live or paused');
     const st = await programState(c, actor(c).tenantId);
     if (!st) throw notFound('Program not found');
-    if (target === 'live' && c.env.WALLET_MODE === 'google') {
+    if (target === 'live' && walletModeOf(c.env) === 'google') {
       // Verify the issuer for real before allowing live (no issuer settings are changed).
       const provider = walletProvider(c.env);
       const ok = provider ? await provider.verifyIssuer() : null;
@@ -142,7 +152,7 @@ export const tenantRoutes = new Hono<AppEnv>()
         await c.env.DB.prepare(
           `INSERT INTO wallet_classes (program_id, provider, tenant_id, class_id, revision_id, verified_at) VALUES (?, 'google', ?, ?, '', ?)
            ON CONFLICT(program_id, provider) DO UPDATE SET verified_at = excluded.verified_at`,
-        ).bind(st.id, actor(c).tenantId, provider!.classId(st.id), Date.now()).run();
+        ).bind(st.id, actor(c).tenantId, provider!.classId(actor(c).tenantId, st.id), Date.now()).run();
       }
     }
     const fresh = (await programState(c, actor(c).tenantId))!;
@@ -214,14 +224,39 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (!m) throw notFound('No card with that code at this shop');
     const required = await requiredFor(c.env.DB, actor(c).tenantId, m.program_id);
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
-    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null } });
+    const cu = await c.env.DB.prepare(`SELECT cu.first_name, m.visit_count FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, actor(c).tenantId).first<{ first_name: string | null; visit_count: number }>();
+    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0 } });
   })
   .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const checkoutRef = str(b.checkoutRef, 'checkoutRef', { max: 64, pattern: REF_RE });
     const locationId = await resolveLocation(c, b.locationId);
-    const r = await recordVisit(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, checkoutRef, staffUserId: actor(c).userId, actorRole: actor(c).role });
+    const asked = b.quantity === undefined ? 1 : b.quantity;
+    if (asked !== 1 && asked !== 2 && asked !== 3) throw new ApiError(400, 'VALIDATION_FAILED', 'quantity must be 1, 2 or 3', [{ field: 'quantity', message: '1, 2 or 3' }]);
+    const rules = await earnFor(c.env.DB, actor(c).tenantId, memberId);
+    // Cooldown: a second stamp inside the wait window needs an explicit "Stamp again" from someone allowed to.
+    const replay = await c.env.DB.prepare(`SELECT 1 FROM visits WHERE tenant_id = ? AND location_id = ? AND checkout_ref = ?`).bind(actor(c).tenantId, locationId, checkoutRef).first();
+    let reason: 'double_day' | 'override_cooldown' | null = null;
+    if (!replay && rules && rules.cooldownHours > 0) {
+      const last = await c.env.DB.prepare(`SELECT created_at FROM visits WHERE tenant_id = ? AND member_id = ? AND status = 'recorded' ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, memberId).first<{ created_at: number }>();
+      if (last && Date.now() - last.created_at < rules.cooldownHours * 3600_000) {
+        const mayOverride = actor(c).role === 'owner' || rules.restampBy === 'anyone';
+        if (b.stampAgain !== true || !mayOverride) {
+          throw new ApiError(409, 'COOLDOWN', mayOverride ? 'Stamped recently. Confirm to stamp again.' : 'Stamped recently. Ask the owner to stamp it again.', [
+            { field: 'lastStampAt', message: String(last.created_at) },
+            { field: 'cooldownHours', message: String(rules.cooldownHours) },
+            { field: 'mayOverride', message: String(mayOverride) },
+          ]);
+        }
+        reason = 'override_cooldown';
+      }
+    }
+    const dublinDay = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Dublin' })).getDay();
+    const doubled = Boolean(rules?.doubleDays.includes(dublinDay));
+    if (doubled) reason = reason ?? 'double_day';
+    const quantity = asked * (doubled ? 2 : 1);
+    const r = await recordVisit(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, checkoutRef, staffUserId: actor(c).userId, actorRole: actor(c).role, quantity, reason });
     const t = b.timing as { msScanToConfirm?: unknown; method?: unknown } | undefined;
     if (!r.duplicate && t && Number.isInteger(t.msScanToConfirm) && (t.method === 'camera' || t.method === 'manual')) {
       const ms = Math.min(Math.max(Number(t.msScanToConfirm), 0), 600_000);
@@ -230,7 +265,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     }
     kickOutbox(c, memberId);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
-    return c.json({ visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
+    return c.json({ visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/visits/:id/reverse', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
     const b = await readJson(c.req.raw);
@@ -328,7 +363,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
     await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: 'owner', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id') }).then(() => undefined));
+    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {
@@ -342,3 +377,39 @@ async function currentLogo(c: Context<AppEnv>): Promise<string | null> {
   if (!p?.current_revision_id) return null;
   return (await getRevision(c.env.DB, p.current_revision_id))?.logo_asset_id ?? null;
 }
+
+/** Validate the v2 block of a program save: kind + typed config + design. */
+function parseV2(raw: unknown): RevisionV2 {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const kind = r.kind as ProgramKind;
+  if (!PROGRAM_KINDS.includes(kind)) throw new ApiError(400, 'VALIDATION_FAILED', 'Pick a kind of card', [{ field: 'v2.kind', message: 'Unknown kind' }]);
+  const cfg = parseKindConfig(kind, r.config);
+  const des = parseDesign(r.design);
+  const errors = [...(cfg.ok ? [] : cfg.errors), ...(des.ok ? [] : des.errors)];
+  if (errors.length || !cfg.ok || !des.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', errors);
+  const placeType = typeof r.placeType === 'string' && /^[a-z_]{2,20}$/.test(r.placeType) ? r.placeType : null;
+  return { kind, config: cfg.value, design: des.value, placeType };
+}
+
+/** Keep the v1 columns (used by the stamp ledger and Wallet adapter) in step with the v2 config. */
+function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
+  input.stampsRequired = stampsRequiredFor(v2.kind, v2.config);
+  if (v2.kind === 'stamps' || v2.kind === 'spin') input.rewardText = (v2.config as KindConfig['stamps']).reward;
+  if (v2.kind === 'spin') input.rewardText = (v2.config as KindConfig['spin']).line;
+  if (v2.kind === 'coupon') input.rewardText = (v2.config as KindConfig['coupon']).offer;
+  if (typeof input.rewardText === 'string' && input.rewardText.length < 3) input.rewardText = `${input.rewardText}   `.slice(0, 3);
+  if (/^#[0-9a-fA-F]{6}$/.test(v2.design.stampColor)) input.accent = v2.design.stampColor;
+  if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;
+}
+
+async function earnFor(db: D1Database, tenantId: string, memberId: string) {
+  const row = await db.prepare(
+    `SELECT pr.* FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id JOIN program_revisions pr ON pr.id = p.current_revision_id
+     WHERE m.id = ? AND m.tenant_id = ?`,
+  ).bind(memberId, tenantId).first();
+  if (!row) return null;
+  const v = revisionV2(row as never);
+  return v.kind === 'stamps' || v.kind === 'spin' ? (v.config as KindConfig['stamps']).earn : null;
+}
+
+export type { ProgramInput };

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-export const isLocal = () => /^http:\/\/(localhost|127\.0\.0\.1)/.test(process.env.E2E_BASE_URL ?? 'http://localhost:8787');
+export const isLocal = () => /^http:\/\/(localhost|127\.0\.0\.1)/.test(process.env.E2E_BASE_URL ?? 'http://localhost:8788');
 const DIR = '.wrangler/state/v3/d1/miniflare-D1DatabaseObject';
 const PY = [
   'import sqlite3, sys',

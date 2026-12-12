@@ -46,9 +46,13 @@
       "vars": {
         "APP_ENV": "staging",
         "APP_ORIGIN": "https://huhperks-staging.somarajuramprasadie.workers.dev",
-        "WALLET_MODE": "mock",
+        // auto = real Google Wallet when GOOGLE_WALLET_ISSUER_ID / _SA_EMAIL / _SA_KEY secrets are set, simulated otherwise.
+        "WALLET_MODE": "auto",
         "SIGNUP_ENABLED": "true",
         "APPLE_WALLET_ENABLED": "false",
+        // On-device hero ANIMATION test only (GOOGLE-WALLET-SETUP §9): this synthetic shop ("HuhPerks Motion Test")
+        // gets the motion GIF on its FULL card. Ignored in production. Remove the id and redeploy to go back to PNG.
+        "WALLET_HERO_MOTION_TENANTS": "ten_tiDwknjyHlI3yplevHs_bA",
         "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
         "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA"
       },

@@ -18,3 +18,5 @@ Rule for everything below: **inspiration only**. No competitor art, copy, layout
 | Google "Add to Google Wallet" button | Official badge | Used unmodified per Google brand rules (`public/brand/google-wallet/SOURCE.md`) | Google brand guidelines | Yes (asset) |
 
 If any 21st.dev code is later pasted in, add the component URL, author and licence text next to the file and in this table, and list any new dependency in `docs/FREE-PLAN-AND-COSTS.md`/supply-chain review.
+
+**12 Dec 2026:** the 21st.dev BeUI *File Upload* and *Onboarding Form* components are not used (Ram's instruction). Credits for everything that is used: `CREDITS.md` and `/credits` in the app.
