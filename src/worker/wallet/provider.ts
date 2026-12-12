@@ -19,6 +19,8 @@ export interface WalletExtras {
   cardName: string | null;
   cardColor: string;
   stampColor: string;
+  /** v3.2: base colour of the generated stamp hero: the card colour, or a photo background's own tone. */
+  heroColor?: string;
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
   /** Square PNG used when the shop has not uploaded a logo. */

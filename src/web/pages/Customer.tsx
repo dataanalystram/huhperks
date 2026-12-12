@@ -15,7 +15,7 @@ import { api, ApiFailure } from '../lib/api';
 import { useTurnstile } from '../lib/turnstile';
 import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
-import { cardDesign, inkOn } from '../../shared/schemas/design';
+import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
 import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
@@ -155,7 +155,7 @@ export function JoinPage({ code }: { code: string }) {
   const ink = inkOn(design.cardColor);
   const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
   return (
-    <main className="k-public" style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink }}>
+    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
       <section className="k-public-in" aria-labelledby="join-h">
         <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
@@ -382,7 +382,7 @@ export function CardPage({ t }: { t: string }) {
   };
   const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
   return (
-    <main className="k-public" style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink }}>
+    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
       <section className="k-public-in" aria-labelledby="card-h">
         <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />

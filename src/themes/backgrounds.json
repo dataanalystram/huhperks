@@ -1,0 +1,155 @@
+{
+  "$comment": "Designer backgrounds (data table). Patterns are line art drawn in the stamp colour; photos are HuhPerks' own background pack from chatgpt/ on main (scripts/backgrounds.mjs re-encodes each `source` into public/brand/bg/<id>.webp for the card and public/brand/wallet/hero-<id>.jpg for the Google Wallet hero). `tone` is the photo's average colour, used to tint the card page and the app accent around it. Never remove an id a saved card may use.",
+  "patterns": [
+    {
+      "id": "plain",
+      "label": "Plain"
+    },
+    {
+      "id": "rings",
+      "label": "Rings"
+    },
+    {
+      "id": "grid",
+      "label": "Grid"
+    },
+    {
+      "id": "halftone",
+      "label": "Halftone"
+    },
+    {
+      "id": "pinstripe",
+      "label": "Pinstripe"
+    },
+    {
+      "id": "contours",
+      "label": "Contours"
+    }
+  ],
+  "watermark": {
+    "label": "Watermark",
+    "help": "Your stamp, printed large and faint behind the stamps."
+  },
+  "photos": [
+    {
+      "id": "topography",
+      "label": "Blue topography",
+      "source": "chatgpt/dist/assets/card-backgrounds/01.webp",
+      "tone": "#13161A"
+    },
+    {
+      "id": "oxblood-deco",
+      "label": "Oxblood deco",
+      "source": "chatgpt/dist/assets/card-backgrounds/02.webp",
+      "tone": "#270E10"
+    },
+    {
+      "id": "pine-contours",
+      "label": "Pine contours",
+      "source": "chatgpt/dist/assets/card-backgrounds/03.webp",
+      "tone": "#14261D"
+    },
+    {
+      "id": "terrazzo",
+      "label": "Bronze terrazzo",
+      "source": "chatgpt/dist/assets/card-backgrounds/04.webp",
+      "tone": "#2F2A28"
+    },
+    {
+      "id": "plum-jacquard",
+      "label": "Plum jacquard",
+      "source": "chatgpt/dist/assets/card-backgrounds/05.webp",
+      "tone": "#231520"
+    },
+    {
+      "id": "oyster-paper",
+      "label": "Oyster paper",
+      "source": "chatgpt/dist/assets/card-backgrounds/06.webp",
+      "tone": "#DFCDB8"
+    },
+    {
+      "id": "halftone",
+      "label": "Sage halftone",
+      "source": "chatgpt/dist/assets/card-backgrounds/07.webp",
+      "tone": "#9CA084"
+    },
+    {
+      "id": "indigo-weave",
+      "label": "Indigo weave",
+      "source": "chatgpt/dist/assets/card-backgrounds/08.webp",
+      "tone": "#1A2636"
+    },
+    {
+      "id": "brick-blockprint",
+      "label": "Brick blockprint",
+      "source": "chatgpt/dist/assets/card-backgrounds/09.webp",
+      "tone": "#BF5C48"
+    },
+    {
+      "id": "slate-offset",
+      "label": "Slate offset",
+      "source": "chatgpt/dist/assets/card-backgrounds/10.webp",
+      "tone": "#515457"
+    },
+    {
+      "id": "maze",
+      "label": "Cobalt maze",
+      "source": "chatgpt/dist/assets/card-backgrounds/11.webp",
+      "tone": "#01063B"
+    },
+    {
+      "id": "crt",
+      "label": "Jade screen",
+      "source": "chatgpt/dist/assets/card-backgrounds/12.webp",
+      "tone": "#011711"
+    },
+    {
+      "id": "cassis-interference",
+      "label": "Cassis interference",
+      "source": "chatgpt/dist/assets/card-backgrounds/13.webp",
+      "tone": "#2D052B"
+    },
+    {
+      "id": "petrol-carbon",
+      "label": "Petrol carbon",
+      "source": "chatgpt/dist/assets/card-backgrounds/14.webp",
+      "tone": "#051825"
+    },
+    {
+      "id": "espresso-halftone",
+      "label": "Espresso halftone",
+      "source": "chatgpt/dist/assets/card-backgrounds/15.webp",
+      "tone": "#28140C"
+    },
+    {
+      "id": "anodised-midnight",
+      "label": "Anodised midnight",
+      "source": "chatgpt/dist/assets/card-backgrounds/16.webp",
+      "tone": "#192D40"
+    },
+    {
+      "id": "violet-foil",
+      "label": "Violet foil",
+      "source": "chatgpt/dist/assets/card-backgrounds/17.webp",
+      "tone": "#322743"
+    },
+    {
+      "id": "moss-mineral",
+      "label": "Moss mineral",
+      "source": "chatgpt/dist/assets/card-backgrounds/18.webp",
+      "tone": "#333A22"
+    },
+    {
+      "id": "porcelain",
+      "label": "Glazed porcelain",
+      "source": "chatgpt/dist/assets/card-backgrounds/19.webp",
+      "tone": "#C6C3C8"
+    },
+    {
+      "id": "pressed-terracotta",
+      "label": "Pressed terracotta",
+      "source": "chatgpt/dist/assets/card-backgrounds/20.webp",
+      "tone": "#873C20"
+    }
+  ]
+}

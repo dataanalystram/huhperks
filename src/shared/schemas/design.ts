@@ -1,14 +1,21 @@
 /** Card look (program_revisions.design_json). Pattern line art ported from the prototype's card-design.js. */
 import { z } from 'zod';
+import backgroundTable from '../../themes/backgrounds.json';
 
 const hex = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #1B2A41')
   .transform((s) => s.toUpperCase());
 
-export const PATTERNS = ['plain', 'rings', 'grid', 'halftone', 'pinstripe', 'contours'] as const;
-export const PHOTOS = ['topography', 'terrazzo', 'halftone', 'maze', 'crt', 'porcelain'] as const;
-export const PHOTO_LABELS: Record<(typeof PHOTOS)[number], string> = { topography: 'Blue topography', terrazzo: 'Bronze terrazzo', halftone: 'Sage halftone', maze: 'Cobalt maze', crt: 'Jade screen', porcelain: 'Glazed porcelain' };
+// Designer backgrounds are data (src/themes/backgrounds.json): 6 line-art patterns + the HuhPerks photo pack.
+export const BACKGROUNDS = backgroundTable as { patterns: { id: string; label: string }[]; watermark: { label: string; help: string }; photos: { id: string; label: string; tone: string }[] };
+export const PATTERNS = BACKGROUNDS.patterns.map((p) => p.id) as [string, ...string[]];
+export const PATTERN_LABELS: Record<string, string> = Object.fromEntries(BACKGROUNDS.patterns.map((p) => [p.id, p.label]));
+export const PHOTOS = BACKGROUNDS.photos.map((p) => p.id) as [string, ...string[]];
+export const PHOTO_LABELS: Record<string, string> = Object.fromEntries(BACKGROUNDS.photos.map((p) => [p.id, p.label]));
+export const photoTone = (id: string): string | null => BACKGROUNDS.photos.find((p) => p.id === id)?.tone ?? null;
+export const photoUrl = (id: string) => `/brand/bg/${id}.webp`;
+export const photoHeroPath = (id: string) => `/brand/wallet/hero-${id}.jpg`;
 export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt'] as const;
 export type StampSymbol = (typeof STAMP_SYMBOLS)[number];
 

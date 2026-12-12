@@ -6,7 +6,7 @@
 import type { ReactNode } from 'react';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
-import { inkOn } from '../../shared/schemas/design';
+import { inkOn, photoHeroPath, photoUrl } from '../../shared/schemas/design';
 import { passModel } from '../../shared/card-model';
 import { useQr } from '../components/cards';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
@@ -54,7 +54,7 @@ export function CardArt({ design, tall }: { design: CardDesign; tall?: boolean }
   if (design.background === 'photo') {
     return (
       <span className="k-pass-art" aria-hidden="true">
-        <img src={`/brand/bg/${design.photo}.webp`} alt="" loading="lazy" style={{ opacity: 0.85 }} />
+        <img src={photoUrl(design.photo)} alt="" loading="lazy" style={{ opacity: 0.85 }} />
       </span>
     );
   }
@@ -141,7 +141,7 @@ export interface PassProps {
  * (HERO_MOTION_CONFIRMED_ON_DEVICE), and never with prefers-reduced-motion.
  */
 export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null): { png: string; gif: string | null; alt: string } | null {
-  if (design.background === 'photo') return { png: `/brand/wallet/hero-${design.photo}.jpg`, gif: null, alt: '' };
+  if (design.background === 'photo') return { png: photoHeroPath(design.photo), gif: null, alt: '' };
   if (total == null || filled == null) return null;
   const theme = themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total);
   if (!theme) return null;

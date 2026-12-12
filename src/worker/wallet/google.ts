@@ -13,6 +13,8 @@ import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, Wa
 import { signJwtRS256 } from './jwt';
 import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
 import { genSpecFor, genUrl, STAMP_LIKE } from './hero-gen';
+import { cardDesign } from '../../shared/schemas/design';
+const DEFAULT_DESIGN = cardDesign.parse({});
 import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, passFirstName, programTitle, walletBackground } from '../../shared/wallet-rules';
 
 /** Messages kept on a class or object (and referenced by the details template). Oldest are trimmed first. */
@@ -196,8 +198,8 @@ export class GoogleWalletProvider implements WalletProvider {
   genHero(p: ProgramSnapshot, filled: number) {
     // https for Google; plain http only for a localhost dev server (the simulated wallet shows the same picture)
     if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
-    const d = p.wallet ?? { kind: 'stamps', cardColor: '#111111', stampColor: /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : '#B8F000' };
-    const spec = genSpecFor(d, p.stampsRequired, filled);
+    const d = p.wallet ?? { kind: 'stamps', cardColor: DEFAULT_DESIGN.cardColor, stampColor: /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : DEFAULT_DESIGN.stampColor };
+    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor }, p.stampsRequired, filled);
     if (!spec) return null;
     const uri = genUrl(this.cfg.origin, spec);
     const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;
