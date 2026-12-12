@@ -5,7 +5,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 ## Blockers for real use
 | # | Issue | Owner |
 |---|---|---|
-| O1 | Demo issuer live on staging since 12 Dec 2026; first Android save verified (save + class/object render only). Stamp-updates-same-pass, retry and the new template still need a device check (`docs/GOOGLE-WALLET-SETUP.md` §6) | Ram |
+| O1 | Demo issuer live on staging since 12 Dec 2026; Android saves device-verified by Ram for the barber shop and the pet groomer shop (save + class/object render only). Stamp-updates-same-pass, retry and the new template still need a device check (`docs/GOOGLE-WALLET-SETUP.md` §6) | Ram |
 | O2 | Privacy notice inaccuracies P1–P11 and legal review L1–L14 | Ram + lawyer, UI for text |
 | O3 | Retention jobs promised by the notice do not exist (24-month inactivity, audit retention) | UI |
 | O4 | No shop/tenant deletion, no owner account deletion, no password reset | UI + Ram (email processor decision) |
