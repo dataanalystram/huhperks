@@ -77,13 +77,14 @@ export function CardArt({ design, tall }: { design: CardDesign; tall?: boolean }
 
 export function Seal({ design, shopName, logoUrl, size }: { design: CardDesign; shopName: string; logoUrl?: string | null; size?: number }) {
   const st = { width: size, height: size };
-  if (design.stampStyle === 'logo' && logoUrl) return <span className="k-seal" style={st}><img src={logoUrl} alt="" /></span>;
+  // The shop's logo fills the header seal whenever there is one (FV parity); stamps carry it only with "Your logo".
+  if (logoUrl) return <span className="k-seal k-seal--logo" style={st}><img src={logoUrl} alt="" /></span>;
   if (design.stampStyle === 'seal') return <span className="k-seal" style={{ ...st, fontWeight: 900, fontSize: size ? size * 0.42 : 14 }}>{(shopName.trim()[0] ?? 'H').toUpperCase()}</span>;
   return <span className="k-seal" style={st}><Glyph s={design.symbol} /></span>;
 }
 
 function StampFace({ design, shopName, logoUrl }: { design: CardDesign; shopName: string; logoUrl?: string | null }) {
-  if (design.stampStyle === 'logo' && logoUrl) return <img src={logoUrl} alt="" style={{ width: '70%', height: '70%', borderRadius: '50%', objectFit: 'cover' }} />;
+  if (design.stampStyle === 'logo' && logoUrl) return <img src={logoUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />;
   if (design.stampStyle === 'seal') return <span style={{ fontWeight: 900 }}>{(shopName.trim()[0] ?? 'H').toUpperCase()}</span>;
   return <Glyph s={design.symbol} />;
 }

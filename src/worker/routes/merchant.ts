@@ -9,6 +9,7 @@ import { ApiError, notFound } from '../lib/errors';
 import { id as newId, sha256Hex, token } from '../lib/crypto';
 import { requireRole, requireUser } from '../http/session';
 import { settleReferral } from '../services/referrals';
+import { openGift, settleGift, useGift } from '../services/gifts';
 import { idempotent } from '../http/idempotency';
 import { LIMITS, edgeLimit, rateLimit, userKey } from '../http/ratelimit';
 import { REF_RE, readJson, str } from '../http/security';
@@ -243,7 +244,21 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, m.program_id);
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
     const cu = await c.env.DB.prepare(`SELECT cu.first_name, m.visit_count FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, actor(c).tenantId).first<{ first_name: string | null; visit_count: number }>();
-    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0 } });
+    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id) } });
+  })
+  // v3.2 A gift on the way: the gift waiting on a card, and giving it at the counter (once)
+  .get('/members/:id/gift', requireRole('owner', 'staff'), async (c) => {
+    const id = c.req.param('id');
+    if (!/^mbr_[A-Za-z0-9_-]{22}$/.test(id)) throw notFound('Card not found');
+    return c.json({ gift: await openGift(c.env.DB, actor(c).tenantId, id) });
+  })
+  .post('/members/:id/gift/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id');
+    const b = await readJson(c.req.raw);
+    const giftId = str(b.giftId, 'giftId', { max: 64, pattern: /^gft_[A-Za-z0-9_-]{10,40}$/ });
+    if (!(await useGift(c.env.DB, actor(c).tenantId, id, giftId, actor(c).userId))) throw notFound('No gift waiting on this card');
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'gift.given', subjectType: 'member', subjectId: id, detail: { gift: giftId } });
+    return c.json({ ok: true });
   })
   .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
@@ -291,8 +306,10 @@ export const tenantRoutes = new Hono<AppEnv>()
     }
     kickOutbox(c, memberId);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
+    const giftNow = r.duplicate ? null : await settleGift(c.env.DB, actor(c).tenantId, memberId).catch(() => null);
+    const gift = giftNow ?? (await openGift(c.env.DB, actor(c).tenantId, memberId));
     if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(memberId).first()) as typeof r.member;
-    return c.json({ friendBonus: friend, visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
+    return c.json({ friendBonus: friend, gift, giftEarnedNow: Boolean(giftNow), visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/visits/:id/reverse', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
     const b = await readJson(c.req.raw);

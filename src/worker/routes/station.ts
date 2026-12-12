@@ -19,6 +19,7 @@ import { readJson, str } from '../http/security';
 import { recordVisit, audit } from '../services/ledger';
 import { memberByToken } from '../services/programs';
 import { settleReferral } from '../services/referrals';
+import { settleGift } from '../services/gifts';
 import { earnFor, kickOutbox } from './merchant';
 import { cardView } from '../../shared/rules';
 
@@ -128,6 +129,7 @@ export const stationPublicRoutes = new Hono<AppEnv>()
       const f = await settleReferral(c.env.DB, s.tenant_id, card.id).catch(() => ({ rewarded: false, referrerMemberId: undefined }));
       if (f.referrerMemberId) kickOutbox(c, f.referrerMemberId);
       if (f.rewarded) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(card.id).first()) as typeof r.member;
+      await settleGift(c.env.DB, s.tenant_id, card.id).catch(() => null);
     }
     kickOutbox(c, card.id);
     const req = await c.env.DB.prepare(`SELECT pr.stamps_required FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ?`).bind(card.program_id).first<{ stamps_required: number }>();
