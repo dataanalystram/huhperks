@@ -99,9 +99,7 @@ export function SettingsPage() {
       <div className="k-stack-col">
         <article className="k-tile" aria-labelledby="set-title">
           <h2 id="set-title" className="k-tile-label">Your shop</h2>
-          <Field label="Join link" help="This link is made for you and cannot be guessed. Printed posters keep working.">
-            <input className="k-input" readOnly value={program!.joinUrl} />
-          </Field>
+          <JoinLinkField />
           <span className="k-grid2">
             <Field label="Address"><input className="k-input" placeholder="12 Market St" maxLength={160} value={det.address} onChange={(e) => setDet({ ...det, address: e.target.value })} /></Field>
             <Field label="Opening hours"><input className="k-input" placeholder="Tue to Sat, 8 to 6" maxLength={80} value={det.hours} onChange={(e) => setDet({ ...det, hours: e.target.value })} /></Field>
@@ -544,4 +542,27 @@ function timeZones(current: string): string[] {
 }
 function currencyCodes(): string[] {
   return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('currency') : [];
+}
+
+/** v3.2 custom join link: origin/j/ + the shop's own words. Every link used before keeps working. */
+function JoinLinkField() {
+  const { tid, program, setProgram } = useShop();
+  const origin = new URL(program!.joinUrl).origin;
+  const [slug, setSlug] = useState(program!.joinSlug ?? '');
+  const saver = useSaver();
+  const changed = slug.trim() && slug.trim().toLowerCase() !== (program!.joinSlug ?? '');
+  return (
+    <Field label="Join link" help="Old links and printed posters keep working when you change it.">
+      <span className="k-affix"><span>{origin.replace(/^https?:\/\//, '')}/j/</span>
+        <input className="k-input" aria-label="Your join link words" placeholder={program!.joinCode.toLowerCase()} maxLength={30} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))} />
+      </span>
+      <span className="k-actions">
+        <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={!changed || saver.busy} onClick={() => void saver.run(async () => {
+          const r = await api<{ joinUrl: string; slug: string }>('PUT', `/api/t/${tid}/join-link`, { slug: slug.trim() });
+          setProgram({ ...program!, joinUrl: r.joinUrl, joinSlug: r.slug });
+        }, 'Saved. Your new link works now.')}>Save link</button>
+        <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+      </span>
+    </Field>
+  );
 }

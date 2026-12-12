@@ -20,6 +20,7 @@ import { recordVisit, audit } from '../services/ledger';
 import { memberByToken } from '../services/programs';
 import { settleReferral } from '../services/referrals';
 import { settleGift } from '../services/gifts';
+import { joinPath } from '../services/join-links';
 import { earnFor, kickOutbox } from './merchant';
 import { cardView } from '../../shared/rules';
 
@@ -76,9 +77,9 @@ export const stationDeviceRoutes = new Hono<AppEnv>()
     const now = Date.now();
     await c.env.DB.prepare(`UPDATE stations SET last_seen_at = ? WHERE id = ?`).bind(now, s.id).run();
     const p = await c.env.DB.prepare(
-      `SELECT t.name, p.join_code, p.status, pr.stamps_required, pr.reward_text, pr.design_json FROM tenants t JOIN programs p ON p.tenant_id = t.id
+      `SELECT t.name, p.id, p.join_code, p.status, pr.stamps_required, pr.reward_text, pr.design_json FROM tenants t JOIN programs p ON p.tenant_id = t.id
        JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE t.id = ? ORDER BY p.created_at LIMIT 1`,
-    ).bind(s.tenant_id).first<{ name: string; join_code: string; status: string; stamps_required: number; reward_text: string; design_json: string | null }>();
+    ).bind(s.tenant_id).first<{ name: string; id: string; join_code: string; status: string; stamps_required: number; reward_text: string; design_json: string | null }>();
     const code = await stationCode(s.id, s.secret, now);
     return c.json({
       shopName: p?.name ?? '',
@@ -86,7 +87,7 @@ export const stationDeviceRoutes = new Hono<AppEnv>()
       stampUrl: `${c.env.APP_ORIGIN}/s#${code.code}`,
       expiresAt: code.expiresAt,
       windowMs: STATION_WINDOW_MS,
-      joinUrl: p ? `${c.env.APP_ORIGIN}/j/${p.join_code}?src=station` : null,
+      joinUrl: p ? `${c.env.APP_ORIGIN}${await joinPath(c.env.DB, p)}?src=station` : null,
       stampsRequired: p?.stamps_required ?? null,
       rewardText: p?.reward_text ?? null,
       design: p?.design_json ? JSON.parse(p.design_json) : null,
