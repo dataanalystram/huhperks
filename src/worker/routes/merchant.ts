@@ -8,6 +8,7 @@ import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId, sha256Hex, token } from '../lib/crypto';
 import { requireRole, requireUser } from '../http/session';
+import { settleReferral } from '../services/referrals';
 import { idempotent } from '../http/idempotency';
 import { LIMITS, edgeLimit, rateLimit, userKey } from '../http/ratelimit';
 import { REF_RE, readJson, str } from '../http/security';
@@ -279,9 +280,17 @@ export const tenantRoutes = new Hono<AppEnv>()
       await c.env.DB.prepare(`INSERT INTO checkout_timings (id, tenant_id, visit_id, ms_scan_to_confirm, method, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
         .bind(newId('tim'), actor(c).tenantId, r.visit.id, ms, t.method, Date.now()).run();
     }
+    // v3.2 Bring a friend: a referred customer's first stamp gives both cards the extra stamps
+    let friend = false;
+    if (!r.duplicate) {
+      const f = await settleReferral(c.env.DB, actor(c).tenantId, memberId).catch(() => ({ rewarded: false, referrerMemberId: undefined }));
+      friend = f.rewarded;
+      if (f.referrerMemberId) kickOutbox(c, f.referrerMemberId);
+    }
     kickOutbox(c, memberId);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
-    return c.json({ visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
+    if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(memberId).first()) as typeof r.member;
+    return c.json({ friendBonus: friend, visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/visits/:id/reverse', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
     const b = await readJson(c.req.raw);

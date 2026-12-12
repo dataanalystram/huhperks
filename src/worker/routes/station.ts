@@ -18,6 +18,7 @@ import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
 import { readJson, str } from '../http/security';
 import { recordVisit, audit } from '../services/ledger';
 import { memberByToken } from '../services/programs';
+import { settleReferral } from '../services/referrals';
 import { earnFor, kickOutbox } from './merchant';
 import { cardView } from '../../shared/rules';
 
@@ -123,6 +124,11 @@ export const stationPublicRoutes = new Hono<AppEnv>()
     // Same card + same window = the same checkout, so a double scan is one stamp.
     const r = await recordVisit(c.env.DB, { tenantId: s.tenant_id, locationId: s.location_id, memberId: card.id, checkoutRef: `stn-${sid.slice(4, 16)}-${win}-${card.id.slice(4, 16)}`, staffUserId: s.created_by, actorRole: 'staff', quantity: 1 });
     await audit(c.env.DB, { tenantId: s.tenant_id, actorUserId: null, actorRole: 'customer', action: 'station.stamp', subjectType: 'visit', subjectId: r.visit.id, detail: { station: sid } });
+    if (!r.duplicate) {
+      const f = await settleReferral(c.env.DB, s.tenant_id, card.id).catch(() => ({ rewarded: false, referrerMemberId: undefined }));
+      if (f.referrerMemberId) kickOutbox(c, f.referrerMemberId);
+      if (f.rewarded) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(card.id).first()) as typeof r.member;
+    }
     kickOutbox(c, card.id);
     const req = await c.env.DB.prepare(`SELECT pr.stamps_required FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ?`).bind(card.program_id).first<{ stamps_required: number }>();
     return c.json({ ok: true, duplicate: r.duplicate, stamps: r.member.stamps, view: cardView(r.member.stamps, req?.stamps_required ?? 8), memberCode: card.member_code }, r.duplicate ? 200 : 201);

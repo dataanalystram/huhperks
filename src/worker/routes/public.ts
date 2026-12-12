@@ -19,6 +19,7 @@ import { prepareSave } from '../services/wallet-save';
 import { getProgramForTenant, getRevision, revisionV2 } from '../services/programs';
 import { joinDetails } from '../../shared/schemas/settings';
 import { loadSettings } from './v2';
+import { countJoinView, inviteCode, linkReferral, sourceOf } from '../services/referrals';
 import { consentedFirstName, momentFor } from '../services/programs';
 import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
 import { feedbackInput } from '../../shared/schemas/settings';
@@ -65,7 +66,7 @@ async function publicV2(db: D1Database, tenantId: string) {
 }
 
 /** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
-async function cardExtras(db: D1Database, m: CardRow, program: { stampsRequired: number; rewardText: string; config?: unknown; kind?: string }) {
+async function cardExtras(db: D1Database, origin: string, m: CardRow, program: { stampsRequired: number; rewardText: string; config?: unknown; kind?: string }) {
   const [firstName, row, cycle, moment, last, note, rated] = await Promise.all([
     consentedFirstName(db, m.tenant_id, m.id),
     db.prepare(`SELECT visit_count FROM members WHERE id = ?`).bind(m.id).first<{ visit_count: number }>(),
@@ -84,10 +85,18 @@ async function cardExtras(db: D1Database, m: CardRow, program: { stampsRequired:
     const autos = await loadAutomations(db, m.tenant_id);
     if (autos.welcome?.enabled && typeof autos.welcome.config.message === 'string' && autos.welcome.config.message) shopNote = { text: autos.welcome.config.message, at: m.created_at };
   }
+  // v3.2 Bring a friend: the customer's own invite link, only while the shop has it on
+  let invite: { url: string; extraStamps: number } | null = null;
+  const settings = await loadSettings(db, m.tenant_id);
+  if (settings.friends.on) {
+    const cid = await db.prepare(`SELECT m.customer_id, p.join_code FROM members m JOIN programs p ON p.id = m.program_id WHERE m.id = ?`).bind(m.id).first<{ customer_id: string | null; join_code: string }>();
+    if (cid?.customer_id) invite = { url: `${origin}/j/${cid.join_code}?ref=${await inviteCode(db, m.tenant_id, cid.customer_id)}`, extraStamps: settings.friends.extraStamps };
+  }
   return {
     firstName,
     visits,
     level,
+    invite,
     rewardCycle: cycle?.n ?? 0,
     moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem } : null,
     ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,
@@ -106,7 +115,7 @@ async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
       stamps: m.stamps,
       view: cardView(m.stamps, program!.stampsRequired),
       joinedAt: m.created_at,
-      ...(await cardExtras(c.env.DB, m, program!)),
+      ...(await cardExtras(c.env.DB, c.env.APP_ORIGIN, m, program!)),
       wallet: {
         mode: provider?.mode ?? 'off',
         label: provider?.label ?? 'Wallet not available on this server',
@@ -135,6 +144,9 @@ export const publicRoutes = new Hono<AppEnv>()
     if (!row) throw notFound('This join link is not valid.');
     const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, row.tenant_id, row.id);
     if (!program) throw notFound('This join link is not valid.');
+    // v3.2: count the page view by where it came from (?src=poster|website|story|station, ?ref= = a friend)
+    const q = new URL(c.req.url).searchParams;
+    c.executionCtx.waitUntil(countJoinView(c.env.DB, row.tenant_id, q.get('ref') ? 'friend' : sourceOf(q.get('src'))).catch(() => undefined));
     const provider = walletProvider(c.env);
     return c.json({
       accepting: row.status === 'test' || row.status === 'live',
@@ -157,6 +169,14 @@ export const publicRoutes = new Hono<AppEnv>()
       await c.env.DB.prepare(
         `UPDATE customers SET first_name = ?, birthday_month = ?, birthday_day = ?, email = ?, consent_at = ? WHERE id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?) AND tenant_id = ?`,
       ).bind(d.data.firstName || null, d.data.birthdayMonth, d.data.birthdayDay, d.data.email || null, Date.now(), r.memberId, r.tenantId, r.tenantId).run();
+    }
+    if (r.created) {
+      // v3.2: where they came from, and the friend who invited them (Bring a friend)
+      const cust = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ?`).bind(r.memberId).first<{ customer_id: string | null }>();
+      if (cust?.customer_id) {
+        await c.env.DB.prepare(`UPDATE customers SET source = ? WHERE id = ? AND tenant_id = ?`).bind(sourceOf(b.src), cust.customer_id, r.tenantId).run();
+        if (typeof b.ref === 'string') await linkReferral(c.env.DB, r.tenantId, cust.customer_id, b.ref.toUpperCase());
+      }
     }
     const m = (await memberByToken(c.env.DB, b.cardToken as string))!;
     return c.json({ created: r.created, ...(await cardJson(c, m)) }, r.created ? 201 : 200);

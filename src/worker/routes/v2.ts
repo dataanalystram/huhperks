@@ -350,6 +350,26 @@ export const v2Routes = new Hono<AppEnv>()
     if (r.meta.changes === 0) throw notFound('Review not found');
     return c.json({ ok: true });
   })
+  // ------------------------------------------------------------ v3.2: bring a friend + where customers come from
+  .get('/growth', requireRole('owner'), async (c) => {
+    const t = actor(c).tenantId;
+    const since = new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
+    const [views, joins, fr, top] = await Promise.all([
+      c.env.DB.prepare(`SELECT source, SUM(n) AS n FROM join_views WHERE tenant_id = ? AND day >= ? GROUP BY source`).bind(t, since).all<{ source: string; n: number }>(),
+      c.env.DB.prepare(`SELECT source, COUNT(*) AS n FROM customers WHERE tenant_id = ? AND deleted_at IS NULL AND created_at >= ? GROUP BY source`).bind(t, Date.parse(since)).all<{ source: string; n: number }>(),
+      c.env.DB.prepare(`SELECT SUM(status IN ('joined','visited','rewarded')) AS took, SUM(status IN ('visited','rewarded')) AS came FROM referrals WHERE tenant_id = ? AND referred_customer_id IS NOT NULL`).bind(t).first<{ took: number | null; came: number | null }>(),
+      c.env.DB.prepare(`SELECT cu.first_name, COUNT(*) AS n FROM referrals r LEFT JOIN customers cu ON cu.id = r.referrer_customer_id WHERE r.tenant_id = ? AND r.referred_customer_id IS NOT NULL AND r.status IN ('visited','rewarded') GROUP BY r.referrer_customer_id ORDER BY n DESC LIMIT 5`).bind(t).all<{ first_name: string | null; n: number }>(),
+    ]);
+    const label: Record<string, string> = { poster: 'Poster', website: 'Your website', story: 'Instagram story', station: 'Counter tablet', friend: 'A friend', direct: 'Direct link', join: 'Direct link' };
+    const rows = new Map<string, { source: string; label: string; scans: number; joined: number }>();
+    const row = (k: string) => { const key = k === 'join' ? 'direct' : k; if (!rows.has(key)) rows.set(key, { source: key, label: label[key] ?? key, scans: 0, joined: 0 }); return rows.get(key)!; };
+    for (const v of views.results) row(v.source).scans += v.n;
+    for (const j of joins.results) row(j.source).joined += j.n;
+    return c.json({
+      friends: { tookInvite: fr?.took ?? 0, cameIn: fr?.came ?? 0, top: top.results.map((x) => ({ name: x.first_name ?? 'A customer', friends: x.n })) },
+      sources: [...rows.values()].sort((a, b) => b.scans + b.joined - (a.scans + a.joined)),
+    });
+  })
   // ------------------------------------------------------------ team (stamps this month + permissions)
   .get('/team', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
