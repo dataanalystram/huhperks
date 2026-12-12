@@ -10,6 +10,7 @@ import { id as newId, sha256Hex, token } from '../lib/crypto';
 import { requireRole, requireUser } from '../http/session';
 import { settleReferral } from '../services/referrals';
 import { openGift, settleGift, useGift } from '../services/gifts';
+import { currentSlug, joinPath, slugProblem } from '../services/join-links';
 import { idempotent } from '../http/idempotency';
 import { LIMITS, edgeLimit, rateLimit, userKey } from '../http/ratelimit';
 import { REF_RE, readJson, str } from '../http/security';
@@ -60,7 +61,8 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
     id: p.id,
     status: p.status,
     statusText: statusCopy(p.status, walletModeOf(c.env)),
-    joinUrl: `${c.env.APP_ORIGIN}/j/${p.join_code}`,
+    joinUrl: `${c.env.APP_ORIGIN}${await joinPath(c.env.DB, p)}`,
+    joinSlug: await currentSlug(c.env.DB, p.id),
     joinCode: p.join_code,
     revision: rev ? { id: rev.id, number: rev.revision, ...revisionToInput(rev), ...revisionV2(rev), logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id } : null,
     checks: { test: publishChecks({ ...base, target: 'test' }), live: publishChecks({ ...base, target: 'live' }) },
@@ -245,6 +247,22 @@ export const tenantRoutes = new Hono<AppEnv>()
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
     const cu = await c.env.DB.prepare(`SELECT cu.first_name, m.visit_count FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, actor(c).tenantId).first<{ first_name: string | null; visit_count: number }>();
     return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id) } });
+  })
+  // v3.2 custom join link: /j/<slug>; every slug used keeps working
+  .put('/join-link', requireRole('owner'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const b = await readJson(c.req.raw);
+    const slug = typeof b.slug === 'string' ? b.slug.trim().toLowerCase() : '';
+    const bad = slugProblem(slug);
+    if (bad) throw new ApiError(400, 'VALIDATION_FAILED', bad, [{ field: 'slug', message: bad }]);
+    const t = actor(c).tenantId;
+    const p = await c.env.DB.prepare(`SELECT id, join_code FROM programs WHERE tenant_id = ? ORDER BY created_at LIMIT 1`).bind(t).first<{ id: string; join_code: string }>();
+    if (!p) throw notFound('Make your card first');
+    const owner = await c.env.DB.prepare(`SELECT tenant_id FROM join_slugs WHERE slug = ?`).bind(slug).first<{ tenant_id: string }>();
+    if (owner && owner.tenant_id !== t) throw new ApiError(409, 'CONFLICT', 'Another shop has that link. Pick another.');
+    // Re-using one of your own old slugs makes it current again.
+    await c.env.DB.prepare(`INSERT INTO join_slugs (slug, tenant_id, program_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET created_at = excluded.created_at WHERE join_slugs.tenant_id = excluded.tenant_id`).bind(slug, t, p.id, Date.now()).run();
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'join_link.set', subjectType: 'program', subjectId: p.id, detail: { slug } });
+    return c.json({ joinUrl: `${c.env.APP_ORIGIN}/j/${slug}`, slug });
   })
   // v3.2 A gift on the way: the gift waiting on a card, and giving it at the counter (once)
   .get('/members/:id/gift', requireRole('owner', 'staff'), async (c) => {

@@ -35,6 +35,7 @@ export interface ProgramView {
   status: 'draft' | 'test' | 'live' | 'paused';
   statusText: string;
   joinUrl: string;
+  joinSlug?: string | null;
   joinCode: string;
   revision: Revision | null;
   wallet: { mode: string; label: string };

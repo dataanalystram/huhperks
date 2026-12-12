@@ -21,6 +21,7 @@ import { joinDetails } from '../../shared/schemas/settings';
 import { loadSettings } from './v2';
 import { countJoinView, inviteCode, linkReferral, sourceOf } from '../services/referrals';
 import { openGift } from '../services/gifts';
+import { resolveJoinCode } from '../services/join-links';
 import { consentedFirstName, momentFor } from '../services/programs';
 import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
 import { feedbackInput } from '../../shared/schemas/settings';
@@ -140,8 +141,8 @@ async function needCard(db: D1Database, body: Record<string, unknown>) {
 
 export const publicRoutes = new Hono<AppEnv>()
   .get('/join/:code', rateLimit(LIMITS.publicCard), async (c) => {
-    const code = c.req.param('code');
-    if (!JOIN_CODE_RE.test(code)) throw notFound('This join link is not valid.');
+    const code = await resolveJoinCode(c.env.DB, c.req.param('code'));
+    if (!code) throw notFound('This join link is not valid.');
     const row = await c.env.DB.prepare(`SELECT id, tenant_id, status FROM programs WHERE join_code = ?`).bind(code).first<{ id: string; tenant_id: string; status: string }>();
     if (!row) throw notFound('This join link is not valid.');
     const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, row.tenant_id, row.id);
@@ -159,8 +160,8 @@ export const publicRoutes = new Hono<AppEnv>()
     });
   })
   .post('/join/:code', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
-    const code = c.req.param('code');
-    if (!JOIN_CODE_RE.test(code)) throw notFound('This join link is not valid.');
+    const code = await resolveJoinCode(c.env.DB, c.req.param('code'));
+    if (!code) throw notFound('This join link is not valid.');
     const b = await readJson(c.req.raw);
     await requireHuman(c, b, 'join');
     const d = joinDetails.safeParse(b.details ?? {});
