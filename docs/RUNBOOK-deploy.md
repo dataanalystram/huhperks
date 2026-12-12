@@ -60,3 +60,5 @@ Smoke (no real customer): `/healthz`, `/` headers, `/api/config` shows `walletMo
 
 ## 7. Staging deploy (already in use)
 `npm run deploy:staging` (embedded-asset config `wrangler.embedded.jsonc` while the sandbox cannot upload Static Assets). Staging uses `WALLET_MODE=auto` with the separately scoped **demo issuer** key (real Google Wallet, allow-listed test accounts only). The embed script leaves out the unused Clerk chunk to stay under 3 MB (`EMBED_CLERK=1` to include it).
+
+After every staging deploy run `node scripts/check-theme-urls.mjs`: every Wallet artwork URL ever published must still answer 200 image/png (saved passes keep their old URL). Never delete a theme id from `scripts/wallet-themes.mjs` while passes may use it.
