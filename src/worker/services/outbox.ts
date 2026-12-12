@@ -11,6 +11,7 @@
 import { cardView } from '../../shared/rules';
 import type { MemberSnapshot, ProgramSnapshot, WalletProvider } from '../wallet/provider';
 import { consentedFirstName, loadProgramSnapshot } from './programs';
+import { sendAutoMessages } from './wallet-auto';
 
 export const MAX_ATTEMPTS = 8;
 export const LEASE_MS = 30_000;
@@ -138,6 +139,8 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
           )
           .bind(job.id, now, m.id, snap.version),
       ]);
+      // Reward-ready message when this push filled the card (once per reward cycle; never fails the sync).
+      await sendAutoMessages(db, provider, program, snap, { now }).catch(() => undefined);
       return 'done';
     }
     return await fail(db, job, now, r.retryable, r.detail);

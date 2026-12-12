@@ -70,6 +70,7 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/dev/wallet/{memberId}': { get: { tag: 'dev', summary: 'Non-production: read a pass and its class back from the wallet provider (Google GET)', auth: 'owner', errors: ['NOT_FOUND', 'WALLET_UNAVAILABLE'] } },
   '/api/t/{tid}/campaigns/{id}/send': { post: { tag: 'v2', summary: 'Send a saved message to Wallet: everyone = one addMessage per card class; a segment = one addMessage per saved pass (batched, cron finishes). TEXT_AND_NOTIFY unless quiet hours or 3 alerts/pass/24h reached', auth: 'owner', errors: ['NOT_FOUND', 'CONFLICT', 'WALLET_UNAVAILABLE'] } },
   '/api/t/{tid}/campaigns/{id}/delete': { post: { tag: 'v2', summary: 'Delete a draft', auth: 'owner', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/campaigns/{id}/cancel': { post: { tag: 'v2', summary: 'Cancel a scheduled message before it is sent (scheduled -> cancelled)', auth: 'owner', errors: ['NOT_FOUND'] } },
   '/api/t/{tid}/locations/{id}': { put: { tag: 'v2', summary: 'Edit a location: name, address, map point, lock-screen message', auth: 'owner', errors: ['VALIDATION_FAILED', 'NOT_FOUND'] } },
   '/api/t/{tid}/locations/stats': { get: { tag: 'v2', summary: 'Locations with 30-day visit counts', auth: 'owner' } },
   '/api/t/{tid}/feedback': { get: { tag: 'v2', summary: 'Private customer reviews + Google review prompt settings', auth: 'owner' } },
