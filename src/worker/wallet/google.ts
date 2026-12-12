@@ -12,7 +12,7 @@
 import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, WalletProvider } from './provider';
 import { signJwtRS256 } from './jwt';
 import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
-import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, walletBackground } from '../../shared/wallet-rules';
+import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, passFirstName, programTitle, walletBackground } from '../../shared/wallet-rules';
 
 /** Messages kept on a class or object (and referenced by the details template). Oldest are trimmed first. */
 export const MAX_MESSAGES = 3;
@@ -23,27 +23,16 @@ export const MAX_MESSAGES = 3;
  * v2 (12 Dec 2026): stamp artwork hero, short programName, no "Card" row / accountId, first name only with consent,
  * "Rewards ready" only when > 0.
  */
-export const BODY_VERSION = 2;
+export const BODY_VERSION = 3;
+// v3 (12 Dec 2026): centred stamp hero with a reward-ready state, merchantLocations cleared with null when the shop has
+// none, optional motion-test hero for listed shops.
 
 /** Explicit null in a PATCH clears a field Google already holds (e.g. "Rewards ready" after a redeem). */
 const CLEAR = null;
 export const dropNulls = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T;
 
-/** Short program title for the big headline: the owner's card name, else "Free cut after 8" from the reward. */
-export function programTitle(p: Pick<ProgramSnapshot, 'rewardText' | 'stampsRequired' | 'wallet'>): string {
-  const own = p.wallet?.cardName?.trim();
-  if (own) return fit(own, WALLET_LIMITS.title);
-  if (p.wallet?.kind === 'spin') return `Spin to win after ${p.stampsRequired}`;
-  const r = p.rewardText.trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
-  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${p.stampsRequired}`;
-  return fit(title, WALLET_LIMITS.title);
-}
-
-/** First name for the pass: trimmed, first word, < 15 characters (Google's field-data limit); null hides the field. */
-export function passFirstName(raw: string | null | undefined): string | null {
-  const n = (raw ?? '').trim().split(/\s+/)[0] ?? '';
-  return n ? n.slice(0, WALLET_LIMITS.value - 1) : null;
-}
+/** programTitle / passFirstName live in shared/wallet-rules (the web previews use the same headline). */
+export { programTitle, passFirstName };
 
 export interface GoogleConfig {
   issuerId: string;
@@ -54,6 +43,8 @@ export interface GoogleConfig {
   apiBase?: string;
   tokenUrl?: string;
   fetchImpl?: typeof fetch;
+  /** Shops whose FULL card uses the theme's animated GIF hero (device test only; staging var WALLET_HERO_MOTION_TENANTS). */
+  motionTenants?: string[];
 }
 
 const SCOPE = 'https://www.googleapis.com/auth/wallet_object.issuer';
@@ -180,8 +171,14 @@ export class GoogleWalletProvider implements WalletProvider {
         },
         listTemplateOverride: { firstRowOption: { fieldOption: ref('object.loyaltyPoints.balance') } },
       },
-      ...(x?.locations.length ? { merchantLocations: x.locations.slice(0, 10).map((l) => ({ latitude: l.latitude, longitude: l.longitude })) } : {}),
+      // Up to 10 points (Google's limit). None left = null, so a PATCH clears Google's old list (dropped on insert).
+      merchantLocations: x?.locations.length ? x.locations.slice(0, 10).map((l) => ({ latitude: l.latitude, longitude: l.longitude })) : CLEAR,
     };
+  }
+
+  /** Device test only: this shop's full card shows the animated GIF hero instead of the static PNG. */
+  motionFor(tenantId: string): boolean {
+    return (this.cfg.motionTenants ?? []).includes(tenantId);
   }
 
   /** Pre-rendered stamp artwork for this program, only when the server has a public https origin Google can fetch. */
@@ -206,7 +203,7 @@ export class GoogleWalletProvider implements WalletProvider {
       accountId: m.memberCode,
       accountName: name ?? CLEAR,
       barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
-      heroImage: theme ? heroImage(heroUrl(this.cfg.origin, theme, m.view.filled), theme, m.view.filled) : CLEAR,
+      heroImage: theme ? heroImage(heroUrl(this.cfg.origin, theme, m.view.filled, this.motionFor(m.tenantId)), theme, m.view.filled) : CLEAR,
       loyaltyPoints: { label: 'Stamps', balance: { string: `${m.view.filled}/${m.view.required}` } },
       secondaryLoyaltyPoints: ready > 0 ? { label: p.wallet?.kind === 'spin' ? 'Spins' : 'Rewards', balance: { int: ready } } : CLEAR,
       // Clears the "Your card" text module older versions put on the object (2 text modules max per pass).
@@ -288,8 +285,9 @@ export class GoogleWalletProvider implements WalletProvider {
       if (!cur.ok) return classify(cur.status, `${target.type} read ${cur.status}`);
       const existing = (((await cur.json()) as { messages?: { id?: string }[] }).messages ?? []).filter((x) => x.id !== msg.id);
       if (existing.length >= MAX_MESSAGES) {
-        const trim = await this.call('PATCH', base, { messages: existing.slice(-(MAX_MESSAGES - 1)) });
-        if (!trim.ok) return classify(trim.status, `message trim ${trim.status}`);
+        // A class PATCH must carry reviewStatus (Google answers 400 without it); objects take messages alone.
+        const trim = await this.call('PATCH', base, { ...(target.type === 'class' ? { reviewStatus: 'UNDER_REVIEW' } : {}), messages: existing.slice(-(MAX_MESSAGES - 1)) });
+        if (!trim.ok) return classify(trim.status, `message trim ${trim.status}${await errText(trim)}`);
       }
       const res = await this.call('POST', `${base}/addMessage`, { message: this.messageBody(msg) });
       if (res.ok) return { ok: true, retryable: false, detail: msg.notify ? 'message added with notification' : 'message added' };

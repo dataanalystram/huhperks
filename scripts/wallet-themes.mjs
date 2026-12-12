@@ -30,19 +30,87 @@ for (let n = 0; n <= 9; n++) {
 }
 
 /**
- * Google's hero guidance (brand-guidelines#hero-images): PNG, 1032x812 (about 5:4), padding top and bottom, and no text
- * in the image (it would not be localised). The renderer draws a 480x185 panel; we keep its drawing and only widen the
- * viewBox to 5:4 around the stamps (extending the same background colour, under the same ring linework) and drop the
- * slot numerals of empty slots. The count lives in loyaltyPoints ("2/9"), which Google renders and localises.
+ * Google's hero guidance (brand-guidelines#hero-images): PNG, 1032x812 (about 5:4), 20dp padding top and bottom, and no
+ * text in the image (it would not be localised). The renderer draws a 480x185 strip with the slots in a grid, Arcade
+ * Rings linework centred off to the right and a thin divider line near the bottom. For the hero we keep the renderer's
+ * own slot drawings (every <g data-slot>, unchanged apart from dropping the slot numerals) and re-compose them:
+ *   - the grid is scaled up and centred in 1032x812 (HERO.side px clear left/right, >= HERO.minPad px top/bottom),
+ *   - the same ring linework (same stroke, opacity, 19-ring progression) is drawn centred on the grid, not off to one
+ *     side, so the eye reads the grid as centred,
+ *   - the divider line is not drawn (it read as a stray line across the pass),
+ *   - the full card (n = N) adds a soft halo and eight short rays behind the reward slot: the reward-ready state.
+ * The count lives in loyaltyPoints ("2/9"), which Google renders and localises.
  */
-const HERO = { w: 1032, h: 812, viewBox: '20 -81 440 346' };
-function heroSvg(strip, base) {
-  const noText = strip.replace(/<text\b[^>]*>[^<]*<\/text>/g, '');
-  if (/<text\b/.test(noText)) throw new Error('hero still has text');
-  return noText
-    .replace('width="1032" height="352"', `width="${HERO.w}" height="${HERO.h}"`)
-    .replace('viewBox="0 0 480 185"', `viewBox="${HERO.viewBox}"`)
-    .replace(/(<svg[^>]*>)/, `$1<rect x="20" y="-81" width="440" height="346" fill="${base}"/>`);
+const HERO = { w: 1032, h: 812, side: 72, minPad: 180 };
+const SLOT_R = 28; // renderer slot radius (circle r="28")
+const slotsOf = (strip) => strip.match(/<g data-slot="\d+"[^>]*>[\s\S]*?<\/g>/g) ?? [];
+const centreOf = (g) => g.match(/translate\(([-\d.]+) ([-\d.]+)\)/).slice(1, 3).map(Number);
+function layout(strip) {
+  const cs = slotsOf(strip).map(centreOf);
+  const xs = cs.map((c) => c[0]), ys = cs.map((c) => c[1]);
+  const box = { x0: Math.min(...xs) - SLOT_R - 2, x1: Math.max(...xs) + SLOT_R + 2, y0: Math.min(...ys) - SLOT_R - 2, y1: Math.max(...ys) + SLOT_R + 2 };
+  const s = Math.min((HERO.w - 2 * HERO.side) / (box.x1 - box.x0), (HERO.h - 2 * HERO.minPad) / (box.y1 - box.y0));
+  return { cx: (box.x0 + box.x1) / 2, cy: (box.y0 + box.y1) / 2, s, last: cs[cs.length - 1], centres: cs };
+}
+const rings = (cx, cy, line) =>
+  `<g fill="none" stroke="${line}" stroke-width="1.25" opacity="0.13">${Array.from({ length: 19 }, (_, i) => `<ellipse cx="${cx}" cy="${cy}" rx="${13 + i * 19}" ry="${11 + i * 16}"/>`).join('')}</g>`;
+/** Halo + rays behind the reward slot; t = 0..1 (fade/grow in, used by the motion test). */
+function halo([x, y], fill, t = 1) {
+  if (t <= 0) return '';
+  const rays = Array.from({ length: 8 }, (_, i) => {
+    const a = (i * Math.PI) / 4 + Math.PI / 8;
+    const r0 = SLOT_R + 9, r1 = SLOT_R + 9 + 11 * t;
+    return `<line x1="${(x + Math.cos(a) * r0).toFixed(2)}" y1="${(y + Math.sin(a) * r0).toFixed(2)}" x2="${(x + Math.cos(a) * r1).toFixed(2)}" y2="${(y + Math.sin(a) * r1).toFixed(2)}"/>`;
+  }).join('');
+  return `<defs><radialGradient id="hp-halo"><stop offset="0" stop-color="${fill}" stop-opacity="${(0.55 * t).toFixed(3)}"/><stop offset="1" stop-color="${fill}" stop-opacity="0"/></radialGradient></defs>` +
+    `<circle cx="${x}" cy="${y}" r="${(SLOT_R * 2.1).toFixed(2)}" fill="url(#hp-halo)"/>` +
+    `<g stroke="${fill}" stroke-width="3" stroke-linecap="round" opacity="${(0.85 * t).toFixed(3)}">${rays}</g>`;
+}
+/**
+ * One hero frame. `strip` = renderer output for the balance shown. Options (used only by the motion test frames):
+ * pop = scale of the last slot (taken from `popStrip`), haloT = halo strength, shine = x of the light band (0..1).
+ */
+function heroSvg(strip, t, full, o = {}) {
+  const L = layout(strip);
+  let slots = slotsOf(strip).map((g) => g.replace(/<text\b[^>]*>[^<]*<\/text>/g, ''));
+  if (o.popStrip) {
+    const lastNew = slotsOf(o.popStrip).at(-1).replace(/<text\b[^>]*>[^<]*<\/text>/g, '');
+    const [x, y] = L.last;
+    const sc = o.pop ?? 1;
+    slots = slots.slice(0, -1);
+    if (sc > 0) slots.push(`<g transform="translate(${x} ${y}) scale(${sc}) translate(${-x} ${-y})" opacity="${Math.min(1, sc * 1.4).toFixed(3)}">${lastNew}</g>`);
+  }
+  const body = slots.join('');
+  if (/<text\b/.test(body)) throw new Error('hero still has text');
+  const haloT = o.haloT ?? (full ? 1 : 0);
+  let shine = '';
+  if (o.shine != null) {
+    const clip = L.centres.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${SLOT_R}"/>`).join('');
+    const x = (L.cx - 300) + o.shine * 600;
+    shine = `<defs><clipPath id="hp-clip">${clip}</clipPath><linearGradient id="hp-shine" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>` +
+      `<g clip-path="url(#hp-clip)"><rect x="${x - 40}" y="${L.cy - 200}" width="80" height="400" fill="url(#hp-shine)" transform="rotate(20 ${x} ${L.cy})"/></g>`;
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${HERO.w}" height="${HERO.h}" viewBox="0 0 ${HERO.w} ${HERO.h}">` +
+    `<rect width="${HERO.w}" height="${HERO.h}" fill="${t.base}"/>` +
+    `<g transform="translate(${HERO.w / 2} ${HERO.h / 2}) scale(${L.s.toFixed(4)}) translate(${-L.cx} ${-L.cy})">` +
+    rings(L.cx, L.cy, t.line ?? '#efe6cf') + halo(L.last, t.fill, haloT) + body + shine + `</g></svg>`;
+}
+
+/**
+ * Animated reward-ready hero, a DEVICE TEST ONLY (Google documents PNG as preferred and says nothing about animation;
+ * see docs/GOOGLE-WALLET-SETUP.md section 9). Frames: the card one stamp short (hold), the last stamp pops in with the
+ * halo, a light band sweeps across the stamps, then it holds on a frame identical to the static full-card PNG.
+ * Returns [{ svg, delayCs }]. Loops forever (GIF loop 0).
+ */
+function motionFrames(t) {
+  const N = t.match.stamps;
+  const before = t.strip(N - 1), full = t.strip(N);
+  const f = [{ svg: heroSvg(before, t, false), delayCs: 60 }];
+  const pops = [0.35, 0.7, 1.08, 1.16, 1.06, 1];
+  pops.forEach((p, i) => f.push({ svg: heroSvg(before, t, false, { popStrip: full, pop: p, haloT: (i + 1) / pops.length }), delayCs: 5 }));
+  for (let i = 0; i <= 6; i++) f.push({ svg: heroSvg(full, t, true, { shine: i / 6 }), delayCs: 7 });
+  f.push({ svg: heroSvg(full, t, true), delayCs: 260 });
+  return f;
 }
 
 const hex = (h) => h.slice(1).match(/../g).map((x) => parseInt(x, 16));
@@ -70,7 +138,7 @@ const THEMES = [
     label: 'Arcade Rings coffee (reference artwork from chatgpt/wallet-layering)',
     match: { kind: 'stamps', symbol: 'cup', stamps: 9, cardColor: '#191918', stampColor: '#D5FF39' },
     unit: 'coffee stamps',
-    base: '#191918',
+    base: '#191918', fill: '#d5ff39', line: '#efe6cf',
     strip: (n) => stampStrip(n),
     badge: () => coffeeBadge(),
   },
@@ -79,7 +147,8 @@ const THEMES = [
     label: 'Arcade Rings barber, Navy preset, 8 stamps (staging test shop)',
     match: { kind: 'stamps', symbol: 'scissors', stamps: 8, cardColor: '#1B2A41', stampColor: '#E9B44C' },
     unit: 'stamps',
-    template: 'barber', base: '#1b2a41', fill: '#e9b44c',
+    motionTest: true, // the staging test shop's theme carries the animated reward-ready GIF for the device test
+    template: 'barber', base: '#1b2a41', fill: '#e9b44c', line: '#efe6cf',
     strip(n) {
       const d = { mode: 'rings', base: this.base, line: '#efe6cf', fill: this.fill, same: false, opacity: 13, badge: 'symbol' };
       return wrap(ctx.renderStampArt({ id: 'barber' }, this.fill, 'arcade', n, this.match.stamps, false, undefined, d, 'HuhPerks'));
@@ -101,19 +170,52 @@ async function png(svg, w, h, out) {
   execFileSync('magick', [out, '-strip', '-colors', '128', '-define', 'png:compression-level=9', out]);
 }
 const manifest = [];
+const MOTION_FILE = 'huhperks-full-motion.gif';
 for (const t of THEMES) {
   const tmp = join(root, `${t.id}-tmp`);
   mkdirSync(tmp, { recursive: true });
-  for (let n = 0; n <= t.match.stamps; n++) await png(heroSvg(t.strip(n), t.base), HERO.w, HERO.h, join(tmp, `huhperks-rings-${String(n).padStart(2, '0')}.png`));
+  for (let n = 0; n <= t.match.stamps; n++) await png(heroSvg(t.strip(n), t, n === t.match.stamps), HERO.w, HERO.h, join(tmp, `huhperks-rings-${String(n).padStart(2, '0')}.png`));
   await png(t.badge(), 660, 660, join(tmp, 'badge.png'));
+  // Motion test GIF (reward-ready), only for themes flagged `motionTest` (bundle size: GIFs barely compress). Frames are
+  // rendered with the same heroSvg; the last frame equals the full-card PNG.
+  if (t.motionTest) {
+  const fdir = join(root, `${t.id}-frames`);
+  mkdirSync(fdir, { recursive: true });
+  const frames = motionFrames(t);
+  const args = ['-loop', '0'];
+  for (let i = 0; i < frames.length; i++) {
+    const out = join(fdir, `f${String(i).padStart(2, '0')}.png`);
+    await page.setContent(`<html><body style="margin:0;background:#000">${frames[i].svg}</body></html>`);
+    await page.screenshot({ path: out, clip: { x: 0, y: 0, width: HERO.w, height: HERO.h } });
+    args.push('-delay', String(frames[i].delayCs), out);
+  }
+  const gif = join(tmp, MOTION_FILE);
+  execFileSync('magick', [...args, '-dither', 'None', '-colors', '64', '-layers', 'Optimize', gif]);
+  // Second pass: one coalesced sequence, then frame differencing + transparency (about 3x smaller, same frames/timing).
+  execFileSync('magick', [gif, '-coalesce', '+dither', '-layers', 'OptimizePlus', '-layers', 'OptimizeTransparency', '-loop', '0', gif]);
+  rmSync(fdir, { recursive: true, force: true });
+  }
+  // Centring check on the full card WITHOUT the reward halo (the halo deliberately reaches past the last slot): the
+  // bounding box of stamp-colour pixels must sit in the middle of 1032x812 (within 6 px) with at least 60 px (20dp at
+  // 3x) clear above and below. Fails the build otherwise. The check image is not shipped.
+  const full = join(root, `${t.id}-centre-check.png`);
+  await png(heroSvg(t.strip(t.match.stamps), t, false), HERO.w, HERO.h, full);
+  const geo = execFileSync('magick', [full, '-alpha', 'off', '-fuzz', '12%', '-fill', 'white', '-opaque', t.fill, '-fill', 'black', '+opaque', 'white', '-trim', '-format', '%w %h %X %Y', 'info:']).toString().trim().split(' ').map((v) => parseInt(v, 10));
+  const [bw, bh, bx, by] = geo;
+  const dx = Math.abs(bx + bw / 2 - HERO.w / 2), dy = Math.abs(by + bh / 2 - HERO.h / 2);
+  if (dx > 6 || dy > 6 || by < 60 || HERO.h - (by + bh) < 60) throw new Error(`${t.id}: stamps not centred (box ${bw}x${bh}+${bx}+${by})`);
+  rmSync(full);
+  console.log(`${t.id}: stamp box ${bw}x${bh}+${bx}+${by}, off-centre ${dx.toFixed(1)}/${dy.toFixed(1)} px`);
   const h = createHash('sha256');
   const files = readdirSync(tmp).sort();
   for (const f of files) h.update(f).update(readFileSync(join(tmp, f)));
   const version = h.digest('hex').slice(0, 8);
   const dir = `${t.id}-${version}`;
   execFileSync('mv', [tmp, join(root, dir)]);
-  manifest.push({ id: t.id, label: t.label, path: `/brand/wallet/themes/${dir}`, unit: t.unit, match: t.match });
-  console.log(`${dir}: ${files.length} files`);
+  const motionBytes = t.motionTest ? readFileSync(join(root, dir, MOTION_FILE)).length : 0;
+  if (motionBytes > 1_000_000) throw new Error(`${dir}/${MOTION_FILE} is ${motionBytes} bytes (> 1 MB)`);
+  manifest.push({ id: t.id, label: t.label, path: `/brand/wallet/themes/${dir}`, unit: t.unit, match: t.match, ...(t.motionTest ? { motion: MOTION_FILE } : {}) });
+  console.log(`${dir}: ${files.length} files${t.motionTest ? `, motion GIF ${motionBytes} bytes` : ''}`);
 }
 await browser.close();
 writeFileSync(
@@ -122,3 +224,13 @@ writeFileSync(
     `import type { WalletTheme } from './artwork';\n\nexport const THEMES: WalletTheme[] = ${JSON.stringify(manifest, null, 2)};\n`,
 );
 console.log('wrote', manifest.length, 'themes');
+// Saved passes keep the URL they were last PATCHed with. Record every published folder (never pruned) and refuse to
+// drop a theme id that saved passes may still point at: the Worker serves its current artwork for older folders.
+const HISTORY = 'src/worker/wallet/theme-history.json';
+const hist = JSON.parse(readFileSync(HISTORY, 'utf8'));
+for (const t of manifest) { const f = t.path.split('/').pop(); if (!hist.folders.includes(f)) hist.folders.push(f); }
+const ids = new Set(manifest.map((t) => t.id));
+const lost = hist.folders.filter((f) => !ids.has(f.replace(/-[0-9a-f]{8}$/, '')));
+if (lost.length) throw new Error(`theme removed but saved passes may use it: ${lost.join(', ')} (keep the theme id)`);
+writeFileSync(HISTORY, JSON.stringify(hist, null, 2) + '\n');
+console.log('theme history:', hist.folders.length, 'folders');

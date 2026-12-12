@@ -17,6 +17,7 @@ import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
 import { errorPage } from './http/error-page';
 import { turnstileConfigured } from './http/turnstile';
+import { resolveThemeAsset } from './wallet/artwork';
 
 export const app = new Hono<AppEnv>();
 
@@ -109,6 +110,30 @@ app.post('/api/t/:tid/wallet/process', requireRole('owner'), rateLimit(LIMITS.wa
     for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k];
   }
   return c.json(total);
+});
+
+/**
+ * Wallet artwork (Static Assets deploys; the embedded entry does the same itself). The current folder is served from
+ * ASSETS as-is; an OLDER folder of a theme that still exists is served from the current folder, so a pass saved before
+ * a re-render never shows a broken hero (see resolveThemeAsset). Anything else is a 404.
+ */
+app.get('/brand/wallet/themes/*', async (c) => {
+  if (!c.env.ASSETS) return c.notFound();
+  const url = new URL(c.req.url);
+  const direct = await c.env.ASSETS.fetch(new Request(url.toString(), { method: 'GET' }));
+  if (direct.ok && (direct.headers.get('content-type') ?? '').startsWith('image/')) {
+    const out = new Response(direct.body, direct); // ASSETS responses are immutable; the header middleware must edit them
+    out.headers.set('cross-origin-resource-policy', 'cross-origin');
+    return out;
+  }
+  const alias = resolveThemeAsset(url.pathname);
+  if (!alias) return c.notFound();
+  const r = await c.env.ASSETS.fetch(new Request(new URL(alias, url).toString(), { method: 'GET' }));
+  if (!r.ok) return c.notFound();
+  const out = new Response(r.body, r);
+  out.headers.set('cache-control', 'public, max-age=86400');
+  out.headers.set('cross-origin-resource-policy', 'cross-origin');
+  return out;
 });
 
 /** Logos for passes and pages. Strict headers: served as an image only, never as a document. */

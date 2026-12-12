@@ -39,6 +39,8 @@ export function walletProvider(env: Env, fetchImpl?: typeof fetch): WalletProvid
       apiBase: env.APP_ENV === 'production' ? undefined : env.GOOGLE_WALLET_API_BASE,
       tokenUrl: env.APP_ENV === 'production' ? undefined : env.GOOGLE_OAUTH_TOKEN_URL,
       fetchImpl,
+      // Device test of the animated reward-ready hero: never in production (Google documents PNG; see GOOGLE-WALLET-SETUP §9).
+      motionTenants: env.APP_ENV === 'production' ? [] : (env.WALLET_HERO_MOTION_TENANTS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
     });
   }
   if (mode === 'mock') {

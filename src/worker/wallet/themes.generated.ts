@@ -5,7 +5,7 @@ export const THEMES: WalletTheme[] = [
   {
     "id": "coffee-rings",
     "label": "Arcade Rings coffee (reference artwork from chatgpt/wallet-layering)",
-    "path": "/brand/wallet/themes/coffee-rings-5bb79306",
+    "path": "/brand/wallet/themes/coffee-rings-be03377b",
     "unit": "coffee stamps",
     "match": {
       "kind": "stamps",
@@ -18,7 +18,7 @@ export const THEMES: WalletTheme[] = [
   {
     "id": "barber-navy-8",
     "label": "Arcade Rings barber, Navy preset, 8 stamps (staging test shop)",
-    "path": "/brand/wallet/themes/barber-navy-8-69726b81",
+    "path": "/brand/wallet/themes/barber-navy-8-0ce224d8",
     "unit": "stamps",
     "match": {
       "kind": "stamps",
@@ -26,6 +26,7 @@ export const THEMES: WalletTheme[] = [
       "stamps": 8,
       "cardColor": "#1B2A41",
       "stampColor": "#E9B44C"
-    }
+    },
+    "motion": "huhperks-full-motion.gif"
   }
 ];
