@@ -1,6 +1,6 @@
 # v2 rebuild (branch build/v2-arcade) — checklist
 
-Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signed-in app, card studio, wizard and customer pages follow the reference product's layout and UX in a neutral, token-driven HuhPerks theme (`src/web/app/theme.css`). Schema first, then tab by tab, each finished and tested before the next. Draft PR `build/v2-arcade` → `build/v1` (never merged by the agent).
+Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signed-in app, card studio, wizard and customer pages follow the reference product's layout and UX in a neutral, token-driven HuhPerks theme (`src/web/app/theme.css`). Schema first, then tab by tab, each finished and tested before the next. Draft PR `build/v2-arcade` → `build/v1`: https://github.com/dataanalystram/huhperks/pull/3 (never merged by the agent).
 
 - [x] Data model v2: `migrations/0002_v2_modules.sql`, `docs/data-model-v2.md`, zod schemas `src/shared/schemas/*`, tests (unit 16, integration 6)
 - [x] v2 API (`src/worker/routes/v2.ts` + merchant.ts changes) + OpenAPI + 14 integration tests
