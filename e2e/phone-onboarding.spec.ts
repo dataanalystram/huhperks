@@ -1,0 +1,45 @@
+// v3.2 (Ram, 12 Dec): onboarding on phones. Template gallery taps and scrolls, every step has Save & exit, the draft
+// survives leaving, and nothing overflows sideways.
+import { expect, test } from '@playwright/test';
+
+const shots = process.env.SHOTS_DIR;
+const noSideScroll = async (page: import('@playwright/test').Page) => {
+  const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+  expect(sw, 'no horizontal overflow').toBeLessThanOrEqual(w);
+};
+
+test('template gallery: scroll, filter, tap a template; Save & exit keeps the draft', async ({ page }, info) => {
+  await page.goto('/create');
+  await page.evaluate(() => localStorage.removeItem('huhperks.wizard.v2'));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: /Made for your kind of shop/ })).toBeVisible();
+  await noSideScroll(page);
+  if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-wiz-templates.png`, fullPage: true });
+  // the last template is reachable by scrolling the page (no fixed-height trap)
+  const last = page.getByTestId('tpl-other');
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await page.getByRole('button', { name: 'Food & drink' }).click();
+  await expect(page.getByTestId('tpl-barber')).toHaveCount(0);
+  await page.getByRole('button', { name: 'All shops' }).click();
+  await page.getByTestId('tpl-pet').tap();
+  await expect(page).toHaveURL(/\/create\/kind$/);
+  await noSideScroll(page);
+  const cta = page.getByRole('button', { name: 'Choose this card' });
+  await cta.scrollIntoViewIfNeeded();
+  if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-wiz-kind.png` });
+  await cta.tap();
+  await expect(page).toHaveURL(/\/create\/name$/);
+  await page.getByLabel('Business name').fill('Waggy Tails Phone');
+  await expect(page.getByRole('button', { name: /^Next/ })).toBeInViewport();
+  if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-wiz-name.png` });
+  await page.waitForTimeout(300); // debounced draft write
+  await page.getByRole('button', { name: /Save and go to the home page/ }).tap();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto('/create/name');
+  await expect(page.getByLabel('Business name')).toHaveValue('Waggy Tails Phone');
+  await page.getByRole('button', { name: /^Next/ }).tap();
+  await expect(page).toHaveURL(/\/create\/goal$/);
+  await expect(page.getByRole('button', { name: /Save and go to/ })).toBeVisible();
+  await noSideScroll(page);
+});

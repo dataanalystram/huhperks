@@ -6,6 +6,7 @@ import { api, ApiFailure } from '../lib/api';
 // ------------------------------------------------------------------ icons (24px, stroke)
 const P: Record<string, string> = {
   today: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   customers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5',
   messages: 'M4 5h16v11H8l-4 4z',
   card: 'M3 6h18v12H3zM3 10h18',

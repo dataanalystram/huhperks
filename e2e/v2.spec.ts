@@ -229,8 +229,9 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByText('Saved. Wallet cards update in a minute.')).toBeVisible();
   await page.getByRole('link', { name: /When it is full/ }).click();
   await expect(page).toHaveURL(/\/app\/reward$/);
-  // Only what Wallet really does: no effect picker, no moment overlay, no customer "swipe to redeem"
-  await expect(page.getByRole('button', { name: /Confetti|Stamp rain|Fireworks|Play the moment/ })).toHaveCount(0);
+  // v3.2: the reward moment on the card page (effect picker + Play it); the Wallet pass itself only changes picture
+  await expect(page.getByText('Confetti').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play it' })).toBeVisible();
   await expect(page.getByText('The stamp picture changes to the full card.')).toBeVisible();
   const box = page.getByRole('textbox', { name: 'Message' });
   await expect(box).toHaveValue("That's your card full. Your reward is waiting at the counter.");
@@ -278,7 +279,7 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await page.goto('/app/shop');
   await page.getByRole('link', { name: /Shop details/ }).click();
   await page.getByLabel('Address').fill('12 Market Street, Ennis');
-  await page.getByRole('button', { name: 'More: Average spend per visit in euro' }).click();
+  await page.getByRole('button', { name: /^More: Average spend per visit in / }).click();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
   await page.goto('/app/shop');
@@ -341,15 +342,14 @@ test('Public join page: shop design, first name + birthday behind consent, then 
 for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
   test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
     await page.goto('/create');
+    await expect(page.getByRole('heading', { name: /Made for your kind of shop/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Appointments' }).click();
+    await page.getByTestId('tpl-nails').click();
+    await expect(page).toHaveURL(/\/create\/kind$/);
     await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
     for (let n = 0; n < 8 && (await page.locator('.k-flow-meta h2').textContent()) !== name; n++) await page.getByRole('button', { name: 'Next card' }).click();
     await page.getByRole('button', { name: 'Choose this card' }).click();
-    await expect(page).toHaveURL(/\/create\/place$/);
-    await page.getByRole('listbox', { name: 'Kinds of place' }).focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('option', { name: 'Nails' })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/create\/name$/);
     await expect(page.getByRole('button', { name: /^Next/ })).toBeDisabled();
     await page.getByLabel('Business name').fill(`Lumen ${kind}`);
     await page.getByRole('button', { name: /^Next/ }).click();

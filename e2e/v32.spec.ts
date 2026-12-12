@@ -50,6 +50,7 @@ const give = (s: { a: Api; tid: string }, id: string, again = false) =>
 // ------------------------------------------------------------------------------------------------ (a)
 test('(a) every designer kind x colour x symbol: saved pass carries hero + logo URLs that answer 200 image/png', async ({ request }, info) => {
   test.skip(info.project.name !== 'desktop', 'server-side check, once is enough');
+  test.setTimeout(480_000); // ~770 generated PNGs on a local workerd
   const urls = new Set<string>();
   // one real shop per kind (join + save through the simulated wallet = the exact Google body)
   for (const [i, kind] of PROGRAM_KINDS.entries()) {
