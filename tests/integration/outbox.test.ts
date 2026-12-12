@@ -100,7 +100,7 @@ describe('wallet outbox (D1 + mock provider)', () => {
       ensureClass: async () => ({ ok: true, retryable: false, detail: '' }),
       upsertObject: async (): Promise<ProviderResult> => ({ ok: false, retryable: false, detail: 'object patch 403' }),
       saveUrl: async () => '', expireObject: async () => ({ ok: true, retryable: false, detail: '' }),
-      addMessage: async () => ({ ok: true, retryable: false, detail: '' }),
+      addMessage: async () => ({ ok: true, retryable: false, detail: '' }), readBack: async () => null,
     };
     await processOutbox(db(), bad, ORIGIN);
     const j = await db().prepare(`SELECT status, last_error FROM outbox WHERE tenant_id = ?`).bind(shop.tenantId).first();
@@ -129,7 +129,7 @@ describe('wallet outbox (D1 + mock provider)', () => {
       ensureClass: async () => ({ ok: true, retryable: false, detail: '' }),
       upsertObject: async (_p: ProgramSnapshot, s: MemberSnapshot) => { await gate; pushed.push(s.version); return { ok: true, retryable: false, detail: '' }; },
       saveUrl: async () => '', expireObject: async () => ({ ok: true, retryable: false, detail: '' }),
-      addMessage: async () => ({ ok: true, retryable: false, detail: '' }),
+      addMessage: async () => ({ ok: true, retryable: false, detail: '' }), readBack: async () => null,
     };
     const first = processOutbox(db(), slow, ORIGIN);
     await new Promise((r) => setTimeout(r, 20));

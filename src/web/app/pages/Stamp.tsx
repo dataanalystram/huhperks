@@ -206,7 +206,7 @@ export function StampPage() {
             </dl>
             <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {(today.data?.feed ?? []).length === 0 && <li className="k-empty">Stamps and new cards show up here.</li>}
-              {(today.data?.feed ?? []).map((e) => {
+              {(today.data?.feed ?? []).slice(0, 8).map((e) => {
                 const [label, tone] = FEED_LABEL[e.kind] ?? [e.kind, ''];
                 return (
                   <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
@@ -230,7 +230,7 @@ export function StampPage() {
               <li key={m.id}>
                 <button type="button" className="k-rowitem" onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.stamps} of ${m.required} stamps`}>
                   <span className="k-avatar">{initials(m.name ?? m.code.slice(-2))}</span>
-                  <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{ago(m.lastVisitAt ?? null)}</span></span>
+                  <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{m.lastVisitAt ? ago(m.lastVisitAt) : 'no visits yet'}</span></span>
                   {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <Progress n={m.stamps} of={m.required} />}
                 </button>
               </li>

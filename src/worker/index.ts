@@ -69,6 +69,30 @@ app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) =
   await c.env.DB.prepare(`UPDATE mock_wallet_faults SET remaining = ? WHERE id = 1`).bind(n).run();
   return c.json({ remaining: n });
 });
+/**
+ * Non-production diagnostics: read this member's pass and its card class back from the wallet provider, to prove
+ * a stamp or a message really landed (Google GET). Owner only; returns pass fields, never credentials.
+ */
+app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner'), async (c) => {
+  if (c.env.APP_ENV === 'production') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+  const provider = walletProvider(c.env);
+  if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
+  const tid = c.req.param('tid');
+  const m = await c.env.DB.prepare(`SELECT id, program_id FROM members WHERE id = ? AND tenant_id = ?`).bind(c.req.param('memberId'), tid).first<{ id: string; program_id: string }>();
+  if (!m) throw new ApiError(404, 'NOT_FOUND', 'Card not found');
+  const pick = (o: Record<string, any> | null, keys: string[]) => (o ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]])) : null);
+  try {
+    const obj = await provider.readBack({ type: 'object', id: provider.objectId(tid, m.id) });
+    const cls = await provider.readBack({ type: 'class', id: provider.classId(tid, m.program_id) });
+    return c.json({
+      mode: provider.mode,
+      object: pick(obj, ['id', 'classId', 'state', 'hasUsers', 'loyaltyPoints', 'secondaryLoyaltyPoints', 'barcode', 'messages', 'textModulesData']),
+      class: pick(cls, ['id', 'reviewStatus', 'programName', 'issuerName', 'hexBackgroundColor', 'programLogo', 'heroImage', 'merchantLocations', 'linksModuleData', 'textModulesData', 'messages']),
+    });
+  } catch (e) {
+    throw new ApiError(502, 'WALLET_UNAVAILABLE', e instanceof Error ? e.message.slice(0, 200) : 'read failed', undefined, true);
+  }
+});
 /** Owner: process this shop's pending wallet updates now (the cron also does it every 5 minutes). */
 app.post('/api/t/:tid/wallet/process', requireRole('owner'), rateLimit(LIMITS.walletProcess), async (c) => {
   const provider = walletProvider(c.env);

@@ -225,6 +225,13 @@ export class GoogleWalletProvider implements WalletProvider {
     });
   }
 
+  async readBack(target: { type: 'class' | 'object'; id: string }): Promise<Record<string, unknown> | null> {
+    const res = await this.call('GET', `/${target.type === 'class' ? 'loyaltyClass' : 'loyaltyObject'}/${encodeURIComponent(target.id)}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new ProviderError(res.status, `${target.type} read ${res.status}${await errText(res)}`);
+    return (await res.json()) as Record<string, unknown>;
+  }
+
   private async guard(fn: () => Promise<ProviderResult>): Promise<ProviderResult> {
     try {
       return await fn();

@@ -45,6 +45,7 @@ describe('scanner: camera errors', () => {
     expect(cameraProblem(e('OverconstrainedError'))).toBe('no-camera');
     expect(cameraProblem(e('NotReadableError'))).toBe('in-use');
     expect(cameraProblem(e('TypeError'))).toBe('unsupported');
+    expect(cameraProblem(e('NotSupportedError'))).toBe('unsupported');
     expect(cameraProblem('weird')).toBe('failed');
     for (const t of Object.values(PROBLEM_TEXT)) expect(t).toMatch(/code|list/); // manual entry always offered
   });

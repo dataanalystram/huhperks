@@ -232,6 +232,7 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   return (
     <section className="k-msg-auto" aria-labelledby="auto-h">
       <h2 id="auto-h" className="k-msg-autoh">Sent for you</h2>
+      <p className="k-help k-msg-autonote">Your choices here are saved. Automatic sending starts in a later update; until then, send messages yourself from the box above.</p>
       <article className="k-tile k-tile--lime">
         <h3 className="k-tile-label">When someone slips away</h3>
         <p className="k-tile-sub">Once, when they are later than usual.</p>

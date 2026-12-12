@@ -57,6 +57,12 @@ export class MockWalletProvider implements WalletProvider {
       .bind(Date.now(), this.objectId(m.tenantId, m.memberId)).run();
     return { ok: true, retryable: false, detail: 'mock expired' };
   }
+  async readBack(target: { type: 'class' | 'object'; id: string }): Promise<Record<string, unknown> | null> {
+    const table = target.type === 'class' ? 'mock_wallet_classes' : 'mock_wallet_objects';
+    const key = target.type === 'class' ? 'class_id' : 'object_id';
+    const row = await this.db.prepare(`SELECT body_json FROM ${table} WHERE ${key} = ?`).bind(target.id).first<{ body_json: string }>();
+    return row ? (JSON.parse(row.body_json) as Record<string, unknown>) : null;
+  }
   /** Appends the exact message body Google would get to the stored class/object (max 10, oldest dropped). */
   async addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult> {
     const f = await this.fault();
