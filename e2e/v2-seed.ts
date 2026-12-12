@@ -1,7 +1,7 @@
 /** API seeding for the v2 e2e specs: an owner, a stamp card in test mode and a few synthetic customers. */
 import type { BrowserContext } from '@playwright/test';
 
-export const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:8787';
+export const BASE = process.env.E2E_BASE_URL ?? 'http://localhost:8788';
 const TT = 'XXXX.DUMMY.TOKEN.XXXX';
 const rnd = () => Math.random().toString(36).slice(2, 8);
 

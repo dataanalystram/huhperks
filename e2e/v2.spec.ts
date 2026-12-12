@@ -2,7 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { resetLocal } from './reset';
 import { stubTurnstile } from './turnstile-stub';
-import { seedShop, signIn } from './v2-seed';
+import { BASE, seedShop, signIn } from './v2-seed';
 
 test.describe.configure({ timeout: 120_000 });
 test.beforeEach(async ({ context }) => {
@@ -19,7 +19,7 @@ test('Today: greeting, join QR share, in today, 7 days, card, stamp shortcut', a
   await expect(page.getByRole('heading', { level: 1 })).toContainText('E2E Milk Bar');
   await expect(page.getByRole('link', { name: /1 in today\. See who/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /2 visits in the last seven days/ })).toBeVisible();
-  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: 'http://localhost:8787' });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   await page.getByRole('button', { name: 'Share it', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
   await page.getByRole('link', { name: 'Stamp a card' }).last().click();
@@ -283,3 +283,44 @@ test('Public join page: shop design, first name + birthday behind consent, then 
   const list = await s.api.call('GET', `/api/t/${s.tid}/members?q=Lena`);
   expect(list.members).toHaveLength(1);
 });
+
+for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
+  test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
+    await page.goto('/create');
+    await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
+    for (let n = 0; n < 8 && (await page.locator('.k-flow-meta h2').textContent()) !== name; n++) await page.getByRole('button', { name: 'Next card' }).click();
+    await page.getByRole('button', { name: 'Choose this card' }).click();
+    await expect(page).toHaveURL(/\/create\/place$/);
+    await page.getByRole('listbox', { name: 'Kinds of place' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: 'Nails' })).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page.getByRole('button', { name: /^Next/ })).toBeDisabled();
+    await page.getByLabel('Business name').fill(`Lumen ${kind}`);
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await page.getByRole('button', { name: 'Bring customers back more often' }).click();
+    for (let g = 0; g < 6 && !/\/create\/look$/.test(page.url()); g++) await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/create\/look$/);
+    await page.getByRole('radio', { name: 'Forest' }).click();
+    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page.getByRole('heading', { name: `Where is Lumen ${kind}?` })).toBeVisible();
+    await page.getByRole('button', { name: /Skip this/ }).click();
+    await page.getByRole('button', { name: /An invitation/ }).click();
+    await page.getByRole('button', { name: /Make my card/ }).click();
+    await expect(page).toHaveURL(/\/create\/designing$/);
+    await expect(page).toHaveURL(/\/create\/save$/, { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Your card is ready. Where should we keep it?' })).toBeVisible();
+    // the draft survives a reload (localStorage, design data only)
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Your card is ready. Where should we keep it?' })).toBeVisible();
+    await page.getByLabel(/^Email/).fill(`wiz-${kind}-${Date.now()}@example.test`);
+    await page.getByLabel(/^Password/).fill('correct-horse-9');
+    const nameField = page.getByLabel('Your name');
+    if (await nameField.count()) await nameField.first().fill('Ana');
+    await page.getByRole('button', { name: /Create account|Sign up/ }).click();
+    await page.getByRole('button', { name: 'Save my card' }).click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByRole('link', { name: `Lumen ${kind}` }).first()).toBeVisible();
+  });
+}
