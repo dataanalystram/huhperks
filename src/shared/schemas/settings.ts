@@ -1,0 +1,187 @@
+/**
+ * tenant_settings sections, automations, campaigns, venue-page modules, menus, links, feedback, customers.
+ * Every JSON column in migration 0002 has a schema here. The Worker validates before writing.
+ */
+import { z } from 'zod';
+
+const clean = (max: number, min = 0) =>
+  z
+    .string()
+    .transform((s) => s.trim().replace(/\s+/g, ' '))
+    .pipe(z.string().min(min).max(max).refine((s) => !/[<>]/.test(s), 'Angle brackets are not allowed'));
+const https = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((u) => {
+    try {
+      const x = new URL(u);
+      return x.protocol === 'https:' && !x.username && !x.password;
+    } catch {
+      return false;
+    }
+  }, 'Use a full https:// link');
+const optHttps = z.union([https, z.literal('')]).default('');
+
+// ------------------------------------------------------------------ tenant_settings sections
+export const detailsSection = z
+  .object({
+    address: clean(160).default(''),
+    hours: clean(80).default(''),
+    instagram: z
+      .string()
+      .trim()
+      .max(31)
+      .regex(/^(@?[A-Za-z0-9._]{0,30})$/, 'Use your handle, like @yourshop')
+      .default(''),
+    website: clean(120).default(''),
+  })
+  .default({});
+export const moneySection = z
+  .object({
+    avgSpendCents: z.number().int().min(0).max(100_000).default(1200),
+    currency: z.literal('EUR').default('EUR'),
+    timezone: z.literal('Europe/Dublin').default('Europe/Dublin'),
+  })
+  .default({});
+export const joinPageSection = z
+  .object({
+    headline: clean(60, 1).default('Get your stamp card'),
+    welcome: clean(200).default('One stamp every time you visit. The first one is on us.'),
+    welcomeStamp: z.boolean().default(true),
+    askBirthday: z.boolean().default(true),
+    askEmail: z.boolean().default(false),
+  })
+  .default({});
+export const messagingSection = z
+  .object({
+    quietFrom: z.number().int().min(0).max(23).default(21),
+    quietUntil: z.number().int().min(0).max(23).default(9),
+    maxPerWeek: z.number().int().min(1).max(3).default(3),
+  })
+  .default({});
+export const friendsSection = z
+  .object({ on: z.boolean().default(true), extraStamps: z.number().int().min(1).max(5).default(1), maxRewards: z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(10) })
+  .default({});
+export const reviewsSection = z
+  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), googleLink: optHttps })
+  .default({});
+
+export const SETTINGS_SECTIONS = {
+  details: detailsSection,
+  money: moneySection,
+  join_page: joinPageSection,
+  messaging: messagingSection,
+  friends: friendsSection,
+  reviews: reviewsSection,
+} as const;
+export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
+export type Settings = { [K in SettingsSection]: z.infer<(typeof SETTINGS_SECTIONS)[K]> };
+
+export function parseSection<K extends SettingsSection>(section: K, raw: unknown) {
+  const r = SETTINGS_SECTIONS[section].safeParse(raw ?? {});
+  return r.success
+    ? ({ ok: true, value: r.data as Settings[K] } as const)
+    : ({ ok: false, errors: r.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })) } as const);
+}
+export function defaultSettings(): Settings {
+  return Object.fromEntries(Object.entries(SETTINGS_SECTIONS).map(([k, s]) => [k, s.parse({})])) as Settings;
+}
+
+// ------------------------------------------------------------------ automations
+export const AUTOMATION_KINDS = ['welcome', 'birthday', 'win_back', 'review_request', 'reward_ready', 'slipping_away', 'referral_thanks'] as const;
+export const automationConfig = z.object({
+  message: clean(200, 1),
+  bonusStamps: z.number().int().min(0).max(5).default(0),
+  afterDays: z.number().int().min(1).max(365).optional(),
+});
+export const AUTOMATION_DEFAULTS: Record<(typeof AUTOMATION_KINDS)[number], { enabled: boolean; config: z.infer<typeof automationConfig> }> = {
+  welcome: { enabled: false, config: { message: 'Welcome! Your first stamp is on the card.', bonusStamps: 0 } },
+  birthday: { enabled: true, config: { message: 'Happy birthday! There is a bonus stamp on your card.', bonusStamps: 1 } },
+  win_back: { enabled: false, config: { message: 'It has been a while. Come by and we will add a bonus stamp.', bonusStamps: 1, afterDays: 30 } },
+  review_request: { enabled: false, config: { message: 'How was your visit? Tap to tell us.', bonusStamps: 0, afterDays: 1 } },
+  reward_ready: { enabled: true, config: { message: 'Your reward is ready. Show this card next time.', bonusStamps: 0 } },
+  slipping_away: { enabled: true, config: { message: 'We miss you! Drop in this week for a bonus stamp.', bonusStamps: 1 } },
+  referral_thanks: { enabled: false, config: { message: 'Your friend came in. Thank you! A bonus stamp is on your card.', bonusStamps: 1 } },
+};
+
+// ------------------------------------------------------------------ campaigns
+export const AUDIENCES = [
+  'everyone', 'new', 'regulars', 'close_to_reward', 'one_away', 'reward_waiting', 'slipping_away',
+  'no_visit_14', 'no_visit_30', 'no_visit_60', 'no_visit_90', 'birthday_month',
+] as const;
+export type Audience = (typeof AUDIENCES)[number];
+export const campaignOffer = z.object({
+  kind: z.enum(['percent_off', 'amount_off', 'free_item', 'bonus_stamps']),
+  value: z.number().int().min(1).max(100_000),
+  onWhat: clean(40).default(''),
+  lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date'),
+});
+export const campaignDraft = z.object({
+  audience: z.enum(AUDIENCES).default('everyone'),
+  message: clean(178, 1),
+  offer: campaignOffer.nullable().default(null),
+  sendAt: z.number().int().positive().nullable().default(null),
+  repeatRule: z
+    .string()
+    .regex(/^(weekly:(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*|monthly:([1-9]|1\d|2[0-8]))@([01]\d|2[0-3]):[0-5]\d$/, 'Invalid repeat rule')
+    .nullable()
+    .default(null),
+});
+export type CampaignDraft = z.infer<typeof campaignDraft>;
+
+// ------------------------------------------------------------------ venue page modules (future pages)
+export const MODULES = ['loyalty', 'join', 'menu', 'wifi', 'feedback', 'links', 'hours', 'about', 'gallery', 'events'] as const;
+export const moduleSettings = {
+  loyalty: z.object({ showRewards: z.boolean().default(true) }),
+  join: z.object({ cta: clean(30, 1).default('Get my card') }),
+  menu: z.object({ showPrices: z.boolean().default(true), showAllergens: z.boolean().default(true) }),
+  wifi: z.object({ ssid: clean(32, 1), password: z.string().max(63).default(''), security: z.enum(['WPA', 'WEP', 'nopass']).default('WPA') }),
+  feedback: z.object({ askGoogleFrom: z.number().int().min(1).max(5).default(5), googleLink: optHttps }),
+  links: z.object({ layout: z.enum(['list', 'grid']).default('list') }),
+  hours: z.object({ note: clean(80).default('') }),
+  about: z.object({ text: clean(600).default('') }),
+  gallery: z.object({ assetIds: z.array(z.string().max(40)).max(12).default([]) }),
+  events: z.object({ url: optHttps }),
+} as const;
+export function parseModule(module: (typeof MODULES)[number], raw: unknown) {
+  const r = moduleSettings[module].safeParse(raw ?? {});
+  return r.success ? ({ ok: true, value: r.data } as const) : ({ ok: false, errors: r.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })) } as const);
+}
+
+// ------------------------------------------------------------------ menus, links, feedback
+export const ALLERGENS = ['gluten', 'crustaceans', 'eggs', 'fish', 'peanuts', 'soybeans', 'milk', 'nuts', 'celery', 'mustard', 'sesame', 'sulphites', 'lupin', 'molluscs'] as const;
+const dayKey = z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']);
+export const availability = z.object({
+  days: z.array(dayKey).max(7).default([]),
+  from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null),
+  until: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null),
+});
+export const menuItem = z.object({
+  name: clean(80, 1),
+  description: clean(300).default(''),
+  priceCents: z.number().int().min(0).max(1_000_000).nullable().default(null),
+  variants: z.array(z.object({ label: clean(30, 1), priceCents: z.number().int().min(0).max(1_000_000) })).max(6).default([]),
+  allergens: z.array(z.enum(ALLERGENS)).max(14).default([]),
+  mayContain: z.array(z.enum(ALLERGENS)).max(14).default([]),
+  dietary: z.array(z.enum(['vegan', 'vegetarian', 'gluten_free', 'dairy_free', 'halal', 'spicy'])).max(6).default([]),
+  availability: availability.default({}),
+  soldOut: z.boolean().default(false),
+});
+export const LINK_KINDS = ['booking', 'ordering', 'events', 'gift_cards', 'jobs', 'website', 'instagram', 'reviews', 'custom'] as const;
+export const linkInput = z.object({ kind: z.enum(LINK_KINDS), label: clean(40, 1), url: https });
+export const feedbackInput = z.object({ rating: z.number().int().min(1).max(5), comment: clean(500).default('') });
+
+// ------------------------------------------------------------------ customers (join form)
+export const joinDetails = z
+  .object({
+    firstName: clean(40).default(''),
+    birthdayMonth: z.number().int().min(1).max(12).nullable().default(null),
+    birthdayDay: z.number().int().min(1).max(31).nullable().default(null),
+    email: z.union([z.string().trim().toLowerCase().email().max(120), z.literal('')]).default(''),
+    consent: z.boolean().default(false),
+  })
+  .refine((d) => (d.birthdayMonth === null) === (d.birthdayDay === null), { message: 'Pick both month and day, or neither', path: ['birthdayDay'] })
+  .refine((d) => d.birthdayMonth === null || d.birthdayDay! <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][d.birthdayMonth - 1]!, { message: 'That day does not exist in that month', path: ['birthdayDay'] })
+  .refine((d) => d.consent || (!d.firstName && d.birthdayMonth === null && !d.email), { message: 'Tick the box so the shop may keep these details', path: ['consent'] });
+export type JoinDetails = z.infer<typeof joinDetails>;
