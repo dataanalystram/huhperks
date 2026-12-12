@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { Client, cardToken, idem, joinedCustomer, ownerWithShop, staffFor } from './client';
 import { TEMPLATES } from '../../src/shared/program';
@@ -160,7 +161,7 @@ describe('settings, automations, campaigns, locations, team', () => {
     const other = await ownerWithShop('Other');
     expect((await other.c.put(`/api/t/${o.tid}/settings/details`, { value: {} })).status).toBe(404);
   });
-  it('automations + campaign drafts; nothing is sent', async () => {
+  it('automations + campaign drafts; a draft is not sent', async () => {
     const o = await ownerWithShop();
     expect((await o.c.put(`/api/t/${o.tid}/automations/birthday`, { enabled: false, config: { message: 'Happy birthday!', bonusStamps: 2 } })).status).toBe(200);
     expect((await o.c.put(`/api/t/${o.tid}/automations/lottery`, { enabled: true, config: { message: 'x' } })).status).toBe(404);
@@ -169,7 +170,8 @@ describe('settings, automations, campaigns, locations, team', () => {
     expect((await o.c.post(`/api/t/${o.tid}/campaigns`, { message: '' })).status).toBe(400);
     const g = await o.c.get(`/api/t/${o.tid}/campaigns`);
     expect(g.json.campaigns[0].status).toBe('draft');
-    expect(g.json.sending.live).toBe(false);
+    expect(g.json.sending).toMatchObject({ live: true, mode: 'mock', savedPasses: 0 });
+    expect(g.json.campaigns[0].delivered).toBe(0);
     expect(g.json.automations.birthday.config.bonusStamps).toBe(2);
     expect(typeof g.json.audiences.everyone).toBe('number');
     const other = await ownerWithShop('Other');
@@ -206,3 +208,133 @@ describe('openapi', () => {
     for (const p of ['/api/t/{tid}/members', '/api/t/{tid}/members/{id}', '/api/t/{tid}/numbers', '/api/t/{tid}/campaigns', '/api/t/{tid}/settings/{section}', '/api/t/{tid}/today', '/api/t/{tid}/team']) expect(OPS[p], p).toBeTruthy();
   });
 });
+
+describe('Messages -> Wallet messages (mock adapter)', () => {
+  async function shopWithPasses(n: number) {
+    const o = await ownerWithShop();
+    // not quiet hours, whatever the clock says
+    expect((await o.c.put(`/api/t/${o.tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } })).status).toBe(200);
+    const cards = [];
+    for (let i = 0; i < n; i++) {
+      const j = await joinedCustomer(o.joinCode);
+      const s = await j.cust.post('/api/public/card/save', { cardToken: j.token });
+      expect(s.status).toBe(200);
+      cards.push({ ...j, objectId: decodeURIComponent(s.json.saveUrl.split('object=')[1]) });
+    }
+    const unsaved = await joinedCustomer(o.joinCode); // joined, never saved: cannot be reached
+    return { o, cards, unsaved };
+  }
+  const classMsgs = async (tid: string) => {
+    const r = await env.DB.prepare(`SELECT body_json FROM mock_wallet_classes WHERE class_id LIKE ?`).bind(`%huhperks_${tid}_%`).first<{ body_json: string }>();
+    return (JSON.parse(r!.body_json).messages ?? []) as { id: string; messageType: string; body: string; header: string }[];
+  };
+
+  it('everyone: one class message reaches every saved pass; offer text included; sending twice is refused', async () => {
+    const { o, cards } = await shopWithPasses(2);
+    const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Double stamps this Saturday.', offer: { kind: 'percent_off', value: 20, onWhat: '', lastDay: '2027-01-31' }, send: true });
+    expect(r.status).toBe(201);
+    expect(r.json).toMatchObject({ status: 'sent', classMessages: 1, reachedPasses: 2, skippedNoPass: 1, notify: true });
+    const msgs = await classMsgs(o.tid);
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toMatchObject({ id: r.json.id, messageType: 'TEXT_AND_NOTIFY', header: 'Synthetic Barbers' });
+    expect(msgs[0]!.body).toContain('Double stamps this Saturday.');
+    expect(msgs[0]!.body).toBe('Double stamps this Saturday. 20% off your visit, until 31 Jan'); // < 80 characters (Google notification limit)
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${r.json.id}/send`)).status).toBe(409);
+    const g = await o.c.get(`/api/t/${o.tid}/campaigns`);
+    expect(g.json.campaigns[0]).toMatchObject({ status: 'sent', delivered: 2 });
+    expect(g.json.sending.savedPasses).toBe(2);
+    // a stamp after the message keeps the class message (PATCH never wipes messages)
+    await stamp(o, cards[0]!.code);
+    await o.c.post(`/api/t/${o.tid}/wallet/process`);
+    expect(await classMsgs(o.tid)).toHaveLength(1);
+  });
+
+  it('a segment gets per-pass messages; others get nothing', async () => {
+    const { o, cards } = await shopWithPasses(2);
+    await stamp(o, cards[0]!.code); // visit_count 2 vs 1? both joined (1); stamp moves card 0 out of "new"
+    await stamp(o, cards[0]!.code, 'seg-2');
+    const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'new', message: 'Welcome back soon!', send: true });
+    expect(r.status).toBe(201);
+    expect(r.json.status).toBe('sent');
+    // campaign messages only (each saved pass also carries its one-time welcome note, id welcome_<member>)
+    const objMsgs = async (id: string) => (JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(id).first<{ body_json: string }>())!.body_json).messages ?? []).filter((m: { id: string }) => !m.id.startsWith('welcome_'));
+    expect(await objMsgs(cards[1]!.objectId)).toHaveLength(1);
+    expect(await objMsgs(cards[0]!.objectId)).toHaveLength(0);
+    expect(await classMsgs(o.tid)).toHaveLength(0);
+  });
+
+  it('Google limit: the 4th alert in 24 h is added as plain text', async () => {
+    const { o } = await shopWithPasses(1);
+    const types: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: `Note ${i}`, send: true });
+      expect(r.status).toBe(201);
+      types.push(r.json.notify ? 'notify' : 'text');
+    }
+    expect(types).toEqual(['notify', 'notify', 'notify', 'text']);
+    // the class keeps the newest MAX_MESSAGES (3) messages, which the details template shows
+    expect((await classMsgs(o.tid)).map((m) => m.messageType)).toEqual(['TEXT_AND_NOTIFY', 'TEXT_AND_NOTIFY', 'TEXT']);
+  });
+
+  it('a scheduled message can be cancelled before it goes; the cron then sends nothing; a sent one cannot be cancelled', async () => {
+    const { o } = await shopWithPasses(1);
+    const later = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Not this one', sendAt: Date.now() + 3600_000, send: true });
+    expect(later.json.status).toBe('scheduled');
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${later.json.id}/cancel`, {})).status).toBe(200);
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${later.json.id}/cancel`, {})).status).toBe(404);
+    const { runMaintenance } = await import('../../src/worker/index');
+    await runMaintenance(env as never, Date.now() + 2 * 3600_000);
+    expect(await classMsgs(o.tid)).toHaveLength(0);
+    const now = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Sent one', send: true });
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${now.json.id}/cancel`, {})).status).toBe(404);
+  });
+
+  it('quiet hours: no alert; later sends are scheduled and the cron sends them', async () => {
+    const { o } = await shopWithPasses(1);
+    expect((await o.c.put(`/api/t/${o.tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 23, maxPerWeek: 3 } })).status).toBe(200);
+    const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(new Date())) % 24;
+    const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Quiet one', send: true });
+    expect(r.json.notify).toBe(h === 23); // 0..22 is quiet
+    const later = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Later one', sendAt: Date.now() + 3600_000, send: true });
+    expect(later.json.status).toBe('scheduled');
+    expect((await classMsgs(o.tid)).map((m) => m.body)).toEqual(['Quiet one']);
+    const { runMaintenance } = await import('../../src/worker/index');
+    await runMaintenance(env as never, Date.now() + 2 * 3600_000);
+    expect((await classMsgs(o.tid)).map((m) => m.body)).toEqual(['Quiet one', 'Later one']);
+  });
+
+  it('staff cannot send; another shop cannot send this shop\'s message', async () => {
+    const { o } = await shopWithPasses(0);
+    const d = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Hi' });
+    const { s } = await staffFor(o);
+    expect((await s.post(`/api/t/${o.tid}/campaigns/${d.json.id}/send`)).status).toBe(403);
+    const other = await ownerWithShop('Other');
+    expect((await other.c.post(`/api/t/${other.tid}/campaigns/${d.json.id}/send`)).status).toBe(404);
+  });
+
+  it('shop settings flow into the class: review link, website, hours, location point, design colour', async () => {
+    const { o } = await shopWithPasses(1);
+    await o.c.put(`/api/t/${o.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 3, googleLink: 'https://g.page/r/synthetic/review' } });
+    await o.c.put(`/api/t/${o.tid}/settings/details`, { value: { address: '1 Quay St, Limerick', hours: 'Mon to Sat, 8 to 6', website: 'synthetic-cafe.ie' } });
+    await o.c.put(`/api/t/${o.tid}/locations/${o.locationId}`, { name: 'Main', address: '1 Quay St', mapPoint: '52.6638, -8.6267' });
+    await o.c.put(`/api/t/${o.tid}/program`, { program, v2: { kind: 'stamps', config: { stamps: 8 }, design: { cardColor: '#1b2a41', background: 'photo', photo: 'terrazzo', symbol: 'scissors' } } });
+    // the edit middleware re-pushes after the response (waitUntil); make it deterministic by saving again
+    const j = await joinedCustomer(o.joinCode);
+    await j.cust.post('/api/public/card/save', { cardToken: j.token });
+    const body = JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_classes WHERE class_id LIKE ?`).bind(`%huhperks_${o.tid}_%`).first<{ body_json: string }>())!.body_json);
+    expect(body.hexBackgroundColor).toBe('#1b2a41');
+    expect(body.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/hero-terrazzo.jpg');
+    expect(body.programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-scissors.png');
+    expect(body.merchantLocations).toEqual([{ latitude: 52.6638, longitude: -8.6267 }]);
+    expect(body.linksModuleData.uris.map((u: { uri: string }) => u.uri)).toEqual(['https://g.page/r/synthetic/review', 'https://synthetic-cafe.ie/', 'https://maps.google.com/?q=1%20Quay%20St%2C%20Limerick', 'https://perks.test/privacy']);
+    expect(body.textModulesData.map((t: { id: string }) => t.id)).toEqual(['reward', 'terms']); // hours are not on the pass (2 text modules max)
+  });
+});
+
+async function stamp(o: { c: Client; tid: string }, code: string, ref = `seg-${Math.random().toString(36).slice(2, 10)}`) {
+  const m = await lookup(o.c, o.tid, code);
+  const r = await o.c.post(`/api/t/${o.tid}/visits`, { memberId: m.id, checkoutRef: ref }, idem());
+  expect(r.status).toBe(201);
+  return r;
+}
+

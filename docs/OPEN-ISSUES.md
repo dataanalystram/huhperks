@@ -5,7 +5,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 ## Blockers for real use
 | # | Issue | Owner |
 |---|---|---|
-| O1 | No Google issuer credentials → Google adapter never exercised against Google; Android acceptance not run (`docs/GOOGLE-WALLET-SETUP.md`) | Ram |
+| O1 | Demo issuer live on staging since 12 Dec 2026; first Android save verified (save + class/object render only). Stamp-updates-same-pass, retry and the new template still need a device check (`docs/GOOGLE-WALLET-SETUP.md` §6) | Ram |
 | O2 | Privacy notice inaccuracies P1–P11 and legal review L1–L14 | Ram + lawyer, UI for text |
 | O3 | Retention jobs promised by the notice do not exist (24-month inactivity, audit retention) | UI |
 | O4 | No shop/tenant deletion, no owner account deletion, no password reset | UI + Ram (email processor decision) |
@@ -52,3 +52,23 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | V10 | The staging embedded bundle carries the 1.5 MB Clerk chunk although Clerk is off (gzip total 1.9 MB of 3 MB); lazy-load or drop it before more weight lands | UI |
 | V11 | sloplint leftovers: 17 REFLEX (control heights on tiles/links, drawn pass art, landing hero fold/section gaps, empty glow) and 19 WARN (font weights, gradient contrast on decorative art) | UI |
 | V12 | Pixel 7 / iPhone 14 e2e are Chromium viewports, not real devices; physical Android acceptance still blocked by O1 | Ram |
+
+## v3 real Google Wallet (build/v3-real-wallet, 12 Dec 2026)
+| # | Issue | Owner |
+|---|---|---|
+| W1 | **Some automatic messages are not sent yet.** Since v3.1 the **welcome** note (first save, plain text) and the **reward-ready** message (full card, alert outside quiet hours) are sent and de-duplicated. Birthday, slipping-away, win-back, review request and referral thanks are still saved settings only | UI |
+| W2 | **Offers are text only**: an offer is a line in the message; nothing tracks or redeems it at the counter | UI |
+| W3 | **Wallet messages need consent and legal review** before real customers: marketing consent (`marketing_consent_at`) is not collected yet, and the privacy notice does not describe Wallet messages (O2) | Ram + lawyer |
+| W4 | **Camera scanning on a real phone is not checked** (fake-camera e2e only) | Ram |
+| W5 | **Worker bundle size**: the embedded staging bundle carries the SPA, the stamp artwork for 2 themes and the motion-test GIF; measured gzip in PROGRESS vs the 3 MB Free limit. More themes (W7) or GIFs for every theme will not fit the embedded bundle; production with Workers Static Assets does not have this limit | UI |
+| W6 | Fixed in v3.1 and **proven live (12 Dec 2026)**: clearing the shop's only map point makes the class PATCH send `merchantLocations: null`; Google's readback then has no `merchantLocations` (`scripts/staging-e2e-v3.mjs`). There is still no delete-location screen | UI |
+| W7 | **Stamp artwork only for designs that have a pre-rendered theme** (`coffee-rings`, `barber-navy-8`). Other shops get no stamp hero. Covering every design needs either more build-time themes (bundle size, W5) or a rasterizer outside the Worker (decision) | Ram + UI |
+| W8 | **Template layout not yet seen on a device**: `classTemplateInfo` (card rows, details order, list row) and clearing fields with `null` in PATCH are verified by Google readback on staging, not by eye on Android | Ram |
+| W9 | Shop-uploaded logos are accepted from 64 px; Google recommends ≥ 660×660 with a 15% margin. The upload page should warn | UI |
+| W10 | Opening hours are no longer on the pass (Google: max 2 text modules; Reward + Terms use them). They stay on the card page | Ram (confirm) |
+| W11 | **Hero animation is unverified.** Google documents PNG and says nothing about animated heroes; one vendor (Badge) says GIFs play in Google Wallet. A staging-only test pass with an animated full-card GIF exists for Ram's phone (`GOOGLE-WALLET-SETUP.md` §9). Until Ram confirms, every preview shows still pictures only (`HERO_MOTION_CONFIRMED_ON_DEVICE = false`) | Ram |
+| W12 | **"Most messages a week, per person" is saved but not enforced.** Sends are limited by quiet hours and Google's 3 alerts per pass per 24 h only | UI |
+| W13 | **Wide logo not offered.** Google supports `wideProgramLogo` (1280×400 transparent PNG) for loyalty, replacing the issuer name in the header. HuhPerks has no wide-logo upload (and no storage decision, V6), so it is not used; the square badge/logo stays | Ram + UI |
+| W14 | Fixed 12 Dec 2026: a re-render no longer breaks saved passes. Every theme folder ever published is listed in `src/worker/wallet/theme-history.json`; the Worker serves an older folder of a theme from its current folder (200 image/png, `resolveThemeAsset`), the generator refuses to drop a theme id that saved passes may use, a unit test checks every historical folder and `scripts/check-theme-urls.mjs` checks them live after each deploy (42/42). Ram's pass was re-patched to the current folder | done |
+| W15 | Fixed 12 Dec 2026: sending a 4th shop message failed (`message trim 400`): a class PATCH must carry `reviewStatus`. Found by the live e2e; unit-tested. The send report now says `notify: false` when the alert did not go out | done |
+| W16 | Screenshot review 12 Dec 2026 (`work/shots-v3/`): Messages "Send to N people" is a disabled lime button at 45% opacity on the dark composer until a message is typed; it reads as dark-on-olive. Disabled controls are exempt from WCAG contrast, but a clearer empty state (or a hint) would help. Phone designer gift/kind icon overlap fixed in this round | UI |

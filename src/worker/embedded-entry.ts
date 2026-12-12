@@ -4,6 +4,7 @@ import { app, runMaintenance } from './index';
 import { EMBEDDED } from './embedded-assets.generated';
 import { cspFor } from './http/security';
 import { errorPage } from './http/error-page';
+import { resolveThemeAsset } from './wallet/artwork';
 
 const decoded = new Map<string, Uint8Array>();
 function bytes(path: string): Uint8Array {
@@ -25,11 +26,13 @@ const SEC: Record<string, string> = {
 };
 const WORKER_PATHS = /^\/(api\/|media\/|openapi\.json$|healthz$)/;
 
-function serve(path: string, req: Request, env: Env): Response {
+function serve(path: string, req: Request, env: Env, alias = false): Response {
   const f = EMBEDDED[path]!;
   const headers = new Headers({
     'content-type': f.type,
-    'cache-control': f.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    // an older theme folder served from the current one is not immutable: its content may change again
+    'cache-control': alias ? 'public, max-age=86400' : f.immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    ...(path.startsWith('/brand/wallet/themes/') ? { 'cross-origin-resource-policy': 'cross-origin' } : {}),
     'content-security-policy': cspFor(env),
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'strict-origin-when-cross-origin',
@@ -46,6 +49,8 @@ export default {
     const url = new URL(req.url);
     if (!WORKER_PATHS.test(url.pathname) && (req.method === 'GET' || req.method === 'HEAD')) {
       if (EMBEDDED[url.pathname] && url.pathname !== '/index.html') return serve(url.pathname, req, env);
+      const alias = resolveThemeAsset(url.pathname); // saved passes keep older theme folders working
+      if (alias && EMBEDDED[alias]) return serve(alias, req, env, true);
       if (!url.pathname.startsWith('/assets/') && !url.pathname.startsWith('/brand/')) return serve('/index.html', req, env); // SPA routes
       const r = errorPage(404, req.method);
       for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v);

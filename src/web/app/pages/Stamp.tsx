@@ -3,7 +3,7 @@
  * Camera scanning reuses the v1 counter's BarcodeDetector flow. Every stamp carries a checkout id so a
  * double tap or a retry never stamps twice.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { A } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
 import { useShop } from '../shell';
@@ -13,16 +13,15 @@ import { COUNTER_READY_KINDS, prizeChances, ODDS_WEIGHT, type KindConfig } from 
 import { KIND_META } from '../../../shared/card-model';
 import { inkOn } from '../../../shared/schemas/design';
 import { REGULAR } from '../shared';
+import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch, preflight, PROBLEM_TEXT, type CamProblem, type QrDetector } from '../../lib/scan';
+
+/** Uniform [0, 1) from the Web Crypto RNG. */
+const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number }
 interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
 interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }[] }
 
-declare global {
-  interface Window {
-    BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> };
-  }
-}
 
 const FEED_LABEL: Record<string, [string, string]> = {
   join: ['New card', 'lime'], stamp: ['Stamp', 'dark'], redeem: ['Reward given', 'lime'], prize: ['Won a prize', 'lime'],
@@ -210,7 +209,7 @@ export function StampPage() {
             </dl>
             <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {(today.data?.feed ?? []).length === 0 && <li className="k-empty">Stamps and new cards show up here.</li>}
-              {(today.data?.feed ?? []).map((e) => {
+              {(today.data?.feed ?? []).slice(0, 8).map((e) => {
                 const [label, tone] = FEED_LABEL[e.kind] ?? [e.kind, ''];
                 return (
                   <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
@@ -234,7 +233,7 @@ export function StampPage() {
               <li key={m.id}>
                 <button type="button" className="k-rowitem" onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.stamps} of ${m.required} stamps`}>
                   <span className="k-avatar">{initials(m.name ?? m.code.slice(-2))}</span>
-                  <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{ago(m.lastVisitAt ?? null)}</span></span>
+                  <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{m.lastVisitAt ? ago(m.lastVisitAt) : 'no visits yet'}</span></span>
                   {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <Progress n={m.stamps} of={m.required} />}
                 </button>
               </li>
@@ -258,77 +257,182 @@ export function Progress({ n, of }: { n: number; of: number }) {
   );
 }
 
+type CamState = 'idle' | 'manual' | 'starting' | 'on' | CamProblem;
+
+/**
+ * Camera scanner. One <video> element lives for the whole life of the panel (the v2 bug: the stream went into a
+ * hidden video React then replaced, so the preview stayed black and nothing was decoded). getUserMedia runs only
+ * from the button press (a user gesture), with the back camera preferred; BarcodeDetector is used when it really
+ * supports QR, jsQR otherwise. Every failure keeps the typed-code form on screen.
+ */
 function Scanner({ compact, onCode }: { compact: boolean; onCode: (code: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [cam, setCam] = useState<'idle' | 'on' | 'denied' | 'unsupported'>('idle');
-  const stop = useRef<() => void>(() => undefined);
+  const [cam, setCam] = useState<CamState>('idle');
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [torch, setTorch] = useState<{ available: boolean; on: boolean }>({ available: false, on: false });
+  const [cams, setCams] = useState(0);
+  const [engine, setEngine] = useState<'native' | 'jsqr' | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const runRef = useRef(0);
   const [manual, setManual] = useState('');
-  const start = async () => {
-    if (!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia) return setCam('unsupported');
+  const [manualErr, setManualErr] = useState('');
+
+  const release = useCallback(() => {
+    runRef.current++;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    if (video.current) video.current.srcObject = null;
+    setTorch({ available: false, on: false });
+  }, []);
+
+  const start = async (face: 'environment' | 'user' = facing) => {
+    release();
+    const pre = preflight(window);
+    if (pre) return setCam(pre);
+    const run = ++runRef.current;
+    setCam('starting');
+    let stream: MediaStream;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-      const v = video.current!;
-      v.srcObject = stream;
+      // Called straight from the click handler: browsers only show the permission prompt for a user gesture.
+      stream = await navigator.mediaDevices.getUserMedia(cameraConstraints(face));
+    } catch (e) {
+      if (run === runRef.current) setCam(cameraProblem(e));
+      return;
+    }
+    if (run !== runRef.current) return stream.getTracks().forEach((t) => t.stop());
+    streamRef.current = stream;
+    const v = video.current!;
+    v.srcObject = stream;
+    try {
       await v.play();
-      setCam('on');
-      const det = new window.BarcodeDetector({ formats: ['qr_code'] });
-      let live = true;
-      stop.current = () => {
-        live = false;
-        stream.getTracks().forEach((t) => t.stop());
-        setCam('idle');
-      };
-      const tick = async () => {
-        if (!live) return;
-        try {
-          const hit = (await det.detect(v)).map((c) => c.rawValue.trim().toUpperCase()).find((c) => /^HP[A-Z0-9]{10}$/.test(c));
-          if (hit) {
-            stop.current();
-            navigator.vibrate?.(30);
-            return onCode(hit);
-          }
-        } catch {
-          /* frame not ready */
-        }
-        setTimeout(() => void tick(), 120);
-      };
-      void tick();
+    } catch (e) {
+      // Autoplay rules: muted + playsInline makes this succeed on Android Chrome and iOS Safari.
+      if ((e as Error).name !== 'AbortError') {
+        release();
+        return setCam('failed');
+      }
+    }
+    setCam('on');
+    const track = stream.getVideoTracks()[0];
+    setTorch({ available: hasTorch(track), on: false });
+    navigator.mediaDevices.enumerateDevices?.().then((d) => setCams(d.filter((x) => x.kind === 'videoinput').length), () => undefined);
+    let det: QrDetector;
+    try {
+      det = await createDetector();
     } catch {
-      setCam('denied');
+      release();
+      return setCam('unsupported');
+    }
+    setEngine(det.kind);
+    const tick = async () => {
+      if (run !== runRef.current) return;
+      try {
+        const hit = (await det.detect(v)).map(extractCode).find((c): c is string => Boolean(c));
+        if (hit) {
+          release();
+          setCam('idle');
+          navigator.vibrate?.(30);
+          return onCode(hit);
+        }
+      } catch {
+        /* frame not ready yet */
+      }
+      setTimeout(() => void tick(), det.kind === 'native' ? 120 : 180);
+    };
+    void tick();
+  };
+
+  const toggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    try {
+      await track.applyConstraints({ advanced: [{ torch: !torch.on } as MediaTrackConstraintSet] });
+      setTorch({ available: true, on: !torch.on });
+    } catch {
+      setTorch({ available: false, on: false });
     }
   };
-  useEffect(() => () => stop.current(), []);
-  if (cam === 'on' || cam === 'denied' || cam === 'unsupported') {
-    return (
-      <article className="k-tile k-tile--dark k-scanner">
-        <video ref={video} muted playsInline aria-label="Camera view" hidden={cam !== 'on'} />
-        {cam !== 'on' && (
-          <p className="k-banner k-banner--info" style={{ background: '#fff', color: '#111' }}>
-            {cam === 'denied' ? 'Allow camera access to scan cards, or pick the customer from the list.' : 'This browser cannot scan codes. Type the code under the QR, or pick the customer from the list.'}
-          </p>
-        )}
-        <form className="k-actions" onSubmit={(e) => { e.preventDefault(); if (manual.trim()) onCode(manual.trim()); }}>
-          <input className="k-input" style={{ maxWidth: 240 }} aria-label="Card code" placeholder="HP… code" value={manual} onChange={(e) => setManual(e.target.value)} />
-          <button type="submit" className="k-btn k-btn--lime">Find</button>
-          <button type="button" className="k-btn k-btn--dark" style={{ background: 'var(--k-dark-2)' }} onClick={() => (cam === 'on' ? stop.current() : setCam('idle'))}>Stop camera</button>
-        </form>
-        <p className="k-help">Point the camera at the code on their card.</p>
-      </article>
-    );
-  }
+  const flip = () => {
+    const next = facing === 'environment' ? 'user' : 'environment';
+    setFacing(next);
+    void start(next);
+  };
+  const stopCam = () => {
+    release();
+    setCam('idle');
+  };
+
+  useEffect(() => {
+    // Give the camera back when the tab is hidden (phones lock it otherwise) and when the page unmounts.
+    const onHide = () => {
+      if (document.hidden && streamRef.current) {
+        release();
+        setCam('idle');
+      }
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      release();
+    };
+  }, [release]);
+
+  const submitManual = (e: FormEvent) => {
+    e.preventDefault();
+    const code = extractCode(manual) ?? manual.trim().toUpperCase();
+    if (!code) return setManualErr('Type the code under their QR.');
+    setManualErr('');
+    onCode(code);
+  };
+
+  const open = cam !== 'idle';
+  const problem = cam !== 'idle' && cam !== 'manual' && cam !== 'starting' && cam !== 'on' ? cam : null;
   return (
-    <>
-      <video ref={video} muted playsInline hidden />
-      <button type="button" className={`k-tile k-tile--lime k-scanbig${compact ? ' k-scanbig--compact' : ''}`} onClick={start} aria-label={compact ? 'Scan the next card' : 'Scan a card. It finds the card as soon as it reads the code.'}>
-        <span className="k-scanicon"><Icon name="scan" size={30} /></span>
-        {compact ? <strong style={{ fontSize: '1.2rem', fontWeight: 900 }}>Scan the next card</strong> : (
-          <span className="k-tile-foot">
-            <strong style={{ fontSize: 'clamp(2rem,4vw,3rem)', fontWeight: 900, display: 'block', letterSpacing: '-0.04em' }}>Scan a card</strong>
-            <span>It finds the card as soon as it reads the code.</span>
-          </span>
-        )}
-      </button>
-    </>
+    <section className={open ? 'k-tile k-tile--dark k-scanner' : 'k-scanner-idle'} aria-label={open ? 'Card scanner' : undefined} data-cam={cam} data-engine={engine ?? undefined}>
+      {/* The one video element: never unmounted, so the stream it holds is the one on screen. */}
+      <video ref={video} className="k-scanvideo" muted playsInline autoPlay aria-label="Camera view" hidden={cam !== 'on' && cam !== 'starting'} />
+      {!open && (
+        <>
+          <button type="button" className={`k-tile k-tile--lime k-scanbig${compact ? ' k-scanbig--compact' : ''}`} onClick={() => void start()} aria-label={compact ? 'Scan the next card' : 'Scan a card. It finds the card as soon as it reads the code.'}>
+            <span className="k-scanicon"><Icon name="scan" size={30} /></span>
+            {compact ? <strong style={{ fontSize: '1.2rem', fontWeight: 900 }}>Scan the next card</strong> : (
+              <span className="k-tile-foot">
+                <strong style={{ fontSize: 'clamp(2rem,4vw,3rem)', fontWeight: 900, display: 'block', letterSpacing: '-0.04em' }}>Scan a card</strong>
+                <span>It finds the card as soon as it reads the code.</span>
+              </span>
+            )}
+          </button>
+          <button type="button" className="k-link k-scan-type" onClick={() => setCam('manual')}>Type a card code instead</button>
+        </>
+      )}
+      {open && (
+        <>
+          {cam === 'starting' && <p className="k-help" role="status">Opening the camera…</p>}
+          {cam === 'on' && (
+            <span className="k-scantools">
+              <span className="k-help k-grow" role="status">Point the camera at the QR on their card.</span>
+              {torch.available && <button type="button" className="k-btn k-btn--sm k-btn--ghostdark" aria-pressed={torch.on} onClick={() => void toggleTorch()}>{torch.on ? 'Light off' : 'Light on'}</button>}
+              {cams > 1 && <button type="button" className="k-btn k-btn--sm k-btn--ghostdark" onClick={flip}>Switch camera</button>}
+            </span>
+          )}
+          {problem && (
+            <p className="k-banner k-banner--info k-scanproblem" role="alert">
+              <span className="k-grow">{PROBLEM_TEXT[problem]}</span>
+              {problem !== 'unsupported' && problem !== 'insecure' && problem !== 'no-camera' && (
+                <button type="button" className="k-btn k-btn--dark k-btn--sm" onClick={() => void start()}>Try again</button>
+              )}
+            </p>
+          )}
+          <form className="k-actions" onSubmit={submitManual} noValidate>
+            <input className="k-input" style={{ maxWidth: 240 }} aria-label="Card code" placeholder="HP… code" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={manual} onChange={(e) => setManual(e.target.value)} aria-invalid={manualErr ? true : undefined} aria-describedby={manualErr ? 'manual-err' : undefined} />
+            <button type="submit" className="k-btn k-btn--lime">Find</button>
+            <button type="button" className="k-btn k-btn--dark" style={{ background: 'var(--k-dark-2)' }} onClick={stopCam}>{cam === 'on' || cam === 'starting' ? 'Stop camera' : 'Close'}</button>
+          </form>
+          {manualErr && <p id="manual-err" className="k-help" role="alert">{manualErr}</p>}
+          {cam === 'manual' && <button type="button" className="k-link k-link--light" onClick={() => void start()}>Use the camera</button>}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -340,10 +444,11 @@ function SpinDialog({ cfg, colour, who, onDone }: { cfg: KindConfig['spin']; col
   useEffect(() => {
     ref.current?.showModal();
     const total = cfg.prizes.reduce((a, p) => a + ODDS_WEIGHT[p.odds], 0);
-    let r = Math.random() * total;
+    // crypto RNG (not Math.random): the spin decides a real prize
+    let r = rand01() * total;
     const idx = cfg.prizes.findIndex((p) => (r -= ODDS_WEIGHT[p.odds]) < 0);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => setAngle(360 * 5 + Math.random() * 360), 50);
+    setTimeout(() => setAngle(360 * 5 + rand01() * 360), 50);
     const t = setTimeout(() => setWon(cfg.prizes[Math.max(0, idx)]!.title), reduce ? 200 : 3100);
     return () => clearTimeout(t);
   }, [cfg.prizes]);

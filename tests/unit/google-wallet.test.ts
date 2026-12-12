@@ -65,9 +65,10 @@ describe('JWT RS256', () => {
 describe('Google Wallet adapter', () => {
   it('stable ids: same member -> same object id; ids are issuer-prefixed and safe', () => {
     const p = provider(fetch);
-    expect(p.objectId('mbr_xyz')).toBe('3388000000022222222.hp-stg-mbr_xyz');
-    expect(p.objectId('mbr_xyz')).toBe(p.objectId('mbr_xyz'));
-    expect(p.classId('prg_abc-123')).toMatch(/^3388000000022222222\.hp-stg-[A-Za-z0-9._-]+$/);
+    expect(p.objectId('ten_a', 'mbr_xyz')).toBe('3388000000022222222.huhperks_ten_a_mbr_xyz');
+    expect(p.objectId('ten_a', 'mbr_xyz')).toBe(p.objectId('ten_a', 'mbr_xyz'));
+    expect(p.classId('ten_a', 'prg_abc-123')).toBe('3388000000022222222.huhperks_ten_a_prg_abc-123');
+    expect(p.classId('ten a/../x', 'prg?1')).toMatch(/^3388000000022222222\.huhperks_[A-Za-z0-9._-]+$/);
   });
 
   it('save link is a signed savetowallet JWT referencing the object', async () => {
@@ -79,7 +80,7 @@ describe('Google Wallet adapter', () => {
     expect(verify(jwt)).toBe(true);
     const { payload } = decodeJwt(jwt);
     expect(payload).toMatchObject({ aud: 'google', typ: 'savetowallet', origins: ['https://perks.test'] });
-    expect((payload.payload as any).loyaltyObjects[0]).toEqual({ id: p.objectId('mbr_xyz'), classId: p.classId('prg_abc-123') });
+    expect((payload.payload as any).loyaltyObjects[0]).toEqual({ id: p.objectId('ten_a', 'mbr_xyz'), classId: p.classId('ten_a', 'prg_abc-123') });
   });
 
   it('token request is a signed JWT-bearer assertion with the issuer scope', async () => {
@@ -91,6 +92,13 @@ describe('Google Wallet adapter', () => {
     const a = form.get('assertion')!;
     expect(verify(a)).toBe(true);
     expect(decodeJwt(a).payload).toMatchObject({ scope: 'https://www.googleapis.com/auth/wallet_object.issuer', aud: 'https://oauth.test/token' });
+  });
+
+  it('object: barcode QR = opaque card code, stamps as loyaltyPoints, rewards as secondary balance', () => {
+    const o = provider(fetch).objectBody(program, member(9, 9)) as any;
+    expect(o).toMatchObject({ id: '3388000000022222222.huhperks_ten_a_mbr_xyz', classId: '3388000000022222222.huhperks_ten_a_prg_abc-123', state: 'ACTIVE', accountId: 'HPABCDEFGHJK' });
+    expect(o.barcode).toEqual({ type: 'QR_CODE', value: 'HPABCDEFGHJK', alternateText: 'HPABCDEFGHJK' });
+    expect(o.secondaryLoyaltyPoints).toEqual({ label: 'Rewards', balance: { int: 1 } });
   });
 
   it('upsert PATCHes an existing object with the current balance', async () => {
@@ -113,12 +121,14 @@ describe('Google Wallet adapter', () => {
   });
 
   it('class update falls back to insert on 404 and sends required fields', async () => {
-    const { f, calls } = fakeFetch((c) => new Response('{}', { status: c.method === 'PUT' ? 404 : 200 }));
+    const { f, calls } = fakeFetch((c) => new Response('{}', { status: c.method === 'PATCH' ? 404 : 200 }));
     const r = await provider(f).ensureClass(program);
     expect(r.ok).toBe(true);
+    expect(calls.filter((x) => !x.url.includes('/token')).map((x) => x.method)).toEqual(['PATCH', 'POST']);
     const ins = calls.find((c) => c.method === 'POST' && c.url.endsWith('/loyaltyClass'))!;
-    expect(ins.body).toMatchObject({ issuerName: 'Shannon Street Barbers', reviewStatus: 'UNDER_REVIEW', countryCode: 'IE', hexBackgroundColor: '#C8553D' });
-    expect((ins.body as any).programLogo.sourceUri.uri).toBe('https://perks.test/brand/stamp-barber.png');
+    expect(ins.body).toMatchObject({ id: '3388000000022222222.huhperks_ten_a_prg_abc-123', issuerName: 'Shannon Street Barbers', reviewStatus: 'UNDER_REVIEW', countryCode: 'IE', hexBackgroundColor: '#c8553d' });
+    expect(JSON.stringify(ins.body)).not.toContain('null'); // insert carries no clearing nulls
+    expect((ins.body as any).programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-cup.png');
   });
 
   it('classifies 429/5xx as retryable and 4xx as permanent', async () => {
@@ -153,4 +163,111 @@ describe('Google Wallet adapter', () => {
     const r = await provider(f).upsertObject(program, member(1, 1));
     expect(r.detail).not.toContain('ya29');
   });
+
+  it('class carries shop settings: colours, hero, logo, merchant locations, review + website links, hours', () => {
+    const p = provider(fetch);
+    const body = p.classBody({ ...program, logoUrl: null, wallet: rich }) as any;
+    expect(body.hexBackgroundColor).toBe('#1b2a41');
+    expect(body.programName).toBe('Fade Club');
+    expect(body.programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-scissors.png');
+    expect(body.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/hero-terrazzo.jpg');
+    expect(body.merchantLocations).toEqual([{ latitude: 52.6638, longitude: -8.6267 }]);
+    expect(body.locations).toBeUndefined(); // deprecated LatLongPoint list is not sent
+    const ids = body.linksModuleData.uris.map((u: any) => u.id);
+    expect(ids).toEqual(['booking', 'review', 'website', 'privacy']); // <= 4 URIs; the map link is the one left out here
+    expect(body.linksModuleData.uris[1]).toMatchObject({ uri: 'https://g.page/r/abc/review', description: 'Google Review' });
+    expect(body.textModulesData.map((t: any) => t.id)).toEqual(['reward', 'terms']); // 2 text modules max per pass
+    expect(body.messages).toBeUndefined(); // a PATCH must never wipe messages already sent
+  });
+
+  it('no review link unless the owner switched the prompt on; no hero for line-art patterns', () => {
+    const body = provider(fetch).classBody({ ...program, wallet: { ...rich, reviewUrl: null, heroImageUrl: null, locations: [] } }) as any;
+    expect(body.linksModuleData.uris.map((u: any) => u.id)).not.toContain('review');
+    expect(body.heroImage).toBeNull(); // PATCH clears an old hero
+    expect(body.merchantLocations).toBeNull(); // PATCH clears Google's old list when the shop has no locations (W6)
+  });
+
+  it('addMessage on a class: reads, then POSTs addMessage with TEXT_AND_NOTIFY', async () => {
+    const { f, calls } = fakeFetch((c) => (c.method === 'GET' ? Response.json({ messages: [{ id: 'old' }] }) : new Response('{}')));
+    const p = provider(f);
+    const id = p.classId('ten_a', 'prg_abc-123');
+    const r = await p.addMessage({ type: 'class', id }, { id: 'cmp_1', header: 'Shannon Street Barbers', body: 'Half price Tuesday', notify: true });
+    expect(r).toMatchObject({ ok: true, detail: 'message added with notification' });
+    const api = calls.filter((x) => !x.url.includes('/token'));
+    expect(api.map((x) => `${x.method} ${x.url.replace('https://wallet.test/v1', '')}`)).toEqual([
+      `GET /loyaltyClass/${encodeURIComponent(id)}`,
+      `POST /loyaltyClass/${encodeURIComponent(id)}/addMessage`,
+    ]);
+    expect(api[1]!.body).toEqual({ message: { id: 'cmp_1', header: 'Shannon Street Barbers', body: 'Half price Tuesday', messageType: 'TEXT_AND_NOTIFY' } });
+  });
+
+  it('addMessage on an object as plain TEXT, with an end date', async () => {
+    const { f, calls } = fakeFetch((c) => (c.method === 'GET' ? Response.json({}) : new Response('{}')));
+    const p = provider(f);
+    const until = Date.UTC(2027, 0, 31, 23, 59, 59);
+    const r = await p.addMessage({ type: 'object', id: p.objectId('ten_a', 'mbr_xyz') }, { id: 'cmp_2', header: 'H', body: 'B', notify: false, until });
+    expect(r.ok).toBe(true);
+    const post = calls.find((x) => x.url.endsWith('/addMessage'))!;
+    expect(post.url).toContain('/loyaltyObject/');
+    expect((post.body as any).message).toMatchObject({ messageType: 'TEXT', displayInterval: { end: { date: '2027-01-31T23:59:59.000Z' } } });
+  });
+
+  it('addMessage keeps at most MAX_MESSAGES (3): trims the oldest first', async () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ id: `m${i}` }));
+    const { f, calls } = fakeFetch((c) => (c.method === 'GET' ? Response.json({ messages: ten }) : new Response('{}')));
+    const p = provider(f);
+    await p.addMessage({ type: 'class', id: p.classId('ten_a', 'prg_abc-123') }, { id: 'new', header: 'H', body: 'B', notify: false });
+    const patch = calls.find((x) => x.method === 'PATCH')!;
+    expect((patch.body as any).messages.map((m: any) => m.id)).toEqual(['m8', 'm9']);
+    // Google refuses a class PATCH without reviewStatus (400 seen on staging, 12 Dec 2026)
+    expect((patch.body as any).reviewStatus).toBe('UNDER_REVIEW');
+  });
+
+  it('object message trim sends messages only (no class-only fields)', async () => {
+    const ten = Array.from({ length: 4 }, (_, i) => ({ id: `m${i}` }));
+    const { f, calls } = fakeFetch((c) => (c.method === 'GET' ? Response.json({ messages: ten }) : new Response('{}')));
+    const p = provider(f);
+    await p.addMessage({ type: 'object', id: p.objectId('ten_a', 'mbr_xyz') }, { id: 'new', header: 'H', body: 'B', notify: false });
+    const patch = calls.find((x) => x.method === 'PATCH')!;
+    expect(Object.keys(patch.body as any)).toEqual(['messages']);
+  });
+
+  it('notification quota: falls back to TEXT and says so', async () => {
+    let posts = 0;
+    const { f, calls } = fakeFetch((c) => {
+      if (c.method === 'GET') return Response.json({});
+      posts++;
+      return posts === 1 ? Response.json({ error: { message: 'QuotaExceededException: notifications' } }, { status: 429 }) : new Response('{}');
+    });
+    const p = provider(f);
+    const r = await p.addMessage({ type: 'object', id: p.objectId('ten_a', 'mbr_xyz') }, { id: 'cmp_3', header: 'H', body: 'B', notify: true });
+    expect(r).toMatchObject({ ok: true });
+    expect(r.detail).toMatch(/without notification/);
+    const bodies = calls.filter((x) => x.url.endsWith('/addMessage')).map((x) => (x.body as any).message.messageType);
+    expect(bodies).toEqual(['TEXT_AND_NOTIFY', 'TEXT']);
+  });
+
+  it('Google error text is summarised without the token', async () => {
+    const { f } = fakeFetch(() => Response.json({ error: { message: 'Invalid image url' } }, { status: 400 }));
+    const r = await provider(f).ensureClass(program);
+    expect(r).toMatchObject({ ok: false, retryable: false });
+    expect(r.detail).toContain('Invalid image url');
+    expect(r.detail).not.toContain('ya29');
+  });
+  it('motion test: only a listed shop with a full card gets the GIF hero; everyone else keeps the static PNG', () => {
+    const barber = { ...program, stampsRequired: 8, wallet: { kind: 'stamps', cardName: null, cardColor: '#1B2A41', stampColor: '#E9B44C', symbol: 'scissors', fallbackLogoUrl: 'https://perks.test/l.png', heroImageUrl: null, website: null, reviewUrl: null, address: null, hours: null, locations: [] } };
+    const listed = new GoogleWalletProvider({ issuerId: '3388000000022222222', saEmail: 'm@test.iam.gserviceaccount.com', saKey: priv, envTag: 'stg', origin: 'https://perks.test', motionTenants: ['ten_a'] });
+    const other = new GoogleWalletProvider({ issuerId: '3388000000022222222', saEmail: 'm@test.iam.gserviceaccount.com', saKey: priv, envTag: 'stg', origin: 'https://perks.test' });
+    expect((listed.objectBody(barber, member(8, 8)) as any).heroImage.sourceUri.uri).toMatch(/\/huhperks-full-motion\.gif$/);
+    expect((listed.objectBody(barber, member(7, 7)) as any).heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-07\.png$/);
+    expect((other.objectBody(barber, member(8, 8)) as any).heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-08\.png$/);
+  });
 });
+
+const rich = {
+  kind: 'stamps', cardName: 'Fade Club', cardColor: '#1B2A41', stampColor: '#E9B44C',
+  fallbackLogoUrl: 'https://perks.test/brand/wallet/logo-scissors.png', heroImageUrl: 'https://perks.test/brand/wallet/hero-terrazzo.jpg',
+  website: 'https://shannonbarbers.ie/', reviewUrl: 'https://g.page/r/abc/review', address: '1 Shannon St, Limerick', hours: 'Tue to Sat, 9 to 6',
+  locations: [{ latitude: 52.6638, longitude: -8.6267 }],
+};
+

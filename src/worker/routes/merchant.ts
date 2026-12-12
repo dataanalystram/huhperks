@@ -23,7 +23,7 @@ import { parseDesign } from '../../shared/schemas/design';
 import type { ProgramInput } from '../../shared/program';
 import { processOutbox, requeueDead } from '../services/outbox';
 import { storeLogo, MAX_LOGO_BYTES } from '../services/assets';
-import { walletProvider } from '../wallet';
+import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
 
@@ -41,11 +41,11 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
   const provider = walletProvider(c.env);
   const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google'`).bind(p.id).first<{ verified_at: number | null }>();
   const loc = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM locations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ n: number }>();
-  const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: c.env.WALLET_MODE, issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
+  const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: walletModeOf(c.env), issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
   return {
     id: p.id,
     status: p.status,
-    statusText: statusCopy(p.status, c.env.WALLET_MODE),
+    statusText: statusCopy(p.status, walletModeOf(c.env)),
     joinUrl: `${c.env.APP_ORIGIN}/j/${p.join_code}`,
     joinCode: p.join_code,
     revision: rev ? { id: rev.id, number: rev.revision, ...revisionToInput(rev), ...revisionV2(rev), logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id } : null,
@@ -144,7 +144,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (target !== 'test' && target !== 'live' && target !== 'paused') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be test, live or paused');
     const st = await programState(c, actor(c).tenantId);
     if (!st) throw notFound('Program not found');
-    if (target === 'live' && c.env.WALLET_MODE === 'google') {
+    if (target === 'live' && walletModeOf(c.env) === 'google') {
       // Verify the issuer for real before allowing live (no issuer settings are changed).
       const provider = walletProvider(c.env);
       const ok = provider ? await provider.verifyIssuer() : null;
@@ -152,7 +152,7 @@ export const tenantRoutes = new Hono<AppEnv>()
         await c.env.DB.prepare(
           `INSERT INTO wallet_classes (program_id, provider, tenant_id, class_id, revision_id, verified_at) VALUES (?, 'google', ?, ?, '', ?)
            ON CONFLICT(program_id, provider) DO UPDATE SET verified_at = excluded.verified_at`,
-        ).bind(st.id, actor(c).tenantId, provider!.classId(st.id), Date.now()).run();
+        ).bind(st.id, actor(c).tenantId, provider!.classId(actor(c).tenantId, st.id), Date.now()).run();
       }
     }
     const fresh = (await programState(c, actor(c).tenantId))!;
@@ -363,7 +363,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
     await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: 'owner', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id') }).then(() => undefined));
+    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {

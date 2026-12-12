@@ -8,13 +8,16 @@ import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
 import { shopRoutes, tenantRoutes } from './routes/merchant';
 import { v2Routes } from './routes/v2';
-import { walletProvider, googleConfigured } from './wallet';
+import { walletProvider, googleConfigured, walletModeOf } from './wallet';
 import { processOutbox } from './services/outbox';
+import { resyncTenantClasses } from './services/wallet-class';
+import { sendDueCampaigns } from './services/wallet-messages';
 import { openapi } from './openapi';
 import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
 import { errorPage } from './http/error-page';
 import { turnstileConfigured } from './http/turnstile';
+import { resolveThemeAsset } from './wallet/artwork';
 
 export const app = new Hono<AppEnv>();
 
@@ -22,7 +25,7 @@ app.use('*', secureHeaders);
 app.use('/api/*', originGuard);
 app.use('/api/*', loadSession);
 
-app.get('/healthz', (c) => c.json({ ok: true, env: c.env.APP_ENV, walletMode: c.env.WALLET_MODE }));
+app.get('/healthz', (c) => c.json({ ok: true, env: c.env.APP_ENV, walletMode: walletModeOf(c.env) }));
 app.get('/openapi.json', (c) => c.json(openapi(c.env.APP_ORIGIN)));
 
 app.get('/api/config', (c) => {
@@ -30,7 +33,7 @@ app.get('/api/config', (c) => {
   return c.json({
     env: c.env.APP_ENV,
     walletMode: p?.mode ?? 'off',
-    walletLabel: p?.label ?? (c.env.WALLET_MODE === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
+    walletLabel: p?.label ?? (walletModeOf(c.env) === 'google' && !googleConfigured(c.env) ? 'Google Wallet credentials not configured' : 'Wallet off'),
     appleWallet: c.env.APPLE_WALLET_ENABLED === 'true' ? 'enabled' : 'design-preview-only',
     signupEnabled: c.env.SIGNUP_ENABLED === 'true',
     // Public widget key; null when the server cannot verify tokens (forms then explain that sign-in is unavailable).
@@ -42,17 +45,54 @@ app.get('/api/config', (c) => {
 app.route('/api/auth', authRoutes);
 app.route('/api/public', publicRoutes);
 app.route('/api/shops', shopRoutes);
+/**
+ * Shop edits that change what the Wallet class shows (card design/program, logo, locations, Shop details,
+ * review prompt) re-push the classes of passes already out there, after the response is sent.
+ */
+const CLASS_INPUTS = /^\/api\/t\/[^/]+\/(program|program\/logo|locations(\/[^/]+)?|settings\/(details|reviews))$/;
+app.use('/api/t/:tid/*', async (c, next) => {
+  await next();
+  if (c.req.method === 'GET' || c.res.status >= 300 || !CLASS_INPUTS.test(c.req.path)) return;
+  const provider = walletProvider(c.env);
+  const a = c.get('actor');
+  if (!provider || !a) return;
+  c.executionCtx.waitUntil(resyncTenantClasses(c.env.DB, provider, a.tenantId, c.env.APP_ORIGIN).then(() => undefined, () => undefined));
+});
 app.route('/api/t/:tid', tenantRoutes);
 app.route('/api/t/:tid', v2Routes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
 app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) => {
-  if (c.env.APP_ENV === 'production' || c.env.WALLET_MODE !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+  if (c.env.APP_ENV === 'production' || walletModeOf(c.env) !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
   const b = await readJson(c.req.raw);
   const n = Number(b.remaining);
   if (!Number.isInteger(n) || n < 0 || n > 50) throw new ApiError(400, 'VALIDATION_FAILED', 'remaining must be 0-50');
   await c.env.DB.prepare(`UPDATE mock_wallet_faults SET remaining = ? WHERE id = 1`).bind(n).run();
   return c.json({ remaining: n });
+});
+/**
+ * Non-production diagnostics: read this member's pass and its card class back from the wallet provider, to prove
+ * a stamp or a message really landed (Google GET). Owner only; returns pass fields, never credentials.
+ */
+app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner'), async (c) => {
+  if (c.env.APP_ENV === 'production') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+  const provider = walletProvider(c.env);
+  if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
+  const tid = c.req.param('tid');
+  const m = await c.env.DB.prepare(`SELECT id, program_id FROM members WHERE id = ? AND tenant_id = ?`).bind(c.req.param('memberId'), tid).first<{ id: string; program_id: string }>();
+  if (!m) throw new ApiError(404, 'NOT_FOUND', 'Card not found');
+  const pick = (o: Record<string, any> | null, keys: string[]) => (o ? Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]])) : null);
+  try {
+    const obj = await provider.readBack({ type: 'object', id: provider.objectId(tid, m.id) });
+    const cls = await provider.readBack({ type: 'class', id: provider.classId(tid, m.program_id) });
+    return c.json({
+      mode: provider.mode,
+      object: pick(obj, ['id', 'classId', 'state', 'hasUsers', 'accountId', 'accountName', 'heroImage', 'loyaltyPoints', 'secondaryLoyaltyPoints', 'barcode', 'messages', 'textModulesData']),
+      class: pick(cls, ['id', 'reviewStatus', 'programName', 'issuerName', 'accountIdLabel', 'hexBackgroundColor', 'classTemplateInfo', 'programLogo', 'heroImage', 'merchantLocations', 'linksModuleData', 'textModulesData', 'messages']),
+    });
+  } catch (e) {
+    throw new ApiError(502, 'WALLET_UNAVAILABLE', e instanceof Error ? e.message.slice(0, 200) : 'read failed', undefined, true);
+  }
 });
 /** Owner: process this shop's pending wallet updates now (the cron also does it every 5 minutes). */
 app.post('/api/t/:tid/wallet/process', requireRole('owner'), rateLimit(LIMITS.walletProcess), async (c) => {
@@ -70,6 +110,30 @@ app.post('/api/t/:tid/wallet/process', requireRole('owner'), rateLimit(LIMITS.wa
     for (const k of Object.keys(total) as (keyof typeof total)[]) total[k] += r[k];
   }
   return c.json(total);
+});
+
+/**
+ * Wallet artwork (Static Assets deploys; the embedded entry does the same itself). The current folder is served from
+ * ASSETS as-is; an OLDER folder of a theme that still exists is served from the current folder, so a pass saved before
+ * a re-render never shows a broken hero (see resolveThemeAsset). Anything else is a 404.
+ */
+app.get('/brand/wallet/themes/*', async (c) => {
+  if (!c.env.ASSETS) return c.notFound();
+  const url = new URL(c.req.url);
+  const direct = await c.env.ASSETS.fetch(new Request(url.toString(), { method: 'GET' }));
+  if (direct.ok && (direct.headers.get('content-type') ?? '').startsWith('image/')) {
+    const out = new Response(direct.body, direct); // ASSETS responses are immutable; the header middleware must edit them
+    out.headers.set('cross-origin-resource-policy', 'cross-origin');
+    return out;
+  }
+  const alias = resolveThemeAsset(url.pathname);
+  if (!alias) return c.notFound();
+  const r = await c.env.ASSETS.fetch(new Request(new URL(alias, url).toString(), { method: 'GET' }));
+  if (!r.ok) return c.notFound();
+  const out = new Response(r.body, r);
+  out.headers.set('cache-control', 'public, max-age=86400');
+  out.headers.set('cross-origin-resource-policy', 'cross-origin');
+  return out;
 });
 
 /** Logos for passes and pages. Strict headers: served as an image only, never as a document. */
@@ -109,7 +173,8 @@ export default {
 
 export async function runMaintenance(env: Env, now = Date.now()) {
   const provider = walletProvider(env);
-  const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 50 }) : null;
+  const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
+  if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 2 * 3600_000),
     env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),

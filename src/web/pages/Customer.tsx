@@ -302,7 +302,7 @@ export function CardPage({ t }: { t: string }) {
         <section className="k-form" aria-label="Save to your phone">
           {card.wallet.mode === 'google' && isAndroid() && (
             <button type="button" className="hp-gwallet" onClick={() => void save()} disabled={saving} aria-label="Add to Google Wallet">
-              <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={48} />
+              <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={60} />
             </button>
           )}
           {card.wallet.mode === 'google' && !isAndroid() && (
@@ -316,7 +316,7 @@ export function CardPage({ t }: { t: string }) {
           {p.hasBookingLink && (
             <button
               type="button"
-              className="k-btn k-btn--block"
+              className="k-btn"
               onClick={async () => {
                 try {
                   const r = await api<{ url: string }>('POST', '/api/public/card/booking', { cardToken: t });
@@ -326,7 +326,7 @@ export function CardPage({ t }: { t: string }) {
                 }
               }}
             >
-              Book your next visit
+              Book a visit
             </button>
           )}
         </section>
@@ -409,10 +409,18 @@ export function MockWalletPage({ objectId }: { objectId: string }) {
                 <dt>{d.object.loyaltyPoints.label}</dt>
                 <dd data-testid="mock-balance">{d.object.loyaltyPoints.balance.string}</dd>
               </div>
-              <div>
-                <dt>{d.object.secondaryLoyaltyPoints.label}</dt>
-                <dd>{d.object.secondaryLoyaltyPoints.balance.int}</dd>
-              </div>
+              {d.object.secondaryLoyaltyPoints && (
+                <div>
+                  <dt>{d.object.secondaryLoyaltyPoints.label}</dt>
+                  <dd data-testid="mock-rewards">{d.object.secondaryLoyaltyPoints.balance.int}</dd>
+                </div>
+              )}
+              {d.object.accountName && (
+                <div>
+                  <dt>Name</dt>
+                  <dd>{d.object.accountName}</dd>
+                </div>
+              )}
             </dl>
             <p className="hp-mono">{d.object.barcode.alternateText}</p>
           </div>

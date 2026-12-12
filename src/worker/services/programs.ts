@@ -1,7 +1,8 @@
 import type { ProgramInput, WalletMode } from '../../shared/program';
 import { ApiError, notFound } from '../lib/errors';
 import { humanCode, id as newId, sha256Hex } from '../lib/crypto';
-import type { ProgramSnapshot } from '../wallet/provider';
+import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
+import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
 
@@ -256,6 +257,7 @@ export async function loadProgramSnapshot(
     .bind(programId, tenantId)
     .first<RevisionRow & { tenant_id: string }>();
   if (!row) return null;
+  const v2 = revisionV2(row);
   return {
     ...revisionToInput(row),
     tenantId,
@@ -264,6 +266,56 @@ export async function loadProgramSnapshot(
     revision: row.revision,
     logoUrl: row.logo_asset_id ? `${origin}/media/${row.logo_asset_id}` : null,
     privacyUrl: `${origin}/privacy`,
+    wallet: await loadWalletExtras(db, tenantId, v2, origin),
+  };
+}
+
+/** https-only public link, or null (a bare domain gets https:// in front). */
+export function httpsLink(raw: string | null | undefined): string | null {
+  const t = (raw ?? '').trim();
+  if (!t) return null;
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(\/.*)?$/.test(t) ? `https://${t}` : '';
+  try {
+    const u = new URL(withScheme);
+    return u.protocol === 'https:' && !u.username && !u.password ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Shop settings, design and locations that the Wallet class shows (Shop settings -> class modules). */
+export async function loadWalletExtras(db: D1Database, tenantId: string, v2: RevisionV2, origin: string): Promise<WalletExtras> {
+  const sections = await db
+    .prepare(`SELECT section, json FROM tenant_settings WHERE tenant_id = ? AND section IN ('details', 'reviews')`)
+    .bind(tenantId)
+    .all<{ section: string; json: string }>();
+  const get = (k: 'details' | 'reviews') => {
+    const r = sections.results.find((x) => x.section === k);
+    const p = parseSection(k, r ? JSON.parse(r.json) : {});
+    return p.ok ? (p.value as Record<string, unknown>) : {};
+  };
+  const details = get('details') as { address?: string; hours?: string; website?: string };
+  const reviews = get('reviews') as { askGoogle?: boolean; googleLink?: string | null };
+  const locs = await db
+    .prepare(`SELECT lat, lng, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 10`)
+    .bind(tenantId)
+    .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
+  const d = v2.design;
+  return {
+    kind: v2.kind,
+    cardName: d.cardName || null,
+    cardColor: d.cardColor,
+    stampColor: d.stampColor,
+    symbol: d.symbol,
+    fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
+    heroImageUrl: d.background === 'photo' ? `${origin}/brand/wallet/hero-${d.photo}.jpg` : null,
+    website: httpsLink(details.website),
+    reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
+    address: details.address || locs.results[0]?.address || null,
+    hours: details.hours || locs.results[0]?.hours_text || null,
+    locations: locs.results
+      .filter((l) => typeof l.lat === 'number' && typeof l.lng === 'number' && Math.abs(l.lat) <= 90 && Math.abs(l.lng) <= 180)
+      .map((l) => ({ latitude: l.lat!, longitude: l.lng! })),
   };
 }
 
@@ -391,4 +443,16 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
       .bind(now, a.tenantId, a.memberId, a.tenantId, now, a.tenantId),
   ]);
   if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found');
+}
+
+/** The customer's first name for their pass, only while their consent is on record (else null: the field is hidden). */
+export async function consentedFirstName(db: D1Database, tenantId: string, memberId: string): Promise<string | null> {
+  const r = await db
+    .prepare(
+      `SELECT cu.first_name FROM members m JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
+       WHERE m.id = ? AND m.tenant_id = ? AND cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL`,
+    )
+    .bind(memberId, tenantId)
+    .first<{ first_name: string | null }>();
+  return r?.first_name ?? null;
 }

@@ -1,0 +1,9 @@
+{
+  "_comment": "Every theme folder ever published (appended by scripts/wallet-themes.mjs, never pruned). Saved Google Wallet passes keep the hero/logo URL they were last PATCHed with, so each folder here must keep answering 200 image/png: the Worker serves the theme's current artwork for any older folder of the same theme (resolveThemeAsset). tests/unit/wallet-artwork.test.ts and scripts/check-theme-urls.mjs check it.",
+  "folders": [
+    "coffee-rings-5bb79306",
+    "barber-navy-8-69726b81",
+    "coffee-rings-be03377b",
+    "barber-navy-8-0ce224d8"
+  ]
+}

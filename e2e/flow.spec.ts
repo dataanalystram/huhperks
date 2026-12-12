@@ -131,7 +131,7 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
 
   // 8. Camera unsupported in headless Chromium -> typed code; finding a card never stamps
   await staff.getByRole('button', { name: /^Scan a card/ }).click();
-  await expect(staff.getByText(/cannot scan codes|Allow camera access/)).toBeVisible();
+  await expect(staff.getByText(/No camera was found|Camera access is blocked|cannot open the camera/)).toBeVisible();
   await staff.getByLabel('Card code').fill(code);
   await staff.getByRole('button', { name: 'Find', exact: true }).click();
   await expect(staff.getByRole('heading', { name: 'Maya' })).toBeVisible();
