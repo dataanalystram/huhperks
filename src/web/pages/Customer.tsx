@@ -241,6 +241,7 @@ interface CardResp {
     moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
     ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
     invite?: { url: string; extraStamps: number } | null;
+    gift?: { text: string; atStamp: number } | null;
   };
   program: PublicProgram;
 }
@@ -445,6 +446,9 @@ export function CardPage({ t }: { t: string }) {
           )}
         </section>
         {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
+        {card.gift && (
+          <p className="k-banner" role="status" data-testid="card-gift"><strong>A gift for you: {card.gift.text}.</strong> Show this card at the counter to get it.</p>
+        )}
         {card.invite && <InviteFriend invite={card.invite} shopName={p.shopName} />}
         {!card.ratedRecently && <RateVisit t={t} shopName={p.shopName} />}
         {card.shopNote && (

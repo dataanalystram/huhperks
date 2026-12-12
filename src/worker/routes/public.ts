@@ -20,6 +20,7 @@ import { getProgramForTenant, getRevision, revisionV2 } from '../services/progra
 import { joinDetails } from '../../shared/schemas/settings';
 import { loadSettings } from './v2';
 import { countJoinView, inviteCode, linkReferral, sourceOf } from '../services/referrals';
+import { openGift } from '../services/gifts';
 import { consentedFirstName, momentFor } from '../services/programs';
 import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
 import { feedbackInput } from '../../shared/schemas/settings';
@@ -97,6 +98,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     visits,
     level,
     invite,
+    gift: await openGift(db, m.tenant_id, m.id).then((g) => (g ? { text: g.text, atStamp: g.atStamp } : null)),
     rewardCycle: cycle?.n ?? 0,
     moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem } : null,
     ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,

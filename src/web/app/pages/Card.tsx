@@ -553,7 +553,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <H>What is your stamp?</H>
           <span className="k-thumbs k-thumbs--3" role="radiogroup" aria-label="Your stamp">
             {(['logo', 'seal', 'symbol'] as const).map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" onClick={() => des((x) => (x.stampStyle = s))}>
+              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" disabled={s === 'logo' && !d.logoUrl} title={s === 'logo' && !d.logoUrl ? 'Add your logo under Name and logo first' : undefined} onClick={() => des((x) => (x.stampStyle = s))}>
                 <span className="k-thumb-art k-thumb-art--seal">
                   <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: '#111', border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
                     {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{(d.shopName.trim()[0] ?? 'H').toUpperCase()}</strong> : <Glyph s={d.design.symbol} />}

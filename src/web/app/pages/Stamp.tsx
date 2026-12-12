@@ -15,6 +15,7 @@ import { inkOn } from '../../../shared/schemas/design';
 import { REGULAR } from '../shared';
 import { Burst, buzz, type Effect } from '../../components/celebrate';
 import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch, preflight, PROBLEM_TEXT, type CamProblem, type QrDetector } from '../../lib/scan';
+import { celebrationColours } from '../../../shared/schemas/design';
 
 /** Uniform [0, 1) from the Web Crypto RNG. */
 const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
@@ -38,6 +39,26 @@ export function StampPage() {
   const list = useApi<{ members: MemberRow[] }>(`/api/t/${tid}/members${q ? `?q=${encodeURIComponent(q)}` : ''}`, [q]);
   const today = useApi<TodayData>(`/api/t/${tid}/today`);
   const [chosen, setChosen] = useState<Chosen | null>(null);
+  // v3.2 A gift on the way: the gift waiting on the open card
+  const [gift, setGift] = useState<{ id: string; text: string } | null>(null);
+  const chosenId = chosen?.id ?? null;
+  useEffect(() => {
+    setGift(null);
+    if (!chosenId) return;
+    let live = true;
+    api<{ gift: { id: string; text: string } | null }>('GET', `/api/t/${tid}/members/${chosenId}/gift`).then((r) => live && setGift(r.gift)).catch(() => undefined);
+    return () => { live = false; };
+  }, [chosenId, tid]);
+  const giveGift = async () => {
+    if (!chosen || !gift) return;
+    try {
+      await api('POST', `/api/t/${tid}/members/${chosen.id}/gift/use`, { giftId: gift.id });
+      setBanner({ tone: 'ok', text: `${gift.text} given to ${customerName(chosen.name, chosen.code)}.` });
+      setGift(null);
+    } catch (e) {
+      setBanner({ tone: 'err', text: (e as Error).message });
+    }
+  };
   const [banner, setBanner] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string; again?: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastVisit, setLastVisit] = useState<{ id: string; at: number } | null>(null);
@@ -85,12 +106,13 @@ export function StampPage() {
     const p = prev && prev.qty === qty && prev.memberId === chosen.id ? prev : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty, memberId: chosen.id };
     pendingRef.current = p;
     try {
-      const r = await api<{ visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
+      const r = await api<{ gift?: { id: string; text: string } | null; visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
         'POST', `/api/t/${tid}/visits`, { memberId: chosen.id, checkoutRef: p.ref, quantity: qty, stampAgain }, { idempotencyKey: stampAgain ? newKey('visit') : p.key },
       );
       pendingRef.current = null;
       const visits = chosen.visits + 1;
       const who = customerName(chosen.name, chosen.code);
+      if (r.gift !== undefined) setGift(r.gift ?? null);
       setChosen({ ...chosen, stamps: r.member.stamps, required: r.member.view.required, visits, lastVisitAt: r.visit.createdAt });
       setLastVisit({ id: r.visit.id, at: r.visit.createdAt });
       const ready = r.member.view.rewardsReady > 0;
@@ -204,13 +226,19 @@ export function StampPage() {
                 <p className="hp-staff-full" role="status" data-testid="staff-full" style={style as React.CSSProperties}>
                   <span className="hp-staff-seal" aria-hidden="true"><Glyph s={kind === 'spin' ? 'wheel' : 'gift'} /></span>
                   <span className="k-grow">Card full. {kind === 'spin' ? 'They have a spin waiting.' : `${rev.rewardText} is ready to hand over.`}</span>
-                  <Burst effect={momentEffect} play={fullFx} colours={[rev.design.stampColor, '#FFD54A', '#FFFFFF', '#FF7AA8']} />
+                  <Burst effect={momentEffect} play={fullFx} colours={celebrationColours(rev.design.cardColor, rev.design.stampColor)} />
                 </p>
               )}
               {banner && (
                 <p className={`k-banner k-banner--${banner.tone}`} role="status">
                   <span className="k-grow">{banner.text}</span>
                   {banner.again && <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => give(banner.again as 1 | 2 | 3, true)}>Stamp again</button>}
+                </p>
+              )}
+              {gift && (
+                <p className="k-banner k-banner--ok" role="status" data-testid="gift-ready">
+                  <span className="k-grow">Gift on the way: {gift.text} is ready to hand over.</span>
+                  <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => void giveGift()}>Give the gift</button>
                 </p>
               )}
               {ready > 0 && (
