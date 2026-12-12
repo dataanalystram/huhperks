@@ -7,9 +7,9 @@ import { Theme } from '@astryxdesign/core/theme';
 import { themes } from '../astryx-themes';
 import { navigate, useLocation } from './lib/router';
 const AppRoutes = lazy(() => import('./app/AppRoutes'));
+const Landing = lazy(() => import('./pages/Landing').then((m) => ({ default: m.Landing })));
 const Wizard = lazy(() => import('./app/Wizard').then((m) => ({ default: m.Wizard })));
 import { SessionProvider } from './lib/session';
-import { Landing } from './pages/Landing';
 import { CardPage, JoinPage, MockWalletPage } from './pages/Customer';
 import { StaffPage } from './pages/Staff';
 import { InvitePage, NotFound, PrivacyPage, SignInPage } from './pages/Misc';
@@ -41,7 +41,7 @@ function Redirect({ to }: { to: string }) {
 function Routes() {
   const { path, hash, search } = useLocation();
   let m: RegExpMatchArray | null;
-  if (path === '/') return <Landing />;
+  if (path === '/') return <Suspense fallback={<p aria-busy="true">Loading…</p>}><Landing /></Suspense>;
   if ((m = path.match(/^\/create(?:\/([a-z_]+))?\/?$/))) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><Wizard step={m[1] ?? 'kind'} /></Suspense>;
   if ((m = path.match(/^\/j\/([A-Z0-9]{12})$/))) return <JoinPage code={m[1]!} />;
   if (path === '/card') return <CardPage t={hash} />;

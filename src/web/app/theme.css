@@ -575,3 +575,16 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-two-col li { break-inside: avoid; margin-bottom: 8px; }
 @media (max-width: 640px) { .k-two-col { columns: 1; } }
 @media (max-width: 640px) { .k-bento > .k-kpi { grid-column: span 6 !important; min-height: 150px; padding: 16px; } .k-kpi .k-num { font-size: 2.2rem; } }
+
+/* public card page (shop design) */
+.k-public .k-mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.08em; }
+.k-skel { display: block; border-radius: var(--k-radius-sm); background: color-mix(in srgb, currentColor 12%, transparent); }
+.k-public-more details { border-top: 1px solid var(--k-line, rgba(0,0,0,.1)); padding: 10px 0; }
+.k-public-more details:first-child { border-top: 0; padding-top: 0; }
+.k-public-more summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
+.k-public-more p { margin: 6px 0 10px; color: var(--k-ink-2); }
+.k-public .k-banner:not(.k-banner--err) { background: rgba(255,255,255,0.92); color: #111; }
+.k-public a { color: inherit; }
+.k-public .k-form a { color: #111; }
+.k-public-in > h1, .k-public-in > p, .k-public-in > section h2, .k-public-in .k-dl dt, .k-public-in .k-dl dd, .k-public-in > .k-actions strong, .k-public .k-foot { color: var(--shop-ink, #fff); }
+.k-public .k-form { color: #111; }
