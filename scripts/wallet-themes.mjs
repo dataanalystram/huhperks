@@ -131,33 +131,25 @@ function badgeFor(t) {
     .replace(cup, glyph);
 }
 
-// match = the program's own design (src/shared/schemas/design.ts, colours upper-case as the schema stores them).
-const THEMES = [
-  {
-    id: 'coffee-rings',
-    label: 'Arcade Rings coffee (reference artwork from chatgpt/wallet-layering)',
-    match: { kind: 'stamps', symbol: 'cup', stamps: 9, cardColor: '#191918', stampColor: '#D5FF39' },
-    unit: 'coffee stamps',
-    base: '#191918', fill: '#d5ff39', line: '#efe6cf',
-    strip: (n) => stampStrip(n),
-    badge: () => coffeeBadge(),
-  },
-  {
-    id: 'barber-navy-8',
-    label: 'Arcade Rings barber, Navy preset, 8 stamps (staging test shop)',
-    match: { kind: 'stamps', symbol: 'scissors', stamps: 8, cardColor: '#1B2A41', stampColor: '#E9B44C' },
-    unit: 'stamps',
-    motionTest: true, // the staging test shop's theme carries the animated reward-ready GIF for the device test
-    template: 'barber', base: '#1b2a41', fill: '#e9b44c', line: '#efe6cf',
-    strip(n) {
-      const d = { mode: 'rings', base: this.base, line: '#efe6cf', fill: this.fill, same: false, opacity: 13, badge: 'symbol' };
-      return wrap(ctx.renderStampArt({ id: 'barber' }, this.fill, 'arcade', n, this.match.stamps, false, undefined, d, 'HuhPerks'));
-    },
-    badge() {
-      return badgeFor(this);
-    },
-  },
-];
+// The theme table is data: src/themes/wallet-themes.json (one row per pre-rendered theme). `match` = the program's own
+// design (src/shared/schemas/design.ts, colours upper-case as the schema stores them). renderer "reference" draws the
+// chatgpt/wallet-layering reference strip as-is; "studio" uses the shared renderStampArt() with the row's colours.
+const TABLE = JSON.parse(readFileSync('src/themes/wallet-themes.json', 'utf8')).themes;
+const THEMES = TABLE.map((row) => {
+  const base = row.match.cardColor.toLowerCase(), fill = row.match.stampColor.toLowerCase(), line = row.line ?? '#efe6cf';
+  const t = { ...row, base, fill, line, template: row.studioTemplate };
+  if (row.renderer === 'reference') {
+    t.strip = (n) => stampStrip(n);
+    t.badge = () => coffeeBadge();
+  } else {
+    t.strip = (n) => {
+      const d = { mode: 'rings', base, line, fill, same: false, opacity: 13, badge: 'symbol' };
+      return wrap(ctx.renderStampArt({ id: row.studioTemplate }, fill, 'arcade', n, row.match.stamps, false, undefined, d, 'HuhPerks'));
+    };
+    t.badge = () => badgeFor(t);
+  }
+  return t;
+});
 
 const root = 'public/brand/wallet/themes';
 rmSync(root, { recursive: true, force: true });

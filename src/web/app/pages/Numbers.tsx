@@ -1,8 +1,8 @@
 /** Your numbers: period in the URL (?days=7|30|90), KPI tiles, weekly visit bars, customer segments, money estimate. */
 import { useState } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
-import { useShop } from '../shell';
-import { Coin, euros, plural, useApi } from '../ui';
+import { useCash, useShop } from '../shell';
+import { Coin, plural, useApi } from '../ui';
 
 interface N {
   days: number; newRegulars: number; broughtBack: number; broughtBackCents: number; comeAgainPct: number; people: number; peopleDelta: number;
@@ -20,6 +20,7 @@ const wk = (ms: number) => new Date(ms).toLocaleDateString('en-IE', { day: 'nume
 
 export function NumbersPage() {
   const { tid } = useShop();
+  const cash = useCash();
   const { search } = useLocation();
   const days = [7, 30, 90].includes(Number(search.get('days'))) ? Number(search.get('days')) : 30;
   const { data } = useApi<N>(`/api/t/${tid}/numbers?days=${days}`, [days]);
@@ -44,7 +45,7 @@ export function NumbersPage() {
       </header>
       <div className="k-bento">
         <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">New regulars</h2><span className="k-num">{data?.newRegulars ?? '–'}</span><span className="k-tile-sub">Came for the fourth time</span></article>
-        <article className="k-tile k-tile--dark k-span-3 k-kpi"><h2 className="k-tile-label">Brought back</h2><span className="k-num">{data ? euros(data.broughtBackCents) : '–'}</span><span className="k-tile-sub">{data ? `${plural(data.broughtBack, 'person', 'people')}, after a message` : ''}</span></article>
+        <article className="k-tile k-tile--dark k-span-3 k-kpi"><h2 className="k-tile-label">Brought back</h2><span className="k-num">{data ? cash(data.broughtBackCents) : '–'}</span><span className="k-tile-sub">{data ? `${plural(data.broughtBack, 'person', 'people')}, after a message` : ''}</span></article>
         <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">Come again</h2><span className="k-num">{data ? `${data.comeAgainPct}%` : '–'}</span><span className="k-tile-sub">Came more than once</span></article>
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">People who came</h2><span className="k-num">{data?.people ?? '–'}</span><span className="k-tile-sub">{data ? `${data.peopleDelta >= 0 ? data.peopleDelta : -data.peopleDelta} ${data.peopleDelta >= 0 ? 'more' : 'fewer'} than before` : ''}</span></article>
         <article className="k-tile k-span-6">
@@ -76,9 +77,9 @@ export function NumbersPage() {
         </article>
         <article className="k-tile k-span-12">
           <h2 className="k-tile-label">What brings money in</h2>
-          <span className="k-hbar"><span>Visits with your card</span><i style={{ width: data && data.estimatedCents ? '100%' : '2%' }} /><strong>{data ? euros(data.estimatedCents) : '–'}</strong></span>
-          <span className="k-hbar"><span>Messages you sent</span><i style={{ width: data && data.broughtBackCents ? `${Math.max(2, (data.broughtBackCents / Math.max(1, data.estimatedCents)) * 100)}%` : '2%' }} /><strong>{data ? euros(data.broughtBackCents) : '–'}</strong></span>
-          <p className="k-help">Each visit counts as {data ? euros(data.avgSpendCents) : '€12'}. <A className="k-link" href="/app/settings">Change it</A>. Staff-confirmed visits, not till data.</p>
+          <span className="k-hbar"><span>Visits with your card</span><i style={{ width: data && data.estimatedCents ? '100%' : '2%' }} /><strong>{data ? cash(data.estimatedCents) : '–'}</strong></span>
+          <span className="k-hbar"><span>Messages you sent</span><i style={{ width: data && data.broughtBackCents ? `${Math.max(2, (data.broughtBackCents / Math.max(1, data.estimatedCents)) * 100)}%` : '2%' }} /><strong>{data ? cash(data.broughtBackCents) : '–'}</strong></span>
+          <p className="k-help">Each visit counts as {data ? cash(data.avgSpendCents) : '…'}. <A className="k-link" href="/app/settings">Change it</A>. Staff-confirmed visits, not till data.</p>
         </article>
       </div>
     </section>

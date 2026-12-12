@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
-import { useShop } from '../shell';
-import { Coin, Hero, ago, customerName, euros, lastSeen, plural, useApi, useConfirm } from '../ui';
+import { useCash, useShop } from '../shell';
+import { Coin, Hero, ago, customerName, lastSeen, plural, useApi, useConfirm } from '../ui';
 import { Glyph } from '../pass';
 import { Progress } from './Stamp';
 import { inkOn } from '../../../shared/schemas/design';
@@ -20,6 +20,7 @@ export function cadence(visits: number, joinedAt: number): string {
 
 export function CustomersPage() {
   const { tid, role } = useShop();
+  const cash = useCash();
   const { search } = useLocation();
   const status = (search.get('status') ?? 'everyone') as 'everyone' | 'today' | 'regular';
   const [q, setQ] = useState(search.get('q') ?? '');
@@ -57,13 +58,13 @@ export function CustomersPage() {
                 <strong className="k-cr-name">{customerName(m.name, m.code)}</strong>
                 <span className="k-muted k-cr-cad">{cadence(m.visits, m.joinedAt)}</span>
                 <span className="k-muted k-cr-last">{lastSeen(m.lastVisitAt)}</span>
-                <span className="k-cr-spend">{euros(m.spendCents)}</span>
+                <span className="k-cr-spend">{cash(m.spendCents)}</span>
                 {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">Reward ready</span> : <Progress n={m.stamps} of={m.required} />}
               </A>
             </li>
           ))}
         </ul>
-        <p className="k-help">The money is an estimate: {data ? euros(data.avgSpendCents) : '€12'} a visit. {role !== 'staff' && <A href="/app/settings" className="k-link">Change it</A>}</p>
+        <p className="k-help">The money is an estimate: {data ? cash(data.avgSpendCents) : '…'} a visit. {role !== 'staff' && <A href="/app/settings" className="k-link">Change it</A>}</p>
       </div>
     </section>
   );
@@ -90,6 +91,7 @@ function eventText(e: Detail['timeline'][number], required: number): { text: str
 
 export function CustomerDetailPage({ id }: { id: string }) {
   const { tid, role, program } = useShop();
+  const cash = useCash();
   const rev = program!.revision!;
   const { data, error, reload } = useApi<Detail>(`/api/t/${tid}/members/${id}`, [id]);
   const [busy, setBusy] = useState(false);
@@ -159,7 +161,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         <dl className="k-cd-stats">
           <div className="k-tile"><dt>Visits</dt><dd className="k-num">{c.visits}</dd></div>
           <div className="k-tile k-tile--mint"><dt>Rewards used</dt><dd className="k-num">{c.rewardsUsed}</dd></div>
-          <div className="k-tile k-tile--dark"><dt>Spent with you</dt><dd className="k-num">{euros(c.spendCents)}</dd><dd className="k-help" style={{ color: 'rgba(255,255,255,.7)' }}>Estimate</dd></div>
+          <div className="k-tile k-tile--dark"><dt>Spent with you</dt><dd className="k-num">{cash(c.spendCents)}</dd><dd className="k-help" style={{ color: 'rgba(255,255,255,.7)' }}>Estimate</dd></div>
         </dl>
         <article className="k-tile k-cd-timeline" aria-labelledby="tl-title">
           <h2 id="tl-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>What happened</h2>

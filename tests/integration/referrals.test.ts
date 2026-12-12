@@ -93,7 +93,7 @@ describe('bring a friend', () => {
     const by = Object.fromEntries((g.json.sources as { source: string; scans: number; joined: number }[]).map((x) => [x.source, x]));
     expect(by.poster).toMatchObject({ scans: 1, joined: 1, label: 'Poster' });
     expect(by.website).toMatchObject({ scans: 1, joined: 1, label: 'Your website' });
-    expect(by.direct.joined).toBeGreaterThanOrEqual(1);
+    expect(by.direct!.joined).toBeGreaterThanOrEqual(1);
     const other = await ownerWithShop('Other Cafe');
     expect((await other.c.get(`/api/t/${o.tid}/growth`)).status).toBeGreaterThanOrEqual(403);
     expect((await new Client().get(`/api/t/${o.tid}/growth`)).status).toBe(401);

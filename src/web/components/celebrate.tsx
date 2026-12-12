@@ -15,6 +15,7 @@
  */
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import './celebrate.css';
+import { celebrationColours, inkOn } from '../../shared/schemas/design';
 
 export type Effect = 'confetti' | 'stamp_rain' | 'fireworks' | 'sparkle' | 'burst';
 
@@ -250,7 +251,7 @@ export function RewardMoment(p: {
         {p.error && <p className="hp-moment-err" role="alert">{p.error}</p>}
         <button ref={closeRef} type="button" className="hp-moment-later" onClick={p.onClose}>Not now, back to my card</button>
       </div>
-      <Burst effect={p.moment.effect} play={play} colours={[p.colours.accent, '#FFD54A', '#FFFFFF', p.colours.ink === '#FFFFFF' ? '#9BE7FF' : '#2B6CB0', '#FF7AA8']} />
+      <Burst effect={p.moment.effect} play={play} colours={celebrationColours(p.colours.bg, p.colours.accent)} />
     </div>
   );
 }
@@ -268,7 +269,8 @@ function useNow(ms = 1000) {
 }
 const two = (n: number) => String(n).padStart(2, '0');
 
-export function LiveTicket({ shopName, name, reward, redeemedAt, thankYouStamps, onDone }: { shopName: string; name: string | null; reward: string; redeemedAt: number; thankYouStamps: number; onDone: () => void }) {
+export function LiveTicket({ shopName, name, reward, redeemedAt, thankYouStamps, onDone, cardColor, stampColor }: { shopName: string; name: string | null; reward: string; redeemedAt: number; thankYouStamps: number; onDone: () => void; cardColor: string; stampColor: string }) {
+  const pal = celebrationColours(cardColor, stampColor);
   const now = useNow();
   const doneRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { doneRef.current?.focus({ preventScroll: true }); buzz([10, 40, 10]); }, []);
@@ -277,7 +279,7 @@ export function LiveTicket({ shopName, name, reward, redeemedAt, thankYouStamps,
   const clock = `${two(now.getHours())}:${two(now.getMinutes())}:${two(now.getSeconds())}`;
   const at = new Date(redeemedAt);
   return (
-    <div className="hp-ticket-screen" role="dialog" aria-modal="true" aria-labelledby="hp-ticket-h" data-testid="live-ticket">
+    <div className="hp-ticket-screen" role="dialog" aria-modal="true" aria-labelledby="hp-ticket-h" data-testid="live-ticket" style={{ ...Object.fromEntries(pal.map((c, i) => [`--t${i + 1}`, c])), ['--t-accent' as string]: stampColor, ['--t-accent-ink' as string]: inkOn(stampColor) } as CSSProperties}>
       <div className="hp-ticket-in">
         <p id="hp-ticket-h" className="hp-ticket-lead">Hold this up for the staff.</p>
         <section className={`hp-ticket${expired ? ' hp-ticket--expired' : ''}`} aria-label={`${reward}, used at ${two(at.getHours())}:${two(at.getMinutes())}`}>
@@ -289,7 +291,7 @@ export function LiveTicket({ shopName, name, reward, redeemedAt, thankYouStamps,
           <strong className="hp-ticket-reward">{reward}</strong>
           <hr />
           <time className="hp-ticket-clock" data-testid="ticket-clock" dateTime={now.toISOString()} aria-live="off">{clock}</time>
-          <span className="hp-ticket-date">{now.toLocaleDateString('en-IE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+          <span className="hp-ticket-date">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <span className="hp-ticket-meta">Used at {two(at.getHours())}:{two(at.getMinutes())} · {Math.floor(since / 60)}:{two(since % 60)} ago</span>
           {thankYouStamps > 0 && <span className="hp-ticket-pill">+{thankYouStamps} thank-you stamp{thankYouStamps === 1 ? '' : 's'} on your new card</span>}
         </section>

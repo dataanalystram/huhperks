@@ -15,7 +15,7 @@ import { api, ApiFailure } from '../lib/api';
 import { useTurnstile } from '../lib/turnstile';
 import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
-import { inkOn } from '../../shared/schemas/design';
+import { cardDesign, inkOn } from '../../shared/schemas/design';
 import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
@@ -151,7 +151,7 @@ export function JoinPage({ code }: { code: string }) {
   }
   const p = data.program as PublicProgram & PublicV2;
   const jp = p.joinPage ?? { headline: 'Get your stamp card', welcome: '', welcomeStamp: true, askBirthday: true, askEmail: false };
-  const design = p.design ?? { cardColor: '#111111', stampColor: p.accent, background: 'pattern', pattern: 'rings', photo: 'topography', watermark: false, stampStyle: 'symbol', symbol: 'cup' };
+  const design = p.design ?? { ...cardDesign.parse({}), stampColor: p.accent };
   const ink = inkOn(design.cardColor);
   const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
   return (
@@ -350,7 +350,7 @@ export function CardPage({ t }: { t: string }) {
   }
   const { card } = data;
   const p = data.program as PublicProgram & PublicV2;
-  const design = p.design ?? { cardColor: '#111111', stampColor: p.accent, background: 'pattern', pattern: 'rings', photo: 'topography', watermark: false, stampStyle: 'symbol', symbol: 'cup' };
+  const design = p.design ?? { ...cardDesign.parse({}), stampColor: p.accent };
   const ink = inkOn(design.cardColor);
   const stampKind = !p.kind || p.kind === 'stamps' || p.kind === 'spin';
   const save = async () => {
@@ -515,7 +515,7 @@ export function CardPage({ t }: { t: string }) {
           onClose={() => { setMoment(null); setRedeemErr(null); }}
         />
       )}
-      {ticket && <LiveTicket shopName={p.shopName} name={card.firstName ?? null} reward={ticket.reward} redeemedAt={ticket.redeemedAt} thankYouStamps={ticket.thankYouStamps} onDone={() => setTicket(null)} />}
+      {ticket && <LiveTicket shopName={p.shopName} name={card.firstName ?? null} reward={ticket.reward} redeemedAt={ticket.redeemedAt} thankYouStamps={ticket.thankYouStamps} onDone={() => setTicket(null)} cardColor={design.cardColor} stampColor={design.stampColor} />}
       {toast && <p key={toast.id} className="hp-toast" role="status" data-testid="stamp-toast">{toast.text}</p>}
     </main>
   );

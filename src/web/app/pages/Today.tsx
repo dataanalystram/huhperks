@@ -1,7 +1,7 @@
 /** Today: greeting + latest event, the join QR, who is in today, the card, 7-day visits, Stamp a card. */
 import { useState } from 'react';
 import { A } from '../../lib/router';
-import { useShop } from '../shell';
+import { useShop, useShopZone } from '../shell';
 import { Coin, Icon, initials, plural, useApi } from '../ui';
 import { Pass, MiniQr } from '../pass';
 
@@ -13,8 +13,8 @@ interface TodayData {
   latest: { kind: string; created_at: number; first_name: string | null; tail: string; meta_json: string } | null;
 }
 
-function greeting(d = new Date()) {
-  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(d));
+function greeting(tz: string, d = new Date()) {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', hour12: false }).format(d)) % 24;
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 
@@ -32,6 +32,7 @@ function latestLine(l: TodayData['latest'], reward: string): string {
 
 export function TodayPage() {
   const { tid, program, role, shopName } = useShop();
+  const tz = useShopZone();
   const { data } = useApi<TodayData>(`/api/t/${tid}/today`);
   const [copied, setCopied] = useState(false);
   const rev = program!.revision!;
@@ -50,7 +51,7 @@ export function TodayPage() {
   return (
     <section className="k-today" aria-labelledby="today-title">
       <article className="k-tile k-tile--dark k-today-hero">
-        <h1 id="today-title" className="k-today-h">{greeting()}, {shopName}</h1>
+        <h1 id="today-title" className="k-today-h">{greeting(tz)}, {shopName}</h1>
         <p className="k-tile-sub">{latestLine(data?.latest ?? null, rev.rewardText)}</p>
         <Coin symbol={<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8ZM17 9h2a2 2 0 1 1 0 4h-2" />} />
       </article>
@@ -96,7 +97,7 @@ export function TodayPage() {
             <span key={i} className="k-weekbar" data-zero={d.visits === 0} data-today={i === all.length - 1}>
               <b>{d.visits || ''}</b>
               <i style={{ height: `${d.visits ? Math.max(14, (d.visits / max) * 100) : 4}%` }} />
-              <small>{new Intl.DateTimeFormat('en-IE', { weekday: 'narrow', timeZone: 'Europe/Dublin' }).format(new Date(d.day))}</small>
+              <small>{new Intl.DateTimeFormat('en-IE', { weekday: 'narrow', timeZone: tz }).format(new Date(d.day))}</small>
             </span>
           ))}
         </span>

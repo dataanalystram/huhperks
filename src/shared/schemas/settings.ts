@@ -2,6 +2,7 @@
  * tenant_settings sections, automations, campaigns, venue-page modules, menus, links, feedback, customers.
  * Every JSON column in migration 0002 has a schema here. The Worker validates before writing.
  */
+import { isCurrency, isTimeZone } from '../tz';
 import { z } from 'zod';
 import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
 
@@ -41,8 +42,9 @@ export const detailsSection = z
 export const moneySection = z
   .object({
     avgSpendCents: z.number().int().min(0).max(100_000).default(1200),
-    currency: z.literal('EUR').default('EUR'),
-    timezone: z.literal('Europe/Dublin').default('Europe/Dublin'),
+    // '' = the shop's own, from the tenants row (set when the shop is made); loadSettings fills it in.
+    currency: z.string().refine((v) => v === '' || isCurrency(v), 'Use a three-letter currency code, like EUR').default(''),
+    timezone: z.string().refine((v) => v === '' || isTimeZone(v), 'Pick a time zone from the list').default(''),
   })
   .prefault({});
 export const joinPageSection = z
@@ -195,3 +197,6 @@ export const joinDetails = z
   .refine((d) => d.birthdayMonth === null || d.birthdayDay! <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][d.birthdayMonth - 1]!, { message: 'That day does not exist in that month', path: ['birthdayDay'] })
   .refine((d) => d.consent || (!d.firstName && d.birthdayMonth === null && !d.email), { message: 'Tick the box so the shop may keep these details', path: ['consent'] });
 export type JoinDetails = z.infer<typeof joinDetails>;
+
+/** Automatic messages (birthday, slipping away, win-back) go out from this local hour of the shop's time zone. */
+export const AUTO_SEND_FROM_HOUR = 10;
