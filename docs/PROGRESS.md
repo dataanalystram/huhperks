@@ -7,9 +7,9 @@ Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signe
 - [x] App shell: neutral theme tokens, top nav Today/Customers/Messages/Card/Shop + "Stamp a card", phone bottom nav with Stamp button
 - [x] Today (`/app`) — e2e `e2e/v2.spec.ts` "Today"
 - [x] Stamp a card (`/app/stamp`) — find, +1/+2/+3, regular banner, cooldown "Stamp again", reward / spin, undo — e2e "Stamp" ×2
-- [ ] Customers list + detail
-- [ ] Messages
-- [ ] Card hub + designer (8 kinds, all parts) + Programs + Reward + Join page + Posters
+- [x] Customers list + detail — e2e "Customers"
+- [x] Messages (drafts only; sending off until Wallet live mode) — e2e "Messages"
+- [x] Card hub + designer (8 kinds, all parts) + What they earn + When it is full + Join page + Posters — e2e: one per kind (8) + parts + sub-pages
 - [ ] Numbers
 - [ ] Shop hub + Shop details, Reviews, Counter tablet, Bring a friend, Team, Locations, Account, Plan
 - [ ] Public join / card pages in the shop's design
