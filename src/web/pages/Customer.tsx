@@ -1,5 +1,5 @@
 // Customer pages: join (from the counter QR), my card, simulated wallet. No accounts, no PII.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
@@ -74,8 +74,21 @@ function PoweredBy() {
   );
 }
 
+/** v3.2: where this visit came from (?src=poster|website|story|station) and the friend who invited them (?ref=CODE). */
+function joinOrigin(): { src?: string; ref?: string } {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const src = q.get('src') ?? undefined;
+    const ref = q.get('ref')?.toUpperCase().slice(0, 12) ?? undefined;
+    return { ...(src ? { src } : {}), ...(ref ? { ref } : {}) };
+  } catch {
+    return {};
+  }
+}
+
 export function JoinPage({ code }: { code: string }) {
   useTitle('Join');
+  const origin = useMemo(joinOrigin, []);
   const [data, setData] = useState<{ accepting: boolean; mode: string; program: PublicProgram; wallet: { mode: string; label: string }; turnstileSiteKey?: string | null } | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,11 +99,12 @@ export function JoinPage({ code }: { code: string }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setData(await api('GET', `/api/public/join/${encodeURIComponent(code)}`));
+      const qs = new URLSearchParams(origin).toString();
+      setData(await api('GET', `/api/public/join/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`));
     } catch (e) {
       setError(e as ApiFailure);
     }
-  }, [code]);
+  }, [code, origin]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -104,7 +118,7 @@ export function JoinPage({ code }: { code: string }) {
     localStorage.setItem(PENDING_KEY, JSON.stringify({ ...pending, [code]: t }));
     try {
       const turnstileToken = await human.getToken();
-      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : {} });
+      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : {}, ...origin });
       remember(code, t);
       delete pending[code];
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
@@ -226,6 +240,7 @@ interface CardResp {
     firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
     moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
     ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
+    invite?: { url: string; extraStamps: number } | null;
   };
   program: PublicProgram;
 }
@@ -430,6 +445,7 @@ export function CardPage({ t }: { t: string }) {
           )}
         </section>
         {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
+        {card.invite && <InviteFriend invite={card.invite} shopName={p.shopName} />}
         {!card.ratedRecently && <RateVisit t={t} shopName={p.shopName} />}
         {card.shopNote && (
           <section className="k-form" aria-labelledby="note-h">
@@ -593,5 +609,32 @@ export function MockWalletPage({ objectId }: { objectId: string }) {
       <Button label="Refresh" onClick={() => void load()} />
       <Button label="Back" variant="ghost" onClick={() => history.back()} />
     </main>
+  );
+}
+
+/** v3.2 Bring a friend: the customer's own invite link (only shown while the shop has it on). */
+function InviteFriend({ invite, shopName }: { invite: { url: string; extraStamps: number }; shopName: string }) {
+  const [copied, setCopied] = useState(false);
+  const n = invite.extraStamps;
+  const share = async () => {
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: shopName, text: `Get a ${shopName} stamp card with me`, url: invite.url });
+        return;
+      }
+      await navigator.clipboard.writeText(invite.url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* share sheet closed */
+    }
+  };
+  return (
+    <section className="k-form" aria-labelledby="friend-h" data-testid="invite-friend">
+      <strong id="friend-h">Bring a friend</strong>
+      <p style={{ margin: 0 }}>{`Send a friend your link. When they get their first stamp, you both get ${n} extra stamp${n === 1 ? '' : 's'}.`}</p>
+      <input className="k-input" readOnly aria-label="Your invite link" value={invite.url} onFocus={(e) => e.target.select()} />
+      <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => void share()}>{copied ? 'Link copied' : 'Share my link'}</button>
+    </section>
   );
 }

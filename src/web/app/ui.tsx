@@ -256,6 +256,14 @@ export function lastSeen(ms: number | null | undefined): string {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
 }
 export const initials = (s: string | null | undefined) => (s || '?').trim().split(/\s+/).slice(0, 2).map((x) => x[0]!.toUpperCase()).join('') || '?';
-export const euros = (cents: number) => `€${Math.round(cents / 100).toLocaleString('en-IE')}`;
+/** Money in the shop's own currency (from Shop details), whole units. */
+export const money = (cents: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(Math.round(cents / 100));
+  } catch {
+    return `${Math.round(cents / 100)} ${currency}`;
+  }
+};
+export const euros = (cents: number) => money(cents, 'EUR');
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const customerName = (name: string | null | undefined, code: string) => name || `Card ${code.slice(-4)}`;

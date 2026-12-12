@@ -354,11 +354,13 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/growth', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
     const since = new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
-    const [views, joins, fr, top] = await Promise.all([
+    const settings = await loadSettings(c.env.DB, t);
+    const [views, joins, fr, top, fv] = await Promise.all([
       c.env.DB.prepare(`SELECT source, SUM(n) AS n FROM join_views WHERE tenant_id = ? AND day >= ? GROUP BY source`).bind(t, since).all<{ source: string; n: number }>(),
       c.env.DB.prepare(`SELECT source, COUNT(*) AS n FROM customers WHERE tenant_id = ? AND deleted_at IS NULL AND created_at >= ? GROUP BY source`).bind(t, Date.parse(since)).all<{ source: string; n: number }>(),
       c.env.DB.prepare(`SELECT SUM(status IN ('joined','visited','rewarded')) AS took, SUM(status IN ('visited','rewarded')) AS came FROM referrals WHERE tenant_id = ? AND referred_customer_id IS NOT NULL`).bind(t).first<{ took: number | null; came: number | null }>(),
       c.env.DB.prepare(`SELECT cu.first_name, COUNT(*) AS n FROM referrals r LEFT JOIN customers cu ON cu.id = r.referrer_customer_id WHERE r.tenant_id = ? AND r.referred_customer_id IS NOT NULL AND r.status IN ('visited','rewarded') GROUP BY r.referrer_customer_id ORDER BY n DESC LIMIT 5`).bind(t).all<{ first_name: string | null; n: number }>(),
+      c.env.DB.prepare(`SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id = v.member_id AND m.tenant_id = v.tenant_id JOIN referrals r ON r.tenant_id = m.tenant_id AND r.referred_customer_id = m.customer_id WHERE v.tenant_id = ? AND v.status = 'recorded' AND r.status IN ('visited','rewarded')`).bind(t).first<{ n: number }>(),
     ]);
     const label: Record<string, string> = { poster: 'Poster', website: 'Your website', story: 'Instagram story', station: 'Counter tablet', friend: 'A friend', direct: 'Direct link', join: 'Direct link' };
     const rows = new Map<string, { source: string; label: string; scans: number; joined: number }>();
@@ -366,7 +368,8 @@ export const v2Routes = new Hono<AppEnv>()
     for (const v of views.results) row(v.source).scans += v.n;
     for (const j of joins.results) row(j.source).joined += j.n;
     return c.json({
-      friends: { tookInvite: fr?.took ?? 0, cameIn: fr?.came ?? 0, top: top.results.map((x) => ({ name: x.first_name ?? 'A customer', friends: x.n })) },
+      friends: { tookInvite: fr?.took ?? 0, cameIn: fr?.came ?? 0, visits: fv?.n ?? 0, spentCents: (fv?.n ?? 0) * settings.money.avgSpendCents, currency: settings.money.currency, top: top.results.map((x) => ({ name: x.first_name ?? 'A customer', friends: x.n })) },
+      days: 90,
       sources: [...rows.values()].sort((a, b) => b.scans + b.joined - (a.scans + a.joined)),
     });
   })

@@ -5,6 +5,7 @@ import { api } from '../../lib/api';
 import { useShop } from '../shell';
 import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSaver } from '../ui';
 import { NotifyCounter } from './Messages';
+import type { Growth } from './Shop';
 import { WALLET_LIMITS, notificationTitle } from '../../../shared/wallet-rules';
 import { Glyph, MiniQr, Pass, Seal } from '../pass';
 import { draftFrom, isStampKind, publish, type StampCfg } from '../cardState';
@@ -367,7 +368,8 @@ export function JoinPageSettings() {
 
 // ================================================================== Posters and stories
 export function PosterPage() {
-  const { program, shopName, settings } = useShop();
+  const { program, shopName, settings, tid } = useShop();
+  const { data: growth } = useApi<Growth>(`/api/t/${tid}/growth`);
   const rev = program!.revision!;
   const [format, setFormat] = useState<'a4' | 'a5' | 'tent'>('a5');
   const [style, setStyle] = useState<'card' | 'paper' | 'bold'>('card');
@@ -420,7 +422,7 @@ export function PosterPage() {
             <span className="k-poster-shop"><Seal design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} size={40} /> {shopName}</span>
             <strong className="k-poster-h">{headline}</strong>
             <span className="k-poster-line">{line}</span>
-            <span className="k-poster-qr"><MiniQr value={program!.joinUrl} size={format === 'tent' ? 150 : 190} /></span>
+            <span className="k-poster-qr"><MiniQr value={`${program!.joinUrl}?src=poster`} size={format === 'tent' ? 150 : 190} /></span>
             <small className="k-poster-foot">No app needed · Google Wallet · {program!.joinUrl.replace(/^https?:\/\//, '')}</small>
           </figure>
         </div>
@@ -435,7 +437,13 @@ export function PosterPage() {
         </article>
         <article className="k-tile k-noprint">
           <h2 className="k-tile-label">Where customers come from</h2>
-          <p className="k-help">Scan counts per code come later. For now, every join is counted together.</p>
+          <p className="k-help">Scans of each code and link, and how many joined{growth ? ` (last ${growth.days} days)` : ''}.</p>
+          {growth && growth.sources.length > 0 ? (
+            <table className="k-table" data-testid="sources-table">
+              <thead><tr><th scope="col">From</th><th scope="col">Scans</th><th scope="col">Joined</th><th scope="col">Rate</th></tr></thead>
+              <tbody>{growth.sources.map((r) => <tr key={r.source}><td>{r.label}</td><td>{r.scans}</td><td>{r.joined}</td><td>{r.scans ? `${Math.round((100 * Math.min(r.joined, r.scans)) / r.scans)}%` : '–'}</td></tr>)}</tbody>
+            </table>
+          ) : <p className="k-empty">{growth ? 'No scans yet. Put a poster up and they show here.' : 'Loading…'}</p>}
           <p className="k-help">{settings?.details.instagram ? `Instagram: ${settings.details.instagram}` : 'Add your Instagram in Shop details to share the story link from your bio.'}</p>
         </article>
       </div>
