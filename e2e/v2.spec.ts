@@ -109,3 +109,98 @@ test('Messages: audience counts, template, offer, schedule, save draft, automati
   await page.reload();
   await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
 });
+
+const KINDS: [string, string][] = [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['levels', 'Levels'], ['prepaid', 'Prepaid'], ['membership', 'Membership'], ['visit_pack', 'Visit pack'], ['coupon', 'Coupon']];
+for (const [i, [kind, name]] of KINDS.entries()) {
+  test(`Card designer: ${name} — pick the kind, walk every part, publish`, async ({ page, context }) => {
+    const s = await seedShop({ kind: i === 0 ? 'coupon' : 'stamps' });
+    await signIn(context, s.api);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/app/card/design');
+    await page.getByRole('button', { name: /^Kind of card/ }).click();
+    await expect(page).toHaveURL(/part=kind/);
+    await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
+    for (let n = 0; n < 8; n++) {
+      if ((await page.locator('.k-flow-meta h2').textContent()) === name) break;
+      await page.getByRole('button', { name: 'Next card' }).click();
+    }
+    await expect(page.locator('.k-flow-meta h2')).toHaveText(name);
+    await page.getByRole('button', { name: 'Use this card' }).click();
+    await expect(page.getByRole('button', { name: 'Publish changes' })).toBeVisible();
+    // Walk Next: … through every part of this kind.
+    for (let guard = 0; guard < 10; guard++) {
+      const next = page.getByRole('button', { name: /^Next: / });
+      if ((await next.count()) === 0) break;
+      await next.click();
+    }
+    await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Done' }).click();
+    await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Publish changes' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
+    await page.getByRole('radio', { name: 'Google Wallet' }).or(page.getByRole('button', { name: 'Google Wallet' })).click();
+    await expect(page.getByRole('figure', { name: /in Google Wallet/ })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+}
+
+test('Card designer: stamps parts change the live preview; colours, background, stamp symbol', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/card/design?part=stamps');
+  await expect(page.getByRole('heading', { name: 'How many stamps fill the card?' })).toBeVisible();
+  await page.getByRole('slider', { name: 'Stamps on a full card' }).fill('10');
+  await expect(page.getByRole('img', { name: '3 of 10' })).toBeVisible();
+  await page.getByRole('button', { name: 'Next: Reward' }).click();
+  await expect(page.getByText('The reward for 10 stamps.')).toBeVisible();
+  await page.getByRole('button', { name: 'A free pastry' }).click();
+  await page.getByRole('button', { name: 'Next: Gift on the way' }).click();
+  await page.getByRole('button', { name: 'Yes, add a gift' }).click();
+  await expect(page.getByText('5 of 10, the middle')).toBeVisible();
+  await page.getByRole('button', { name: 'Next: Colours' }).click();
+  await page.getByRole('radio', { name: 'Navy' }).click();
+  await page.getByRole('button', { name: 'Next: Background' }).click();
+  await page.getByRole('button', { name: 'A photo' }).click();
+  await page.getByRole('radio', { name: /Jade screen/ }).click();
+  await page.getByRole('button', { name: 'Next: Stamp' }).click();
+  await page.getByRole('radio', { name: 'Scissors' }).click();
+  await page.getByRole('button', { name: 'Publish changes' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
+  await page.goto('/app/card');
+  await expect(page.getByRole('link', { name: /What they earn/ })).toContainText('stamps, then a free pastry');
+});
+
+test('What they earn, When it is full, Join page, Posters save and preview', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/programs');
+  await page.getByRole('button', { name: /Per amount spent/ }).click();
+  await expect(page.getByText('1 stamp per €10 spent')).toBeVisible();
+  await page.getByRole('group', { name: 'Double stamp days' }).getByRole('button', { name: 'Tue' }).click();
+  await expect(page.getByText('Double stamps on Tuesdays')).toBeVisible();
+  await page.getByRole('button', { name: 'Save programs' }).click();
+  await expect(page.getByText('Saved. Wallet cards update in a minute.')).toBeVisible();
+  await page.getByRole('link', { name: /When it is full/ }).click();
+  await expect(page).toHaveURL(/\/app\/reward$/);
+  await page.getByRole('button', { name: /Stamp rain/ }).click();
+  await page.getByRole('button', { name: /Add \{name\}/ }).click();
+  await page.getByRole('button', { name: 'Play the moment' }).click();
+  await expect(page.getByRole('dialog', { name: 'Reward moment' })).toContainText('Lena');
+  await page.getByRole('button', { name: 'Not now' }).click();
+  await page.getByRole('button', { name: 'Save reward moment' }).click();
+  await expect(page.getByText('Saved. The next full card plays this moment.')).toBeVisible();
+  await page.goto('/app/join-page');
+  await page.getByLabel('Headline').fill('Get our coffee card');
+  await page.getByRole('switch', { name: 'Ask for their email' }).click();
+  await expect(page.getByRole('group', { name: /Live preview of your join page/ })).toContainText('Email');
+  await page.getByRole('button', { name: 'Save join page' }).click();
+  await expect(page.getByText('Saved. Your join page shows the new version now.')).toBeVisible();
+  await page.goto('/app/poster');
+  await page.getByRole('group', { name: 'Style' }).getByRole('button', { name: 'Bold' }).click();
+  await page.getByRole('group', { name: 'Format' }).getByRole('button', { name: 'Table tent' }).click();
+  await expect(page.getByRole('figure', { name: 'Poster preview' })).toHaveClass(/k-poster--tent/);
+});
