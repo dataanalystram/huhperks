@@ -63,7 +63,7 @@ app.route('/api/t/:tid', tenantRoutes);
 app.route('/api/t/:tid', v2Routes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
-app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) => {
+app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner-only'), async (c) => {
   if (c.env.APP_ENV === 'production' || walletModeOf(c.env) !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
   const b = await readJson(c.req.raw);
   const n = Number(b.remaining);
@@ -75,7 +75,7 @@ app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) =
  * Non-production diagnostics: read this member's pass and its card class back from the wallet provider, to prove
  * a stamp or a message really landed (Google GET). Owner only; returns pass fields, never credentials.
  */
-app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner'), async (c) => {
+app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner-only'), async (c) => {
   if (c.env.APP_ENV === 'production') throw new ApiError(404, 'NOT_FOUND', 'Not found');
   const provider = walletProvider(c.env);
   if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
@@ -146,7 +146,7 @@ app.get('/brand/wallet/gen/*', async (c) => {
   const cache = typeof caches !== 'undefined' ? (caches as unknown as { default?: Cache }).default : undefined;
   const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
   const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
-  if (hit) return hit;
+  if (hit) return new Response(hit.body, hit); // mutable copy: the security-header middleware sets headers on it
   const r = await genHeroResponse(new URL(c.req.url).pathname);
   if (!r) return c.notFound();
   if (cache) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));

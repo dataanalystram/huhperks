@@ -5,6 +5,7 @@
  *  - 14-day absolute expiry; last_seen refreshed at most hourly; logout deletes the row.
  *  - Session id is rotated on every sign-in (no fixation).
  */
+import type { Role } from '../env';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { AppEnv, SessionUser } from './types';
@@ -80,7 +81,9 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
  * Resolves the caller's role in /api/t/:tid/*. Unknown or foreign tenant -> 404 (no existence probing).
  * Revoked staff lose access immediately.
  */
-export function requireRole(...roles: Array<'owner' | 'staff'>): MiddlewareHandler<AppEnv> {
+export function requireRole(...roles: Array<'owner' | 'staff' | 'owner-only'>): MiddlewareHandler<AppEnv> {
+  // 'owner' admits managers too (the Team page's "Who can do what": card, messages, team, shop settings);
+  // 'owner-only' is the strict form for plan & billing, diagnostics and managing managers.
   return async (c, next) => {
     const user = c.get('user');
     if (!user) return sendError(c, new ApiError(401, 'UNAUTHENTICATED', 'Please sign in'));
@@ -91,10 +94,14 @@ export function requireRole(...roles: Array<'owner' | 'staff'>): MiddlewareHandl
            WHERE tu.tenant_id = ? AND tu.user_id = ? AND tu.revoked_at IS NULL AND t.deleted_at IS NULL`,
         )
           .bind(tid, user.id)
-          .first<{ role: 'owner' | 'staff'; location_id: string | null }>()
+          .first<{ role: Role; location_id: string | null }>()
       : null;
     if (!row) return sendError(c, new ApiError(404, 'NOT_FOUND', 'Shop not found'));
-    if (!roles.includes(row.role)) return sendError(c, new ApiError(403, 'FORBIDDEN', 'Only the shop owner can do this'));
+    const allowed =
+      row.role === 'owner' ? roles.includes('owner') || roles.includes('owner-only')
+      : row.role === 'manager' ? roles.includes('owner') || roles.includes('staff')
+      : roles.includes('staff');
+    if (!allowed) return sendError(c, new ApiError(403, 'FORBIDDEN', roles.includes('owner-only') ? 'Only the shop owner can do this' : 'Only the shop owner or a manager can do this'));
     c.set('actor', { userId: user.id, tenantId: tid!, role: row.role, locationId: row.location_id });
     return next();
   };

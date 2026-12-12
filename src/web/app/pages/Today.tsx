@@ -82,13 +82,13 @@ export function TodayPage() {
         </span>
       </article>
 
-      <A className="k-tile k-tile--dark k-today-card" href={role === 'owner' ? '/app/card' : '/app/stamp'} aria-label="Your card">
+      <A className="k-tile k-tile--dark k-today-card" href={role !== 'staff' ? '/app/card' : '/app/stamp'} aria-label="Your card">
         <span className="k-today-mini">
           <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." />
         </span>
       </A>
 
-      <A className="k-tile k-today-week" href={role === 'owner' ? '/app/numbers' : '/app/customers'} aria-label={`${plural(data?.visits7 ?? 0, 'visit')} in the last seven days. See all your numbers`}>
+      <A className="k-tile k-today-week" href={role !== 'staff' ? '/app/numbers' : '/app/customers'} aria-label={`${plural(data?.visits7 ?? 0, 'visit')} in the last seven days. See all your numbers`}>
         <span className="k-tile-label">7 days</span>
         <span className="k-num">{data?.visits7 ?? '–'}</span>
         <span className="k-weekbars k-tile-foot" aria-hidden="true">
