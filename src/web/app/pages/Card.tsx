@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
-import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
+import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 
 // ================================================================== hub
@@ -508,45 +508,86 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               </button>
             ))}
           </span>
+          <span className="k-field">
+            <span>Palettes</span>
+            <span className="k-palettes" role="group" aria-label="Colour palettes">
+              {BACKGROUNDS.palettes.map((p) => (
+                <button key={p.id} type="button" className="k-btn k-btn--sm" aria-pressed={d.design.cardColor === p.card && d.design.stampColor === p.stamp} onClick={() => des((x) => { x.cardColor = p.card; x.stampColor = p.stamp; x.lineColor = p.line; x.lineSame = false; })}>
+                  <span className="k-palette-dots" aria-hidden="true"><i style={{ background: p.card }} /><i style={{ background: p.line }} /><i style={{ background: p.stamp }} /></span>{p.label}
+                </button>
+              ))}
+            </span>
+          </span>
           <SwatchRow label="Card" value={d.design.cardColor} options={CARD_SWATCHES} onChange={(v) => des((x) => (x.cardColor = v))} />
           <SwatchRow label="Stamps" value={d.design.stampColor} options={STAMP_SWATCHES} onChange={(v) => des((x) => (x.stampColor = v))} />
         </>
       );
-    case 'background':
+    case 'background': {
+      const bg = BACKGROUNDS;
+      const groups = [...new Set(bg.photos.map((p) => p.group))];
       return (
         <>
-          <H>What is behind it?</H>
-          <Seg label="Background" value={d.design.background} options={[['photo', 'A photo'], ['pattern', 'A pattern']]} onChange={(v) => des((x) => (x.background = v))} />
+          <H sub="Choose a line pattern, your original artwork or a photo.">What&apos;s behind your card?</H>
+          <Seg label="Background source" value={d.design.background} options={[['pattern', 'Pattern'], ['photo', 'Photo or gallery']]} onChange={(v) => des((x) => (x.background = v))} />
           {d.design.background === 'pattern' ? (
             <>
-              <span className="k-thumbs" role="radiogroup" aria-label="Card pattern">
-                {PATTERNS.map((p) => (
-                  <button key={p} type="button" role="radio" aria-checked={d.design.pattern === p} className="k-thumb" onClick={() => des((x) => (x.pattern = p))}>
-                    <span className="k-thumb-art" style={{ background: d.design.cardColor }}><CardArt design={{ ...d.design, pattern: p, background: 'pattern', watermark: false }} /></span>
-                    {PATTERN_LABEL[p]}
+              <span className="k-thumbs" role="radiogroup" aria-label="Background style">
+                {bg.patterns.map((p) => (
+                  <button key={p.id} type="button" role="radio" aria-checked={d.design.pattern === p.id} className="k-thumb" onClick={() => des((x) => (x.pattern = p.id))}>
+                    <span className="k-thumb-art" style={{ background: p.fixed?.base ?? d.design.cardColor }}><CardArt design={{ ...d.design, pattern: p.id, background: 'pattern', watermark: false, lineOpacity: Math.max(d.design.lineOpacity, 45) }} /></span>
+                    {p.label}
                   </button>
                 ))}
               </span>
+              <span className="k-field" data-testid="live-strip">
+                <span>Live stamp strip</span>
+                <span className="k-strip" style={{ background: patternById(d.design.pattern).fixed?.base ?? d.design.cardColor }}>
+                  <CardArt design={d.design} />
+                  <span className="k-strip-slots" aria-hidden="true">{Array.from({ length: Math.min(10, (d.config as { stamps?: number }).stamps ?? 8) }, (_, i) => <i key={i} data-on={i < 3} style={{ borderColor: d.design.stampColor, background: i < 3 ? d.design.stampColor : 'transparent', color: inkOn(d.design.stampColor) }}>{i < 3 ? <Glyph s={d.design.symbol} /> : null}</i>)}</span>
+                </span>
+              </span>
+              {patternById(d.design.pattern).fixed ? (
+                <p className="k-help">The original artwork keeps its own card and line colours. Choose another pattern or a photo to use yours.</p>
+              ) : d.design.pattern !== 'plain' && (
+                <>
+                  <label className="k-check-row">
+                    <input type="checkbox" checked={d.design.lineSame} onChange={(e) => des((x) => { x.lineSame = e.target.checked; if (!x.lineColor) x.lineColor = x.stampColor; })} />
+                    <span><strong>{bg.line.matchLabel}</strong></span>
+                  </label>
+                  {!d.design.lineSame && (
+                    <label className="k-field"><span>{bg.line.colourLabel}</span><input type="color" className="k-colorwell" value={(d.design.lineColor ?? d.design.stampColor).toLowerCase()} onChange={(e) => des((x) => (x.lineColor = e.target.value.toUpperCase()))} /></label>
+                  )}
+                  <Slider label={bg.line.intensityLabel} min={bg.line.min} max={bg.line.max} value={d.design.lineOpacity} onChange={(n) => des((x) => (x.lineOpacity = n))} />
+                </>
+              )}
               <label className="k-check-row">
                 <input type="checkbox" checked={d.design.watermark} onChange={(e) => des((x) => (x.watermark = e.target.checked))} />
-                <span><strong>{BACKGROUNDS.watermark.label}</strong><span className="k-help">{BACKGROUNDS.watermark.help}</span></span>
+                <span><strong>{bg.watermark.label}</strong><span className="k-help">{bg.watermark.help}</span></span>
               </label>
             </>
           ) : (
             <>
               <button type="button" className="k-btn k-btn--block" disabled style={{ borderStyle: 'dashed' }}>Add your own photo (coming soon)</button>
-              <span className="k-thumbs" role="radiogroup" aria-label="Photos">
-                {PHOTOS.map((p) => (
-                  <button key={p} type="button" role="radio" aria-checked={d.design.photo === p} className="k-thumb" onClick={() => des((x) => (x.photo = p))}>
-                    <span className="k-thumb-art"><img src={photoUrl(p)} alt="" loading="lazy" /></span>
-                    {PHOTO_LABELS[p]}
-                  </button>
-                ))}
-              </span>
+              {groups.map((g) => (
+                <span key={g} className="k-field">
+                  <span>{g}</span>
+                  <span className="k-thumbs" role="radiogroup" aria-label={g}>
+                    {bg.photos.filter((p) => p.group === g).map((p) => (
+                      <button key={p.id} type="button" role="radio" aria-checked={d.design.photo === p.id} className="k-thumb" onClick={() => des((x) => (x.photo = p.id))}>
+                        <span className="k-thumb-art" style={{ background: p.tone }}><img src={photoThumbUrl(p.id)} alt="" loading="lazy" decoding="async" width={240} height={82} /></span>
+                        {p.label}
+                      </button>
+                    ))}
+                  </span>
+                </span>
+              ))}
+              <Slider label={bg.photo.shadeLabel} min={bg.photo.shadeMin} max={bg.photo.shadeMax} value={d.design.photoShade} onChange={(n) => des((x) => (x.photoShade = n))} />
+              <span className="k-field"><span>{bg.photo.cropLabel}</span><Seg label={bg.photo.cropLabel} value={String(d.design.photoCrop)} options={bg.photo.crops.map(([v, l]) => [String(v), l] as [string, string])} onChange={(v) => des((x) => (x.photoCrop = Number(v)))} /></span>
             </>
           )}
         </>
       );
+    }
     case 'stamp':
       return (
         <>

@@ -1,6 +1,6 @@
 /** Card look (program_revisions.design_json). Pattern line art ported from the prototype's card-design.js. */
 import { z } from 'zod';
-import backgroundTable from '../../themes/backgrounds.json';
+import backgroundTable from '../../themes/backgrounds.json' with { type: 'json' };
 
 const hex = z
   .string()
@@ -8,7 +8,17 @@ const hex = z
   .transform((s) => s.toUpperCase());
 
 // Designer backgrounds are data (src/themes/backgrounds.json): 6 line-art patterns + the HuhPerks photo pack.
-export const BACKGROUNDS = backgroundTable as { patterns: { id: string; label: string }[]; watermark: { label: string; help: string }; photos: { id: string; label: string; tone: string }[] };
+export interface BackgroundTable {
+  patterns: { id: string; label: string; generator: string; fixed?: { base: string; line: string } }[];
+  watermark: { label: string; help: string };
+  line: { matchLabel: string; colourLabel: string; intensityLabel: string; min: number; max: number; default: number };
+  photo: { shadeLabel: string; shadeMin: number; shadeMax: number; shadeDefault: number; cropLabel: string; crops: [number, string][] };
+  palettes: { id: string; label: string; card: string; line: string; stamp: string }[];
+  photos: { id: string; label: string; tone: string; group: string }[];
+}
+export const BACKGROUNDS = backgroundTable as unknown as BackgroundTable;
+export const patternById = (id: string) => BACKGROUNDS.patterns.find((p) => p.id === id) ?? BACKGROUNDS.patterns[0]!;
+export const photoThumbUrl = (id: string) => `/brand/bg/thumb/${id}.webp`;
 export const PATTERNS = BACKGROUNDS.patterns.map((p) => p.id) as [string, ...string[]];
 export const PATTERN_LABELS: Record<string, string> = Object.fromEntries(BACKGROUNDS.patterns.map((p) => [p.id, p.label]));
 export const PHOTOS = BACKGROUNDS.photos.map((p) => p.id) as [string, ...string[]];
@@ -40,6 +50,12 @@ export const cardDesign = z.object({
   pattern: z.enum(PATTERNS).default('rings'),
   photo: z.enum(PHOTOS).default('topography'),
   watermark: z.boolean().default(false),
+  // v3.2 (prototype designer options): line colour + intensity for patterns, tint + crop for photos
+  lineSame: z.boolean().default(true),
+  lineColor: hex.optional(),
+  lineOpacity: z.number().int().min(BACKGROUNDS.line.min).max(BACKGROUNDS.line.max).default(BACKGROUNDS.line.default),
+  photoShade: z.number().int().min(BACKGROUNDS.photo.shadeMin).max(BACKGROUNDS.photo.shadeMax).default(BACKGROUNDS.photo.shadeDefault),
+  photoCrop: z.number().int().refine((n) => BACKGROUNDS.photo.crops.some(([v]) => v === n), 'Pick a crop').default(50),
   stampStyle: z.enum(['logo', 'seal', 'symbol']).default('symbol'),
   symbol: z.enum(STAMP_SYMBOLS).default('cup'),
   cardName: z
