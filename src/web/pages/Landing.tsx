@@ -207,7 +207,7 @@ function Lab() {
     <section className="wrap section" id="maker" aria-labelledby="maker-title">
       <span className="badge">TRY IT BEFORE YOU SIGN UP</span>
       <h2 id="maker-title">Design it. Stamp it.</h2>
-      <p>Change the shop, reward or colour and watch the card change. Use it to start your real card.</p>
+      <p>Change the shop, reward or colour. Keep it as your real card.</p>
       <div className="landing-lab">
         <div className="lab-controls">
           <label className="field">What kind of business?
@@ -240,24 +240,25 @@ function Lab() {
 }
 
 function Kinds() {
+  const [k, setK] = useState<(typeof KIND_ORDER)[number]>('stamps');
+  const p = placeById(k === 'membership' || k === 'visit_pack' ? 'gym' : k === 'levels' || k === 'prepaid' ? 'hair' : 'cafe');
+  const pr = PRESETS.find((x) => x.id === KIND_META[k].preset)!;
+  const design = { ...(parseDesign({}) as { value: CardDesign }).value, cardColor: pr.card, stampColor: pr.stamp, symbol: p.symbol };
   return (
     <section className="wrap section game-frame" id="cards" aria-labelledby="formats-title">
-      <div className="section-top"><div><span className="badge">PICK A FORMAT</span><h2 id="formats-title">Eight kinds of card.</h2></div><p>Stamps, points, levels, prepaid, memberships, visit packs, coupons and spin to win. Same counter, same scan.</p></div>
-      <ul className="arc-kinds">
-        {KIND_ORDER.map((k) => {
-          const p = placeById(k === 'membership' || k === 'visit_pack' ? 'gym' : k === 'levels' || k === 'prepaid' ? 'hair' : 'cafe');
-          const pr = PRESETS.find((x) => x.id === KIND_META[k].preset)!;
-          const design = { ...(parseDesign({}) as { value: CardDesign }).value, cardColor: pr.card, stampColor: pr.stamp, symbol: p.symbol };
-          return (
-            <li key={k}>
-              <Pass kind={k} config={kindDefaults(k, p.id)} design={design} shopName={p.sampleName} member="Maya" filled={k === 'stamps' || k === 'spin' ? 3 : undefined} hideCode />
-              <h3>{KIND_META[k].name}</h3>
-              <p>{KIND_META[k].blurb}</p>
-            </li>
-          );
-        })}
-      </ul>
-      <A className="btn lime" href="/create">Pick yours</A>
+      <div className="section-top"><div><span className="badge">PICK A FORMAT</span><h2 id="formats-title">Eight kinds of card.</h2></div><p>Same counter, same scan. Tap one to see it.</p></div>
+      <div className="arc-kinds">
+        <div className="arc-kind-list" role="radiogroup" aria-label="Kind of card">
+          {KIND_ORDER.map((x) => (
+            <button key={x} type="button" role="radio" aria-checked={x === k} className="arc-kind" onClick={() => setK(x)}>{KIND_META[x].name}</button>
+          ))}
+        </div>
+        <div className="arc-kind-stage">
+          <Pass kind={k} config={kindDefaults(k, p.id)} design={design} shopName={p.sampleName} member="Maya" filled={k === 'stamps' || k === 'spin' ? 3 : undefined} hideCode />
+          <p>{KIND_META[k].blurb}</p>
+          <A className="btn lime" href="/create">Pick yours</A>
+        </div>
+      </div>
     </section>
   );
 }
@@ -285,9 +286,9 @@ export function Landing() {
           <div className="hero-copy">
             <span className="badge">✦ LOYALTY FOR SHOPS WITH REGULARS</span>
             <h1>See you<br /><em>next time.</em></h1>
-            <p>Turn a paid visit into a stamp and a full card into a reward. Your regulars keep the card in their phone’s Wallet. Nothing to install.</p>
+            <p>A paid visit becomes a stamp; a full card, a reward. It lives in their phone’s Wallet.</p>
             <div className="actions"><A className="btn lime" href="/create">Design your loyalty card</A><a className="text-btn" href="#story">Watch a visit happen</a></div>
-            <div className="hero-facts"><span>Design before you sign up</span><span>One card per customer</span><span>Staff confirm each stamp</span></div>
+            <div className="hero-facts"><span>Design first</span><span>No app</span><span>Staff confirm stamps</span></div>
           </div>
           <div className="hero-stage hero-card-stage" aria-label="Illustrative loyalty card">
             <span className="stage-label">HUHPERKS · THE REGULARS CLUB</span>
@@ -303,40 +304,39 @@ export function Landing() {
           <span className="badge">BEHIND THE TILL</span>
           <h2 id="how-title">A flow staff learn in one visit.</h2>
           <div className="howgrid">
-            <article><b>SCAN</b><h3>One join code</h3><p>The customer scans the sign at the counter. It opens your page, with your name first.</p></article>
-            <article><b>CONFIRM</b><h3>One paid checkout</h3><p>Staff find the card and confirm the paid visit. Scanning alone never adds a stamp.</p></article>
-            <article><b>REDEEM</b><h3>One earned reward</h3><p>A full card unlocks your reward. Staff confirm it once, and can undo a mistake.</p></article>
+            <article><b>SCAN</b><h3>One join code</h3><p>The customer scans your counter sign. Your page opens.</p></article>
+            <article><b>CONFIRM</b><h3>One paid checkout</h3><p>Staff confirm the paid visit. A scan alone adds nothing.</p></article>
+            <article><b>REDEEM</b><h3>One earned reward</h3><p>A full card unlocks it once. Mistakes can be undone.</p></article>
           </div>
           <A className="btn lime" href="/create">Start your setup</A>
         </section>
         <Lab />
         <Kinds />
         <section className="wrap section game-frame" id="counter-kit" aria-labelledby="kit-title">
-          <div className="section-top"><div><span className="badge">AT THE COUNTER</span><h2 id="kit-title">A sign worth scanning.</h2></div><p>Print a poster from your dashboard, or keep a tablet on the counter.</p></div>
+          <div className="section-top"><div><span className="badge">AT THE COUNTER</span><h2 id="kit-title">A sign worth scanning.</h2></div><p>Print it, or show it on a tablet.</p></div>
           <div className="kit-grid">
-            <article><div className="kit-art kit-poster" aria-hidden="true"><div><b>JOIN THE CLUB</b><i>▦</i><small>YOUR QR</small></div></div><h3>Counter poster</h3><p>Customers scan it to see your reward and choose whether to join.</p></article>
-            <article><div className="kit-art kit-tablet" aria-hidden="true"><div><b>STAFF CHECKOUT</b><i>✓</i><small>1 PAID VISIT</small></div></div><h3>Staff station</h3><p>Staff confirm the paid visit. The join code alone never earns a stamp.</p></article>
-            <article><div className="kit-art kit-tent" aria-hidden="true"><div><b>STORY IMAGE</b><i>◉</i><small>FOR INSTAGRAM</small></div></div><h3>Story image</h3><p>The same join link, sized for a story.</p></article>
+            <article><div className="kit-art kit-poster" aria-hidden="true"><div><b>JOIN THE CLUB</b><i>▦</i><small>YOUR QR</small></div></div><h3>Counter poster</h3><p>Scan to see the reward and join.</p></article>
+            <article><div className="kit-art kit-tablet" aria-hidden="true"><div><b>STAFF CHECKOUT</b><i>✓</i><small>1 PAID VISIT</small></div></div><h3>Staff station</h3><p>Staff confirm each paid visit.</p></article>
+            <article><div className="kit-art kit-tent" aria-hidden="true"><div><b>STORY IMAGE</b><i>◉</i><small>FOR INSTAGRAM</small></div></div><h3>Story image</h3><p>Your join link, sized for a story.</p></article>
           </div>
         </section>
         <section className="wrap section game-frame" id="pricing" aria-labelledby="pricing-title">
-          <div className="section-top"><div><span className="badge">SIMPLE PRICING</span><h2 id="pricing-title">Free while we pilot.</h2></div><p>No bank card needed. We will tell you before anything changes.</p></div>
+          <div className="section-top"><div><span className="badge">SIMPLE PRICING</span><h2 id="pricing-title">Free while we pilot.</h2></div><p>No bank card needed.</p></div>
           <div className="pricing-grid">
-            <article className="pilot-plan"><span className="frame-status">PILOT</span><h3>One shop</h3><p className="plan-price">€0</p><p>Your card, the counter QR, staff stamping and redemption, customers and messages drafts. Google Wallet first; Apple Wallet later.</p><A className="btn lime" href="/create">Make your card</A></article>
+            <article className="pilot-plan"><span className="frame-status">PILOT</span><h3>One shop</h3><p className="plan-price">€0</p><p>Your card, counter QR, staff stamping and rewards. Google Wallet first; Apple later.</p><A className="btn lime" href="/create">Make your card</A></article>
           </div>
         </section>
         <section className="wrap section faq" id="faq" aria-labelledby="faq-title">
           <span className="badge">QUESTIONS AT THE COUNTER</span>
           <h2 id="faq-title">Know before you build.</h2>
-          <details><summary>Do my customers need an app?</summary><p>No. They scan your counter QR and save the card to their phone’s Wallet, or keep it as a web page.</p></details>
-          <details><summary>Does scanning give a stamp?</summary><p>No. The join code only opens the card. A stamp needs a member of staff to confirm a paid visit.</p></details>
-          <details><summary>What do you ask my customers?</summary><p>Nothing is required. They can give a first name, birthday or email for your card, only if they tick a separate consent box. You can delete a customer at any time, and so can they.</p></details>
-          <details><summary>Is Google Wallet live?</summary><p>The Google Wallet connection is built and waiting for Google’s approval. Until then, test cards use a simulated wallet. Apple Wallet comes later.</p></details>
-          <details><summary>Do I need a bank card?</summary><p>No. The pilot is free.</p></details>
+          <details><summary>Do my customers need an app?</summary><p>No. They scan your QR and save the card to Wallet or the web.</p></details>
+          <details><summary>Does scanning give a stamp?</summary><p>No. Staff confirm each paid visit.</p></details>
+          <details><summary>What do you ask my customers?</summary><p>Nothing. Name, birthday or email are optional, behind a separate consent tick.</p></details>
+          <details><summary>Is Google Wallet live?</summary><p>Not yet. It waits for Google’s approval; test cards use a simulated wallet.</p></details>
         </section>
         <section className="wrap final-panel" aria-labelledby="final-title">
           <div><span className="badge">YOUR SHOP. YOUR RULES.</span><h2 id="final-title">Make something<br />worth coming back for.</h2></div>
-          <div><p>Pick a card, make it yours, and try the first stamp before anything goes live.</p><A className="btn lime" href="/create">Design my card</A></div>
+          <div><p>Try the first stamp before anything goes live.</p><A className="btn lime" href="/create">Design my card</A></div>
           <span className="final-spark" aria-hidden="true">✸</span>
         </section>
       </main>

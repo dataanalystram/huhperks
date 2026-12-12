@@ -129,11 +129,16 @@
 /* HuhPerks additions (not in the prototype) */
 body.arc-body { background: #111116; }
 .arc { min-height: 100vh; }
-.arc .arc-kinds { list-style: none; margin: 24px 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-.arc .arc-kinds li { background: var(--surface); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.arc .arc-kinds li > figure, .arc .arc-kinds li > .k-pass { max-width: 100%; }
-.arc .arc-kinds h3 { font-size: 1.35rem; margin-top: 6px; }
-.arc .arc-kinds p { font-size: .95rem; }
-@media (max-width: 1000px) { .arc .arc-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .arc .arc-kinds { grid-template-columns: 1fr; } }
+.arc .arc-kinds { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 32px; align-items: center; margin-top: 24px; }
+.arc .arc-kind-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.arc .arc-kind { clip-path: var(--clip); background: var(--surface); color: var(--white); border: 1px solid var(--line); min-height: 52px; padding: 12px 18px; font-weight: 900; font-size: 1.05rem; text-align: left; white-space: nowrap; }
+.arc .arc-kind[aria-checked=true] { background: var(--lime); color: #111116; border-color: var(--lime); }
+.arc .arc-kind-stage { background: var(--cyan); padding: 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; clip-path: polygon(24px 0,100% 0,100% calc(100% - 24px),calc(100% - 24px) 100%,0 100%,0 24px); }
+.arc .arc-kind-stage p { color: #111116; font-weight: 700; text-align: center; max-width: 36ch; }
+@media (max-width: 850px) { .arc .arc-kinds { grid-template-columns: 1fr; } }
 .arc .pricing-grid { grid-template-columns: minmax(0, 560px); }
+
+.arc .btn { white-space: nowrap; }
+.arc .text-btn { min-height: 44px; display: inline-flex; align-items: center; }
+/* One idea per screen at the end of the page: FAQ, closing panel and footer each get their own screen band. */
+@media(min-width:1024px){.arc .final-panel{margin-block:160px 160px}.arc #maker{margin-top:140px}}

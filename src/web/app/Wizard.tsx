@@ -19,7 +19,7 @@ import { PRESETS, parseDesign, type CardDesign } from '../../shared/schemas/desi
 import type { ProgramKind } from '../../shared/schemas/programs';
 
 const KEY = 'huhperks.wizard.v2';
-const GOALS = ['Bring customers back more often', 'Get them to spend more each visit', 'Sell visit packs upfront', 'Reward my best customers', 'Get new customers through friends', 'Fill my quiet days'];
+const GOALS = ['Bring customers back more often', 'Get them to spend more', 'Sell visit packs upfront', 'Reward my best customers', 'New customers via friends', 'Fill my quiet days'];
 interface WDraft extends CardDraft { goal: string | null; address: string; walkby: number; ownMessage: string; logoDataUrl: string | null; saveKey: string | null }
 
 function fresh(): WDraft {
@@ -229,7 +229,7 @@ function PlaceWheel({ value, onChange }: { value: string; onChange: (id: string)
     >
       <ul style={{ transform: `translateY(${-26 - idx * 52}px)` }}>
         {PLACES.map((p) => (
-          <li key={p.id} id={`place-${p.id}`} role="option" aria-selected={p.id === value} onClick={() => onChange(p.id)}>{p.label}</li>
+          <li key={p.id} id={`place-${p.id}`} role="option" aria-selected={p.id === value} data-far={Math.abs(PLACES.indexOf(p) - idx) > 2 || undefined} onClick={() => onChange(p.id)}>{p.label}</li>
         ))}
       </ul>
     </div>
