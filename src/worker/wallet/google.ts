@@ -11,6 +11,39 @@
  */
 import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, WalletProvider } from './provider';
 import { signJwtRS256 } from './jwt';
+import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
+import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, walletBackground } from '../../shared/wallet-rules';
+
+/** Messages kept on a class or object (and referenced by the details template). Oldest are trimmed first. */
+export const MAX_MESSAGES = 3;
+
+/**
+ * Bumped whenever classBody/objectBody change shape, so every existing class is re-pushed once (the stored class hash
+ * covers this) and the next object update lands the new layout on passes already saved.
+ * v2 (12 Dec 2026): stamp artwork hero, short programName, no "Card" row / accountId, first name only with consent,
+ * "Rewards ready" only when > 0.
+ */
+export const BODY_VERSION = 2;
+
+/** Explicit null in a PATCH clears a field Google already holds (e.g. "Rewards ready" after a redeem). */
+const CLEAR = null;
+export const dropNulls = <T extends Record<string, unknown>>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T;
+
+/** Short program title for the big headline: the owner's card name, else "Free cut after 8" from the reward. */
+export function programTitle(p: Pick<ProgramSnapshot, 'rewardText' | 'stampsRequired' | 'wallet'>): string {
+  const own = p.wallet?.cardName?.trim();
+  if (own) return fit(own, WALLET_LIMITS.title);
+  if (p.wallet?.kind === 'spin') return `Spin to win after ${p.stampsRequired}`;
+  const r = p.rewardText.trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
+  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${p.stampsRequired}`;
+  return fit(title, WALLET_LIMITS.title);
+}
+
+/** First name for the pass: trimmed, first word, < 15 characters (Google's field-data limit); null hides the field. */
+export function passFirstName(raw: string | null | undefined): string | null {
+  const n = (raw ?? '').trim().split(/\s+/)[0] ?? '';
+  return n ? n.slice(0, WALLET_LIMITS.value - 1) : null;
+}
 
 export interface GoogleConfig {
   issuerId: string;
@@ -91,57 +124,102 @@ export class GoogleWalletProvider implements WalletProvider {
   classBody(p: ProgramSnapshot) {
     const x = p.wallet;
     const en = (value: string) => ({ defaultValue: { language: 'en-IE', value } });
-    const links: { uri: string; description: string; id: string }[] = [];
-    if (x?.reviewUrl) links.push({ uri: x.reviewUrl, description: 'Leave us a Google review', id: 'review' });
-    if (p.bookingUrl) links.push({ uri: p.bookingUrl, description: 'Book your next visit', id: 'booking' });
-    if (x?.website) links.push({ uri: x.website, description: 'Website', id: 'website' });
-    links.push({ uri: p.privacyUrl, description: 'Privacy', id: 'privacy' });
+    // Links (<= 4, http(s)/tel/mailto only so Google shows its icons; Title Case descriptions < 20 characters).
+    // Privacy always stays; then booking, review, website, map, in that order of usefulness.
+    const extra: { uri: string; description: string; id: string }[] = [];
+    if (p.bookingUrl) extra.push({ uri: p.bookingUrl, description: 'Book A Visit', id: 'booking' });
+    if (x?.reviewUrl) extra.push({ uri: x.reviewUrl, description: 'Google Review', id: 'review' });
+    if (x?.website) extra.push({ uri: x.website, description: 'Website', id: 'website' });
+    if (x?.address) extra.push({ uri: `https://maps.google.com/?q=${encodeURIComponent(x.address)}`, description: 'Find Us', id: 'map' });
+    const links = [...extra.filter((l) => LINK_SCHEME.test(l.uri)).slice(0, WALLET_LIMITS.linkUris - 1), { uri: p.privacyUrl, description: 'Privacy', id: 'privacy' }];
+    // Text modules: exactly two on the whole pass (class: Reward + Terms; the object has none). Shop news goes in messages[].
     const text = [
       { id: 'reward', header: x?.kind === 'spin' ? 'Prizes' : 'Reward', body: `${p.rewardText} after ${p.stampsRequired} paid visits` },
       { id: 'terms', header: 'Terms', body: p.rewardTerms },
     ];
-    if (x?.hours) text.push({ id: 'hours', header: 'Opening hours', body: x.hours });
-    if (x?.address) text.push({ id: 'address', header: 'Find us', body: x.address });
-    const logo = p.logoUrl ?? x?.fallbackLogoUrl ?? `${this.cfg.origin}/brand/wallet/logo-cup.png`;
+    const theme = this.theme(p);
+    // Logo: the shop's own upload first; else the theme badge (matches the stamp artwork); else the symbol logo.
+    const logo = p.logoUrl ?? (theme ? badgeUrl(this.cfg.origin, theme) : null) ?? x?.fallbackLogoUrl ?? `${this.cfg.origin}/brand/wallet/logo-cup.png`;
+    // Class hero = the empty card in the theme artwork (each object overrides it with its own balance).
+    const hero = theme ? heroImage(heroUrl(this.cfg.origin, theme, 0), theme, 0) : x?.heroImageUrl ? { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) } : null;
+    const ref = (...paths: string[]) => ({ fields: paths.map((fieldPath) => ({ fieldPath })) });
+    const item = (...paths: string[]) => ({ item: { firstValue: ref(...paths) } });
     return {
       id: this.classId(p.tenantId, p.programId),
-      issuerName: p.shopName.slice(0, 40),
-      programName: (x?.cardName || `${p.shopName} stamp card`).slice(0, 60),
+      issuerName: fit(p.shopName, 41), // the shop, as named (Google recommends <= 20 to avoid wrapping; we never mangle the name)
+      programName: programTitle(p),
       programLogo: { sourceUri: { uri: logo }, contentDescription: en(`${p.shopName} logo`) },
-      ...(x?.heroImageUrl ? { heroImage: { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) } } : {}),
-      hexBackgroundColor: (x?.cardColor ?? p.accent).toLowerCase(),
+      heroImage: hero ?? CLEAR,
+      hexBackgroundColor: walletBackground(x?.cardColor ?? p.accent),
       countryCode: 'IE',
       reviewStatus: 'UNDER_REVIEW',
       multipleDevicesAndHoldersAllowedStatus: 'ONE_USER_ALL_DEVICES',
-      accountIdLabel: 'Card',
+      // accountId carries the card code; it is shown once, under the QR. No custom "Card" label, no details row.
+      accountIdLabel: CLEAR,
       textModulesData: text,
       linksModuleData: { uris: links },
+      // Google's loyalty template (classTemplateInfo), built only from documented field paths.
+      classTemplateInfo: {
+        // Row 1: Stamps | Rewards (the Rewards item hides itself when there is none). Row 2: the consented first name
+        // (hidden when absent). The hero image sits after row 1.
+        cardTemplateOverride: {
+          cardRowTemplateInfos: [
+            { twoItems: { startItem: { firstValue: ref('object.loyaltyPoints.balance') }, endItem: { firstValue: ref('object.secondaryLoyaltyPoints.balance') } } },
+            { oneItem: { item: { firstValue: ref('object.accountName') } } },
+          ],
+        },
+        // Details: messages first (newest few; Google keeps at most MAX_MESSAGES here), then Reward, Terms, links.
+        detailsTemplateOverride: {
+          detailsItemInfos: [
+            ...Array.from({ length: MAX_MESSAGES }, (_, i) => item(`class.messages[${i}]`)),
+            ...Array.from({ length: MAX_MESSAGES }, (_, i) => item(`object.messages[${i}]`)),
+            item("class.textModulesData['reward']"),
+            item("class.textModulesData['terms']"),
+            ...links.map((l) => item(`class.linksModuleData.uris['${l.id}']`)),
+          ],
+        },
+        listTemplateOverride: { firstRowOption: { fieldOption: ref('object.loyaltyPoints.balance') } },
+      },
       ...(x?.locations.length ? { merchantLocations: x.locations.slice(0, 10).map((l) => ({ latitude: l.latitude, longitude: l.longitude })) } : {}),
     };
   }
 
+  /** Pre-rendered stamp artwork for this program, only when the server has a public https origin Google can fetch. */
+  theme(p: ProgramSnapshot): WalletTheme | null {
+    if (!this.cfg.origin.startsWith('https://') || !p.wallet?.symbol) return null;
+    return themeFor({ kind: p.wallet.kind, symbol: p.wallet.symbol, cardColor: p.wallet.cardColor, stampColor: p.wallet.stampColor }, p.stampsRequired);
+  }
+
+  /**
+   * The object body, used as-is for PATCH (null = clear what an older version of the pass held) and without the nulls
+   * for insert. Structured fields only (no object text modules): loyaltyPoints "Stamps", secondaryLoyaltyPoints
+   * "Rewards" when > 0, accountName = consented first name, accountId = barcode value = card code (never changes).
+   */
   objectBody(p: ProgramSnapshot, m: MemberSnapshot) {
     const ready = m.view.rewardsReady;
+    const theme = this.theme(p);
+    const name = passFirstName(m.firstName);
     return {
       id: this.objectId(m.tenantId, m.memberId),
       classId: this.classId(p.tenantId, p.programId),
       state: 'ACTIVE',
       accountId: m.memberCode,
-      accountName: 'Member',
+      accountName: name ?? CLEAR,
       barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
+      heroImage: theme ? heroImage(heroUrl(this.cfg.origin, theme, m.view.filled), theme, m.view.filled) : CLEAR,
       loyaltyPoints: { label: 'Stamps', balance: { string: `${m.view.filled}/${m.view.required}` } },
-      secondaryLoyaltyPoints: { label: p.wallet?.kind === 'spin' ? 'Spins ready' : 'Rewards ready', balance: { int: ready } },
-      textModulesData: [{ id: 'status', header: 'Your card', body: m.view.label }],
+      secondaryLoyaltyPoints: ready > 0 ? { label: p.wallet?.kind === 'spin' ? 'Spins' : 'Rewards', balance: { int: ready } } : CLEAR,
+      // Clears the "Your card" text module older versions put on the object (2 text modules max per pass).
+      textModulesData: CLEAR,
     };
   }
-
   async ensureClass(p: ProgramSnapshot): Promise<ProviderResult> {
     return this.guard(async () => {
       const body = this.classBody(p);
       const patch = await this.call('PATCH', `/loyaltyClass/${encodeURIComponent(body.id)}`, body);
       if (patch.ok) return { ok: true, retryable: false, detail: 'class updated' };
       if (patch.status !== 404) return classify(patch.status, `class patch ${patch.status}${await errText(patch)}`);
-      const ins = await this.call('POST', `/loyaltyClass`, body);
+      const ins = await this.call('POST', `/loyaltyClass`, dropNulls(body));
       if (ins.ok || ins.status === 409) return { ok: true, retryable: false, detail: 'class created' };
       return classify(ins.status, `class insert ${ins.status}${await errText(ins)}`);
     });
@@ -153,7 +231,7 @@ export class GoogleWalletProvider implements WalletProvider {
       const patch = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(body.id)}`, body);
       if (patch.ok) return { ok: true, retryable: false, detail: `object v${m.version}` };
       if (patch.status !== 404) return classify(patch.status, `object patch ${patch.status}`);
-      const ins = await this.call('POST', `/loyaltyObject`, body);
+      const ins = await this.call('POST', `/loyaltyObject`, dropNulls(body));
       if (ins.ok) return { ok: true, retryable: false, detail: `object created v${m.version}` };
       if (ins.status === 409) {
         const again = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(body.id)}`, body);
@@ -191,16 +269,16 @@ export class GoogleWalletProvider implements WalletProvider {
   messageBody(msg: WalletMessage, notify = msg.notify) {
     return {
       id: msg.id,
-      header: msg.header.slice(0, 60),
-      body: msg.body.slice(0, 500),
+      header: notificationTitle(msg.header),
+      body: fit(msg.body, WALLET_LIMITS.notifyExpanded),
       messageType: notify ? 'TEXT_AND_NOTIFY' : 'TEXT',
       ...(msg.until ? { displayInterval: { end: { date: new Date(msg.until).toISOString() } } } : {}),
     };
   }
 
   /**
-   * addMessage on a class (every holder) or an object (one pass). Google keeps at most 10 messages on a
-   * resource, so the oldest are trimmed first. When Google refuses the notification (3 per pass per 24 h),
+   * addMessage on a class (every holder) or an object (one pass). HuhPerks keeps at most MAX_MESSAGES on a
+   * resource (the details template shows exactly those), so the oldest are trimmed first. When Google refuses the notification (3 per pass per 24 h),
    * the message is still added as plain TEXT and the detail says so.
    */
   async addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult> {
@@ -209,8 +287,8 @@ export class GoogleWalletProvider implements WalletProvider {
       const cur = await this.call('GET', base);
       if (!cur.ok) return classify(cur.status, `${target.type} read ${cur.status}`);
       const existing = (((await cur.json()) as { messages?: { id?: string }[] }).messages ?? []).filter((x) => x.id !== msg.id);
-      if (existing.length >= 10) {
-        const trim = await this.call('PATCH', base, { messages: existing.slice(-9) });
+      if (existing.length >= MAX_MESSAGES) {
+        const trim = await this.call('PATCH', base, { messages: existing.slice(-(MAX_MESSAGES - 1)) });
         if (!trim.ok) return classify(trim.status, `message trim ${trim.status}`);
       }
       const res = await this.call('POST', `${base}/addMessage`, { message: this.messageBody(msg) });

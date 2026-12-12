@@ -19,6 +19,8 @@ export interface WalletExtras {
   cardName: string | null;
   cardColor: string;
   stampColor: string;
+  /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
+  symbol?: string;
   /** Square PNG used when the shop has not uploaded a logo. */
   fallbackLogoUrl: string;
   /** Wide banner (JPEG) for the photo backgrounds; null for line-art patterns. */
@@ -48,6 +50,8 @@ export interface MemberSnapshot {
   tenantId: string;
   memberId: string;
   memberCode: string;
+  /** Customer's first name, only when they ticked the consent box on joining (null otherwise: the field is hidden). */
+  firstName?: string | null;
   stamps: number;
   version: number;
   view: CardView;

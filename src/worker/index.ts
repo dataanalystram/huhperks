@@ -86,8 +86,8 @@ app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner'), async (c) => {
     const cls = await provider.readBack({ type: 'class', id: provider.classId(tid, m.program_id) });
     return c.json({
       mode: provider.mode,
-      object: pick(obj, ['id', 'classId', 'state', 'hasUsers', 'loyaltyPoints', 'secondaryLoyaltyPoints', 'barcode', 'messages', 'textModulesData']),
-      class: pick(cls, ['id', 'reviewStatus', 'programName', 'issuerName', 'hexBackgroundColor', 'programLogo', 'heroImage', 'merchantLocations', 'linksModuleData', 'textModulesData', 'messages']),
+      object: pick(obj, ['id', 'classId', 'state', 'hasUsers', 'accountId', 'accountName', 'heroImage', 'loyaltyPoints', 'secondaryLoyaltyPoints', 'barcode', 'messages', 'textModulesData']),
+      class: pick(cls, ['id', 'reviewStatus', 'programName', 'issuerName', 'accountIdLabel', 'hexBackgroundColor', 'classTemplateInfo', 'programLogo', 'heroImage', 'merchantLocations', 'linksModuleData', 'textModulesData', 'messages']),
     });
   } catch (e) {
     throw new ApiError(502, 'WALLET_UNAVAILABLE', e instanceof Error ? e.message.slice(0, 200) : 'read failed', undefined, true);

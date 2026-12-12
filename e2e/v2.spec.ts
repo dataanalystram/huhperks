@@ -102,7 +102,7 @@ test('Customers: counts, filters in the URL, search, detail with stamps and dele
   await expect(page.getByRole('heading', { name: '2 customers' })).toBeVisible();
 });
 
-test('Messages: audience counts, template, offer, schedule, save draft, automations; send stays off', async ({ page, context }) => {
+test('Messages: audience counts, template, offer, notification length counter, schedule, save draft, automations', async ({ page, context }) => {
   const s = await seedShop({ customers: [{ name: 'Lena', visits: 1 }] });
   await signIn(context, s.api);
   await page.goto('/app/campaigns');
@@ -113,8 +113,15 @@ test('Messages: audience counts, template, offer, schedule, save draft, automati
   await expect(page.getByLabel('Lock screen preview')).toContainText('Grey out there?');
   await page.getByRole('button', { name: 'Add an offer' }).click();
   await expect(page.getByLabel('Lock screen preview')).toContainText('20% off');
+  // Google's notification limit: body (message + offer) < 80 characters, counted live; too long blocks Save/Send
+  await expect(page.locator('#msg-count')).toContainText('/79 characters');
+  await page.getByLabel('Your message').fill('x'.repeat(70));
+  await expect(page.locator('#msg-count')).toContainText('too long');
+  await expect(page.getByRole('button', { name: 'Save it' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Rainy day' }).click();
   await page.getByRole('button', { name: 'Send it later' }).click();
-  await expect(page.getByRole('button', { name: 'Send it then' })).toBeDisabled();
+  // v3: the simulated wallet sends for real (test mode), so scheduling is allowed once the message fits
+  await expect(page.getByRole('button', { name: 'Send it then' })).toBeEnabled();
   await page.getByRole('button', { name: 'Save it' }).click();
   await expect(page.getByText('Saved. Find it under Saved messages.')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Saved messages' }).locator('..')).toContainText('Grey out there?');

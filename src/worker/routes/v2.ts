@@ -14,7 +14,7 @@ import { walletProvider } from '../wallet';
 import { sendCampaign } from '../services/wallet-messages';
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
-import { AUDIENCES, AUTOMATION_DEFAULTS, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraft, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
+import { AUDIENCES, AUTOMATION_DEFAULTS, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 const actor = (c: Context<AppEnv>) => c.get('actor');
@@ -278,7 +278,7 @@ export const v2Routes = new Hono<AppEnv>()
     const raw = await readJson(c.req.raw);
     const sendNow = raw.send === true;
     delete raw.send;
-    const p = campaignDraft.safeParse(raw);
+    const p = campaignDraftChecked.safeParse(raw);
     if (!p.success) throw zodFail(p.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
     const t = actor(c).tenantId;
     const id = newId('cmp');

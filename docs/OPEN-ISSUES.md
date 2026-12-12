@@ -5,7 +5,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 ## Blockers for real use
 | # | Issue | Owner |
 |---|---|---|
-| O1 | No Google issuer credentials → Google adapter never exercised against Google; Android acceptance not run (`docs/GOOGLE-WALLET-SETUP.md`) | Ram |
+| O1 | Demo issuer live on staging since 12 Dec 2026; first Android save verified (save + class/object render only). Stamp-updates-same-pass, retry and the new template still need a device check (`docs/GOOGLE-WALLET-SETUP.md` §6) | Ram |
 | O2 | Privacy notice inaccuracies P1–P11 and legal review L1–L14 | Ram + lawyer, UI for text |
 | O3 | Retention jobs promised by the notice do not exist (24-month inactivity, audit retention) | UI |
 | O4 | No shop/tenant deletion, no owner account deletion, no password reset | UI + Ram (email processor decision) |
@@ -52,3 +52,17 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | V10 | The staging embedded bundle carries the 1.5 MB Clerk chunk although Clerk is off (gzip total 1.9 MB of 3 MB); lazy-load or drop it before more weight lands | UI |
 | V11 | sloplint leftovers: 17 REFLEX (control heights on tiles/links, drawn pass art, landing hero fold/section gaps, empty glow) and 19 WARN (font weights, gradient contrast on decorative art) | UI |
 | V12 | Pixel 7 / iPhone 14 e2e are Chromium viewports, not real devices; physical Android acceptance still blocked by O1 | Ram |
+
+## v3 real Google Wallet (build/v3-real-wallet, 12 Dec 2026)
+| # | Issue | Owner |
+|---|---|---|
+| W1 | **Automatic messages are not sent.** Welcome / birthday / slipping-away etc. are saved settings only; no job sends them | UI |
+| W2 | **Offers are text only**: an offer is a line in the message; nothing tracks or redeems it at the counter | UI |
+| W3 | **Wallet messages need consent and legal review** before real customers: marketing consent (`marketing_consent_at`) is not collected yet, and the privacy notice does not describe Wallet messages (O2) | Ram + lawyer |
+| W4 | **Camera scanning on a real phone is not checked** (fake-camera e2e only) | Ram |
+| W5 | **Worker bundle size**: the embedded staging bundle carries the SPA, the Clerk chunk (V10) and now the stamp artwork; see PROGRESS for the measured gzip size vs the 3 MB Free limit | UI |
+| W6 | **Clearing all locations does not clear them from the pass**: with no locations left the class omits `merchantLocations`, and a PATCH leaves Google's old list in place | UI |
+| W7 | **Stamp artwork only for designs that have a pre-rendered theme** (`coffee-rings`, `barber-navy-8`). Other shops get no stamp hero. Covering every design needs either more build-time themes (bundle size, W5) or a rasterizer outside the Worker (decision) | Ram + UI |
+| W8 | **Template layout not yet seen on a device**: `classTemplateInfo` (card rows, details order, list row) and clearing fields with `null` in PATCH are verified by Google readback on staging, not by eye on Android | Ram |
+| W9 | Shop-uploaded logos are accepted from 64 px; Google recommends ≥ 660×660 with a 15% margin. The upload page should warn | UI |
+| W10 | Opening hours are no longer on the pass (Google: max 2 text modules; Reward + Terms use them). They stay on the card page | Ram (confirm) |

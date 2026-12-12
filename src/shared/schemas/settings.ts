@@ -3,6 +3,7 @@
  * Every JSON column in migration 0002 has a schema here. The Worker validates before writing.
  */
 import { z } from 'zod';
+import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
 
 const clean = (max: number, min = 0) =>
   z
@@ -91,7 +92,8 @@ export function defaultSettings(): Settings {
 // ------------------------------------------------------------------ automations
 export const AUTOMATION_KINDS = ['welcome', 'birthday', 'win_back', 'review_request', 'reward_ready', 'slipping_away', 'referral_thanks'] as const;
 export const automationConfig = z.object({
-  message: clean(200, 1),
+  // Sent as a Wallet notification: Google's expanded body limit is < 80 characters.
+  message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
   bonusStamps: z.number().int().min(0).max(5).default(0),
   afterDays: z.number().int().min(1).max(365).optional(),
 });
@@ -119,7 +121,7 @@ export const campaignOffer = z.object({
 });
 export const campaignDraft = z.object({
   audience: z.enum(AUDIENCES).default('everyone'),
-  message: clean(178, 1),
+  message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
   offer: campaignOffer.nullable().default(null),
   sendAt: z.number().int().positive().nullable().default(null),
   repeatRule: z
@@ -129,6 +131,14 @@ export const campaignDraft = z.object({
     .default(null),
 });
 export type CampaignDraft = z.infer<typeof campaignDraft>;
+
+/** The message plus the offer line is the notification body Google shows: it must stay under 80 characters. */
+export const campaignDraftChecked = campaignDraft.superRefine((d, ctx) => {
+  const n = notificationBody(d.message, d.offer).length;
+  if (n >= WALLET_LIMITS.notifyExpanded) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['message'], message: `Keep the message and offer under ${WALLET_LIMITS.notifyExpanded} characters together (now ${n}).` });
+  }
+});
 
 // ------------------------------------------------------------------ venue page modules (future pages)
 export const MODULES = ['loyalty', 'join', 'menu', 'wifi', 'feedback', 'links', 'hours', 'about', 'gallery', 'events'] as const;

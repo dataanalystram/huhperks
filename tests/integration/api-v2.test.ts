@@ -238,7 +238,7 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     expect(msgs).toHaveLength(1);
     expect(msgs[0]).toMatchObject({ id: r.json.id, messageType: 'TEXT_AND_NOTIFY', header: 'Synthetic Barbers' });
     expect(msgs[0]!.body).toContain('Double stamps this Saturday.');
-    expect(msgs[0]!.body).toContain('20% off your visit, until 31 January');
+    expect(msgs[0]!.body).toBe('Double stamps this Saturday. 20% off your visit, until 31 Jan'); // < 80 characters (Google notification limit)
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${r.json.id}/send`)).status).toBe(409);
     const g = await o.c.get(`/api/t/${o.tid}/campaigns`);
     expect(g.json.campaigns[0]).toMatchObject({ status: 'sent', delivered: 2 });
@@ -271,7 +271,8 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
       types.push(r.json.notify ? 'notify' : 'text');
     }
     expect(types).toEqual(['notify', 'notify', 'notify', 'text']);
-    expect((await classMsgs(o.tid)).map((m) => m.messageType)).toEqual(['TEXT_AND_NOTIFY', 'TEXT_AND_NOTIFY', 'TEXT_AND_NOTIFY', 'TEXT']);
+    // the class keeps the newest MAX_MESSAGES (3) messages, which the details template shows
+    expect((await classMsgs(o.tid)).map((m) => m.messageType)).toEqual(['TEXT_AND_NOTIFY', 'TEXT_AND_NOTIFY', 'TEXT']);
   });
 
   it('quiet hours: no alert; later sends are scheduled and the cron sends them', async () => {
@@ -311,8 +312,8 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     expect(body.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/hero-terrazzo.jpg');
     expect(body.programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-scissors.png');
     expect(body.merchantLocations).toEqual([{ latitude: 52.6638, longitude: -8.6267 }]);
-    expect(body.linksModuleData.uris.map((u: { uri: string }) => u.uri)).toEqual(['https://g.page/r/synthetic/review', 'https://synthetic-cafe.ie/', 'https://perks.test/privacy']);
-    expect(body.textModulesData.find((t: { id: string }) => t.id === 'hours').body).toBe('Mon to Sat, 8 to 6');
+    expect(body.linksModuleData.uris.map((u: { uri: string }) => u.uri)).toEqual(['https://g.page/r/synthetic/review', 'https://synthetic-cafe.ie/', 'https://maps.google.com/?q=1%20Quay%20St%2C%20Limerick', 'https://perks.test/privacy']);
+    expect(body.textModulesData.map((t: { id: string }) => t.id)).toEqual(['reward', 'terms']); // hours are not on the pass (2 text modules max)
   });
 });
 

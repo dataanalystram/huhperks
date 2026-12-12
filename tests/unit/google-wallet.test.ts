@@ -98,7 +98,7 @@ describe('Google Wallet adapter', () => {
     const o = provider(fetch).objectBody(program, member(9, 9)) as any;
     expect(o).toMatchObject({ id: '3388000000022222222.huhperks_ten_a_mbr_xyz', classId: '3388000000022222222.huhperks_ten_a_prg_abc-123', state: 'ACTIVE', accountId: 'HPABCDEFGHJK' });
     expect(o.barcode).toEqual({ type: 'QR_CODE', value: 'HPABCDEFGHJK', alternateText: 'HPABCDEFGHJK' });
-    expect(o.secondaryLoyaltyPoints).toEqual({ label: 'Rewards ready', balance: { int: 1 } });
+    expect(o.secondaryLoyaltyPoints).toEqual({ label: 'Rewards', balance: { int: 1 } });
   });
 
   it('upsert PATCHes an existing object with the current balance', async () => {
@@ -127,6 +127,7 @@ describe('Google Wallet adapter', () => {
     expect(calls.filter((x) => !x.url.includes('/token')).map((x) => x.method)).toEqual(['PATCH', 'POST']);
     const ins = calls.find((c) => c.method === 'POST' && c.url.endsWith('/loyaltyClass'))!;
     expect(ins.body).toMatchObject({ id: '3388000000022222222.huhperks_ten_a_prg_abc-123', issuerName: 'Shannon Street Barbers', reviewStatus: 'UNDER_REVIEW', countryCode: 'IE', hexBackgroundColor: '#c8553d' });
+    expect(JSON.stringify(ins.body)).not.toContain('null'); // insert carries no clearing nulls
     expect((ins.body as any).programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-cup.png');
   });
 
@@ -173,16 +174,16 @@ describe('Google Wallet adapter', () => {
     expect(body.merchantLocations).toEqual([{ latitude: 52.6638, longitude: -8.6267 }]);
     expect(body.locations).toBeUndefined(); // deprecated LatLongPoint list is not sent
     const ids = body.linksModuleData.uris.map((u: any) => u.id);
-    expect(ids).toEqual(['review', 'booking', 'website', 'privacy']);
-    expect(body.linksModuleData.uris[0]).toMatchObject({ uri: 'https://g.page/r/abc/review', description: 'Leave us a Google review' });
-    expect(body.textModulesData.map((t: any) => t.id)).toEqual(['reward', 'terms', 'hours', 'address']);
+    expect(ids).toEqual(['booking', 'review', 'website', 'privacy']); // <= 4 URIs; the map link is the one left out here
+    expect(body.linksModuleData.uris[1]).toMatchObject({ uri: 'https://g.page/r/abc/review', description: 'Google Review' });
+    expect(body.textModulesData.map((t: any) => t.id)).toEqual(['reward', 'terms']); // 2 text modules max per pass
     expect(body.messages).toBeUndefined(); // a PATCH must never wipe messages already sent
   });
 
   it('no review link unless the owner switched the prompt on; no hero for line-art patterns', () => {
     const body = provider(fetch).classBody({ ...program, wallet: { ...rich, reviewUrl: null, heroImageUrl: null, locations: [] } }) as any;
     expect(body.linksModuleData.uris.map((u: any) => u.id)).not.toContain('review');
-    expect(body.heroImage).toBeUndefined();
+    expect(body.heroImage).toBeNull(); // PATCH clears an old hero
     expect(body.merchantLocations).toBeUndefined();
   });
 
@@ -211,13 +212,13 @@ describe('Google Wallet adapter', () => {
     expect((post.body as any).message).toMatchObject({ messageType: 'TEXT', displayInterval: { end: { date: '2027-01-31T23:59:59.000Z' } } });
   });
 
-  it('addMessage trims to 9 old messages first when the resource already holds 10', async () => {
+  it('addMessage keeps at most MAX_MESSAGES (3): trims the oldest first', async () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ id: `m${i}` }));
     const { f, calls } = fakeFetch((c) => (c.method === 'GET' ? Response.json({ messages: ten }) : new Response('{}')));
     const p = provider(f);
     await p.addMessage({ type: 'class', id: p.classId('ten_a', 'prg_abc-123') }, { id: 'new', header: 'H', body: 'B', notify: false });
     const patch = calls.find((x) => x.method === 'PATCH')!;
-    expect((patch.body as any).messages.map((m: any) => m.id)).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7', 'm8', 'm9']);
+    expect((patch.body as any).messages.map((m: any) => m.id)).toEqual(['m8', 'm9']);
   });
 
   it('notification quota: falls back to TEXT and says so', async () => {

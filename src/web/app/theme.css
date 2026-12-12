@@ -623,3 +623,4 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-app [tabindex='-1']:focus:not(:focus-visible), .k-app h1[tabindex='-1']:focus { outline: none; }
 /* Pass labels inherit the pass ink (Astryx gives bare <small> a grey that fails contrast on dark cards). */
 .k-pass small, .k-gpass small, .k-minicard small { color: inherit; }
+.k-help[data-over] { color: var(--k-danger); font-weight: 700; }

@@ -306,6 +306,7 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     cardName: d.cardName || null,
     cardColor: d.cardColor,
     stampColor: d.stampColor,
+    symbol: d.symbol,
     fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
     heroImageUrl: d.background === 'photo' ? `${origin}/brand/wallet/hero-${d.photo}.jpg` : null,
     website: httpsLink(details.website),
@@ -442,4 +443,16 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
       .bind(now, a.tenantId, a.memberId, a.tenantId, now, a.tenantId),
   ]);
   if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found');
+}
+
+/** The customer's first name for their pass, only while their consent is on record (else null: the field is hidden). */
+export async function consentedFirstName(db: D1Database, tenantId: string, memberId: string): Promise<string | null> {
+  const r = await db
+    .prepare(
+      `SELECT cu.first_name FROM members m JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
+       WHERE m.id = ? AND m.tenant_id = ? AND cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL`,
+    )
+    .bind(memberId, tenantId)
+    .first<{ first_name: string | null }>();
+  return r?.first_name ?? null;
 }
