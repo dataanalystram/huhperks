@@ -2,6 +2,39 @@ import type { ProgramInput, WalletMode } from '../../shared/program';
 import { ApiError, notFound } from '../lib/errors';
 import { humanCode, id as newId, sha256Hex } from '../lib/crypto';
 import type { ProgramSnapshot } from '../wallet/provider';
+import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
+import { parseDesign, type CardDesign } from '../../shared/schemas/design';
+
+export interface RevisionV2 {
+  kind: ProgramKind;
+  config: AnyKindConfig;
+  design: CardDesign;
+  placeType: string | null;
+}
+
+/** Typed view of a revision's v2 columns (defaults filled in; v1 rows read as stamp cards). */
+export function revisionV2(r: RevisionRow): RevisionV2 {
+  const kind = (r.kind ?? 'stamps') as ProgramKind;
+  let cfgRaw: unknown = {};
+  let desRaw: unknown = {};
+  try { cfgRaw = JSON.parse(r.config_json || '{}'); } catch { /* default */ }
+  try { desRaw = JSON.parse(r.design_json || '{}'); } catch { /* default */ }
+  if ((kind === 'stamps' || kind === 'spin') && typeof cfgRaw === 'object' && cfgRaw) {
+    const c = cfgRaw as Record<string, unknown>;
+    if (typeof c.stamps !== 'number' || c.stamps < 4 || c.stamps > 12) c.stamps = Math.min(12, Math.max(4, r.stamps_required));
+    if (typeof c.reward !== 'string') c.reward = r.reward_text;
+    // v1 cards had no wait between stamps; only cards saved with earn rules get the cooldown.
+    if (c.earn === undefined) c.earn = { cooldownHours: 0 };
+  }
+  const cfg = parseKindConfig(kind, cfgRaw);
+  const des = parseDesign(desRaw);
+  return {
+    kind,
+    config: cfg.ok ? cfg.value : parseKindConfig(kind, {}).ok ? (parseKindConfig(kind, {}) as { value: AnyKindConfig }).value : ({} as AnyKindConfig),
+    design: des.ok ? des.value : (parseDesign({}) as { value: CardDesign }).value,
+    placeType: r.place_type ?? null,
+  };
+}
 
 export interface ProgramRow {
   id: string;
@@ -27,6 +60,10 @@ export interface RevisionRow {
   booking_url: string | null;
   logo_asset_id: string | null;
   created_at: number;
+  kind?: string;
+  config_json?: string;
+  design_json?: string;
+  place_type?: string | null;
 }
 
 export function revisionToInput(r: RevisionRow): ProgramInput {
@@ -76,10 +113,23 @@ export async function getRevision(db: D1Database, revisionId: string): Promise<R
  */
 export async function saveRevision(
   db: D1Database,
-  a: { tenantId: string; userId: string; input: ProgramInput; logoAssetId?: string | null; now?: number },
+  a: { tenantId: string; userId: string; input: ProgramInput; logoAssetId?: string | null; v2?: RevisionV2 | null; now?: number },
 ): Promise<{ program: ProgramRow; revision: RevisionRow }> {
   const now = a.now ?? Date.now();
   let program = await getProgramForTenant(db, a.tenantId);
+  // A v1-style save (no v2 block) keeps the current kind, config and design.
+  let v2 = a.v2 ?? null;
+  if (!v2 && program?.current_revision_id) {
+    const cur = await getRevision(db, program.current_revision_id);
+    if (cur) {
+      v2 = revisionV2(cur);
+      if (v2.kind === 'stamps' || v2.kind === 'spin') {
+        const c = v2.config as { stamps: number; reward: string };
+        if (a.input.stampsRequired >= 4 && a.input.stampsRequired <= 12) c.stamps = a.input.stampsRequired;
+        c.reward = a.input.rewardText;
+      }
+    }
+  }
   const stmts: D1PreparedStatement[] = [];
   if (!program) {
     const pid = newId('prg');
@@ -100,13 +150,19 @@ export async function saveRevision(
     db
       .prepare(
         `INSERT INTO program_revisions (id, tenant_id, program_id, revision, template, shop_name, accent, stamp_icon, stamps_required,
-           reward_text, reward_terms, booking_url, logo_asset_id, created_by, created_at)
-         SELECT ?, ?, ?, COALESCE(MAX(revision), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM program_revisions WHERE program_id = ?`,
+           reward_text, reward_terms, booking_url, logo_asset_id, created_by, created_at, kind, config_json, design_json, place_type)
+         SELECT ?, ?, ?, COALESCE(MAX(revision), 0) + 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM program_revisions WHERE program_id = ?`,
       )
       .bind(
         revId, a.tenantId, program.id, i.template, i.shopName, i.accent, i.stampIcon, i.stampsRequired,
-        i.rewardText, i.rewardTerms, i.bookingUrl ?? null, a.logoAssetId ?? null, a.userId, now, program.id,
+        i.rewardText, i.rewardTerms, i.bookingUrl ?? null, a.logoAssetId ?? null, a.userId, now,
+        v2?.kind ?? 'stamps',
+        JSON.stringify(v2?.config ?? { stamps: Math.min(12, Math.max(4, i.stampsRequired)), reward: i.rewardText }),
+        JSON.stringify(v2?.design ?? {}),
+        v2?.placeType ?? null,
+        program.id,
       ),
+    db.prepare(`UPDATE programs SET kind = ? WHERE id = ? AND tenant_id = ?`).bind(v2?.kind ?? 'stamps', program.id, a.tenantId),
     db
       .prepare(`UPDATE programs SET current_revision_id = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
       .bind(revId, now, program.id, a.tenantId),
