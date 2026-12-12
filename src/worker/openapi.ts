@@ -51,6 +51,8 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/members/{id}/gift': { get: { tag: 'shop', summary: 'The gift waiting on a card (A gift on the way)', auth: 'owner|staff' } },
   '/api/t/{tid}/members/{id}/gift/use': { post: { tag: 'shop', summary: 'Give the waiting gift at the counter (once)', auth: 'owner|staff', errors: ['NOT_FOUND'] } },
   '/api/t/{tid}/join-link': { put: { tag: 'shop', summary: 'Set a custom join link /j/<slug> (old ones keep working)', auth: 'owner', errors: ['VALIDATION_FAILED', 'CONFLICT'] } },
+  '/api/t/{tid}/members/{id}/offers': { get: { tag: 'shop', summary: 'Open offers on a card (from messages with an offer)', auth: 'owner|staff' } },
+  '/api/t/{tid}/members/{id}/offers/{oid}/use': { post: { tag: 'shop', summary: 'Mark an offer used at the counter (once)', auth: 'owner|staff', errors: ['NOT_FOUND'] } },
   '/api/t/{tid}/growth': { get: { tag: 'shop', summary: 'Bring a friend numbers and where customers come from (90 days)', auth: 'owner' } },
   '/api/t/{tid}/stations/{id}/revoke': { post: { tag: 'shop', summary: 'Switch a counter tablet off', auth: 'owner' } },
   '/api/station/code': { get: { tag: 'customer', summary: 'Counter tablet: the current 20-second stamp code (x-station-token)', auth: 'none' } },

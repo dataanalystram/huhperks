@@ -41,14 +41,27 @@ export function StampPage() {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   // v3.2 A gift on the way: the gift waiting on the open card
   const [gift, setGift] = useState<{ id: string; text: string } | null>(null);
+  const [offers, setOffers] = useState<{ id: string; title: string }[]>([]);
   const chosenId = chosen?.id ?? null;
   useEffect(() => {
     setGift(null);
+    setOffers([]);
     if (!chosenId) return;
     let live = true;
     api<{ gift: { id: string; text: string } | null }>('GET', `/api/t/${tid}/members/${chosenId}/gift`).then((r) => live && setGift(r.gift)).catch(() => undefined);
+    api<{ offers: { id: string; title: string }[] }>('GET', `/api/t/${tid}/members/${chosenId}/offers`).then((r) => live && setOffers(r.offers)).catch(() => undefined);
     return () => { live = false; };
   }, [chosenId, tid]);
+  const useOfferNow = async (o: { id: string; title: string }) => {
+    if (!chosen) return;
+    try {
+      await api('POST', `/api/t/${tid}/members/${chosen.id}/offers/${o.id}/use`, {});
+      setBanner({ tone: 'ok', text: `Offer used: ${o.title}.` });
+      setOffers((l) => l.filter((x) => x.id !== o.id));
+    } catch (e) {
+      setBanner({ tone: 'err', text: (e as Error).message });
+    }
+  };
   const giveGift = async () => {
     if (!chosen || !gift) return;
     try {
@@ -235,6 +248,12 @@ export function StampPage() {
                   {banner.again && <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => give(banner.again as 1 | 2 | 3, true)}>Stamp again</button>}
                 </p>
               )}
+              {offers.map((o) => (
+                <p key={o.id} className="k-banner" role="status" data-testid="offer-open">
+                  <span className="k-grow">Offer on this card: {o.title}</span>
+                  <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => void useOfferNow(o)}>Mark used</button>
+                </p>
+              ))}
               {gift && (
                 <p className="k-banner k-banner--ok" role="status" data-testid="gift-ready">
                   <span className="k-grow">Gift on the way: {gift.text} is ready to hand over.</span>

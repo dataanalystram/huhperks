@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { useCash, useShop, useShopZone } from '../shell';
+import { useCash, useCurrency, useShop, useShopZone } from '../shell';
 import { Seal } from '../pass';
 import { Field, Status, Stepper, Switch, ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import type { Audience, Settings } from '../../../shared/schemas/settings';
@@ -41,7 +41,7 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number }[];
+  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number; offersUsed?: number }[];
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number } }>;
   messaging: Settings['messaging'];
   sending: { live: boolean; mode: 'google' | 'mock' | 'off'; savedPasses: number; note: string };
@@ -64,6 +64,7 @@ export function MessagesPage() {
   const { tid, shopName, program } = useShop();
   const tz = useShopZone();
   const cash = useCash();
+  const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
   const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns`);
   const [aud, setAud] = useState<Audience>('everyone');
@@ -74,7 +75,7 @@ export function MessagesPage() {
   const saver = useSaver();
   const confirm = useConfirm();
   const n = data?.audiences[aud] ?? 0;
-  const body = notificationBody(msg, offer);
+  const body = notificationBody(msg, offer, currencyCode);
   const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
   const preview = body || 'Your message shows here.';
   const save = () =>
@@ -200,6 +201,7 @@ export function MessagesPage() {
                 <span className="k-muted">{STATUS_LABEL[c.status] ?? c.status} · {AUD_LABEL[c.audience]}{c.sendAt && c.status !== 'sent' ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · {c.sentAt ? `sent ${ago(c.sentAt)}` : `saved ${ago(c.updatedAt)}`}</span>
               </span>
               <span className="k-badge">{c.delivered} got it</span>
+              {c.offer && <span className="k-badge" data-testid="offers-used">{c.offersUsed ?? 0} used the offer</span>}
               {c.status === 'draft' && data.sending.live && (
                 <button type="button" className="k-link" disabled={saver.busy} onClick={async () => {
                   if (!(await confirm.ask('Send this message now?', data.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;

@@ -15,7 +15,9 @@ import { loadProgramSnapshot } from './programs';
 import { parseSection } from '../../shared/schemas/settings';
 import type { Audience } from '../../shared/schemas/settings';
 import { notificationBody, notificationTitle } from '../../shared/wallet-rules';
-import { shopZone } from '../routes/v2';
+import { loadSettings } from '../routes/v2';
+import { issueCampaignOffers, offerExpiry } from './offers';
+import { offerShort } from '../../shared/wallet-rules';
 
 const DAY = 86400_000;
 export const NOTIFY_PER_DAY = 3;
@@ -51,9 +53,9 @@ async function shopHeader(db: D1Database, tenantId: string): Promise<string> {
 }
 
 /** Message body for a campaign (message + offer line). */
-export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_json'>, header: string, notify: boolean): WalletMessage {
+export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_json'>, header: string, notify: boolean, currency?: string): WalletMessage {
   const offer = c.offer_json ? (JSON.parse(c.offer_json) as Offer) : null;
-  const body = notificationBody(c.message, offer);
+  const body = notificationBody(c.message, offer, currency);
   const until = offer ? Date.parse(`${offer.lastDay}T23:59:59Z`) : null;
   return { id: c.id, header, body, notify, until: until && Number.isFinite(until) ? until : null };
 }
@@ -76,7 +78,9 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
 
   const msgRow = await db.prepare(`SELECT json FROM tenant_settings WHERE tenant_id = ? AND section = 'messaging'`).bind(tenantId).first<{ json: string }>();
   const messaging = parseSection('messaging', msgRow ? JSON.parse(msgRow.json) : {});
-  const tz = await shopZone(db, tenantId);
+  const shop = await loadSettings(db, tenantId);
+  const tz = shop.money.timezone;
+  const currency = shop.money.currency;
   const quiet = messaging.ok ? inQuietHours(messaging.value as { quietFrom: number; quietUntil: number }, now, tz) : false;
   const header = await shopHeader(db, tenantId);
   const q = audienceSql(c.audience);
@@ -86,6 +90,11 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
     .bind(provider.mode, tenantId, ...q.binds(now, now, tz))
     .all<{ id: string; customer_id: string; program_id: string; object_id: string | null }>();
   const withPass = members.results.filter((m) => m.object_id);
+  // v3.2 tracked offers: the offer goes on every card in the audience, one use each, until its last day
+  if (c.offer_json) {
+    const o = JSON.parse(c.offer_json) as Offer;
+    await issueCampaignOffers(db, { tenantId, campaignId: c.id, title: offerShort(o, currency), expiresAt: offerExpiry(o.lastDay, tz), members: members.results, now });
+  }
   const report: SendReport = { status: 'sending', reachedPasses: 0, skippedNoPass: members.results.length - withPass.length, classMessages: 0, queued: 0, notify: !quiet, failures: [] };
 
   if (c.audience === 'everyone') {
@@ -95,7 +104,7 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
       if (!p) continue;
       const classId = provider.classId(tenantId, cls.program_id);
       const notify = !quiet && (await notifyBudgetLeft(db, [classId], now));
-      const r = await provider.addMessage({ type: 'class', id: classId }, campaignMessage(c, header, notify));
+      const r = await provider.addMessage({ type: 'class', id: classId }, campaignMessage(c, header, notify, currency));
       await record(db, { tenantId, campaignId: c.id, provider: provider.mode, type: 'class', target: classId, messageId: c.id, notify, ok: r.ok, detail: r.detail, now });
       if (r.ok) report.classMessages++;
       else report.failures.push(r.detail);
@@ -147,15 +156,17 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
   let sent = 0;
   const failures: string[] = [];
   const headers = new Map<string, string>();
+  const currencies = new Map<string, string>();
   for (const d of rows.results) {
     if (!d.object_id) {
       await db.prepare(`UPDATE campaign_deliveries SET status = 'skipped', error = 'no saved pass' WHERE id = ?`).bind(d.id).run();
       continue;
     }
     if (!headers.has(d.tenant_id)) headers.set(d.tenant_id, await shopHeader(db, d.tenant_id));
+    if (!currencies.has(d.tenant_id)) currencies.set(d.tenant_id, (await loadSettings(db, d.tenant_id)).money.currency);
     const objectId = provider.objectId(d.tenant_id, d.member_id);
     const notify = !o.quiet && (await notifyBudgetLeft(db, [objectId, d.class_id ?? ''], now));
-    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.offer_json }, headers.get(d.tenant_id)!, notify));
+    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.offer_json }, headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id)));
     await record(db, { tenantId: d.tenant_id, campaignId: d.campaign_id, provider: provider.mode, type: 'object', target: objectId, messageId: d.campaign_id, notify, ok: r.ok, detail: r.detail, now });
     await db.prepare(`UPDATE campaign_deliveries SET status = ?, sent_at = ?, error = ? WHERE id = ?`).bind(r.ok ? 'sent' : 'failed', r.ok ? now : null, r.ok ? null : r.detail.slice(0, 200), d.id).run();
     if (r.ok) sent++;
