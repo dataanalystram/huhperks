@@ -263,7 +263,8 @@ export const v2Routes = new Hono<AppEnv>()
     const t = actor(c).tenantId;
     const rows = await c.env.DB.prepare(
       `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
-              (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered
+              (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
+              (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC LIMIT 50`,
     ).bind(t).all<Record<string, any>>();
     const provider = walletProvider(c.env);
@@ -271,7 +272,7 @@ export const v2Routes = new Hono<AppEnv>()
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered, offersUsed: r.offers_used })),
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
       sending: provider

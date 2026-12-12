@@ -10,6 +10,7 @@ import { id as newId, sha256Hex, token } from '../lib/crypto';
 import { requireRole, requireUser } from '../http/session';
 import { settleReferral } from '../services/referrals';
 import { openGift, settleGift, useGift } from '../services/gifts';
+import { openOffers, useOffer } from '../services/offers';
 import { currentSlug, joinPath, slugProblem } from '../services/join-links';
 import { idempotent } from '../http/idempotency';
 import { LIMITS, edgeLimit, rateLimit, userKey } from '../http/ratelimit';
@@ -263,6 +264,14 @@ export const tenantRoutes = new Hono<AppEnv>()
     await c.env.DB.prepare(`INSERT INTO join_slugs (slug, tenant_id, program_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET created_at = excluded.created_at WHERE join_slugs.tenant_id = excluded.tenant_id`).bind(slug, t, p.id, Date.now()).run();
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'join_link.set', subjectType: 'program', subjectId: p.id, detail: { slug } });
     return c.json({ joinUrl: `${c.env.APP_ORIGIN}/j/${slug}`, slug });
+  })
+  // v3.2 tracked offers: open offers on a card; staff mark one used (once, before its last day)
+  .get('/members/:id/offers', requireRole('owner', 'staff'), async (c) => c.json({ offers: await openOffers(c.env.DB, actor(c).tenantId, c.req.param('id')) }))
+  .post('/members/:id/offers/:oid/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id'), oid = c.req.param('oid');
+    if (!/^cof_[A-Za-z0-9_-]{10,40}$/.test(oid) || !(await useOffer(c.env.DB, actor(c).tenantId, id, oid))) throw notFound('No open offer like that on this card');
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'offer.used', subjectType: 'member', subjectId: id, detail: { offer: oid } });
+    return c.json({ ok: true });
   })
   // v3.2 A gift on the way: the gift waiting on a card, and giving it at the counter (once)
   .get('/members/:id/gift', requireRole('owner', 'staff'), async (c) => {
