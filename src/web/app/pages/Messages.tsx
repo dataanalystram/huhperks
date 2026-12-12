@@ -9,6 +9,23 @@ import { useShop } from '../shell';
 import { Seal } from '../pass';
 import { Field, Status, Stepper, Switch, ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import type { Audience, Settings } from '../../../shared/schemas/settings';
+import { WALLET_LIMITS, notificationBody, notificationTitle } from '../../../shared/wallet-rules';
+
+/**
+ * Google's notification limits (brand guidelines): body < 40 characters collapsed, < 80 expanded. The counter counts
+ * the exact body that is sent (message + offer line) and blocks sending at 80.
+ */
+function NotifyCounter({ text, id }: { text: string; id: string }) {
+  const n = text.length;
+  const max = WALLET_LIMITS.notifyExpanded - 1;
+  const over = n > max;
+  const long = !over && n >= WALLET_LIMITS.notifyCollapsed;
+  return (
+    <small id={id} className="k-help" role="status" aria-live="polite" data-over={over || undefined}>
+      {n}/{max} characters{over ? ' — too long for a Wallet notification. Shorten it to send.' : long ? ' — fine; the collapsed alert shows the first 39.' : ''}
+    </small>
+  );
+}
 
 const AUD_LABEL: Record<Audience, string> = {
   everyone: 'Everyone', new: 'New', regulars: 'Regulars', close_to_reward: 'Close to a reward', one_away: 'One stamp away', reward_waiting: 'Reward waiting',
@@ -16,9 +33,10 @@ const AUD_LABEL: Record<Audience, string> = {
 };
 const FIRST: Audience[] = ['everyone', 'reward_waiting', 'slipping_away'];
 const TEMPLATES: [string, string][] = [
-  ['Rainy day', 'Grey out there? Come in for something warm. Double stamps until Sunday.'],
-  ['Something new', 'Something new just landed on the counter. Come and try it this week.'],
-  ['We miss you', 'It has been a while! Drop in this week and we will add a bonus stamp.'],
+  // Under 40 characters so the collapsed lock-screen alert shows all of it, with room for an offer line (< 80 total).
+  ['Rainy day', 'Grey out there? Warm up with us today.'],
+  ['Something new', 'Something new is on the counter.'],
+  ['We miss you', 'It has been a while! Drop in this week.'],
 ];
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
@@ -54,7 +72,9 @@ export function MessagesPage() {
   const saver = useSaver();
   const confirm = useConfirm();
   const n = data?.audiences[aud] ?? 0;
-  const preview = `${msg || 'Your message shows here.'}${offer ? ` · ${offerLine(offer)}.` : ''}`;
+  const body = notificationBody(msg, offer);
+  const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
+  const preview = body || 'Your message shows here.';
   const save = () =>
     saver.run(async () => {
       await api('POST', `/api/t/${tid}/campaigns`, { audience: aud, message: msg, offer, sendAt: later ? new Date(later).getTime() : null });
@@ -103,7 +123,8 @@ export function MessagesPage() {
           ))}
           {!more && <button type="button" className="k-chip" onClick={() => setMore(true)}>More</button>}
         </span>
-        <textarea className="k-textarea k-msg-text" aria-label="Your message" placeholder="Write something worth coming in for" maxLength={178} value={msg} onChange={(e) => setMsg(e.target.value)} />
+        <textarea className="k-textarea k-msg-text" aria-label="Your message" placeholder="Write something worth coming in for" maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="msg-count" value={msg} onChange={(e) => setMsg(e.target.value)} />
+        <NotifyCounter id="msg-count" text={body} />
         <span className="k-chips" aria-label="Start from">
           {TEMPLATES.map(([l, t]) => (
             <button key={l} type="button" className="k-link" onClick={() => setMsg(t)}>{l}</button>
@@ -145,10 +166,10 @@ export function MessagesPage() {
           </section>
         )}
         <span className="k-actions">
-          <button type="button" className="k-btn k-btn--lime" disabled={!data?.sending.live || !msg.trim() || saver.busy} onClick={() => void send()}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
+          <button type="button" className="k-btn k-btn--lime" disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy} onClick={() => void send()}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
           {!offer && <button type="button" className="k-link" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
           <button type="button" className="k-link" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Send it later' : 'Send it now instead'}</button>
-          <button type="button" className="k-link" disabled={!msg.trim() || saver.busy} onClick={save}>Save it</button>
+          <button type="button" className="k-link" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save it</button>
         </span>
         <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
         <Status text={saver.status?.text ?? null} error={saver.status?.error} />
@@ -160,7 +181,7 @@ export function MessagesPage() {
             <span className="k-lock-time">9:41</span>
             <span className="k-notif" style={{ ['--pass-stamp' as string]: rev.design.stampColor }}>
               <Seal design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} />
-              <span><b>{shopName} <small style={{ fontWeight: 500, opacity: 0.6 }}>now</small></b><p>{preview}</p></span>
+              <span><b>{notificationTitle(shopName)} <small style={{ fontWeight: 500, opacity: 0.6 }}>now</small></b><p>{preview}</p></span>
             </span>
           </span>
         </span>
@@ -237,14 +258,16 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
         <h3 className="k-tile-label">When someone slips away</h3>
         <p className="k-tile-sub">Once, when they are later than usual.</p>
         <Switch shown={slip.enabled ? 'On' : 'Off'} label="Write to people who are slipping away" checked={slip.enabled} onChange={(v) => setSlip({ ...slip, enabled: v })} />
-        <textarea className="k-textarea" aria-label="What they get when they slip away" value={slip.config.message} maxLength={200} onChange={(e) => setSlip({ ...slip, config: { ...slip.config, message: e.target.value } })} />
+        <textarea className="k-textarea" aria-label="What they get when they slip away" value={slip.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="slip-count" onChange={(e) => setSlip({ ...slip, config: { ...slip.config, message: e.target.value } })} />
+        <NotifyCounter id="slip-count" text={slip.config.message} />
         <Status text={s1.status?.text ?? null} error={s1.status?.error} />
       </article>
       <article className="k-tile k-tile--mint">
         <h3 className="k-tile-label">On their birthday</h3>
         <p className="k-tile-sub">A happy birthday, with a bonus stamp.</p>
         <Switch shown={bday.enabled ? 'On' : 'Off'} label="Write to people on their birthday" checked={bday.enabled} onChange={(v) => setBday({ ...bday, enabled: v })} />
-        <textarea className="k-textarea" aria-label="What they get on their birthday" value={bday.config.message} maxLength={200} onChange={(e) => setBday({ ...bday, config: { ...bday.config, message: e.target.value } })} />
+        <textarea className="k-textarea" aria-label="What they get on their birthday" value={bday.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="bday-count" onChange={(e) => setBday({ ...bday, config: { ...bday.config, message: e.target.value } })} />
+        <NotifyCounter id="bday-count" text={bday.config.message} />
         <Field label="Bonus stamps">
           <Stepper label="Bonus stamps" value={bday.config.bonusStamps ?? 1} min={0} max={5} onChange={(v) => setBday({ ...bday, config: { ...bday.config, bonusStamps: v } })} />
         </Field>

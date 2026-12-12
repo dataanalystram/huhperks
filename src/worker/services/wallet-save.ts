@@ -1,7 +1,7 @@
 import { cardView } from '../../shared/rules';
 import { ApiError } from '../lib/errors';
 import type { WalletProvider } from '../wallet/provider';
-import { loadProgramSnapshot, type CardRow } from './programs';
+import { consentedFirstName, loadProgramSnapshot, type CardRow } from './programs';
 import { syncClass } from './wallet-class';
 
 /**
@@ -23,7 +23,7 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
     .run();
   // Push current state under the same lease the outbox uses, so this never races a newer job.
   const fresh = await db.prepare(`SELECT stamps, version FROM members WHERE id = ?`).bind(m.id).first<{ stamps: number; version: number }>();
-  const snap = { tenantId: m.tenant_id, memberId: m.id, memberCode: m.member_code, stamps: fresh!.stamps, version: fresh!.version, view: cardView(fresh!.stamps, program.stampsRequired) };
+  const snap = { tenantId: m.tenant_id, memberId: m.id, memberCode: m.member_code, firstName: await consentedFirstName(db, m.tenant_id, m.id), stamps: fresh!.stamps, version: fresh!.version, view: cardView(fresh!.stamps, program.stampsRequired) };
   const now = Date.now();
   const lease = await db.prepare(`UPDATE members SET wallet_lock_until = ? WHERE id = ? AND wallet_lock_until <= ?`).bind(now + 30_000, m.id, now).run();
   if (lease.meta.changes > 0) {

@@ -14,6 +14,7 @@ import { audienceSql, MEMBER_FROM } from './audience';
 import { loadProgramSnapshot } from './programs';
 import { parseSection } from '../../shared/schemas/settings';
 import type { Audience } from '../../shared/schemas/settings';
+import { notificationBody, notificationTitle } from '../../shared/wallet-rules';
 
 const DAY = 86400_000;
 export const NOTIFY_PER_DAY = 3;
@@ -26,14 +27,6 @@ export function inQuietHours(m: { quietFrom: number; quietUntil: number }, now: 
 }
 
 interface Offer { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string }
-export function offerText(o: Offer | null): string {
-  if (!o) return '';
-  const on = o.onWhat ? ` ${o.onWhat}` : '';
-  const what = o.kind === 'percent_off' ? `${o.value}% off${on || ' your visit'}` : o.kind === 'amount_off' ? `€${o.value} off${on || ' your visit'}` : o.kind === 'free_item' ? `Free${on || ' treat'}` : `${o.value} bonus stamp${o.value === 1 ? '' : 's'}`;
-  const [y, mo, d] = o.lastDay.split('-').map(Number);
-  const until = new Date(Date.UTC(y!, mo! - 1, d!)).toLocaleDateString('en-IE', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return `${what}, until ${until}. Show this card at the counter.`;
-}
 
 async function notifyBudgetLeft(db: D1Database, targetIds: string[], now: number): Promise<boolean> {
   if (!targetIds.length) return true;
@@ -53,13 +46,13 @@ interface CampaignRow { id: string; tenant_id: string; status: string; audience:
 
 async function shopHeader(db: D1Database, tenantId: string): Promise<string> {
   const r = await db.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(tenantId).first<{ name: string }>();
-  return (r?.name ?? 'Your card').slice(0, 60);
+  return notificationTitle(r?.name ?? 'Your card');
 }
 
 /** Message body for a campaign (message + offer line). */
 export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_json'>, header: string, notify: boolean): WalletMessage {
   const offer = c.offer_json ? (JSON.parse(c.offer_json) as Offer) : null;
-  const body = [c.message.trim(), offerText(offer)].filter(Boolean).join('\n\n');
+  const body = notificationBody(c.message, offer);
   const until = offer ? Date.parse(`${offer.lastDay}T23:59:59Z`) : null;
   return { id: c.id, header, body, notify, until: until && Number.isFinite(until) ? until : null };
 }

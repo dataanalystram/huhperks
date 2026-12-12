@@ -6,9 +6,10 @@
 import { sha256Hex } from '../lib/crypto';
 import type { ProgramSnapshot, ProviderResult, WalletProvider } from '../wallet/provider';
 import { loadProgramSnapshot } from './programs';
+import { BODY_VERSION } from '../wallet/google';
 
 export async function snapshotHash(provider: WalletProvider, p: ProgramSnapshot): Promise<string> {
-  return sha256Hex(`${provider.mode}|${JSON.stringify(p)}`);
+  return sha256Hex(`${provider.mode}|v${BODY_VERSION}|${JSON.stringify(p)}`);
 }
 
 /** Push the class when it is new, failed last time, or the snapshot changed (or `force`). */

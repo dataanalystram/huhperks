@@ -962,11 +962,11 @@
     background: none;
     padding: 8px; /* Google's 8dp clear space */
     cursor: pointer;
-    min-height: 64px;
+    min-height: 76px; /* 60px badge + 8dp clear space top and bottom */
   }
   .hp-gwallet img {
     display: block;
-    height: 48px;
+    height: 60px; /* >= Google's 48dp minimum, and larger than every other button on the card page */
     width: auto;
   }
   .hp-sync {

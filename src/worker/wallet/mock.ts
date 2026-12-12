@@ -4,7 +4,7 @@
  * Labelled "Simulated wallet" everywhere. It is NOT evidence that Google Wallet works.
  */
 import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, WalletProvider } from './provider';
-import { GoogleWalletProvider } from './google';
+import { GoogleWalletProvider, MAX_MESSAGES, dropNulls } from './google';
 
 export class MockWalletProvider implements WalletProvider {
   readonly mode = 'mock' as const;
@@ -30,7 +30,7 @@ export class MockWalletProvider implements WalletProvider {
   async ensureClass(p: ProgramSnapshot): Promise<ProviderResult> {
     const f = await this.fault();
     if (f) return f;
-    const body = this.shape.classBody(p);
+    const body = dropNulls(this.shape.classBody(p)); // a cleared field (null) is simply absent, as on Google
     await this.db
       .prepare(`INSERT INTO mock_wallet_classes (class_id, body_json, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(class_id) DO UPDATE SET body_json = CASE WHEN json_extract(mock_wallet_classes.body_json, '$.messages') IS NULL THEN excluded.body_json ELSE json_set(excluded.body_json, '$.messages', json(json_extract(mock_wallet_classes.body_json, '$.messages'))) END, updated_at = excluded.updated_at`)
@@ -41,7 +41,7 @@ export class MockWalletProvider implements WalletProvider {
   async upsertObject(p: ProgramSnapshot, m: MemberSnapshot): Promise<ProviderResult> {
     const f = await this.fault();
     if (f) return f;
-    const body = this.shape.objectBody(p, m);
+    const body = dropNulls(this.shape.objectBody(p, m));
     await this.db
       .prepare(`INSERT INTO mock_wallet_objects (object_id, class_id, body_json, version, updated_at) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT(object_id) DO UPDATE SET body_json = CASE WHEN json_extract(mock_wallet_objects.body_json, '$.messages') IS NULL THEN excluded.body_json ELSE json_set(excluded.body_json, '$.messages', json(json_extract(mock_wallet_objects.body_json, '$.messages'))) END, version = excluded.version, updated_at = excluded.updated_at`)
@@ -63,7 +63,7 @@ export class MockWalletProvider implements WalletProvider {
     const row = await this.db.prepare(`SELECT body_json FROM ${table} WHERE ${key} = ?`).bind(target.id).first<{ body_json: string }>();
     return row ? (JSON.parse(row.body_json) as Record<string, unknown>) : null;
   }
-  /** Appends the exact message body Google would get to the stored class/object (max 10, oldest dropped). */
+  /** Appends the exact message body Google would get to the stored class/object (max MAX_MESSAGES, oldest dropped). */
   async addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult> {
     const f = await this.fault();
     if (f) return f;
@@ -72,7 +72,7 @@ export class MockWalletProvider implements WalletProvider {
     const row = await this.db.prepare(`SELECT body_json FROM ${table} WHERE ${key} = ?`).bind(target.id).first<{ body_json: string }>();
     if (!row) return { ok: false, retryable: false, detail: `mock ${target.type} not found` };
     const body = JSON.parse(row.body_json) as { messages?: unknown[] };
-    body.messages = [...(body.messages ?? []), this.shape.messageBody(msg)].slice(-10);
+    body.messages = [...(body.messages ?? []), this.shape.messageBody(msg)].slice(-MAX_MESSAGES);
     await this.db.prepare(`UPDATE ${table} SET body_json = ?, updated_at = ? WHERE ${key} = ?`).bind(JSON.stringify(body), Date.now(), target.id).run();
     return { ok: true, retryable: false, detail: msg.notify ? 'mock message added with notification' : 'mock message added' };
   }
