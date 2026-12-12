@@ -379,6 +379,16 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
       )
       .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now, a.memberId, a.tenantId, now),
+    // Personal details given at join (first name, birthday, email, notes) go with the card, unless the same
+    // customer still holds another active card at this shop.
+    db
+      .prepare(
+        `UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL,
+           consent_at = NULL, marketing_consent_at = NULL, deleted_at = ?
+         WHERE tenant_id = ? AND id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
+           AND NOT EXISTS (SELECT 1 FROM members m2 WHERE m2.customer_id = customers.id AND m2.tenant_id = ? AND m2.status = 'active')`,
+      )
+      .bind(now, a.tenantId, a.memberId, a.tenantId, now, a.tenantId),
   ]);
   if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found');
 }
