@@ -1,11 +1,12 @@
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import './styles.css';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Theme } from '@astryxdesign/core/theme';
 import { themes } from '../astryx-themes';
-import { useLocation } from './lib/router';
+import { navigate, useLocation } from './lib/router';
+const AppRoutes = lazy(() => import('./app/AppRoutes'));
 import { SessionProvider } from './lib/session';
 import { Landing } from './pages/Landing';
 import { Create } from './pages/Create';
@@ -42,6 +43,7 @@ function Routes() {
   if (path === '/card') return <CardPage t={hash} />;
   if (path === '/mock-wallet') return <MockWalletPage objectId={search.get('object') ?? ''} />;
   if (path === '/staff') return <StaffPage />;
+  if (path === '/app' || path.startsWith('/app/')) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><AppRoutes path={path} /></Suspense>;
   if ((m = path.match(/^\/dashboard(?:\/(program|qr|qr-print|staff|activity|audit|data))?\/?$/))) return <DashboardPage tab={m[1] ?? ''} />;
   if (path === '/signin') return <SignInPage />;
   if (path === '/invite') return <InvitePage token={hash} />;

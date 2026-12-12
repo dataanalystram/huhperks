@@ -149,7 +149,18 @@ export const v2Routes = new Hono<AppEnv>()
        JOIN members m ON m.id = le.member_id AND m.tenant_id = le.tenant_id LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE le.tenant_id = ? AND le.kind IN ('join','stamp','redeem','prize') ORDER BY le.created_at DESC, le.rowid DESC LIMIT 1`,
     ).bind(t).first();
-    return c.json({ inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
+    const cnt = async (sql: string) => (await c.env.DB.prepare(sql).bind(t, day).first<{ n: number }>())?.n ?? 0;
+    const counter = {
+      visits: await cnt(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ?`),
+      newCards: await cnt(`SELECT COUNT(*) AS n FROM members WHERE tenant_id = ? AND created_at >= ?`),
+      rewards: await cnt(`SELECT COUNT(*) AS n FROM redemptions WHERE tenant_id = ? AND status = 'redeemed' AND created_at >= ?`),
+    };
+    const feed = await c.env.DB.prepare(
+      `SELECT le.id, le.kind, le.quantity, le.created_at, le.member_id, cu.first_name, substr(m.member_code, -4) AS tail FROM ledger_events le
+       JOIN members m ON m.id = le.member_id AND m.tenant_id = le.tenant_id LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
+       WHERE le.tenant_id = ? AND le.created_at >= ? ORDER BY le.created_at DESC, le.rowid DESC LIMIT 15`,
+    ).bind(t, day - 6 * DAY).all();
+    return c.json({ counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
   })
   // ------------------------------------------------------------ Customers
   .get('/members', requireRole('owner', 'staff'), async (c) => {

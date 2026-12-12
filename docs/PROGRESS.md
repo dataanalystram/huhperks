@@ -1,3 +1,24 @@
+# v2 rebuild (branch build/v2-arcade) — checklist
+
+Direction (Ram, 12 Dec 03:43): arcade look only on the public landing; the signed-in app, card studio, wizard and customer pages follow the reference product's layout and UX in a neutral, token-driven HuhPerks theme (`src/web/app/theme.css`). Schema first, then tab by tab, each finished and tested before the next.
+
+- [x] Data model v2: `migrations/0002_v2_modules.sql`, `docs/data-model-v2.md`, zod schemas `src/shared/schemas/*`, tests (unit 16, integration 5)
+- [x] v2 API (`src/worker/routes/v2.ts` + merchant.ts changes) + OpenAPI + 14 integration tests
+- [x] App shell: neutral theme tokens, top nav Today/Customers/Messages/Card/Shop + "Stamp a card", phone bottom nav with Stamp button
+- [x] Today (`/app`) — e2e `e2e/v2.spec.ts` "Today"
+- [x] Stamp a card (`/app/stamp`) — find, +1/+2/+3, regular banner, cooldown "Stamp again", reward / spin, undo — e2e "Stamp" ×2
+- [ ] Customers list + detail
+- [ ] Messages
+- [ ] Card hub + designer (8 kinds, all parts) + Programs + Reward + Join page + Posters
+- [ ] Numbers
+- [ ] Shop hub + Shop details, Reviews, Counter tablet, Bring a friend, Team, Locations, Account, Plan
+- [ ] Public join / card pages in the shop's design
+- [ ] Signed-out onboarding wizard (12 steps per kind)
+- [ ] Arcade landing (prototype port)
+- [ ] Tests, sloplint, screenshots, staging redeploy, live security suite
+
+Reused from the ChatGPT prototype (`chatgpt/` on main @ 8713086): stamp symbol paths (`app.js stampSymbols`), background line art (`card-design.js cardPatternPaths`), WCAG ink pick (`cardTextInk` = `inkOn`), 6 of the 20 card background WebPs (Ram's own art), kind list / coverflow interaction model (`card-kind.js`), money-in-cents rule (`program-rules.js`).
+
 # HuhPerks build progress
 
 Branch `build/v1` → draft PR to `main` (never merged by the agent).

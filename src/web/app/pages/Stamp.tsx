@@ -1,0 +1,361 @@
+/**
+ * Stamp a card: scan or find a customer, give 1/2/3 stamps, cooldown "Stamp again", reward / spin, undo.
+ * Camera scanning reuses the v1 counter's BarcodeDetector flow. Every stamp carries a checkout id so a
+ * double tap or a retry never stamps twice.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { A } from '../../lib/router';
+import { api, ApiFailure, newKey } from '../../lib/api';
+import { useShop } from '../shell';
+import { Icon, ago, customerName, initials, plural, useApi, useConfirm } from '../ui';
+import { Glyph, PrizeWheel } from '../pass';
+import { COUNTER_READY_KINDS, prizeChances, ODDS_WEIGHT, type KindConfig } from '../../../shared/schemas/programs';
+import { KIND_META } from '../../../shared/card-model';
+import { inkOn } from '../../../shared/schemas/design';
+import { REGULAR } from '../shared';
+
+interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number }
+interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
+interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }[] }
+
+declare global {
+  interface Window {
+    BarcodeDetector?: new (o: { formats: string[] }) => { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+  }
+}
+
+const FEED_LABEL: Record<string, [string, string]> = {
+  join: ['New card', 'lime'], stamp: ['Stamp', 'dark'], redeem: ['Reward given', 'lime'], prize: ['Won a prize', 'lime'],
+  stamp_reversal: ['Stamp undone', ''], redeem_reversal: ['Reward undone', ''],
+};
+
+export function StampPage() {
+  const { tid, program, role } = useShop();
+  const rev = program!.revision!;
+  const kind = rev.kind;
+  const counterReady = COUNTER_READY_KINDS.includes(kind);
+  const [q, setQ] = useState('');
+  const list = useApi<{ members: MemberRow[] }>(`/api/t/${tid}/members${q ? `?q=${encodeURIComponent(q)}` : ''}`, [q]);
+  const today = useApi<TodayData>(`/api/t/${tid}/today`);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const [banner, setBanner] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string; again?: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [lastVisit, setLastVisit] = useState<{ id: string; at: number } | null>(null);
+  const [spin, setSpin] = useState(false);
+  const pendingRef = useRef<{ key: string; ref: string; qty: number } | null>(null);
+  const confirm = useConfirm();
+
+  const refreshLists = () => {
+    void list.reload();
+    void today.reload();
+  };
+
+  const choose = useCallback(async (m: { id: string } & Partial<Chosen>) => {
+    setBanner(null);
+    setLastVisit(null);
+    setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
+  }, [rev.stampsRequired]);
+
+  const onCode = useCallback(async (code: string) => {
+    try {
+      const r = await api<{ member: { id: string; stamps: number; view: { required: number }; firstName: string | null; visitCount: number; memberCode: string; lastVisit: { created_at: number } | null } }>('POST', `/api/t/${tid}/lookup`, { code });
+      const m = r.member;
+      await choose({ id: m.id, name: m.firstName, code: m.memberCode.slice(-6), stamps: m.stamps, required: m.view.required, visits: m.visitCount, lastVisitAt: m.lastVisit?.created_at ?? null });
+    } catch (e) {
+      setBanner({ tone: 'err', text: (e as Error).message });
+    }
+  }, [tid, choose]);
+
+  const give = async (qty: 1 | 2 | 3, stampAgain = false) => {
+    if (!chosen || busy) return;
+    setBusy(true);
+    // Reuse the same checkout id when retrying the same press (network retry, "Stamp again").
+    const p = pendingRef.current && pendingRef.current.qty === qty ? pendingRef.current : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty };
+    pendingRef.current = p;
+    try {
+      const r = await api<{ visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
+        'POST', `/api/t/${tid}/visits`, { memberId: chosen.id, checkoutRef: p.ref, quantity: qty, stampAgain }, { idempotencyKey: stampAgain ? newKey('visit') : p.key },
+      );
+      pendingRef.current = null;
+      const visits = chosen.visits + 1;
+      const who = customerName(chosen.name, chosen.code);
+      setChosen({ ...chosen, stamps: r.member.stamps, required: r.member.view.required, visits, lastVisitAt: r.visit.createdAt });
+      setLastVisit({ id: r.visit.id, at: r.visit.createdAt });
+      const ready = r.member.view.rewardsReady > 0;
+      const got = r.visit.quantity > 1 ? `${r.visit.quantity} stamps${r.visit.doubled ? ' (double stamp day)' : ''}` : 'a stamp';
+      setBanner({
+        tone: 'ok',
+        text: ready
+          ? kind === 'spin' ? `${who} earned a spin! Spin now or on their next visit.` : `${who} filled the card. The reward is ready.`
+          : visits === REGULAR ? `Fourth visit! ${who} is now a regular.` : `${who} got ${got}.`,
+      });
+      refreshLists();
+    } catch (e) {
+      const f = e as ApiFailure;
+      if (f.code === 'COOLDOWN') {
+        const at = Number(f.fields?.find((x) => x.field === 'lastStampAt')?.message ?? Date.now());
+        const hours = f.fields?.find((x) => x.field === 'cooldownHours')?.message ?? '';
+        const may = f.fields?.find((x) => x.field === 'mayOverride')?.message === 'true';
+        setBanner({ tone: 'warn', text: `${customerName(chosen.name, chosen.code)} was stamped ${ago(at)}, inside your ${hours}-hour wait between stamps.${may ? ' Stamp again?' : ' Ask the owner to stamp it again.'}`, again: may ? qty : undefined });
+      } else {
+        setBanner({ tone: 'err', text: f.status === 401 ? 'Sign in again to continue.' : f.message });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undo = async () => {
+    if (!lastVisit || !chosen) return;
+    if (!(await confirm.ask('Undo this stamp?', 'The stamp comes off the card and the visit is marked as undone.', 'Undo stamp'))) return;
+    try {
+      const r = await api<{ member: { stamps: number } }>('POST', `/api/t/${tid}/visits/${lastVisit.id}/reverse`, { reason: 'Undone at the counter' });
+      setChosen({ ...chosen, stamps: r.member.stamps, visits: Math.max(0, chosen.visits - 1) });
+      setLastVisit(null);
+      setBanner({ tone: 'ok', text: 'Stamp undone.' });
+      refreshLists();
+    } catch (e) {
+      setBanner({ tone: 'err', text: (e as Error).message });
+    }
+  };
+
+  const redeem = async (prize?: string) => {
+    if (!chosen) return;
+    setBusy(true);
+    try {
+      const r = await api<{ member: { stamps: number }; redemption: { rewardText: string } }>('POST', `/api/t/${tid}/redemptions`, { memberId: chosen.id, redemptionRef: newKey('red').slice(0, 40) }, { idempotencyKey: newKey('red') });
+      setChosen({ ...chosen, stamps: r.member.stamps });
+      setBanner({ tone: 'ok', text: prize ? `${customerName(chosen.name, chosen.code)} won ${prize.charAt(0).toLowerCase()}${prize.slice(1)}.` : `${customerName(chosen.name, chosen.code)} got ${r.redemption.rewardText.charAt(0).toLowerCase()}${r.redemption.rewardText.slice(1)}.` });
+      refreshLists();
+    } catch (e) {
+      setBanner({ tone: 'err', text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ready = chosen ? Math.floor(chosen.stamps / chosen.required) : 0;
+  const shown = chosen ? (ready > 0 ? chosen.required : chosen.stamps % chosen.required) : 0;
+  const style = { ['--pass-bg' as string]: rev.design.cardColor, ['--pass-ink' as string]: inkOn(rev.design.cardColor), ['--pass-stamp' as string]: rev.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(rev.design.stampColor) };
+
+  return (
+    <section aria-labelledby="stamp-title">
+      <h1 id="stamp-title" className="k-sr">Stamp a card</h1>
+      {confirm.node}
+      {!counterReady && (
+        <p className="k-banner k-banner--warn" style={{ marginBottom: 16 }}>
+          Preview — counter support for {KIND_META[kind].name} cards is coming. Visits here are recorded as stamps.
+        </p>
+      )}
+      <div className="k-stampgrid">
+        <div className="k-stamp-left">
+          <Scanner compact={Boolean(chosen)} onCode={onCode} />
+          {chosen && (
+            <article className="k-tile" aria-labelledby="chosen-name">
+              <header className="k-chosen-head">
+                <span className="k-grow">
+                  <h2 id="chosen-name" style={{ fontSize: 'var(--k-h2)', fontWeight: 900 }}>{customerName(chosen.name, chosen.code)}</h2>
+                  <span className="k-help">
+                    {chosen.visits >= REGULAR && <strong style={{ color: 'var(--k-ink)' }}>Regular · </strong>}
+                    {plural(chosen.visits, 'visit')} · last {ago(chosen.lastVisitAt)}
+                  </span>
+                </span>
+                <A className="k-roundbtn" style={{ background: 'var(--k-bg)' }} href={`/app/customers/${chosen.id}`} aria-label={`Open ${customerName(chosen.name, chosen.code)}'s page`}><Icon name="next" /></A>
+                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" onClick={() => { setChosen(null); setBanner(null); }}><Icon name="close" /></button>
+              </header>
+              <section className="k-minicard" style={style} role="group" aria-label="Their card">
+                <span className="k-minicard-top">
+                  <span><small>Stamps</small><b>{shown}/{chosen.required}</b></span>
+                  <span className="k-badge" style={{ background: 'var(--pass-stamp)', color: 'var(--pass-stamp-ink)' }}>
+                    {ready > 0 ? (kind === 'spin' ? `${ready} spin ready` : `${ready} reward ready`) : `${chosen.required - shown} to go`}
+                  </span>
+                </span>
+                <span className="k-slots" style={{ ['--cols' as string]: chosen.required <= 8 ? Math.min(chosen.required, 4) : 6 }}>
+                  {Array.from({ length: chosen.required }, (_, i) => (
+                    <span key={i} className="k-slot" data-filled={i < shown} data-last={i === chosen.required - 1}>
+                      {i < shown ? <Glyph s={rev.design.symbol} /> : i === chosen.required - 1 ? <Glyph s={kind === 'spin' ? 'wheel' : 'gift'} /> : i + 1}
+                    </span>
+                  ))}
+                </span>
+                <span className="k-minicard-foot"><small>{kind === 'spin' ? 'Prizes' : 'Reward'}</small><b>{rev.rewardText}</b></span>
+              </section>
+              {banner && (
+                <p className={`k-banner k-banner--${banner.tone}`} role="status">
+                  <span className="k-grow">{banner.text}</span>
+                  {banner.again && <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => give(banner.again as 1 | 2 | 3, true)}>Stamp again</button>}
+                </p>
+              )}
+              {ready > 0 && (
+                <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={busy} onClick={() => (kind === 'spin' ? setSpin(true) : void redeem())}>
+                  <Icon name={kind === 'spin' ? 'wheel' : 'gift'} /> {kind === 'spin' ? 'Spin the wheel' : 'Give the reward'}
+                </button>
+              )}
+              <span className="k-giverow">
+                <button type="button" className="k-btn k-btn--lime k-btn--block" disabled={busy} onClick={() => give(1)}>Give a stamp</button>
+                <button type="button" className="k-btn k-btn--round" disabled={busy} aria-label="Give 2 stamps" onClick={() => give(2)}>+2</button>
+                <button type="button" className="k-btn k-btn--round" disabled={busy} aria-label="Give 3 stamps" onClick={() => give(3)}>+3</button>
+              </span>
+              {lastVisit && Date.now() - lastVisit.at < 30 * 60_000 && (
+                <button type="button" className="k-link" onClick={undo} style={{ alignSelf: 'flex-start' }}>Undo the last stamp</button>
+              )}
+            </article>
+          )}
+          {!chosen && banner && <p className={`k-banner k-banner--${banner.tone}`} role="status">{banner.text}</p>}
+          <article className="k-tile k-counter-tile" aria-labelledby="counter-title">
+            <h2 id="counter-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Today at the counter</h2>
+            <dl className="k-counterstats">
+              <div className="k-tile--dark"><dt>Visits</dt><dd>{today.data?.counter.visits ?? '–'}</dd></div>
+              <div><dt>New cards</dt><dd>{today.data?.counter.newCards ?? '–'}</dd></div>
+              <div><dt>Rewards given</dt><dd>{today.data?.counter.rewards ?? '–'}</dd></div>
+            </dl>
+            <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {(today.data?.feed ?? []).length === 0 && <li className="k-empty">Stamps and new cards show up here.</li>}
+              {(today.data?.feed ?? []).map((e) => {
+                const [label, tone] = FEED_LABEL[e.kind] ?? [e.kind, ''];
+                return (
+                  <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
+                    <span className="k-grow"><strong>{customerName(e.first_name, e.tail)}</strong></span>
+                    <span className={`k-badge${tone ? ` k-badge--${tone}` : ''}`}>{e.kind === 'stamp' && e.quantity > 1 ? `+${e.quantity} stamps` : label}</span>
+                    <span className="k-muted">{ago(e.created_at)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </article>
+        </div>
+        <article className="k-tile k-stamp-find" aria-labelledby="find-title">
+          <h2 id="find-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Find a customer</h2>
+          <span role="search" className="k-searchbox">
+            <input className="k-input" type="search" aria-label="Search customers" placeholder="Name or card number" value={q} onChange={(e) => setQ(e.target.value)} />
+          </span>
+          <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+            {list.data && list.data.members.length === 0 && <li className="k-empty">{q ? 'No one matches that.' : 'No customers yet. Share your code to get the first one.'}</li>}
+            {list.data?.members.slice(0, 30).map((m) => (
+              <li key={m.id}>
+                <button type="button" className="k-rowitem" onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.stamps} of ${m.required} stamps`}>
+                  <span className="k-avatar">{initials(m.name ?? m.code.slice(-2))}</span>
+                  <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{ago(m.lastVisitAt ?? null)}</span></span>
+                  {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <Progress n={m.stamps} of={m.required} />}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </article>
+      </div>
+      {spin && chosen && kind === 'spin' && (
+        <SpinDialog cfg={rev.config as KindConfig['spin']} colour={rev.design.stampColor} who={customerName(chosen.name, chosen.code)} onDone={(prize) => { setSpin(false); if (prize) void redeem(prize); }} />
+      )}
+    </section>
+  );
+}
+
+export function Progress({ n, of }: { n: number; of: number }) {
+  const bars = Math.min(of, 12);
+  return (
+    <span className="k-progress" role="img" aria-label={`${n} of ${of} stamps`}>
+      {Array.from({ length: bars }, (_, i) => <i key={i} data-on={i < Math.round((n / of) * bars)} />)}
+    </span>
+  );
+}
+
+function Scanner({ compact, onCode }: { compact: boolean; onCode: (code: string) => void }) {
+  const video = useRef<HTMLVideoElement>(null);
+  const [cam, setCam] = useState<'idle' | 'on' | 'denied' | 'unsupported'>('idle');
+  const stop = useRef<() => void>(() => undefined);
+  const [manual, setManual] = useState('');
+  const start = async () => {
+    if (!window.BarcodeDetector || !navigator.mediaDevices?.getUserMedia) return setCam('unsupported');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      const v = video.current!;
+      v.srcObject = stream;
+      await v.play();
+      setCam('on');
+      const det = new window.BarcodeDetector({ formats: ['qr_code'] });
+      let live = true;
+      stop.current = () => {
+        live = false;
+        stream.getTracks().forEach((t) => t.stop());
+        setCam('idle');
+      };
+      const tick = async () => {
+        if (!live) return;
+        try {
+          const hit = (await det.detect(v)).map((c) => c.rawValue.trim().toUpperCase()).find((c) => /^HP[A-Z0-9]{10}$/.test(c));
+          if (hit) {
+            stop.current();
+            navigator.vibrate?.(30);
+            return onCode(hit);
+          }
+        } catch {
+          /* frame not ready */
+        }
+        setTimeout(() => void tick(), 120);
+      };
+      void tick();
+    } catch {
+      setCam('denied');
+    }
+  };
+  useEffect(() => () => stop.current(), []);
+  if (cam === 'on' || cam === 'denied' || cam === 'unsupported') {
+    return (
+      <article className="k-tile k-tile--dark k-scanner">
+        <video ref={video} muted playsInline aria-label="Camera view" hidden={cam !== 'on'} />
+        {cam !== 'on' && (
+          <p className="k-banner k-banner--info" style={{ background: '#fff', color: '#111' }}>
+            {cam === 'denied' ? 'Allow camera access to scan cards, or pick the customer from the list.' : 'This browser cannot scan codes. Type the code under the QR, or pick the customer from the list.'}
+          </p>
+        )}
+        <form className="k-actions" onSubmit={(e) => { e.preventDefault(); if (manual.trim()) onCode(manual.trim()); }}>
+          <input className="k-input" style={{ maxWidth: 240 }} aria-label="Card code" placeholder="HP… code" value={manual} onChange={(e) => setManual(e.target.value)} />
+          <button type="submit" className="k-btn k-btn--lime">Find</button>
+          <button type="button" className="k-btn k-btn--dark" style={{ background: 'var(--k-dark-2)' }} onClick={() => (cam === 'on' ? stop.current() : setCam('idle'))}>Stop camera</button>
+        </form>
+        <p className="k-help">Point the camera at the code on their card.</p>
+      </article>
+    );
+  }
+  return (
+    <>
+      <video ref={video} muted playsInline hidden />
+      <button type="button" className={`k-tile k-tile--lime k-scanbig${compact ? ' k-scanbig--compact' : ''}`} onClick={start} aria-label={compact ? 'Scan the next card' : 'Scan a card. It finds the card as soon as it reads the code.'}>
+        <span className="k-scanicon"><Icon name="scan" size={30} /></span>
+        {compact ? <strong style={{ fontSize: '1.2rem', fontWeight: 900 }}>Scan the next card</strong> : (
+          <span className="k-tile-foot">
+            <strong style={{ fontSize: 'clamp(2rem,4vw,3rem)', fontWeight: 900, display: 'block', letterSpacing: '-0.04em' }}>Scan a card</strong>
+            <span>It finds the card as soon as it reads the code.</span>
+          </span>
+        )}
+      </button>
+    </>
+  );
+}
+
+function SpinDialog({ cfg, colour, who, onDone }: { cfg: KindConfig['spin']; colour: string; who: string; onDone: (prize: string | null) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const [angle, setAngle] = useState(0);
+  const [won, setWon] = useState<string | null>(null);
+  const chances = prizeChances(cfg.prizes);
+  useEffect(() => {
+    ref.current?.showModal();
+    const total = cfg.prizes.reduce((a, p) => a + ODDS_WEIGHT[p.odds], 0);
+    let r = Math.random() * total;
+    const idx = cfg.prizes.findIndex((p) => (r -= ODDS_WEIGHT[p.odds]) < 0);
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTimeout(() => setAngle(360 * 5 + Math.random() * 360), 50);
+    const t = setTimeout(() => setWon(cfg.prizes[Math.max(0, idx)]!.title), reduce ? 200 : 3100);
+    return () => clearTimeout(t);
+  }, [cfg.prizes]);
+  return (
+    <dialog ref={ref} className="k-dialog k-dialog--full" aria-labelledby="spin-title" onCancel={(e) => { e.preventDefault(); onDone(null); }}>
+      <div className="k-dialog-in" style={{ color: '#fff', alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '100%' }}>
+        <small style={{ letterSpacing: '0.12em', fontWeight: 800 }}>{won ? `${who.toUpperCase()} WON` : 'SPIN TO WIN'}</small>
+        <h2 id="spin-title" style={{ fontSize: '2.2rem' }}>{won ?? `Spinning for ${who}`}</h2>
+        {!won && <PrizeWheel prizes={cfg.prizes.map((p) => p.title)} chances={chances} colour={colour} spin={angle} />}
+        {won && <p>Hand it over now. It is saved on their card.</p>}
+        {won && <button type="button" className="k-btn k-btn--lime" onClick={() => onDone(won)} autoFocus>Done</button>}
+      </div>
+    </dialog>
+  );
+}
