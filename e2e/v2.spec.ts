@@ -266,3 +266,20 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await page.goto('/app/billing');
   await expect(page.getByRole('heading', { name: 'Free pilot' })).toBeVisible();
 });
+
+test('Public join page: shop design, first name + birthday behind consent, then the card', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await context.clearCookies();
+  await page.goto(`/j/${s.joinCode}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Get your stamp card');
+  await page.getByLabel('First name').fill('Lena');
+  await expect(page.getByRole('button', { name: 'Get my card' })).toBeDisabled();
+  await page.getByLabel('Birthday, month').selectOption('4');
+  await page.getByLabel('Birthday, day').selectOption('4');
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Get my card' }).click();
+  await expect(page).toHaveURL(/\/card#/);
+  const list = await s.api.call('GET', `/api/t/${s.tid}/members?q=Lena`);
+  expect(list.members).toHaveLength(1);
+});

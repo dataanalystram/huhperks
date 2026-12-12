@@ -199,7 +199,7 @@ function SettingTile({ part, d, onOpen }: { part: PartId; d: CardDraft; onOpen: 
 const PATTERN_LABEL: Record<CardDesign['pattern'], string> = { plain: 'Plain', rings: 'Rings', grid: 'Grid', halftone: 'Halftone', pinstripe: 'Pinstripe', contours: 'Contours' };
 
 // ================================================================== kind picker (coverflow)
-function KindPicker({ draft, current, cards, onUse, onBack }: { draft: CardDraft; current: ProgramKind; cards: number; onUse: (k: ProgramKind) => void; onBack: () => void }) {
+export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }: { draft: CardDraft; current: ProgramKind | null; cards: number; onUse: (k: ProgramKind) => void; onBack?: () => void; cta?: string; footer?: ReactNode }) {
   const [i, setI] = useState(Math.max(0, KIND_ORDER.indexOf(draft.kind)));
   const k = KIND_ORDER[i]!;
   const step = (n: number) => setI((x) => (x + n + KIND_ORDER.length) % KIND_ORDER.length);
@@ -207,9 +207,11 @@ function KindPicker({ draft, current, cards, onUse, onBack }: { draft: CardDraft
   const configs = useMemo(() => Object.fromEntries(KIND_ORDER.map((kk) => [kk, kk === draft.kind ? draft.config : kindDefaults(kk, draft.placeType, draft)])), [draft]);
   return (
     <section className="k-flow" aria-labelledby="kind-h" onKeyDown={(e) => { if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); }}>
-      <span style={{ alignSelf: 'flex-start' }}>
-        <button type="button" className="k-roundbtn" onClick={onBack} aria-label="Back to your card"><Icon name="back" /></button>
-      </span>
+      {onBack && (
+        <span style={{ alignSelf: 'flex-start' }}>
+          <button type="button" className="k-roundbtn" onClick={onBack} aria-label="Back to your card"><Icon name="back" /></button>
+        </span>
+      )}
       <h1 id="kind-h">Which card <b>do you want?</b></h1>
       <span
         className="k-flow-stage"
@@ -246,10 +248,10 @@ function KindPicker({ draft, current, cards, onUse, onBack }: { draft: CardDraft
       </span>
       <span className="k-flow-ctl">
         <button type="button" className="k-btn k-btn--round" aria-label="Card before" onClick={() => step(-1)}><Icon name="back" /></button>
-        <button type="button" className="k-btn k-btn--lime" onClick={() => onUse(k)}>{k === current ? 'Keep this card' : 'Use this card'}</button>
+        <button type="button" className="k-btn k-btn--lime" onClick={() => onUse(k)}>{cta ?? (k === current ? 'Keep this card' : 'Use this card')}</button>
         <button type="button" className="k-btn k-btn--round" aria-label="Next card" onClick={() => step(1)}><Icon name="next" /></button>
       </span>
-      <p className="k-help">{cards === 0 ? 'Nobody has your card yet, so you can change the kind freely.' : `${plural(cards, 'person has', 'people have')} your card. Change the kind and theirs changes too.`}</p>
+      {footer ?? <p className="k-help">{cards === 0 ? 'Nobody has your card yet, so you can change the kind freely.' : `${plural(cards, 'person has', 'people have')} your card. Change the kind and theirs changes too.`}</p>}
     </section>
   );
 }
@@ -257,7 +259,7 @@ function KindPicker({ draft, current, cards, onUse, onBack }: { draft: CardDraft
 // ================================================================== part editors
 type Setter = (fn: (x: CardDraft) => CardDraft) => void;
 
-function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string }) {
+export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
   const c = d.config as any;
   const place = placeById(d.placeType);
   const H = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => (
@@ -571,7 +573,7 @@ function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDr
   }
 }
 
-function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
+function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string | null; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -595,6 +597,7 @@ function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string; 
           setErr(null);
           setBusy(true);
           try {
+            if (!tid) throw new Error('Add your logo after you save the card.');
             const r = await uploadLogo(tid, f);
             set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId }));
           } catch (ex) {

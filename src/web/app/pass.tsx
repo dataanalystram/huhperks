@@ -125,6 +125,7 @@ export interface PassProps {
   filled?: number;
   wallet?: 'apple' | 'google';
   qrValue?: string;
+  hideCode?: boolean;
 }
 
 export function Pass(p: PassProps) {
@@ -212,10 +213,12 @@ export function Pass(p: PassProps) {
           </span>
         ))}
       </span>
-      <span className="k-pass-code">
-        <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} />
-        <span>{code}</span>
-      </span>
+      {!p.hideCode && (
+        <span className="k-pass-code">
+          <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} />
+          <span>{code}</span>
+        </span>
+      )}
     </figure>
   );
 }
