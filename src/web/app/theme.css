@@ -46,7 +46,7 @@
 
 .k-app, .k-app * { box-sizing: border-box; }
 .k-app { min-height: 100svh; background: var(--k-bg); color: var(--k-ink); font-family: var(--k-font); font-size: 16px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
-.k-app h1, .k-app h2, .k-app h3, .k-app p { margin: 0; }
+.k-app h1, .k-app h2, .k-app h3, .k-app p { margin: 0; color: inherit; }
 .k-app h1, .k-app h2, .k-app h3 { font-family: var(--k-font); color: inherit; letter-spacing: -0.03em; line-height: 1.05; }
 :where(.k-app) a { color: inherit; }
 .k-app :focus-visible { outline: 3px solid var(--k-focus); outline-offset: 3px; border-radius: 10px; }
@@ -434,3 +434,40 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-stamp-find { position: sticky; top: calc(var(--k-header) + 16px); max-height: calc(100svh - var(--k-header) - 40px); overflow: auto; }
 @media (max-width: 900px) { .k-stampgrid { grid-template-columns: 1fr; } .k-stamp-find { position: static; max-height: none; } }
 @media (max-width: 900px) { .k-stampgrid { display: flex; flex-direction: column; } .k-stamp-left { display: contents; } .k-stamp-find { order: 2; } .k-counter-tile { order: 3; } }
+
+/* ------------------------------------------------------------------ Customers */
+.k-custlist { gap: 14px; }
+.k-custrow { display: grid; grid-template-columns: minmax(120px, 1.3fr) minmax(120px, 1.4fr) minmax(80px, 0.8fr) minmax(60px, 0.6fr) auto; gap: 12px; align-items: center; }
+.k-cr-spend { font-weight: 700; text-align: right; }
+@media (max-width: 760px) { .k-custrow { grid-template-columns: 1fr auto; } .k-cr-cad { grid-column: 1; grid-row: 2; } .k-cr-last { display: none; } .k-cr-spend { grid-column: 2; grid-row: 1; } .k-custrow > :last-child { grid-column: 2; grid-row: 2; justify-self: end; } }
+.k-cd-hero { min-height: 200px; }
+.k-cd-hero .k-back { margin-bottom: auto; }
+.k-cd-grid { display: grid; gap: var(--k-gap); grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-areas: 'card stats' 'tl facts'; }
+.k-cd-card { grid-area: card; background: var(--k-lime); border-radius: var(--k-radius); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+.k-cd-actions { display: flex; gap: 8px; }
+.k-cd-actions .k-btn--round { width: 56px; flex: none; }
+.k-cd-stats { grid-area: stats; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-gap); margin: 0; }
+.k-cd-stats .k-tile { justify-content: space-between; min-height: 180px; }
+.k-cd-stats dt { font-weight: 800; }
+.k-cd-stats dd { margin: 0; }
+.k-cd-timeline { grid-area: tl; }
+.k-cd-facts { grid-area: facts; align-self: start; }
+@media (max-width: 900px) { .k-cd-grid { grid-template-columns: 1fr; grid-template-areas: 'card' 'stats' 'tl' 'facts'; } .k-cd-stats .k-tile { min-height: 120px; } }
+@media (max-width: 480px) { .k-cd-stats { grid-template-columns: 1fr 1fr; } .k-cd-stats .k-tile--dark { grid-column: span 2; } }
+
+/* ------------------------------------------------------------------ Messages */
+.k-msg { display: grid; gap: var(--k-gap); grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); grid-template-areas: 'compose preview' 'autos autos' 'sent sent'; }
+.k-msg-compose { grid-area: compose; gap: 16px; }
+.k-msg-h { font-size: clamp(2rem, 4vw, 3.2rem); font-weight: 900; max-width: 14ch; }
+.k-msg-text { min-height: 140px; background: #1d1d1d; color: #fff; border-color: #3a3a3a; font-size: 1.1rem; }
+.k-msg-compose .k-link { color: #fff; }
+.k-msg-compose .k-link[disabled] { opacity: 0.4; cursor: not-allowed; }
+.k-msg-compose .k-help { color: rgba(255, 255, 255, 0.7); }
+.k-subtile { background: #fff; color: var(--k-ink); border-radius: var(--k-radius-md); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+.k-subtile .k-link { color: var(--k-ink); }
+.k-subtile .k-help { color: var(--k-ink-3); }
+.k-msg-preview { grid-area: preview; align-items: center; justify-content: center; }
+.k-msg-auto { grid-area: autos; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--k-gap); }
+.k-msg-autoh { grid-column: 1 / -1; font-size: var(--k-h2); font-weight: 900; margin-top: 12px; }
+.k-msg-sent { grid-area: sent; }
+@media (max-width: 1050px) { .k-msg { grid-template-columns: 1fr; grid-template-areas: 'compose' 'preview' 'autos' 'sent'; } .k-msg-auto { grid-template-columns: 1fr; } }
