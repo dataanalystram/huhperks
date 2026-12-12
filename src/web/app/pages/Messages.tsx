@@ -15,7 +15,7 @@ import { WALLET_LIMITS, notificationBody, notificationTitle } from '../../../sha
  * Google's notification limits (brand guidelines): body < 40 characters collapsed, < 80 expanded. The counter counts
  * the exact body that is sent (message + offer line) and blocks sending at 80.
  */
-function NotifyCounter({ text, id }: { text: string; id: string }) {
+export function NotifyCounter({ text, id }: { text: string; id: string }) {
   const n = text.length;
   const max = WALLET_LIMITS.notifyExpanded - 1;
   const over = n > max;
@@ -213,6 +213,11 @@ export function MessagesPage() {
                 await api('POST', `/api/t/${tid}/campaigns/${c.id}/delete`);
                 await reload();
               }}>Delete</button>}
+              {c.status === 'scheduled' && <button type="button" className="k-link k-link--danger" onClick={async () => {
+                if (!(await confirm.ask('Cancel this message?', 'It will not be sent. You can write a new one any time.', 'Cancel message'))) return;
+                await api('POST', `/api/t/${tid}/campaigns/${c.id}/cancel`);
+                await reload();
+              }}>Cancel</button>}
             </li>
           ))}
         </ul>
@@ -222,6 +227,8 @@ export function MessagesPage() {
 }
 
 function AutoTiles({ tid, data }: { tid: string; data: Data }) {
+  const [welcome, setWelcome] = useState(data.automations.welcome!);
+  const s0 = useSaver();
   const [slip, setSlip] = useState(data.automations.slipping_away!);
   const [bday, setBday] = useState(data.automations.birthday!);
   const [lim, setLim] = useState(data.messaging);
@@ -229,6 +236,13 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   const s2 = useSaver();
   const s3 = useSaver();
   const first = useRef(true);
+  useEffect(() => {
+    if (first.current) return;
+    if (welcome.enabled && !welcome.config.message.trim()) return;
+    const t = setTimeout(() => void s0.run(() => api('PUT', `/api/t/${tid}/automations/welcome`, welcome), 'Saved.'), 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [welcome]);
   useEffect(() => {
     if (first.current) return;
     const t = setTimeout(() => void s1.run(() => api('PUT', `/api/t/${tid}/automations/slipping_away`, slip), 'Saved.'), 500);
@@ -253,7 +267,15 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   return (
     <section className="k-msg-auto" aria-labelledby="auto-h">
       <h2 id="auto-h" className="k-msg-autoh">Sent for you</h2>
-      <p className="k-help k-msg-autonote">Your choices here are saved. Automatic sending starts in a later update; until then, send messages yourself from the box above.</p>
+      <p className="k-help k-msg-autonote">The welcome note and the reward-ready message (set under Card, When it is full) go out by themselves. The two below are saved now; sending them by themselves comes in a later update.</p>
+      <article className="k-tile">
+        <h3 className="k-tile-label">When they save the card</h3>
+        <p className="k-tile-sub">Once, added to the pass the first time they save it. No alert: they are looking at it already.</p>
+        <Switch shown={welcome.enabled ? 'On' : 'Off'} label="Add a welcome note to new passes" checked={welcome.enabled} onChange={(v) => setWelcome({ ...welcome, enabled: v })} />
+        <textarea className="k-textarea" aria-label="The welcome note on a new pass" value={welcome.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="welcome-count" onChange={(e) => setWelcome({ ...welcome, config: { ...welcome.config, message: e.target.value } })} />
+        <NotifyCounter id="welcome-count" text={welcome.config.message} />
+        <Status text={s0.status?.text ?? null} error={s0.status?.error} />
+      </article>
       <article className="k-tile k-tile--lime">
         <h3 className="k-tile-label">When someone slips away</h3>
         <p className="k-tile-sub">Once, when they are later than usual.</p>
@@ -275,7 +297,7 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
       </article>
       <article className="k-tile">
         <h3 className="k-tile-label">Never too much</h3>
-        <p className="k-tile-sub">Nothing goes out in quiet hours, except news about their own card, like a reward.</p>
+        <p className="k-tile-sub">No phone alerts in quiet hours. A note about their own card, like a reward, still lands on the pass, just without the alert.</p>
         <span className="k-grid2">
           <Field label="Quiet from">
             <select className="k-select" value={lim.quietFrom} onChange={(e) => setLim({ ...lim, quietFrom: Number(e.target.value) })}>{hours.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select>

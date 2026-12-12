@@ -65,8 +65,11 @@ function walkMessages(d: WDraft): [string, string][] {
 export function Wizard({ step }: { step: string }) {
   useTitle('Make your card');
   const [d, setD] = useState<WDraft>(load);
+  // Once the card is saved the draft is gone for good: a debounced write still pending (e.g. from the saveKey update at
+  // the start of save) must not put it back while the app refreshes (seen in CI, where the save finishes in < 200 ms).
+  const saved = useRef(false);
   useEffect(() => {
-    const t = setTimeout(() => localStorage.setItem(KEY, JSON.stringify(d)), 200);
+    const t = setTimeout(() => { if (!saved.current) localStorage.setItem(KEY, JSON.stringify(d)); }, 200);
     return () => clearTimeout(t);
   }, [d]);
   const list = steps(d.kind);
@@ -167,7 +170,7 @@ export function Wizard({ step }: { step: string }) {
   } else if (cur === 'designing') {
     body = <Designing d={d} headingRef={heading} onDone={() => go('save')} />;
   } else if (cur === 'save') {
-    body = <SaveGate d={d} setD={setD} headingRef={heading} />;
+    body = <SaveGate d={d} setD={setD} markSaved={() => (saved.current = true)} headingRef={heading} />;
   } else {
     body = <PartEditor part={cur as PartId} d={d} set={set} headingRef={heading} tid={null} />;
   }
@@ -295,7 +298,7 @@ function Designing({ d, headingRef, onDone }: { d: WDraft; headingRef: React.Ref
   );
 }
 
-function SaveGate({ d, setD, headingRef }: { d: WDraft; setD: (fn: (x: WDraft) => WDraft) => void; headingRef: React.RefObject<HTMLHeadingElement | null> }) {
+function SaveGate({ d, setD, headingRef, markSaved }: { d: WDraft; setD: (fn: (x: WDraft) => WDraft) => void; headingRef: React.RefObject<HTMLHeadingElement | null>; markSaved: () => void }) {
   const { me, refresh } = useSession();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -317,6 +320,7 @@ function SaveGate({ d, setD, headingRef }: { d: WDraft; setD: (fn: (x: WDraft) =
       const st = await api<{ program: { status: string } }>('GET', `/api/t/${tid}/program`);
       if (st.program.status === 'draft') await api('POST', `/api/t/${tid}/program/status`, { status: 'test' });
       if (d.address.trim()) await api('PUT', `/api/t/${tid}/settings/details`, { value: { address: d.address.trim(), hours: '', instagram: '', website: '' } });
+      markSaved();
       localStorage.removeItem(KEY);
       await refresh();
       navigate('/app');

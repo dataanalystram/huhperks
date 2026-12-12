@@ -464,6 +464,8 @@
     background: var(--accent);
     color: var(--hp-on-accent);
     opacity: 1;
+    /* WEB-ONLY: the v1 web stamp card on /card pops a new stamp in. Google Wallet shows still images (no motion);
+       this never appears in a Wallet preview. Off with prefers-reduced-motion (rule below). */
     animation: hp-stamp-in 0.32s var(--hp-ease);
   }
   .hp-stamp.is-reward:not(.is-filled) {
@@ -1399,6 +1401,7 @@ button.astryx-button,
   border: 2px solid var(--hp-ink);
   border-style: solid;
 }
+/* WEB-ONLY (staff/web card hint, not a Wallet preview): the next slot breathes; only without reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   .hp-ministamps li.is-next {
     animation: hp-next 1.6s var(--hp-ease) infinite alternate;
