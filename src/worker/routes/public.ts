@@ -175,7 +175,7 @@ export const publicRoutes = new Hono<AppEnv>()
       const cust = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ?`).bind(r.memberId).first<{ customer_id: string | null }>();
       if (cust?.customer_id) {
         await c.env.DB.prepare(`UPDATE customers SET source = ? WHERE id = ? AND tenant_id = ?`).bind(sourceOf(b.src), cust.customer_id, r.tenantId).run();
-        if (typeof b.ref === 'string') await linkReferral(c.env.DB, r.tenantId, cust.customer_id, b.ref.toUpperCase());
+        if (typeof b.ref === 'string' && b.ref.length <= 12) await linkReferral(c.env.DB, r.tenantId, cust.customer_id, b.ref.toUpperCase());
       }
     }
     const m = (await memberByToken(c.env.DB, b.cardToken as string))!;

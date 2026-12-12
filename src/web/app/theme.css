@@ -657,3 +657,9 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .hp-station-off { align-self: center; background: none; border: 0; color: inherit; opacity: .7; text-decoration: underline; min-height: 44px; cursor: pointer; }
 @media (max-width: 720px) { .hp-station-main { grid-template-columns: 1fr; } }
 .hp-stamped { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; padding: 48px 20px; }
+
+/* v3.2 simple data table (Posters: where customers come from) */
+.k-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.k-table th, .k-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--k-line); }
+.k-table th { font-weight: 800; color: var(--k-ink-3); font-size: 0.8rem; letter-spacing: 0.04em; }
+.k-table td:not(:first-child), .k-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }

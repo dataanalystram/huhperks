@@ -8,7 +8,7 @@ import { A, navigate } from '../../lib/router';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { useShop } from '../shell';
-import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, plural, useApi, useConfirm, useSaver } from '../ui';
+import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money, plural, useApi, useConfirm, useSaver } from '../ui';
 import { MiniQr } from '../pass';
 import type { Settings } from '../../../shared/schemas/settings';
 
@@ -246,9 +246,15 @@ export function StationPage() {
 }
 
 // ================================================================== Bring a friend
+export interface Growth {
+  friends: { tookInvite: number; cameIn: number; visits: number; spentCents: number; currency: string; top: { name: string; friends: number }[] };
+  days: number;
+  sources: { source: string; label: string; scans: number; joined: number }[];
+}
 export function FriendsPage() {
   const { tid, settings, setSettings, program } = useShop();
   const [f, setF] = useState<Settings['friends']>(() => ({ ...settings!.friends }));
+  const { data: g } = useApi<Growth>(`/api/t/${tid}/growth`);
   const saver = useSaver();
   const first = useRef(true);
   useEffect(() => {
@@ -266,9 +272,9 @@ export function FriendsPage() {
     <section>
       <Hero title="Bring a friend" sub="Customers invite friends from their card. Both get something extra once the friend comes in." back={['/app/shop', 'Shop']} navy />
       <div className="k-bento">
-        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">Took the invite</h2><span className="k-num">0</span></article>
-        <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Came in</h2><span className="k-num">0</span></article>
-        <article className="k-tile k-tile--navy k-span-3 k-kpi"><h2 className="k-tile-label">Spent with you</h2><span className="k-num">€0</span></article>
+        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">Took the invite</h2><span className="k-num" data-testid="friends-took">{g ? g.friends.tookInvite : '…'}</span></article>
+        <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Came in</h2><span className="k-num" data-testid="friends-came">{g ? g.friends.cameIn : '…'}</span></article>
+        <article className="k-tile k-tile--navy k-span-3 k-kpi"><h2 className="k-tile-label">Spent with you</h2><span className="k-num">{g ? money(g.friends.spentCents, g.friends.currency) : '…'}</span><span className="k-help">{g ? `${plural(g.friends.visits, 'visit')}, at ${money(settings!.money.avgSpendCents, settings!.money.currency)} each` : ''}</span></article>
         <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">A new customer costs</h2><span className="k-num">{plural(f.extraStamps * 2, 'stamp')}</span></article>
         <article className="k-tile k-span-7">
           <Switch label="Bring a friend" shown="What they get" sub="Both get it when you stamp the friend's card." checked={f.on} onChange={(v) => setF({ ...f, on: v })} />
@@ -276,11 +282,15 @@ export function FriendsPage() {
           <Field label="Most rewards per customer" help="More friends can still join.">
             <select className="k-select" value={f.maxRewards} onChange={(e) => setF({ ...f, maxRewards: Number(e.target.value) as Settings['friends']['maxRewards'] })}>{[3, 5, 10, 20, 50, 100].map((n) => <option key={n} value={n}>{n}</option>)}</select>
           </Field>
-          <span className="k-subtile" style={{ background: 'var(--k-bg)' }}><strong>An invite looks like this</strong><code style={{ wordBreak: 'break-all' }}>{program!.joinUrl}?ref=LENA42</code></span>
+          <span className="k-subtile" style={{ background: 'var(--k-bg)' }}><strong>An invite looks like this</strong><code style={{ wordBreak: 'break-all' }}>{program!.joinUrl}?ref=LENA42</code><small className="k-help">A sample code. Each customer gets their own.</small></span>
           <p className="k-help">Customers share the invite link from their card page; you see who joined through a friend here.</p>
           <Status text={saver.status?.text ?? null} error={saver.status?.error} />
         </article>
-        <article className="k-tile k-span-5"><h2 className="k-tile-label">Who brings the most</h2><p className="k-empty">Customers who bring friends show up here.</p></article>
+        <article className="k-tile k-span-5"><h2 className="k-tile-label">Who brings the most</h2>
+          {g && g.friends.top.length > 0 ? (
+            <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }} data-testid="friends-top">{g.friends.top.map((x, i) => <li key={i} className="k-rowitem"><strong className="k-grow">{x.name}</strong><span className="k-muted">{plural(x.friends, 'friend')} came in</span></li>)}</ul>
+          ) : <p className="k-empty">Customers who bring friends show up here.</p>}
+        </article>
       </div>
     </section>
   );
