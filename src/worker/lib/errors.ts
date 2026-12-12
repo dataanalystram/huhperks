@@ -11,6 +11,8 @@ export type ErrorCode =
   | 'VALIDATION_FAILED'
   | 'COOLDOWN'
   | 'COUNTER_ONLY'
+  | 'CODE_EXPIRED'
+  | 'NO_CARD_HERE'
   | 'ALREADY_RATED'
   | 'UNAUTHENTICATED'
   | 'FORBIDDEN'

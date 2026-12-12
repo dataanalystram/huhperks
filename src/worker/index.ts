@@ -8,6 +8,7 @@ import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
 import { shopRoutes, tenantRoutes } from './routes/merchant';
 import { v2Routes } from './routes/v2';
+import { stationAdminRoutes, stationDeviceRoutes, stationPublicRoutes } from './routes/station';
 import { walletProvider, googleConfigured, walletModeOf } from './wallet';
 import { processOutbox } from './services/outbox';
 import { resyncTenantClasses } from './services/wallet-class';
@@ -46,6 +47,8 @@ app.get('/api/config', (c) => {
 
 app.route('/api/auth', authRoutes);
 app.route('/api/public', publicRoutes);
+app.route('/api/public', stationPublicRoutes);
+app.route('/api/station', stationDeviceRoutes);
 app.route('/api/shops', shopRoutes);
 /**
  * Shop edits that change what the Wallet class shows (card design/program, logo, locations, Shop details,
@@ -62,6 +65,7 @@ app.use('/api/t/:tid/*', async (c, next) => {
 });
 app.route('/api/t/:tid', tenantRoutes);
 app.route('/api/t/:tid', v2Routes);
+app.route('/api/t/:tid', stationAdminRoutes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
 app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner-only'), async (c) => {

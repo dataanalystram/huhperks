@@ -96,7 +96,7 @@ async function resolveLocation(c: Context<AppEnv>, requested: unknown): Promise<
   return first.id;
 }
 
-function kickOutbox(c: Context<AppEnv>, memberId: string) {
+export function kickOutbox(c: Context<AppEnv>, memberId: string) {
   const provider = walletProvider(c.env);
   if (!provider) return;
   c.executionCtx.waitUntil(processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId, limit: 3 }).then(() => undefined, () => undefined));
@@ -421,7 +421,7 @@ function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
   if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;
 }
 
-async function earnFor(db: D1Database, tenantId: string, memberId: string) {
+export async function earnFor(db: D1Database, tenantId: string, memberId: string) {
   const row = await db.prepare(
     `SELECT pr.* FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id JOIN program_revisions pr ON pr.id = p.current_revision_id
      WHERE m.id = ? AND m.tenant_id = ?`,
