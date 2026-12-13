@@ -21,6 +21,7 @@
 .hp-plan-card{min-width:0;display:grid;align-content:start;justify-items:start;gap:10px;padding:clamp(15px,2.25vw,28px);border:1px solid #d4dfd4;background:#f8faf4;border-radius:23px}
 .hp-plan-card.hp-plan-paid{background:#17263d;color:#f7f9ee;border-color:#17263d}
 .hp-plan-card h2,.hp-plan-card p{color:inherit;margin:0}
+.hp-plan-card.hp-plan-paid h2{color:#f7f9ee}
 .hp-plan-kicker{font-size:.76rem;letter-spacing:.045em;font-weight:760;text-transform:uppercase}
 .hp-plan-paid .hp-plan-kicker{color:#d8f746}
 .hp-plan-price{font-size:clamp(2rem,4vw,3.8rem);font-weight:820;line-height:1.05;letter-spacing:-.05em}
@@ -34,3 +35,50 @@
 .hp-plan-help p{margin:.65em 0;line-height:1.4;font-size:.86rem}
 @media(max-width:620px){.hp-plan-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:400px){.hp-starter-today .hp-starter-meter-label{display:grid;gap:1px}.dark-desk .hp-starter-today .hp-starter-action{padding-inline:8px;font-size:.76rem}}
+
+/* Starter is a counter ticket, not a second generic pricing tile. */
+.hp-plan-card.hp-plan-starter{
+ align-content:start;gap:14px;background:#f7f8f1;border-color:#cddacc;
+ box-shadow:inset 0 1px #fff,0 6px 16px #17263d08
+}
+.hp-starter-plan-head{
+ display:flex;width:100%;align-items:flex-start;justify-content:space-between;gap:12px
+}
+.hp-plan-card.hp-plan-starter h2{
+ color:#17263d;margin:.15em 0 0;font-size:clamp(2rem,4.1vw,3.55rem);line-height:.98;letter-spacing:-.06em
+}
+.hp-starter-plan-head .hp-plan-kicker{display:block;color:#46564d;font-size:.73rem}
+.hp-starter-pricetag{
+ display:grid;gap:3px;min-width:80px;text-align:right;padding:8px 11px;background:#e8ede1;
+ border:1px solid #d5ded2;border-radius:12px;color:#17263d
+}
+.hp-starter-pricetag strong{line-height:1;font-size:1.55rem;font-weight:840;letter-spacing:-.04em}
+.hp-starter-pricetag small{font-size:.68rem;font-weight:700;line-height:1.1}
+.hp-plan-card.hp-plan-starter .hp-starter-plan-copy{
+ max-width:43ch;color:#374841;font-size:.91rem;line-height:1.35
+}
+.hp-plan-card .hp-allowance-ticket{
+ --starter-fill:#d8f746;--starter-track:#43536a;position:relative;isolation:isolate;
+ color:#f7f9ee;background:#17263d;border:1px solid #293d59;border-radius:16px;overflow:hidden;
+ padding:clamp(13px,1.8vw,22px);box-shadow:0 6px 0 #dce5d8
+}
+.hp-allowance-art{
+ position:absolute;z-index:-1;right:-20px;bottom:-38px;width:clamp(107px,14vw,182px);
+ opacity:.20;transform:rotate(-12deg);color:#d8f746;pointer-events:none
+}
+.hp-allowance-ticket .hp-starter-meter-inner{gap:7px;position:relative}
+.hp-allowance-ticket .hp-starter-meter-label{display:grid;gap:4px}
+.hp-allowance-ticket .hp-starter-meter-label span{color:#d8f746;font-size:.67rem}
+.hp-allowance-ticket .hp-starter-meter-label strong{display:flex;align-items:baseline;gap:0 6px;flex-wrap:wrap}
+.hp-allowance-ticket .hp-starter-meter-label b{
+ font-size:clamp(2.05rem,4vw,3.15rem);line-height:.95;font-weight:850;font-variant-numeric:tabular-nums;letter-spacing:-.055em
+}
+.hp-allowance-ticket .hp-starter-meter-label small{font-size:.82rem;font-weight:700}
+.hp-allowance-ticket progress{width:min(86%,304px);height:8px}
+.hp-plan-card .hp-allowance-ticket p{color:#e2ebf5;font-size:.73rem}
+.dark-desk .hp-plan-card .hp-starter-counter{
+ min-height:42px;width:auto;margin-top:3px;padding-inline:14px;
+ background:#d8f746;color:#17263d;border-color:transparent;font-weight:780
+}
+@media(max-width:400px){.hp-starter-pricetag{min-width:0;padding:7px 8px}.hp-starter-pricetag small{font-size:.65rem}}
+.hp-shop-hub[data-shop-page=billing] .hp-plan-help p{color:#34445c}

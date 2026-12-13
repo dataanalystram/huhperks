@@ -38,10 +38,18 @@ with ns["sync_playwright"]() as pw:
         meter.get_by_role("link",name="See plans").click()
         expect(page.get_by_role("heading",name="Plan & billing")).to_be_visible()
         expect(page.locator(".hp-plan-studio")).to_contain_text("€29")
+        heading=page.get_by_role("heading",name="Unlimited",exact=True)
+        expect(heading).to_have_css("color","rgb(247, 249, 238)")
+        expect(heading.locator("..")).to_have_css("background-color","rgb(23, 38, 61)")
+        expect(page.get_by_role("heading",name="Starter",exact=True)).to_have_css("color","rgb(23, 38, 61)")
+        expect(page.locator(".hp-starter-plan-head")).to_have_css("background-color","rgba(0, 0, 0, 0)")
         expect(page.locator(".hp-plan-studio")).to_contain_text("€0 charged")
         expect(meter).to_contain_text("94 of 100")
         page.get_by_text("What counts towards Starter?",exact=True).click()
-        expect(page.get_by_text("One confirmed paid checkout",exact=False)).to_be_visible()
+        rules=page.get_by_text("One confirmed paid checkout",exact=False)
+        expect(rules).to_be_visible()
+        expect(rules).to_have_css("color","rgb(52, 68, 92)")
+        expect(page.locator(".hp-allowance-ticket .hp-starter-meter-label b")).to_have_text("94")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"),width
         assert page.locator(".hp-plan-studio form").count()==0
         page.evaluate("""() => {

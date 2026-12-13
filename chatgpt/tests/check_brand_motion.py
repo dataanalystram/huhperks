@@ -93,6 +93,24 @@ with ns['sync_playwright']() as pw:
             expect(replay).to_be_hidden()
             expect(frame).not_to_have_attribute('data-skating','true')
         assert not any('/brand-motion/' in url or 'gifenc-vendor.js' in url for url in requests)
+        if width==1191:
+            motion=page.evaluate("""() => {
+                const svg=document.querySelector('[data-skate-icon] svg').cloneNode(true);
+                const f=svg.querySelector('.arc-character'), fx=svg.querySelector('.hp-skate-streak');
+                const watch=fx.querySelector('[data-skate-lane="7"]');
+                const data=[.31,.33,.41,.49].map(t=>{
+                    hpSkateDraw(f,fx,t);
+                    return [watch.transform.baseVal.getItem(0).matrix.e,
+                        +watch.getAttribute('opacity'),f.getAttribute('transform')];
+                });
+                hpSkateDraw(f,fx,.73);const lands=+fx.querySelector('[data-skate-burst]').getAttribute('opacity');
+                hpSkateDraw(f,fx,1);return {data,lands,rest:fx.getAttribute('opacity')};
+            }""")
+            x=[row[0] for row in motion['data']]
+            assert x==sorted(x,reverse=True) and len(set(x))==4
+            assert all(row[1]>.6 for row in motion['data'])
+            assert motion['data'][0][2]==motion['data'][1][2],motion
+            assert motion['lands']>.4 and motion['rest']=='0'
         if width in (320,1191):
             with page.expect_download(timeout=60000) as download:
                 page.get_by_role('button',name='Download Heart HD GIF').click()
