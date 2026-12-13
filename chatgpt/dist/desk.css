@@ -2396,22 +2396,23 @@ body.desk-mode header.hp-join-success-head{background:transparent!important;posi
 
 [data-studio-art-follow][hidden]{display:none!important}
 
-/* Today’s counter art: one short skate animation over the original vector. */
-.hp-brand-art-frame{display:grid;grid-template-areas:"art";place-items:center;min-width:0}
-.hp-brand-art-frame .counter-arcade-drawing,.hp-brand-art-frame .hp-brand-gif{grid-area:art}
-.hp-brand-art-frame .hp-brand-gif{width:min(100%,325px);height:auto;filter:drop-shadow(5px 6px var(--arc-ink))}
-.hp-brand-art-frame.is-animated .counter-arcade-drawing{visibility:hidden}
-.hp-brand-motion-tools{position:absolute;inset:auto 12px 12px 12px;display:flex;gap:8px;align-items:center;z-index:1}
-.hp-brand-motion-tools :is(a,button){border:1px solid #ffffff50;background:#19152a;color:#fff;text-decoration:none;border-radius:7px;padding:4px 8px;min-height:32px;font:inherit;font-weight:650;font-size:.78rem;line-height:1;align-items:center;display:inline-flex}
-.hp-brand-motion-tools button[hidden]{display:none}
+/* Today’s counter art is the vector itself, not an upscaled raster. */
+.hp-brand-art-frame{display:grid;place-items:center;min-width:0}
+.hp-brand-art-frame .counter-arcade-drawing{width:min(100%,360px)}
+.hp-brand-motion-tools{grid-row:3;display:flex;gap:7px;align-items:center;flex-wrap:wrap;z-index:1}
+.hp-brand-motion-tools :is(a,button){border:1px solid #ffffff50;background:#19152a;color:#fff;text-decoration:none;border-radius:8px;padding:5px 9px;min-height:36px;font:inherit;font-weight:700;font-size:.74rem;line-height:1.15;display:inline-flex;align-items:center;gap:5px}
+.hp-brand-motion-tools [data-brand-download]{background:#d8f746;color:#19152a;border-color:transparent}
+.hp-brand-motion-tools button[hidden],.hp-brand-download-status:empty{display:none}
 .hp-brand-motion-tools :is(a,button):hover{background:#28213e;border-color:#fff}
-.hp-brand-motion-tools :is(a,button):focus-visible{outline:2px solid var(--arc-lime);outline-offset:3px}
-.arcade-cover:has(.hp-brand-art-frame){padding-bottom:44px}
-@media (prefers-reduced-motion:reduce),print{
- .hp-brand-art-frame .hp-brand-gif,.hp-brand-motion-tools .hp-brand-replay{display:none!important}
- .hp-brand-art-frame.is-animated .counter-arcade-drawing{visibility:visible}
-}
-@media print{.hp-brand-motion-tools{display:none}.arcade-cover:has(.hp-brand-art-frame){padding-bottom:10px}}
+.hp-brand-motion-tools [data-brand-download]:hover{background:#e5ff83;color:#19152a}
+.hp-brand-motion-tools :is(a,button):focus-visible{outline:2px solid #fff;outline-offset:3px}
+.hp-brand-motion-tools [aria-busy=true]{cursor:progress}
+.arcade-cover:has(.hp-brand-art-frame){grid-template-rows:auto minmax(min-content,1fr) auto;gap:6px;padding-bottom:12px}
+.hp-brand-art-frame{grid-row:2}
+.hp-brand-download-status{flex:1 0 100%;min-height:0}
+.hp-brand-download-status a{min-height:30px}
+@media (prefers-reduced-motion:reduce){.hp-brand-motion-tools .hp-brand-replay{display:none!important}}
+@media print{.hp-brand-motion-tools{display:none}.hp-brand-art-frame .hp-skate-streak{opacity:0!important}}
 
 /* Today: a compact, factual practice snapshot. */
 .dark-desk .desk-today-snapshot{display:grid;align-content:space-between;gap:clamp(16px,2.1vw,28px);min-width:0;background:#19263e;border:1px solid #39465e;color:#f6f7ee;border-radius:20px}

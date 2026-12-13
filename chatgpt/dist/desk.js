@@ -75,49 +75,63 @@ function shopArcadeArt(p){
 function todayArcadeArt(p){
  const art=hpCounterBrand(p), drawing=shopArcadeArt(p);
  if(art.kind==='upload')return drawing;
- const gif='assets/brand-motion/'+art.kind+'.gif';
- return '<div class="hp-brand-motion-tools"><button type="button" class="hp-brand-replay" data-brand-replay hidden aria-label="Replay '+esc(art.name)+' artwork">Replay</button><a href="'+gif+'" download data-brand-download aria-label="Download '+esc(art.name)+' GIF">GIF</a><span class="hp-brand-download-status" role="status"></span></div><div class="hp-brand-art-frame" data-brand-motion-src="'+gif+'">'+drawing+'</div>';
+ return '<div class="hp-brand-motion-tools"><button type="button" class="hp-brand-replay" data-brand-replay hidden aria-label="Replay '+esc(art.name)+' skate">▶ <span>Replay skate</span></button><button type="button" data-brand-download aria-label="Download '+esc(art.name)+' HD GIF">↓ <span>Download HD GIF</span></button><span class="hp-brand-download-status" role="status"></span></div><div class="hp-brand-art-frame" data-skate-icon="'+art.kind+'">'+drawing+'</div>';
 }
-async function downloadTodayBrandGif(link){
- const status=link.parentElement.querySelector('.hp-brand-download-status');
- status.textContent='';
+async function downloadTodayBrandGif(button){
+ if(button.getAttribute('aria-busy')==='true')return;
+ const frame=root.querySelector('[data-skate-icon]'),svg=frame?.querySelector('svg');
+ if(!svg)return;
+ const status=button.parentElement.querySelector('.hp-brand-download-status');
+ if(button.hpGifUrl){URL.revokeObjectURL(button.hpGifUrl);button.hpGifUrl=null;}
+ status.replaceChildren();
+ button.setAttribute('aria-busy','true');
+ const caption=button.querySelector('span');caption.textContent='Making HD GIF…';
+ status.textContent='Rendering 1,280 px artwork…';
  try{
-  const result=await fetch(link.href);
-  if(!result.ok)throw new Error('Missing artwork');
-  const gif=await result.blob();
-  if(gif.type!=='image/gif')throw new Error('Not a GIF');
-  const url=URL.createObjectURL(gif),a=document.createElement('a');
-  a.href=url;a.download=link.pathname.split('/').pop();document.body.append(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),2000);
- }catch{status.textContent='GIF unavailable';}
+  const gif=await hpSkateMakeGif(svg,()=>button.isConnected);
+  if(!button.isConnected)return;
+  const url=URL.createObjectURL(gif),a=document.createElement('a');button.hpGifUrl=url;
+  a.href=url;a.download=frame.dataset.skateIcon+'-skate-hd.gif';a.textContent='Save GIF';
+  status.replaceChildren(a);a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),120000);
+ }catch{if(button.isConnected)status.textContent='Couldn’t render the GIF. Try again.';}
+ finally{caption.textContent='Download HD GIF';button.removeAttribute('aria-busy');}
 }
-const hpBrandMotionPreference=matchMedia('(prefers-reduced-motion: reduce)');
+const hpBrandMotionPreference=matchMedia('(prefers-reduced-motion: reduce)'),hpBrandPrint=matchMedia('print');
+let hpBrandRaf=0,hpBrandReset=null;
+function resetTodayBrandMotion(){
+ cancelAnimationFrame(hpBrandRaf);hpBrandReset?.();hpBrandReset=null;
+}
+hpBrandMotionPreference.addEventListener('change',()=>{resetTodayBrandMotion();const replay=root.querySelector('[data-brand-replay]');if(replay)replay.hidden=hpBrandMotionPreference.matches;});
+addEventListener('beforeprint',resetTodayBrandMotion);hpBrandPrint.addEventListener('change',e=>{if(e.matches)resetTodayBrandMotion();});
 function runTodayBrandMotion(){
- const frame=root.querySelector('[data-brand-motion-src]');
- if(!frame||hpBrandMotionPreference.matches)return;
- const existing=frame.querySelector('img');
- const img=new Image();
- img.className='hp-brand-gif';img.alt='';img.width=208;img.height=188;
- img.setAttribute('aria-hidden','true');
- img.onload=()=>{
-  if(!frame.isConnected||hpBrandMotionPreference.matches||frame.dataset.brandPlay!==img.src)return;
-  existing?.remove();frame.append(img);frame.classList.add('is-animated');
- };
- const href=new URL(frame.dataset.brandMotionSrc,location.href);
- if(frame.dataset.brandPlay)href.searchParams.set('play',String(Math.round(performance.now())));
- frame.dataset.brandPlay=href.href;img.src=href.href;
+ const frame=root.querySelector('[data-skate-icon]');
+ if(!frame||hpBrandMotionPreference.matches||hpBrandPrint.matches)return;
+ resetTodayBrandMotion();
+ const svg=frame.querySelector('svg'),character=svg.querySelector('.arc-character'),streak=svg.querySelector('.hp-skate-streak');
+ hpBrandReset=()=>{hpSkateDraw(character,streak,0);frame.removeAttribute('data-skating');};
+ frame.dataset.skating='true';
+ const started=performance.now();
+ function tick(now){
+  if(!frame.isConnected||hpBrandMotionPreference.matches||hpBrandPrint.matches){resetTodayBrandMotion();return;}
+  const t=Math.max(0,(now-started)/hpSkateTime);
+  if(t>=1){resetTodayBrandMotion();return;}
+  hpSkateDraw(character,streak,t);hpBrandRaf=requestAnimationFrame(tick);
+ }
+ hpBrandRaf=requestAnimationFrame(tick);
 }
 function setupTodayBrandMotion(){
- const frame=root.querySelector('[data-brand-motion-src]');
- const replay=root.querySelector('[data-brand-replay]');
- if(!frame||!replay||hpBrandMotionPreference.matches)return;
+ const frame=root.querySelector('[data-skate-icon]'),replay=root.querySelector('[data-brand-replay]');
+ if(!frame||!replay)return;
+ hpSkatePrepare(frame.querySelector('svg'));
+ if(hpBrandMotionPreference.matches)return;
  replay.hidden=false;
  if(typeof IntersectionObserver==='undefined'){runTodayBrandMotion();return;}
  const observe=new IntersectionObserver(entries=>{
   if(!frame.isConnected||entries.some(entry=>entry.isIntersecting)){
-   observe.disconnect();if(frame.isConnected&&!frame.dataset.brandPlay)runTodayBrandMotion();
+   observe.disconnect();if(frame.isConnected&&!frame.hasAttribute('data-skating'))runTodayBrandMotion();
   }
- },{threshold:.15});
+ },{threshold:.28});
  observe.observe(frame);
 }
 function qrSprayStage(){

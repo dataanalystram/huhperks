@@ -16,6 +16,11 @@ for(const url of urls){
 const js=await request(urls.find(x=>x.startsWith('spin-customer.js?')));
 assert.match(await js.text(),/function renderSpinCustomer\(/);
 console.log('PASS: all '+urls.length+' hosted scripts and styles, including the Spin route assets, are in the worker bundle.');
+const encoder=await request('/gifenc-vendor.js?v=1.0.3');
+assert.equal(encoder.status,200);
+assert.match(encoder.headers.get('content-type'),/^text\/javascript/);
+assert.match(await encoder.text(),/GIFEncoder/);
+assert.equal((await request('/licenses/gifenc.txt')).status,200);
 const stockGifs=(await import('node:fs/promises')).readdir(new URL('../dist/assets/brand-motion/',import.meta.url));
 const gifNames=(await stockGifs).filter(path=>path.endsWith('.gif'));
 assert.equal(gifNames.length,22,'Every stock artwork choice has a GIF');
