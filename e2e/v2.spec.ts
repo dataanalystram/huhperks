@@ -207,7 +207,7 @@ test('Card designer: stamps parts change the live preview; colours, background, 
   await page.getByRole('button', { name: 'Next: Colours' }).click();
   await page.getByRole('radio', { name: 'Navy' }).click();
   await page.getByRole('button', { name: 'Next: Background' }).click();
-  await page.getByRole('button', { name: 'A photo' }).click();
+  await page.getByRole('group', { name: 'Background source' }).getByRole('button', { name: 'Photo or gallery' }).click();
   await page.getByRole('radio', { name: /Jade screen/ }).click();
   await page.getByRole('button', { name: 'Next: Stamp' }).click();
   await page.getByRole('radio', { name: 'Scissors' }).click();
@@ -233,7 +233,7 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByText('Confetti').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Play it' })).toBeVisible();
   await expect(page.getByText('The stamp picture changes to the full card.')).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message' });
+  const box = page.getByRole('textbox', { name: /^Message \d+\/79 characters/ });
   await expect(box).toHaveValue("That's your card full. Your reward is waiting at the counter.");
   await box.fill('Card full! Your free coffee is waiting at the counter, Lena.');
   await expect(page.getByText(/60\/79 characters — fine; the collapsed alert shows the first 39\./)).toBeVisible();
@@ -244,9 +244,9 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
+  await expect(page.getByRole('textbox', { name: /^Message \d+\/79 characters/ })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
   // too long for a Wallet notification -> Save is blocked
-  await page.getByRole('textbox', { name: 'Message' }).fill('x'.repeat(80));
+  await page.getByRole('textbox', { name: /^Message \d+\/79 characters/ }).fill('x'.repeat(80));
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.goto('/app/join-page');
   await page.getByLabel('Headline').fill('Get our coffee card');
@@ -291,7 +291,8 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
   await page.goto('/app/station');
-  await expect(page.getByRole('button', { name: /Use this device/ })).toBeDisabled();
+  // v3 counter tablet is live: the button is ready (not pressed here, since it signs this browser out)
+  await expect(page.getByRole('button', { name: /Use this device/ })).toBeEnabled();
   await page.goto('/app/friends');
   await page.getByRole('button', { name: 'More: Extra stamps each' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
