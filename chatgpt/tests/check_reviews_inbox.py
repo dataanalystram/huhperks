@@ -19,6 +19,20 @@ with sync_playwright() as pw:
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         expect(page.locator('.hp-review-metrics article')).to_have_count(4)
         expect(page.get_by_text('No practice feedback yet')).to_be_visible()
+        expect(page.locator('.hp-review-metric-icon svg')).to_have_count(4)
+        head=page.locator('.hp-review-inbox-head')
+        expect(head).to_have_css('background-color','rgba(0, 0, 0, 0)')
+        expect(head.get_by_role('heading')).to_have_css('color','rgb(23, 38, 61)')
+        expect(head.locator('p')).to_have_css('color','rgb(67, 83, 98)')
+        if width>=820:
+            layout=page.locator('.hp-review-grid').bounding_box()
+            rehearsal_box=page.locator('.hp-review-rehearse').bounding_box()
+            assert abs(layout['x']-rehearsal_box['x'])<=1 and abs(layout['width']-rehearsal_box['width'])<=1
+            assert rehearsal_box['y']>=layout['y']+layout['height']
+        if (qa:=os.environ.get('HP_REVIEW_QA')) and width in (390,1191):
+            page.screenshot(path=f'{qa}/reviews-empty-{width}.png',full_page=True)
+        page.get_by_role('button',name='Try a sample rating').click()
+        expect(page.get_by_role('heading',name='Try it as a customer')).to_be_focused()
         settings=page.locator('#hp-shop-reviews')
         settings.get_by_label('Ask once for a Google review').check()
         settings.get_by_label('Your Google review link').fill('https://g.page.fictional.invalid/foo')
@@ -46,6 +60,8 @@ with sync_playwright() as pw:
         rehearse(5,3,'Clara')
         expect(page.locator('#hp-review-result')).to_contain_text('One Google prompt simulated, regardless of rating')
         expect(page.locator('.hp-review-metrics strong')).to_have_text(['3.0','1','2','—'])
+        if qa and width in (390,1191):
+            page.screenshot(path=f'{qa}/reviews-filled-{width}.png',full_page=True)
         page.get_by_role('button',name='To answer 1').click()
         row=page.locator('.hp-review-entry')
         expect(row).to_have_count(1)

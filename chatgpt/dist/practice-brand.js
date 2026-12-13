@@ -6,6 +6,7 @@ const hpStationInterval=20000;
 const hpStationSlot=(now=Date.now())=>Math.floor(now/hpStationInterval);
 const hpStationHash=slot=>'#station/check-in/'+slot.toString(36);
 const hpStationState=(hash,now=Date.now())=>{
+ if(hash==='#station/check-in/fixed')return 'fixed';
  const match=/^#station\/check-in\/([0-9a-z]{1,9})$/.exec(hash);
  if(!match)return 'invalid';
  const slot=parseInt(match[1],36),current=hpStationSlot(now);
@@ -21,7 +22,7 @@ function hpPracticeQrSvg(kind){return hpPracticeQrForUrl(hpPracticeUrl(kind));}
 function hpPracticeQrForUrl(href){
  const allowed=Object.keys(hpPracticeRoutes).some(k=>hpPracticeUrl(k)===href)||
   (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^\?src=(poster|story|website)#join-preview$/.test(href.slice(hpPracticeOrigin.length+1)))||
-  (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#station\/check-in\/[0-9a-z]{1,9}$/.test(href.slice(hpPracticeOrigin.length+1)))||
+  (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#station\/check-in\/(?:[0-9a-z]{1,9}|fixed)$/.test(href.slice(hpPracticeOrigin.length+1)))||
   (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#dashboard\/shop\/referrals\/practice-[0-9a-f]{8}$/.test(href.slice(hpPracticeOrigin.length+1)));
  if(!allowed||typeof qrcode!=='function')return '';
  if(hpPracticeQRCache.has(href))return hpPracticeQRCache.get(href);

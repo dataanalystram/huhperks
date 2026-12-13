@@ -188,3 +188,43 @@
 .hp-wallet-history-head>a{display:inline-flex;align-items:center;gap:7px;min-height:44px}
 .hp-campaign-history{scroll-margin-top:155px}
 .hp-campaign-history>.hp-archive-rows>li+li{border-top:1px solid #dde4db}
+
+/* Private referral rehearsal: editorial workflow and customer pass. */
+.hp-shop-field-card.hp-ref-studio{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(16px,2.4vw,36px);padding:clamp(16px,2.3vw,34px);background:#fafbf5;border:1px solid #d5dfd3;border-radius:26px;color:#17263d}
+.hp-ref-studio .hp-ref-workflow,.hp-ref-studio .hp-ref-pass{min-width:0}
+.hp-ref-studio .hp-ref-kicker,.hp-ref-guest .hp-ref-kicker{display:block;color:#365247;font-weight:800;font-size:.73rem;letter-spacing:.08em;text-transform:uppercase}
+.hp-ref-studio .hp-ref-workflow h2{color:#17263d;margin:.2em 0 .35em;font-size:clamp(1.7rem,3vw,2.7rem);line-height:1;letter-spacing:-.04em}
+.hp-ref-studio .hp-ref-workflow p{color:#34445c}
+.hp-ref-studio .hp-ref-lead{line-height:1.45;max-width:49ch;margin:0}
+.hp-ref-studio .hp-ref-steps{list-style:none;padding:0;margin:20px 0;display:grid;gap:8px}
+.hp-ref-steps li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 11px;background:#edf2e8;border:1px solid #d5dfd1;border-radius:12px;line-height:1.25}
+.hp-ref-steps li[data-step=current]{background:#e8f4bd;border-color:#a6bc62}
+.hp-ref-step-num{display:grid;place-items:center;width:27px;height:27px;border-radius:50%;background:#17263d;color:white;font-size:.8rem;font-weight:800}
+.hp-ref-steps strong,.hp-ref-steps small{display:block}
+.hp-ref-steps small{margin-top:3px;color:#46564d;font-size:.78rem}
+.hp-ref-step-status{font-size:.72rem;color:#374d3f;font-weight:750}
+.hp-ref-controls,.hp-ref-link-tools{display:flex;flex-wrap:wrap;gap:8px}
+.hp-ref-btn,.hp-referral button.hp-ref-btn[data-hp-ref-action=copy]{display:inline-flex;align-items:center;justify-content:center;text-align:center;padding:9px 13px;border:1px solid transparent;border-radius:9px;min-height:44px;font:inherit;font-weight:750;font-size:.86rem;text-decoration:none;cursor:pointer;line-height:1.25}
+.hp-ref-studio .hp-ref-primary,.hp-ref-guest .hp-ref-primary{color:#17263d;background:#d8f746}
+.hp-ref-studio .hp-ref-secondary{color:#17263d;background:#fff;border-color:#b9c9b8}
+.hp-ref-studio .hp-ref-pass-btn,.hp-referral button.hp-ref-pass-btn[data-hp-ref-action=copy],.hp-ref-guest .hp-ref-pass-btn{color:#f7f9ee;background:#2c415f;border-color:#617795}
+.hp-ref-btn:hover{filter:brightness(.92)}
+.hp-ref-btn:focus-visible{outline:2px solid #276bf1;outline-offset:3px}
+.hp-ref-studio .hp-ref-explanation{font-size:.84rem;margin:10px 0 0}
+.hp-ref-studio .hp-ref-feedback:not(:empty){min-height:0;margin-top:8px;padding:9px 11px;background:#edf2e8;border-radius:9px;font-size:.84rem;font-weight:650}
+.hp-ref-feedback:empty{display:none}
+.hp-ref-studio .hp-ref-pass,.hp-ref-guest .hp-ref-pass{background:#17263d;color:#f7f9ee;border:1px solid #314766;border-radius:22px;padding:clamp(15px,2.2vw,29px);box-shadow:0 6px 0 #dce5d8;align-self:start;display:grid;gap:10px}
+.hp-ref-pass-head{display:flex;align-items:center;justify-content:space-between;color:#d8f746;font-weight:800;font-size:.73rem;letter-spacing:.08em;text-transform:uppercase}
+.hp-ref-pass svg{width:30px;height:30px;color:#d8f746}
+.hp-shop-panel .hp-ref-pass h3,.hp-ref-guest h1{color:#f7f9ee;margin:0;font-size:clamp(1.5rem,2.3vw,2.1rem);letter-spacing:-.035em;line-height:1.1}
+.hp-shop-panel .hp-ref-pass p,.hp-ref-guest .hp-ref-pass p{color:#e6edf6;margin:0;font-size:.86rem}
+.hp-ref-qr-stage{min-height:122px;display:grid;place-items:center;background:repeating-linear-gradient(130deg,#1d304b,#1d304b 9px,#203550 9px,#203550 10px);border:1px solid #425a7a;border-radius:15px;padding:12px}
+.hp-ref-studio .hp-referral-qr{display:block;width:min(100%,216px);height:auto;padding:6px;border-radius:8px;background:#fff;image-rendering:pixelated}
+.hp-ref-qr-empty{display:grid;justify-items:center;gap:9px;color:#e6edf6;font-size:.85rem}
+.hp-ref-studio .hp-ref-scope{font-size:.76rem}
+.hp-ref-pass .hp-ref-count{border-top:1px solid #4b617d;padding-top:10px}
+.hp-ref-count strong,.hp-ref-guest .hp-ref-kicker{color:#d8f746}
+.hp-ref-guest{max-width:520px;margin:10px auto 28px}
+.hp-ref-guest .hp-ref-pass{gap:16px;justify-items:start}
+@media(max-width:720px){.hp-shop-field-card.hp-ref-studio{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:360px){.hp-ref-step-status{font-size:.64rem}.hp-ref-steps li{padding:9px 7px;gap:6px}}

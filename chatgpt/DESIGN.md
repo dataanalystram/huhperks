@@ -15,8 +15,8 @@
 | --- | --- | --- |
 | Reviews | Local customer rehearsal, private ratings/comments, inbox, replies/reopen, real counts from rehearsal, one rating-independent Google prompt per sample customer, saved Shop configuration | Real customers, Google ingestion/posts, Wallet delivery and shared inbox persistence |
 | Team | Practice roster and role reference | Real staff identities/invites, access enforcement and staff-attributed ledger |
-| Bring a friend | Saved settings and rehearsal | Public referral tracking and issuance |
-| Counter tablet | Saved preferences and simulated rotating display | Enrollment and real QR issuance |
+| Bring a friend | Guided rehearsal, scannable invite and same-browser join/first-visit proof | Public referral tracking or reward issuance |
+| Counter tablet | Saved preferences, a scannable private practice QR, fixed or 20-second rotation, and expiry checking | Device enrollment, operational authorization codes, real payments or stamps |
 | Locations | Saved practice locations and draft reminder copy | Wallet geofencing and live store permissions |
 | Account | Display-name preference | Identity, password and account lifecycle |
 | Plan & billing | Accurate private practice status | Payment methods, subscriptions, charges and invoices |
