@@ -10,9 +10,13 @@ const decoded = new Map<string, Uint8Array>();
 function bytes(path: string): Uint8Array {
   let b = decoded.get(path);
   if (!b) {
-    const s = atob(EMBEDDED[path]!.b64);
-    b = new Uint8Array(s.length);
-    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    const f = EMBEDDED[path]!;
+    if (f.text !== undefined) b = new TextEncoder().encode(f.text);
+    else {
+      const s = atob(f.b64 ?? '');
+      b = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    }
     decoded.set(path, b);
   }
   return b;
