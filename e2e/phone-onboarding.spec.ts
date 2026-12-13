@@ -7,6 +7,8 @@ const noSideScroll = async (page: import('@playwright/test').Page) => {
   const [sw, w] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
   expect(sw, 'no horizontal overflow').toBeLessThanOrEqual(w);
 };
+// tap on touch projects (Pixel 7, iPhone 14), click on desktop (no touch support there)
+const press = (l: import('@playwright/test').Locator) => (test.info().project.use.hasTouch ? l.tap() : l.click());
 
 test('template gallery: scroll, filter, tap a template; Save & exit keeps the draft', async ({ page }, info) => {
   await page.goto('/create');
@@ -22,23 +24,23 @@ test('template gallery: scroll, filter, tap a template; Save & exit keeps the dr
   await page.getByRole('button', { name: 'Food & drink' }).click();
   await expect(page.getByTestId('tpl-barber')).toHaveCount(0);
   await page.getByRole('button', { name: 'All shops' }).click();
-  await page.getByTestId('tpl-pet').tap();
+  await press(page.getByTestId('tpl-pet'));
   await expect(page).toHaveURL(/\/create\/kind$/);
   await noSideScroll(page);
   const cta = page.getByRole('button', { name: 'Choose this card' });
   await cta.scrollIntoViewIfNeeded();
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-wiz-kind.png` });
-  await cta.tap();
+  await press(cta);
   await expect(page).toHaveURL(/\/create\/name$/);
   await page.getByLabel('Business name').fill('Waggy Tails Phone');
   await expect(page.getByRole('button', { name: /^Next/ })).toBeInViewport();
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-wiz-name.png` });
   await page.waitForTimeout(300); // debounced draft write
-  await page.getByRole('button', { name: /Save and go to the home page/ }).tap();
+  await press(page.getByRole('button', { name: /Save and go to the home page/ }));
   await expect(page).toHaveURL(/\/$/);
   await page.goto('/create/name');
   await expect(page.getByLabel('Business name')).toHaveValue('Waggy Tails Phone');
-  await page.getByRole('button', { name: /^Next/ }).tap();
+  await press(page.getByRole('button', { name: /^Next/ }));
   await expect(page).toHaveURL(/\/create\/goal$/);
   await expect(page.getByRole('button', { name: /Save and go to/ })).toBeVisible();
   await noSideScroll(page);
