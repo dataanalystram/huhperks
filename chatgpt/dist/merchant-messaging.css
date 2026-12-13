@@ -102,3 +102,45 @@
 .hp-wallet-current article small,.hp-pass-updates article small{color:#44564b;font-weight:700;font-size:.68rem;letter-spacing:.07em}
 .hp-wallet-current article p,.hp-pass-updates article p{margin:4px 0;color:inherit;font-size:.86rem}
 .hp-wallet-current article time,.hp-pass-updates article time{font-size:.74rem}
+
+/* Keep the initial composer and lock-screen notification visible together. */
+.dark-desk .hp-campaign #hp-campaign-form,.dark-desk .hp-campaign .hp-campaign-phone{
+ padding:clamp(16px,2.1vw,30px);
+}
+.dark-desk .hp-campaign #hp-campaign-form{gap:clamp(12px,1.8vh,19px)}
+.hp-campaign .hp-campaign-title h1{
+ max-width:13ch;font-size:clamp(2.42rem,4.3vw,4.35rem);
+ margin:.12em 0;letter-spacing:-.065em;line-height:1;
+}
+.hp-campaign-title p{font-size:.875rem;line-height:1.35}
+.hp-campaign .hp-campaign-composer{gap:7px}
+.hp-campaign .hp-campaign-composer label{font-size:.82rem;gap:4px}
+.dark-desk .hp-campaign #hp-campaign-form .hp-campaign-composer input:not([type=hidden]){padding:7px 10px;min-height:36px}
+.dark-desk .hp-campaign #hp-campaign-form .hp-campaign-composer textarea{min-height:72px;padding:8px 10px}
+.hp-campaign .hp-campaign-audiences{gap:4px;padding-top:1px}
+.hp-campaign .hp-campaign-audiences button{padding:6px 9px;min-height:37px;display:inline-flex;align-items:center;gap:6px;border-radius:8px}
+.hp-campaign .hp-campaign-audiences button span{
+ display:grid;place-items:center;min-width:16px;height:16px;padding:0 3px;border-radius:5px;
+ background:#fff3;color:inherit;font-size:.67rem;font-variant-numeric:tabular-nums
+}
+.hp-campaign .hp-campaign-audiences button[aria-pressed=true] span{background:#26362122}
+.hp-campaign .hp-campaign-presets{column-gap:13px}
+.hp-campaign .hp-campaign-presets button{min-height:25px;padding:0;margin:0;font-size:.75rem}
+.hp-campaign .hp-campaign-actions>button{min-height:42px}
+.hp-campaign #hp-campaign-feedback:empty{display:none}
+.hp-campaign .hp-campaign-clock{margin:4px 0 10px}
+.dark-desk .hp-campaign .hp-campaign-clock strong{font-size:clamp(3.3rem,6.1vw,5.9rem);font-weight:550;letter-spacing:-.095em}
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock>section{
+ max-height:min(50%,200px);overflow:auto;overscroll-behavior:contain
+}
+@media(min-width:701px){
+ .hp-campaign .hp-campaign-grid{--hp-compose-height:clamp(440px,calc(100svh - 185px),clamp(530px,39.6vw,570px));align-items:start}
+ .dark-desk .hp-campaign #hp-campaign-form{min-height:var(--hp-compose-height)}
+ .dark-desk .hp-campaign .hp-campaign-phone{height:var(--hp-compose-height);min-height:0}
+}
+@media(max-width:700px){
+ .hp-campaign .hp-campaign-title h1{max-width:13ch;font-size:clamp(2.25rem,8vw,3.8rem)}
+ .hp-campaign .hp-campaign-audiences button{min-height:44px}
+ .hp-campaign .hp-campaign-presets button{min-height:36px}
+ .dark-desk .hp-campaign .hp-campaign-phone{min-height:300px}
+}
