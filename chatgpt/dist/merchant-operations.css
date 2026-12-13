@@ -196,3 +196,13 @@
 .hp-ops-counter-device .studio-wallet-preview .studio-scan svg {width:100%;aspect-ratio:1}
 .hp-ops-counter-device .studio-wallet-preview .studio-scan small {color:inherit;font-size:.61rem}
 .hp-ops-counter-preview>.hp-ops-caption {margin:9px 0 0}
+
+.hp-num-sample-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;margin-top:14px;padding:13px clamp(15px,2.1vw,25px);border:1px solid #d5dfd1;background:#f8faf6;color:#17263d;border-radius:17px}
+.hp-num-sample-bar strong{font-size:1rem}
+.hp-num-sample-bar p{color:#49584f;margin:3px 0 0;font-size:.88rem;line-height:1.4}
+.hp-ops-numbers[data-numbers-mode=sample] .hp-num-sample-bar{background:#e8efd9;border-color:#cddab8}
+.hp-ops-numbers[data-numbers-mode=sample] .hp-ops-report-head h1{max-width:min(16ch,77%);font-size:clamp(34px,5.1vw,66px);text-wrap:balance}
+.hp-ops-numbers[data-numbers-mode=sample] .hp-num-intro{max-width:48ch}
+.hp-ops-segments li .hp-num-sample-segment{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid #e2e8e0}
+.hp-ops-segments li:last-child .hp-num-sample-segment{border:0}
+@media(max-width:480px){.hp-ops-numbers[data-numbers-mode=sample] .hp-ops-report-head h1{max-width:100%}.hp-ops-numbers[data-numbers-mode=sample] .hp-num-intro{max-width:29ch}}
