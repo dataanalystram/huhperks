@@ -390,7 +390,7 @@ export function CardPage({ t }: { t: string }) {
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
           <strong>{p.shopName}</strong>
         </span>
-        {stampKind && <small style={{ fontWeight: 700, opacity: 0.8 }}>{card.view.required} stamps earn {p.rewardText.charAt(0).toLowerCase() + p.rewardText.slice(1)}</small>}
+        {stampKind && <small style={{ fontWeight: 700, color: ink, opacity: 0.85 }}>{card.view.required} stamps earn {p.rewardText.charAt(0).toLowerCase() + p.rewardText.slice(1)}</small>}
         <h1 id="card-h">{stampKind ? (card.view.rewardsReady > 0 ? 'Your reward is ready.' : `${left} to go.`) : 'Your card.'}</h1>
         {stampKind && <p>{card.view.rewardsReady > 0 ? 'Show this card at the counter to use it.' : `${card.view.filled} of ${card.view.required} stamps. ${p.rewardText} when it is full.`}</p>}
         <span style={{ display: 'grid', placeItems: 'center' }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined}>
