@@ -535,6 +535,16 @@ function RateVisit({ t, shopName }: { t: string; shopName: string }) {
   const [comment, setComment] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
   const [err, setErr] = useState<string | null>(null);
+  const [google, setGoogle] = useState<string | null>(null);
+  if (state === 'sent' && google)
+    return (
+      <section className="k-form" role="status" aria-labelledby="g-ask-h">
+        <h2 id="g-ask-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>Glad it went well!</h2>
+        <small className="k-help">Would you say it on Google too? It helps {shopName} more than anything. We only ask once.</small>
+        <a className="k-btn k-btn--lime k-btn--block" href={google} target="_blank" rel="noopener noreferrer">Write a Google review</a>
+        <button type="button" className="k-link" onClick={() => setGoogle(null)}>Not now</button>
+      </section>
+    );
   if (state === 'sent') return <p className="k-form" role="status">Thank you. Only {shopName} sees your rating.</p>;
   return (
     <form className="k-form" aria-labelledby="rate-h" onSubmit={async (e) => {
@@ -543,7 +553,9 @@ function RateVisit({ t, shopName }: { t: string; shopName: string }) {
       setState('busy');
       setErr(null);
       try {
-        await api('POST', '/api/public/card/feedback', { cardToken: t, rating: stars, comment });
+        const r = await api<{ ok: true; google?: { url: string } }>('POST', '/api/public/card/feedback', { cardToken: t, rating: stars, comment });
+        // only an https link from the shop's own settings (validated server-side as optHttps) is ever shown
+        setGoogle(r.google?.url && /^https:\/\//.test(r.google.url) ? r.google.url : null);
         setState('sent');
       } catch (x) {
         setErr((x as ApiFailure).message);
