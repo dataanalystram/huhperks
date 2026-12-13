@@ -9,7 +9,7 @@ const ctx={
  document:{addEventListener:(k,fn)=>(listeners[k]??=[]).push(fn),querySelector:()=>null},window:{addEventListener:()=>{}},
  getDesk:()=>d,putDesk:()=>writes++,save:()=>stateSaves++,drawDesk:()=>{}
 };
-runInNewContext(readFileSync(new URL('../dist/shop-settings.js',import.meta.url),'utf8')+'; this.render=huhShopRender;',ctx);
+runInNewContext(readFileSync(new URL('../dist/starter-plan.js',import.meta.url),'utf8')+'\n'+readFileSync(new URL('../dist/shop-settings.js',import.meta.url),'utf8')+'; this.render=huhShopRender;',ctx);
 const p={name:'Flat Out Coffee',location:'Dublin'};
 const render=(part)=>ctx.render(d,p,part);
 assert.match(render(),/Flat Out Coffee/);

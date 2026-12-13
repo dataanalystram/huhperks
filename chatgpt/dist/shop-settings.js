@@ -226,15 +226,14 @@ function huhShopRender(d,p,tabPart=''){
   account:['Your account','Profile settings for this private workspace.',hpShopForm('account',
    hpShopInput('name','Owner display name',shop.ownerName,'maxlength="45"')+
    '<p class="desk-quiet">This preview does not manage accounts or passwords. It does not sign you in or out.</p>','Save display name')],
-  billing:['Plan &amp; billing','Current status for this preview.',
-   '<div class="hp-shop-callout"><span class="desk-eyebrow">CURRENT WORKSPACE</span><strong>Private practice</strong><p>€0 charged. No payment method, subscription or renewal is attached.</p></div>'],
+  billing:['Plan &amp; billing','See how Starter works and preview the proposed pilot price.',page==='billing'?hpStarterBilling(d):''],
   guides:['How-to guides','Follow each step with the existing practice tools.',
    '<ol class="hp-shop-walk">'+hpShopGuideSteps.map(([num,title,copy,href])=>'<li><span>'+num+'</span><div><strong>'+title+'</strong><p>'+copy+'</p>'+hpShopLinks(href,'Open this step')+'</div></li>').join('')+'</ol>'],
   videos:['How-to videos','Practice the moments a video would demonstrate.',
    '<div class="hp-shop-callout"><strong>Play the reward moment</strong><p>Watch the final stamp land, then swipe and see the receipt.</p>'+hpShopLinks(deskHref('card/full'),'Play celebration')+'</div><div class="hp-shop-callout"><strong>Walk through checkout</strong><p>Run a timed-by-you practice visit from join to reward.</p>'+hpShopLinks(deskHref('rehearsal'),'Open interactive walkthrough')+'</div><p class="desk-quiet">Recorded HuhPerks videos are not available in this preview.</p>']
  }[page];
  if(!data)return huhShopRender(d,p);
- return '<section class="hp-shop-hub hp-shop-detail" data-shop-page="'+page+'"'+hpShopEntry(page)+'><header class="hp-shop-hero"><a href="'+hpShopPath()+'" aria-label="Back to Your shop">‹ Shop</a><h1 tabindex="-1">'+data[0]+'</h1><p>'+data[1]+'</p>'+hpShopMark(p)+'</header><article class="hp-shop-panel'+(people?' hp-people-panel':'')+'">'+(['locations','tablet','account','billing','guides','videos'].includes(page)?'<div class="hp-review-card hp-shop-utility-panel">'+data[2]+'</div>':data[2])+'</article>'+hpShopSyncBanner()+'</section>';
+ return '<section class="hp-shop-hub hp-shop-detail" data-shop-page="'+page+'"'+hpShopEntry(page)+'><header class="hp-shop-hero"><a href="'+hpShopPath()+'" aria-label="Back to Your shop">‹ Shop</a><h1 tabindex="-1">'+data[0]+'</h1><p>'+data[1]+'</p>'+hpShopMark(p)+'</header><article class="hp-shop-panel'+(people?' hp-people-panel':'')+'">'+(['locations','tablet','account','guides','videos'].includes(page)?'<div class="hp-review-card hp-shop-utility-panel">'+data[2]+'</div>':data[2])+'</article>'+(page==='billing'?'':hpShopSyncBanner())+'</section>';
 }
 let hpShopTimer=0;
 function hpShopPersist(d,shop){d.config??={};d.config.shopSettings=shop;putDesk();}
