@@ -1,12 +1,13 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webp:'image/webp'};
 const assets={};
-for(const file of ['index.html','card-design.js','card-kind.js','program-rules.js','program-studio.js','app.js','desk.js','customer.js','wallet-publish.js','shop-settings.js','shop-settings.css','style.css','desk.css','assets/arcade-action.svg','assets/arcade-cursor.svg','assets/join-preview-qr.svg','assets/shop-workspace-qr.svg','assets/templates.webp','assets/titanium.webp','assets/jade-crt.webp','assets/studio-coffee-ceramic.webp',...Array.from({length:20},(_,i)=>'assets/card-backgrounds/'+String(i+1).padStart(2,'0')+'.webp')]){
+for(const file of ['index.html','card-design.js','card-kind.js','program-rules.js','program-studio.js','app.js','desk.js','customer.js','wallet-publish.js','shop-settings.js','shop-settings.css','style.css','desk.css','qrcode-vendor.js','practice-brand.js','reward-browser.js','reward-browser.css','merchant-operations.js','merchant-operations.css','merchant-messaging.js','merchant-messaging.css','assets/arcade-action.svg','assets/arcade-cursor.svg','assets/join-preview-qr.svg','assets/shop-workspace-qr.svg','assets/templates.webp','assets/titanium.webp','assets/jade-crt.webp','assets/studio-coffee-ceramic.webp',...Array.from({length:20},(_,i)=>'assets/card-backgrounds/'+String(i+1).padStart(2,'0')+'.webp')]){
   assets['/'+file]=[types[file.split('.').pop()],(await readFile('dist/'+file)).toString('base64')];
 }
 assets['/']=assets['/index.html'];
 const source=(await readFile('worker/pilot.mjs','utf8')).replace('export async function pilot','async function pilot');
 const shopSource=(await readFile('worker/shop.mjs','utf8')).replace('export async function shop','async function shop');
-const walletSource=(await readFile('worker/wallet-test.mjs','utf8')).replace('export async function walletTest','async function walletTest');
+const walletSource=(await readFile('worker/wallet-test.mjs','utf8')).replace('export async function walletTest','async function walletTest').replace("import {hpRewardConfig} from './reward-browser.mjs';",'');
+const rewardSource=(await readFile('worker/reward-browser.mjs','utf8')).replace('export async function rewardBrowser','async function rewardBrowser').replace('export async function hpRewardConfig','async function hpRewardConfig');
 await mkdir('dist/server',{recursive:true});
-await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+source+'\n'+shopSource+'\n'+walletSource+'\n'+await readFile('worker/entry.inc','utf8'));
+await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+source+'\n'+shopSource+'\n'+walletSource+'\n'+rewardSource+'\n'+await readFile('worker/entry.inc','utf8'));

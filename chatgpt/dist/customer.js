@@ -38,10 +38,10 @@ function deskCustomer(d,p){
  const amounts=Object.entries(profileSpent(events));
  const spend=amounts.length?amounts.map(([currency,cents])=>profileCurrency(cents,currency)).join(' + '):'Not recorded';
  const style=[['visits','Visits',m.visits,'View visits'],['rewards','Rewards used',rewardCount,'View rewards'],['purchases','Spend with you',spend,'View purchases']];
- const sectionHeader='<div class="profile-head"><a class="profile-crumb" href="#dashboard/customers">Customers</a><div>'+deskAvatar(person)+'<h1 tabindex="-1">'+esc(person.name)+'</h1><span class="desk-pill">'+(m.visits>=2?'Regular':'Practice member')+'</span></div></div>';
+ const sectionHeader='<div class="profile-head"><a class="profile-crumb" href="#dashboard/customers">Customers</a><div>'+deskAvatar(person)+'<h1 tabindex="-1">'+esc(person.name)+'</h1><span class="desk-pill">'+(m.visits>=10?'VIP':m.visits>=4?'Regular':m.visits>=2?'Returning':'Practice member')+'</span></div></div>';
  const count=p.count,n=Math.min(m.balance,count);
  const cardart=renderStampArt({...p.t,mark:p.mark==='custom'?undefined:p.mark},p.color,p.look,n,count,m.redeemed,undefined,p.design,p.name,logo);
- const card='<section class="desk-panel profile-card-panel"><h2>Loyalty card</h2><div class="profile-pass"><div class="profile-brand"><strong>'+esc(p.name)+'</strong><span aria-hidden="true">▦</span></div>'+cardart+(n===count&&!m.redeemed?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,person.name.split(' ')[0],m.visits):'')+'<div class="profile-card-progress"><strong>'+n+' of '+count+' stamps</strong><span>'+esc(m.redeemed?'Redeemed':p.reward)+'</span></div><div class="profile-mascot">'+shopArcadeArt(p)+'</div></div><div class="profile-number"><label for="profile-card-number">Card number</label><input id="profile-card-number" readonly value="'+esc(profileCards[id])+'"><button class="desk-btn desk-btn-alt" type="button" data-profile-action="copy">Copy</button></div><p id="profile-copy-result" class="sr-only" role="status"></p></section>';
+ const card='<section class="desk-panel profile-card-panel"><h2>Loyalty card</h2><div class="profile-pass"><div class="profile-brand"><strong>'+esc(p.name)+'</strong><span aria-hidden="true">▦</span></div>'+cardart+(n===count&&!m.redeemed?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,person.name.split(' ')[0],m.visits):'')+'<div class="profile-card-progress"><strong>'+n+' of '+count+' stamps</strong><span>'+esc(m.redeemed?'Redeemed':p.reward)+'</span></div><div class="profile-mascot">'+shopArcadeArt(p)+'</div></div><div class="profile-number"><label for="profile-card-number">Card number</label><input id="profile-card-number" readonly value="'+esc(hpOpsCode(person)||profileCards[id]||'Practice card')+'"><button class="desk-btn desk-btn-alt" type="button" data-profile-action="copy">Copy</button></div><p id="profile-copy-result" class="sr-only" role="status"></p></section>';
  const blocked=d.open?.status==='ready'&&d.open.id!==id;
  let stamps='<div class="profile-stamp-buttons">'+[1,2,3].map(q=>'<button type="button" class="desk-btn '+(q===1?'':'desk-btn-alt')+'" data-profile-qty="'+q+'" aria-label="Review '+q+' '+(q===1?'stamp':'stamps')+'" '+(n+q>count||blocked?'disabled':'')+'>'+(q===1?'+1 stamp':'+'+q)+'</button>').join('')+'</div>';
  if(m.redeemed)stamps='<button type="button" class="desk-btn" data-profile-action="cycle">Start next reward cycle</button>';
@@ -51,7 +51,7 @@ function deskCustomer(d,p){
  const detail=(key,value,symbol)=>'<div>'+profileIcon(symbol)+'<dl><dt>'+key+'</dt><dd>'+esc(value)+'</dd></dl></div>';
  const member='<section class="desk-panel profile-details"><h2>Member details</h2><div>'+detail('Joined',joined?savedDate(joined.time):'Not recorded','joined')+detail('Birthday',m.birthday||'Not shared','birthday')+detail('Wallet',m.wallet||'Not connected','wallet')+'</div></section>';
  const history='<section class="desk-panel profile-history"><div><div><h2 tabindex="-1" id="profile-activity-heading">What happened</h2><p>'+(last?'Last visit '+(deskDay(last.time)===deskDay()?'today':esc(savedDate(last.time,true))):'No paid visits yet.')+'</p></div><div class="desk-filter" role="group" aria-label="Filter customer activity">'+profileFilters.map(([k,l])=>'<button type="button" data-profile-filter="'+k+'" aria-pressed="'+(k===profileFilter)+'">'+l+'</button>').join('')+'</div></div><div id="profile-activity" aria-live="polite">'+profileHistory(events,p)+'</div></section>';
- return sectionHeader+'<div class="profile-bento"><div class="profile-left">'+card+till+'</div><div class="profile-right">'+metrics+member+history+'</div></div><dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title"><div id="profile-dialog-body"></div></dialog>';
+ return '<section class="hp-ops hp-ops-profile">'+sectionHeader+'<div class="profile-bento"><div class="profile-left">'+card+till+'</div><div class="profile-right">'+metrics+member+history+'</div></div><dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title"><div id="profile-dialog-body"></div></dialog></section>';
 }
 function profileLoadMaya(){
  const d=getDesk(),p=deskProgram();
@@ -87,6 +87,11 @@ async function profileCopy(){
  catch{input.focus();input.select();button.textContent='Copy number';status.textContent='Card number selected. Use your device’s copy command.';}
 }
 document.addEventListener('click',e=>{
+ if(location.hash.startsWith('#dashboard/customer/')&&e.target.closest('a[href="#dashboard/counter"]')){
+  const d=getDesk(),id=profileId();
+  if(d.members[id]){d.id=id;putDesk();}
+  return;
+ }
  const b=e.target.closest('button');
  if(!b)return;
  if(b.hasAttribute('data-profile-example')&&location.hash==='#dashboard/customers'){profileLoadMaya();return;}
@@ -130,4 +135,65 @@ document.addEventListener('submit',e=>{
  deskNotice=result||'The action couldn’t be recorded. Nothing was added.';
  celebrationJustUnlocked=!!result&&review.action==='stamp'&&m.balance===p.count;
  drawDesk();celebrationJustUnlocked=false;const status=root.querySelector('.desk-notice');status?.setAttribute('tabindex','-1');status?.focus({preventScroll:true});
+});
+/* Reference-style directory over the same private ledger. */
+let hpOpsCustomerRoute='';
+const hpOpsCustomerFilters=[['all','Everyone'],['ready','Reward waiting'],['regular','Regulars'],['vip','VIP'],['today','Here today'],['repeat','Repeat guests'],['returning','Coming back'],['new','New'],['at_risk','Slipping away'],['lapsed','Gone quiet']];
+function hpOpsCustomerList(d,p){
+ return deskDirectory(d,p).map(x=>{
+  const events=x.fixture?[]:profileEvents(d,x.id), last=events.find(e=>e.type==='stamp'&&!e.void);
+  const spend=Object.entries(profileSpent(events)).map(([cur,c])=>profileCurrency(c,cur)).join(' + ');
+  return {...x,code:x.code||hpOpsCode(x)||x.id,tier:x.visits>=10?'VIP':x.visits>=4?'Regular':'',segment:hpOpsClass(x,last),email:x.email||'',phone:x.phone||x.whatsapp||'',spend,lastLabel:last?hpOpsTime(last.time):x.fixture?'Sample visit':'No paid visit'};
+ });
+}
+const hpOpsCustomerMatches=(x,p,key)=>{
+ if(key==='all')return true;
+ if(key==='ready')return rdy(x,p);
+ if(key==='today')return x.today;
+ if(key==='repeat')return x.visits>=2;
+ if(key==='vip')return x.visits>=10;
+ return x.segment===key;
+};
+function hpOpsCustomerFiltered(d,p){
+ const q=deskSearch.toLowerCase().trim();
+ const list=hpOpsCustomerList(d,p).filter(x=>hpOpsCustomerMatches(x,p,deskFilter)&&(!q||[x.name,x.code,x.email,x.phone].join(' ').toLowerCase().includes(q)));
+ return list.sort((a,b)=>deskCustomerSort==='name'?a.name.localeCompare(b.name):deskCustomerSort==='stamps'?b.balance-a.balance||b.last-a.last:b.last-a.last);
+}
+function hpOpsCustomerContent(d,p){
+ const list=hpOpsCustomerFiltered(d,p),size=deskPageSize,pages=Math.max(1,Math.ceil(list.length/size));
+ deskCustomerPage=Math.min(pages,Math.max(1,deskCustomerPage));
+ const start=(deskCustomerPage-1)*size,rows=list.slice(start,start+size);
+ if(!rows.length)return '<p class="hp-ops-directory-empty" role="status">No customers match. Try a different filter or search.</p>';
+ return '<ul class="customer-rows hp-ops-directory-rows">'+rows.map(x=>{
+  const info='<span class="hp-ops-dir-name"><strong>'+esc(x.name)+'</strong>'+(x.tier?'<span class="hp-ops-badge">'+esc(x.tier)+'</span>':'')+'<small>'+esc(x.code)+'</small></span><span class="hp-ops-dir-visits">'+x.visits+' '+(x.visits===1?'visit':'visits')+'</span><span class="hp-ops-dir-last">'+esc(x.lastLabel)+'</span><span class="hp-ops-dir-spend">'+esc(x.spend||'—')+'</span><span class="hp-ops-dir-reward">'+(rdy(x,p)?'<b class="hp-ops-badge is-ready">Reward ready</b>':x.fixture?'<small>Sample only</small>':'<small>'+x.balance+'/'+p.count+' stamps</small>')+'</span>';
+  return '<li>'+(x.fixture?'<span class="hp-ops-directory-main">'+info+'</span>':'<a class="hp-ops-directory-main" href="'+profileHref(encodeURIComponent(x.id))+'">'+info+'</a><button type="button" class="hp-ops-directory-counter" data-desk-open-person="'+esc(x.id)+'" aria-label="Open '+esc(x.name)+' at counter" title="Open at counter">'+hpOpsGlyph('arrow')+'</button>')+'</li>';
+ }).join('')+'</ul><div class="customer-pagination"><p role="status">'+(start+1)+'–'+(start+rows.length)+' of '+deskNum(list.length)+'</p><div><button type="button" class="desk-btn desk-btn-alt" data-customer-page="-1" '+(deskCustomerPage===1?'disabled':'')+'>Previous</button><button type="button" class="desk-btn desk-btn-alt" data-customer-page="1" '+(deskCustomerPage===pages?'disabled':'')+'>Next</button></div></div>';
+}
+function huhOpsCustomers(d,p){
+ if(hpOpsCustomerRoute!==location.hash){
+  const seg=(location.hash.split('/')[2]||'').split('?')[0];if(hpOpsCustomerFilters.some(([k])=>k===seg)){deskFilter=seg;deskCustomerPage=1;deskSearch='';}
+  hpOpsCustomerRoute=location.hash;
+ }
+ const list=hpOpsCustomerList(d,p),chosen=['all','ready','regular','vip','today','repeat'];
+ if(!chosen.includes(deskFilter))chosen.push(deskFilter);
+ const controls=hpOpsCustomerFilters.filter(([key])=>chosen.includes(key)).map(([key,label])=>'<button type="button" data-desk-filter="'+key+'" aria-pressed="'+(deskFilter===key)+'">'+label+' <span>'+deskNum(list.filter(x=>hpOpsCustomerMatches(x,p,key)).length)+'</span></button>').join('');
+ return '<section class="hp-ops hp-ops-directory"><header class="hp-ops-directory-head"><h1 aria-label="Customers" tabindex="-1">'+deskNum(list.length)+' '+(list.length===1?'customer':'customers')+'</h1><button type="button" class="hp-ops-download" data-hp-ops-csv="customers">'+hpOpsGlyph('download')+'Download the list</button></header>'+
+ '<div class="hp-ops-directory-tools"><label class="hp-ops-search">'+hpOpsGlyph('search')+'<input id="desk-search" type="search" aria-label="Find a customer by name, phone, email or card number" placeholder="Find a name" maxlength="160" value="'+esc(deskSearch)+'"></label><label class="hp-ops-sort">Sort by<select id="desk-customer-sort" aria-label="Sort customers">'+[['recent','Recent visit'],['name','Name'],['stamps','Most stamps']].map(([value,label])=>'<option value="'+value+'" '+(deskCustomerSort===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+
+ '<div class="hp-ops-directory-filters" role="group" aria-label="Filter customers">'+controls+'</div><div id="hp-ops-customer-results">'+hpOpsCustomerContent(d,p)+'</div><p class="hp-ops-caption">Money shown is entered on confirmed practice visits, not estimated revenue.</p><div class="hp-ops-directory-examples">'+
+ (!deskCustomerSamples&&!d.members.maya?'<button class="desk-btn desk-btn-alt" type="button" data-profile-example>Open Maya’s example</button>':'')+
+ '<button type="button" class="desk-btn desk-btn-alt" data-customer-fixtures aria-pressed="'+deskCustomerSamples+'">'+(deskCustomerSamples?'Back to practice customers':'Try 1,000 sample customers')+'</button>'+(deskCustomerSamples?'<small>Generated samples cannot be changed at the till or exported.</small>':'')+'</div></section>';
+}
+function hpOpsRefreshCustomers(){
+ const results=root.querySelector('#hp-ops-customer-results');
+ if(results)results.innerHTML=hpOpsCustomerContent(getDesk(),deskProgram());
+}
+document.addEventListener('input',e=>{if(e.target.id==='desk-search')hpOpsRefreshCustomers();});
+document.addEventListener('change',e=>{if(e.target.id==='desk-customer-sort')hpOpsRefreshCustomers();});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');
+ if(!b||!location.hash.startsWith('#dashboard/customers'))return;
+ if(b.dataset.customerPage){hpOpsRefreshCustomers();root.querySelector('[data-customer-page="'+b.dataset.customerPage+'"]:not(:disabled)')?.focus();}
+ if(b.dataset.hpOpsCsv!=='customers')return;
+ if(deskCustomerSamples){deskNotice='Generated sample contacts cannot be exported. Switch back to practice customers first.';drawDesk();return;}
+ hpOpsCsv('huhperks-practice-customers.csv',[['Mode','Name','Card number','Confirmed visits','Stamps','Reward ready','Recorded spend'],...hpOpsCustomerFiltered(getDesk(),deskProgram()).map(x=>['Practice',x.name,x.code,x.visits,x.balance,rdy(x,deskProgram())?'Yes':'No',x.spend])]);
 });

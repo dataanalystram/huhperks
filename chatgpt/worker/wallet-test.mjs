@@ -1,3 +1,4 @@
+import {hpRewardConfig} from './reward-browser.mjs';
 // Owner-only Sites edge access is mandatory. Do not mount this route publicly.
 const hpNativeOrigin='https://huhperks-arcade-demo.somarajulaxmanprasad.chatgpt.site';
 const hpNativeOauth='https://oauth2.googleapis.com/token';
@@ -25,7 +26,9 @@ function hpNativeConfig(env,now){
     u.pathname=u.pathname.replace(/\/?$/,'/');art=u.href;
    }
   }
-  return {objectId,classId,art,key:k};
+  const resetDigest=env.HP_WALLET_REWARD_RESET_SHA256,resetBalance=Number(env.HP_WALLET_REWARD_RESET_BALANCE??0);
+  const resetArt=art&&typeof resetDigest==='string'&&/^[a-f0-9]{64}$/.test(resetDigest)&&Number.isInteger(resetBalance)&&resetBalance>=0&&resetBalance<=3?{balance:resetBalance,digest:resetDigest,url:new URL('huhperks-'+resetDigest.slice(0,24)+'.png',art).href}:null;
+  return {objectId,classId,art,resetArt,key:k};
  }catch{return {error:'invalid_google_json'};}
 }
 
@@ -48,7 +51,7 @@ function hpNativeCheck(o,c){
  return n;
 }
 async function hpNativeArt(url,expected,fetcher){
- const r=await fetcher(url,{redirect:'error',signal:hpNativeSignal(8000)});
+ const r=await fetcher(url,{redirect:'manual',signal:hpNativeSignal(8000)});
  if(!r.ok||!/^image\/png(?:;|$)/i.test(r.headers.get('content-type')||''))throw hpNativeError(409,'artwork_not_hosted');
  const reader=r.body?.getReader(),chunks=[];let total=0;
  if(!reader)throw hpNativeError(409,'artwork_not_hosted');
@@ -76,7 +79,7 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512){void reader.cancel().catch(()=>{});throw hpNativeError(413,'request_rejected');}raw+=decoder.decode(value,{stream:true});}
   let b;try{b=JSON.parse(raw+decoder.decode());}catch{throw hpNativeError(400,'request_rejected');}
   const action=b?.action, allowed=action==='publish'?['action','balance','sha256']:['action'];
-  if(!['inspect','open','publish'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
+  if(!['inspect','open','publish','name_test_ram','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
   let artUrl;
   if(action==='publish'){
    if(!config.art||!Number.isInteger(b.balance)||b.balance<0||b.balance>9||typeof b.sha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sha256))
@@ -111,6 +114,67 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   const balance=hpNativeCheck(before,config);
   if(action==='inspect')return hpNativeJson({status:'verified',balance,artwork:!!config.art});
   if(action==='open')return await openLink(balance);
+  if(['install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)){
+   if(!config.classId.endsWith('.form_and_fringe_demo'))throw hpNativeError(409,'test_pass_mismatch');
+   if(action==='install_reward_link'){
+    const link={id:'hp_browser_reward',uri:origin+'/reward',description:'Your card online'};
+    const links=before.linksModuleData||{},list=Array.isArray(links.uris)?links.uris:[];
+    if(list.some(x=>x.id===link.id&&x.uri===link.uri&&x.description===link.description))return hpNativeJson({status:'already_current',balance});
+    const uris=[...list.filter(x=>x.id!==link.id),link];
+    await google('PATCH',{linksModuleData:{...links,uris}});
+    const after=await google('GET');
+    if(hpNativeCheck(after,config)!==balance||after.accountId!==before.accountId||
+       JSON.stringify(after.barcode)!==JSON.stringify(before.barcode)||!after.linksModuleData?.uris?.some(x=>x.id===link.id&&x.uri===link.uri))
+       throw hpNativeError(409,'readback_mismatch');
+    return hpNativeJson({status:'reward_link_installed',balance});
+   }
+   if(!env.DB)throw hpNativeError(503,'storage_unavailable');
+   const slot='wallet:'+config.objectId,db=env.DB,pageConfig=await hpRewardConfig(db),newBalance=pageConfig.bonus??0;
+   const claim=async()=>db.prepare('SELECT ticket,status,created_at,redeemed_at,next_balance,image_uri FROM hp_reward_browser_claim WHERE slot = ?').bind(slot).first();
+   const receiptMatches=(o,row)=>o.loyaltyPoints?.balance?.int===row.next_balance&&o.textModulesData?.some(x=>x.id==='hp_browser_receipt'&&x.body===row.ticket)&&o.heroImage?.sourceUri?.uri===row.image_uri;
+   let row=await claim();
+   if(row?.status==='pending'&&receiptMatches(before,row)){
+    await db.prepare("UPDATE hp_reward_browser_claim SET status='redeemed',redeemed_at=? WHERE slot=? AND ticket=? AND status='pending'").bind(new Date(now).toISOString(),slot,row.ticket).run();row=await claim();
+   }
+   const state=row?.status==='redeemed'?'redeemed':row?.status==='pending'?'pending':balance===9?(config.resetArt?.balance===newBalance?'ready':'ready_blocked'):'earning';
+   if(action==='wallet_reward_state'||state==='redeemed'||state==='pending')return hpNativeJson({status:state,balance,redeemedAt:row?.redeemed_at||null});
+   if(!request.headers.get('oai-authenticated-user-id'))throw hpNativeError(401,'sign_in_required');
+   if(state!=='ready')throw hpNativeError(409,state);
+   await hpNativeArt(config.resetArt.url,config.resetArt.digest,fetcher);
+   const modules=Array.isArray(before.textModulesData)?before.textModulesData:[],noReceipt=modules.filter(x=>x.id!=='hp_browser_receipt');
+   if(noReceipt.length>=10)throw hpNativeError(409,'no_space_for_receipt');
+   const ticket=crypto.randomUUID();
+   const lock=await db.prepare("INSERT OR IGNORE INTO hp_reward_browser_claim(slot,ticket,status,created_at,next_balance,image_uri) VALUES (?,?,'pending',?,?,?)").bind(slot,ticket,new Date(now).toISOString(),newBalance,config.resetArt.url).run();
+   if(Number(lock?.meta?.changes||0)!==1)return hpNativeJson({status:'pending',balance});
+   const heading=x=>String(x.header??'').trim().toLowerCase();
+   const textModulesData=noReceipt.map(x=>heading(x)==='stamps'?{...x,body:newBalance+' of 9'}:heading(x)==='to go'?{...x,body:(9-newBalance)+' more stamps'}:x);
+   textModulesData.push({id:'hp_browser_receipt',header:'Test reward receipt',body:ticket});
+   await google('PATCH',{loyaltyPoints:{...before.loyaltyPoints,balance:{int:newBalance}},textModulesData,heroImage:{sourceUri:{uri:config.resetArt.url},contentDescription:{defaultValue:{language:'en-IE',value:newBalance+' of nine stamps on your new card'}}}});
+   const after=await google('GET');
+   if(hpNativeCheck(after,config)!==newBalance||after.accountId!==before.accountId||
+      JSON.stringify(after.barcode)!==JSON.stringify(before.barcode)||!receiptMatches(after,{ticket,next_balance:newBalance,image_uri:config.resetArt.url}))
+      throw hpNativeError(409,'readback_mismatch');
+   const redeemedAt=new Date(now).toISOString();
+   await db.prepare("UPDATE hp_reward_browser_claim SET status='redeemed',redeemed_at=? WHERE slot=? AND ticket=? AND status='pending'").bind(redeemedAt,slot,ticket).run();
+   return hpNativeJson({status:'redeemed',balance:newBalance,redeemedAt});
+  }
+  if(action==='name_test_ram'){
+   // An owner-only, pinned demo action; no arbitrary names, object IDs or customer data.
+   if(!config.classId.endsWith('.form_and_fringe_demo'))throw hpNativeError(409,'test_pass_mismatch');
+   const modules=Array.isArray(before.textModulesData)?before.textModulesData:[];
+   const existing=modules.find(m=>m.id==='hp_test_member_name');
+   if(before.accountName==='Ram'&&existing?.body==='Ram')return hpNativeJson({status:'already_current',balance,memberName:'Ram'});
+   if(!existing&&modules.length>=10)throw hpNativeError(409,'no_space_for_member_name');
+   const member={id:'hp_test_member_name',header:'Member name',body:'Ram'};
+   const textModulesData=existing?modules.map(m=>m.id===member.id?member:m):[member,...modules];
+   await google('PATCH',{accountName:'Ram',textModulesData});
+   const after=await google('GET');
+   if(hpNativeCheck(after,config)!==balance||after.accountId!==before.accountId||
+      JSON.stringify(after.barcode)!==JSON.stringify(before.barcode)||after.heroImage?.sourceUri?.uri!==before.heroImage?.sourceUri?.uri||
+      after.accountName!=='Ram'||!after.textModulesData?.some(m=>m.id===member.id&&m.body==='Ram'))
+    throw hpNativeError(409,'readback_mismatch');
+   return hpNativeJson({status:'member_named',balance,memberName:'Ram'});
+  }
   if(balance!==b.balance)throw hpNativeError(409,'balance_changed');
   if(before.heroImage?.sourceUri?.uri===artUrl)return hpNativeJson({status:'already_current',balance});
   await google('PATCH',{heroImage:{sourceUri:{uri:artUrl},contentDescription:{defaultValue:{language:'en-IE',value:'Loyalty stamp artwork'}}}});

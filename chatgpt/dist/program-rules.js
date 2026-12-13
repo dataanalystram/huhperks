@@ -25,7 +25,7 @@ const ProgramRules=(()=>{
    tiles:[['Second level','Reward a first repeat milestone.',fields(n('second','Visits to level 2','3',1,999),t('secondName','Level 2 name','Regular'),t('secondPerk','Level 2 perk','Free size upgrade'))],['Third level','Give frequent customers something distinct.',fields(n('third','Visits to level 3','8',2,1000),t('thirdName','Level 3 name','VIP'),t('thirdPerk','Level 3 perk','Free pastry with a coffee'))]],
    actions:[['visit','Record qualifying visit']],stat:'Current level',help:'The demo uses cumulative visits. Tiers have to be strictly increasing.'},
   wheel:{name:'Spin to win',color:'#67517d',lead:'Rehearse a prize reveal after a full stamp card. No paid entry or real prize.',
-   tiles:[['Qualifying visits','A full card unlocks one sample reveal.',fields(n('target','Stamps to unlock','6',2,12))],['Prize examples','Rotate through these in the demo; live odds are not configured.',fields(t('first','Prize 1','Free coffee'),t('second','Prize 2','Free pastry'),t('third','Prize 3','Free upgrade'))]],
+   tiles:[['Qualifying visits','A full card unlocks one sample reveal.',fields(n('target','Stamps to unlock','6',4,12))],['Prize examples','Rotate through these in the demo; live odds are not configured.',fields(t('first','Prize 1','Free coffee'),t('second','Prize 2','Free pastry'),t('third','Prize 3','Free upgrade'))]],
    actions:[['stamp','Record qualifying visit'],['reveal','Reveal a sample prize']],stat:'Qualification',help:'This prototype cycles through configured sample prizes. It is not random and awards nothing.'}
  };
  const own=(o,k)=>Object.hasOwn(o,k);

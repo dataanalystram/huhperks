@@ -41,9 +41,63 @@ function programmeTiles(k,c){
  if(k==='levels')return [c.secondName+' · '+c.second+' visits',c.thirdName+' · '+c.third+' visits'];
  return [c.target+' stamps',c.first+' / '+c.second+' / '+c.third];
 }
+const wizardStepNames={
+ prepaid:['Set the top-up','Choose extra credit'],membership:['Choose a price','Set the included visits'],
+ pack:['Set the pack size','Choose its expiry'],coupon:['Choose a discount','Set redemption rules'],
+ points:['Choose how points are earned','Choose the reward'],levels:['Set the second level','Set the third level'],
+ wheel:['How many stamps unlock a spin?','What can customers win?']
+};
+function programmeSetupPage(kind,p){
+ const def=ProgramRules.catalog[kind],config=programmeStored(kind);
+ const panels=def.tiles.map(([label,help,fields],i)=>'<fieldset data-setup-panel="'+i+'" '+(i?'hidden':'')+'><legend tabindex="-1">'+esc(wizardStepNames[kind][i]||label)+'</legend><p>'+esc(help)+'</p><div>'+fields.map(f=>kind==='wheel'&&f.key==='target'?'<label>Stamps to unlock<select name="target" aria-label="Stamps to unlock">'+Array.from({length:9},(_,j)=>j+4).map(n=>'<option '+(String(n)===String(config.target)?'selected':'')+'>'+n+'</option>').join('')+'</select></label>':programmeField(f,config[f.key]).replace('data-programme-discount="'+f.key+'"','data-programme-discount="'+f.key+'"'+(kind==='coupon'&&(f.key==='percent'||f.key==='fixed')&&f.key!==config.discountType?' hidden':''))).join('')+'</div></fieldset>').join('');
+ const checked=ProgramRules.validate(kind,config).config;
+ const v=ProgramRules.view(kind,ProgramRules.empty(),checked);
+ const view=kind==='wheel'?['0 / '+checked.target,v[1]]:v;
+ return '<div class="programme-workspace" data-programme="'+kind+'" style="--programme-tone:'+def.color+'"><aside class="programme-preview studio-workspace"><div class="programme-preview-toolbar">'+deskLink('All card types','card/kinds',true)+'<div role="group" aria-label="Wallet preview" class="programme-platform">'+[['apple','Apple'],['google','Google']].map(([key,title])=>'<button type="button" data-setup-platform="'+key+'" aria-pressed="'+(programmePlatform===key)+'">'+title+'</button>').join('')+'</div></div><div class="programme-wallet" data-setup-preview>'+programmeWallet(kind,programmeArt(kind,p),view,checked,kind==='wheel'?{state:ProgramRules.empty()}:null)+'</div><p class="programme-preview-foot">Private practice · no pass is issued</p></aside><div class="programme-main"><form id="programme-setup" class="desk-panel" data-step="0" novalidate><span class="programme-kicker" data-setup-step>Step 1 of 3</span><h1>'+esc(def.name)+'</h1>'+panels+'<fieldset data-setup-panel="2" hidden><legend tabindex="-1">Review your card</legend><p data-setup-review></p><p>Saving opens your practice dashboard. No live card, payment, campaign or member changes.</p></fieldset><p role="status" class="programme-feedback" id="programme-setup-feedback"></p><div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-setup-back hidden>Back</button><button type="submit" class="desk-btn" data-setup-next>Next</button></div></form></div></div>';
+}
+function programmeSetupPaint(f){
+ const kind=f.closest('[data-programme]').dataset.programme, step=Number(f.dataset.step), checked=ProgramRules.validate(kind,Object.fromEntries(new FormData(f)));
+ const c=checked.config||ProgramRules.validate(kind,programmeStored(kind)).config;
+ if(kind==='coupon')for(const el of f.querySelectorAll('[data-programme-discount]'))el.hidden=el.dataset.programmeDiscount!==f.elements.discountType.value;
+ const preview=f.closest('[data-programme]').querySelector('[data-setup-preview]');
+ const v=ProgramRules.view(kind,ProgramRules.empty(),c);
+ const wheel=step===1&&kind==='wheel';
+ // Only fictional prize labels enter this preview; escape each editable value.
+ preview.innerHTML=wheel?'<div class="programme-wheel-wrap"><div class="programme-wheel-dial" aria-hidden="true"><div class="programme-wheel">✦</div></div><div><h2>Prize wheel</h2><ul>'+['first','second','third'].map(k=>'<li>'+esc(f.elements[k].value||c[k])+'</li>').join('')+'</ul><p>Visual preview only · no prize or live odds.</p></div></div>':programmeWallet(kind,programmeArt(kind),kind==='wheel'?['0 / '+c.target,v[1]]:v,c,kind==='wheel'?{state:ProgramRules.empty()}:null);
+ f.querySelector('[data-setup-review]').textContent=programmeTiles(kind,c).join(' · ');
+ for(const p of f.querySelectorAll('[data-setup-panel]'))p.hidden=Number(p.dataset.setupPanel)!==step;
+ f.querySelector('[data-setup-step]').textContent='Step '+(step+1)+' of 3';
+ f.querySelector('[data-setup-back]').hidden=step===0;
+ f.querySelector('[data-setup-next]').textContent=step===2?'Keep this practice card':'Next';
+ return checked;
+}
+document.addEventListener('input',e=>{if(e.target.form?.id==='programme-setup')programmeSetupPaint(e.target.form);});
+document.addEventListener('change',e=>{if(e.target.form?.id==='programme-setup')programmeSetupPaint(e.target.form);});
+document.addEventListener('click',e=>{
+ const b=e.target.closest?.('[data-setup-back],[data-setup-platform]');
+ if(!b)return;
+ const f=b.closest('[data-programme]')?.querySelector('#programme-setup');if(!f)return;
+ if(b.dataset.setupPlatform){programmePlatform=b.dataset.setupPlatform;for(const x of b.parentElement.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b));}
+ else {f.dataset.step=String(Math.max(0,Number(f.dataset.step)-1));f.querySelector('#programme-setup-feedback').textContent='';}
+ programmeSetupPaint(f);
+});
+document.addEventListener('submit',e=>{
+ const f=e.target;if(f.id!=='programme-setup')return;e.preventDefault();
+ const checked=programmeSetupPaint(f), step=Number(f.dataset.step), feedback=f.querySelector('#programme-setup-feedback');
+ if(checked.error){
+  const field=f.elements[checked.field],panel=field?.closest('[data-setup-panel]');
+  if(!panel||Number(panel.dataset.setupPanel)<=step){feedback.textContent=checked.error; if(panel){f.dataset.step=panel.dataset.setupPanel;programmeSetupPaint(f);field.focus();}return;}
+ }
+ feedback.textContent='';
+ if(step<2){f.dataset.step=String(step+1);programmeSetupPaint(f);f.querySelector('[data-setup-panel="'+(step+1)+'"] legend').focus({preventScroll:true});return;}
+ const kind=f.closest('[data-programme]').dataset.programme;
+ try{localStorage.setItem(programmeDraftKey(kind),JSON.stringify(checked.raw));programmeSessions.delete(kind);location.hash='#dashboard/program/'+kind;}
+ catch{feedback.textContent='This browser could not save the draft.';}
+});
 function programmePage(_d,p){
  const kind=programmeKey();
  if(!kind)return deskHeading('Card studio','Choose a card','Pick a card format to open its own settings.',deskLink('Back to card types','card/kinds',true));
+ if(location.hash.split('/')[3]==='setup')return programmeSetupPage(kind,p);
  const def=ProgramRules.catalog[kind],value=programmeStored(kind),money=def.actions.some(x=>x[2]==='money'),days=def.actions.some(x=>x[2]==='days');
  const settings=def.tiles.map(([name,help,fields],i)=>'<fieldset data-programme-panel="'+i+'" hidden><legend tabindex="-1">'+esc(name)+'</legend><p>'+esc(help)+'</p><div>'+fields.map(f=>programmeField(f,value[f.key])).join('')+'</div><button type="button" class="desk-btn desk-btn-alt" data-programme-open="home">Done</button></fieldset>').join('');
  const tiles=def.tiles.map(([name,help],i)=>'<button type="button" data-programme-open="'+i+'"><span>'+esc(name)+'</span><strong data-programme-summary="'+i+'"></strong><small>'+esc(help)+'</small></button>').join('');

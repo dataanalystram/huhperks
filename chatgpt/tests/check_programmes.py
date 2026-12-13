@@ -22,10 +22,41 @@ with ns["sync_playwright"]() as pw:
           (7,"coupon","Coupon","Discount type","fixed"),
           (2,"points","Points","Points per €1","11"),
           (3,"levels","Levels","Visits to level 2","2"),
-          (1,"wheel","Spin to win","Stamps to unlock","2"),
+          (1,"wheel","Spin to win","Stamps to unlock","4"),
         ]:
+            print(f"{width}px: {k}",flush=True)
             page.locator(f'[data-studio-kind-dot="{i}"]').click()
             page.get_by_role("link",name=f"Set up {title} demo").click()
+            setup=page.locator("#programme-setup")
+            expect(setup.locator("[data-setup-panel]:visible")).to_have_count(1)
+            expect(setup.locator("[data-setup-step]")).to_have_text("Step 1 of 3")
+            if k=="wheel":
+                wheel_choices=setup.get_by_label("Stamps to unlock")
+                expect(wheel_choices.locator("option")).to_have_count(9)
+                wheel_choices.select_option("12")
+                expect(page.locator(".programme-pips span")).to_have_count(12)
+                wheel_choices.select_option("4")
+            setup.get_by_role("button",name="Next").click()
+            expect(setup.locator("[data-setup-step]")).to_have_text("Step 2 of 3")
+            if k=="wheel":
+                expect(page.get_by_role("heading",name="Prize wheel")).to_be_visible()
+                setup.get_by_label("Prize 1").fill("Free mini coffee")
+                expect(page.locator("[data-setup-preview]")).to_contain_text("Free mini coffee")
+                setup.get_by_label("Prize 1").fill("Free coffee")
+            setup.get_by_role("button",name="Back",exact=True).click()
+            expect(setup.locator("[data-setup-step]")).to_have_text("Step 1 of 3")
+            if k=="wheel":expect(setup.get_by_label("Stamps to unlock")).to_have_value("4")
+            setup.get_by_role("button",name="Next").click()
+            setup.get_by_role("button",name="Next").click()
+            expect(setup.get_by_text("Review your card")).to_be_visible()
+            btn=setup.get_by_role("button",name="Keep this practice card")
+            if width==390:
+                btn.evaluate("(el)=>el.scrollIntoView({block:'center',behavior:'instant'})")
+                pos=btn.bounding_box()
+                page.touchscreen.tap(pos['x']+pos['width']/2,pos['y']+pos['height']/2)
+            else:
+                btn.click()
+            expect(setup).to_have_count(0)
             wrap=page.locator(f'[data-programme="{k}"]')
             f=wrap.locator("#programme-form")
             expect(wrap).to_be_visible()
@@ -116,7 +147,7 @@ with ns["sync_playwright"]() as pw:
                 f.get_by_role("button",name="Discard edits",exact=True).click()
             elif k=="wheel":
                 act("reveal","not full",False)
-                act("stamp","1 of 2");act("stamp","Ready to reveal")
+                act("stamp","1 of 4");act("stamp","2 of 4");act("stamp","3 of 4");act("stamp","Ready to reveal")
                 act("stamp","already unlocked",False)
                 act("reveal","Free coffee");act("reveal","not full",False)
             assert page.evaluate("!localStorage.getItem('huhperks-merchant-v1')")

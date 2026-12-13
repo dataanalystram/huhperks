@@ -99,11 +99,11 @@ function hpShopCustomPoster(p,shop){
  return hpShopForm('posters',hpShopOption('format','Format',[['a4','A4'],['a5','A5'],['tent','Table tent']],shop.posterFormat||'a4')+
  hpShopOption('theme','Poster style',[['brand','Your card'],['paper','Paper'],['bold','Bold']],shop.posterTheme||'brand')+
  hpShopInput('headline','Headline',draftHeadline,'maxlength="80" required')+hpShopInput('subline','Line under it',draftSubline,'maxlength="140" required'),'Save poster settings')+
- '<div class="hp-shop-poster-preview" data-shop-poster-format="'+esc(shop.posterFormat||'a4')+'" data-shop-poster-tone="'+esc(shop.posterTheme||'brand')+'"><span>HUHPERKS · PRIVATE PRACTICE</span><strong id="hp-shop-poster-title">'+esc(draftHeadline)+'</strong><img width="130" height="130" src="assets/join-preview-qr.svg" alt="Private practice join code"><p id="hp-shop-poster-line">'+esc(draftSubline)+'</p></div>'+
+ '<div class="hp-shop-poster-preview" data-shop-poster-format="'+esc(shop.posterFormat||'a4')+'" data-shop-poster-tone="'+esc(shop.posterTheme||'brand')+'"><span>HUHPERKS · PRIVATE PRACTICE</span><strong id="hp-shop-poster-title">'+esc(draftHeadline)+'</strong>'+(typeof hpPracticeQrImage==='function'?hpPracticeQrImage('join','Private practice join code','class="hp-shop-export-qr"'):'<img width="130" height="130" src="assets/join-preview-qr.svg" alt="Private practice join code">')+'<p id="hp-shop-poster-line">'+esc(draftSubline)+'</p></div>'+
  '<div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-hp-shop-print>Print or save as PDF</button><button type="button" class="desk-btn desk-btn-alt" data-hp-shop-copy>Copy practice story link</button></div><p id="hp-shop-poster-status" role="status"></p><p class="desk-quiet">The code opens a private practice page. Do not put it up for customers.</p>';
 }
 function hpShopMark(p){
- const glyph=p?.t?deskShopGlyph(p):'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M17 9h1a2.5 2.5 0 0 1 0 5h-1 M7 5V2m4 3V2m4 3V2"/></svg>';
+ const glyph=p?.t?(typeof hpMerchantBranding==='function'?hpMerchantBranding(p):deskShopGlyph(p)):'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M17 9h1a2.5 2.5 0 0 1 0 5h-1 M7 5V2m4 3V2m4 3V2"/></svg>';
  return '<span class="hp-shop-brand-mark" aria-hidden="true"><span>'+glyph+'</span></span>';
 }
 function hpShopTileIcon(kind){
@@ -122,7 +122,7 @@ function huhShopRender(d,p,tabPart=''){
   const primary=[
    ['details','Shop details','ink', '<div class="hp-identity"><strong>'+esc(p.name)+'</strong><span>'+[shop.address||p.location,shop.hours].filter(Boolean).map(esc).join(' · ')+'</span></div>'+mark],
    ['reviews','Reviews','lime','<span class="hp-shop-big">—<small>No live reviews</small></span>'],
-   ['posters','Posters and stories','ink','<img class="hp-shop-poster-qr" width="216" height="216" src="assets/join-preview-qr.svg" alt="Private practice join code">'],
+   ['posters','Posters and stories','ink',(typeof hpPracticeQrImage==='function'?hpPracticeQrImage('join','Private practice join code','class="hp-shop-poster-qr"'):'<img class="hp-shop-poster-qr" width="216" height="216" src="assets/join-preview-qr.svg" alt="Private practice join code">')],
    ['tablet','Counter tablet','sage',hpShopTileIcon('tablet')+'<span class="hp-shop-feature"><b aria-hidden="true">Counter tablet</b><small>'+esc(shop.tabletName||'Set up a second screen')+'</small></span>'],
    ['referrals','Bring a friend','paper',hpShopTileIcon('referrals')+'<span class="hp-shop-feature"><b aria-hidden="true">Bring a friend</b><small>'+((shop.referralsOn??!!conf.bonus)&&conf.bonus?'On. Both earn a stamp after a first purchase.':'Off. No referral bonus.')+'</small></span>'],
    ['team','Team','ink','<span class="hp-shop-avatars" aria-label="'+people.length+' roster members">'+people.slice(0,4).map(badge).join('')+(people.length>4?'<i>+'+(people.length-4)+'</i>':'')+'</span>'],
@@ -172,7 +172,8 @@ function huhShopRender(d,p,tabPart=''){
   referrals:['Bring a friend','Decide whether a verified first purchase earns a referral bonus.',hpShopForm('referrals',
    hpShopToggle('enabled','Bring a friend',shop.referralsOn??!!conf.bonus)+hpShopOption('bonus','Referral bonus',[[0,'Off'],[1,'One stamp each']],conf.bonus||0)+
    hpShopInput('limit','Maximum referrals rewarded per member',shop.referralLimit??5,'type="number" min="1" max="30" required')+
-   '<p class="desk-quiet">This is a practice preference. No invitations are sent, links published or stamps awarded.</p>')],
+   '<p class="desk-quiet">Saving applies to the private workspace. No real invitations are sent or stamps awarded.</p>')+
+   (typeof huhReferralRender==='function'?huhReferralRender(shop.referralsOn??!!conf.bonus,conf.bonus||0,shop.referralLimit??5):'')],
   team:['Team','Set up names and roles in the private workspace. No sign-in or invitation is created.',
    '<ul class="hp-shop-list" aria-label="Practice staff">'+(team.map(x=>hpShopRow(x,'team')).join('')||'<li>No practice staff yet.</li>')+'</ul>'+
    hpShopForm('team',hpShopInput('name','Practice team member',undefined,'required maxlength="45"')+
@@ -248,7 +249,7 @@ document.addEventListener('submit',e=>{
  if(region)c.region=region;if(reviewAfter)c.reviewAfter=reviewAfter;if(bonus!==undefined)c.bonus=bonus;
  if(shopName){state.shop=shopName;state.location=place;save();}
  hpShopPersist(d,{...shop,...opts});
- if(['details','team','locations','posters'].includes(k))hpShopRedraw('Saved in this browser.',k);
+ if(['details','team','locations','posters','referrals'].includes(k))hpShopRedraw('Saved in this browser.',k);
  else hpShopStatus(form,'Saved in this browser.');
 });
 async function hpShopStory(button){
@@ -258,7 +259,7 @@ async function hpShopStory(button){
  try{
   const c=document.createElement('canvas');c.width=1080;c.height=1920;
   const x=c.getContext('2d');if(!x)throw Error('Canvas unavailable');
-  const img=new Image();img.src='assets/join-preview-qr.svg';await img.decode();
+  const img=new Image();img.src=typeof hpPracticeQrSource==='function'?hpPracticeQrSource('join'):'assets/join-preview-qr.svg';await img.decode();
   x.fillStyle='#252136';x.fillRect(0,0,1080,1920);
   x.strokeStyle='#c9baf560';x.lineWidth=2;
   for(let i=0;i<13;i++){x.beginPath();x.ellipse(850,510-i*18,380+i*35,170+i*15,-.63,0,Math.PI*2);x.stroke();}

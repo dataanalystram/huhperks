@@ -42,9 +42,11 @@ assert.equal(R.cents('0.01'),1);assert.equal(R.cents('2.34'),234);assert.equal(R
 }
 {
  const defaults=R.defaults('wheel');assert.ok(R.validate('wheel',{...defaults,second:defaults.first}).error);
- const w=start('wheel',{target:'2'});
- w.apply('reveal',{},false);w.apply('stamp');w.apply('stamp');w.apply('stamp',{},false);
+ assert.ok(R.validate('wheel',{...defaults,target:'3'}).error);
+ assert.ok(R.validate('wheel',{...defaults,target:'13'}).error);
+ const w=start('wheel',{target:'4'});
+ w.apply('reveal',{},false);for(let i=0;i<4;i++)w.apply('stamp');w.apply('stamp',{},false);
  assert.equal(w.apply('reveal').last,defaults.first);w.apply('reveal',{},false);
- w.apply('stamp');w.apply('stamp');assert.equal(w.apply('reveal').last,defaults.second);
+ for(let i=0;i<4;i++)w.apply('stamp');assert.equal(w.apply('reveal').last,defaults.second);
 }
 console.log('PASS: all seven programme rule sets, successful and blocked actions, money and threshold boundaries');

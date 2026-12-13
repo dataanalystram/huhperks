@@ -17,7 +17,7 @@ let studioKindIndex=0, studioKindPointer=null, studioKindIgnoreUntil=0;
 function studioKindArt(p,i){
  const [id,title,_description,kicker,value]=studioKindTypes[i];
  const n=Math.min(3,p.count-1);
- const badge='<span class="kind-pass-logo">'+(p.branding?'<img src="'+esc(p.branding)+'" alt="">':studioGlyph(stampSymbols[p.t.id]||stampSymbols.custom))+'</span>';
+ const badge='<span class="kind-pass-logo">'+(p.branding?'<img src="'+esc(p.branding)+'" alt="">':hpMerchantBranding(p))+'</span>';
  const stamp=id==='stamps'?renderStampArt({...p.t,mark:p.mark==='custom'?undefined:p.mark},p.color,p.look,n,p.count,false,undefined,p.design,p.name,p.branding):'';
  const shape={
   wheel:'<div class="kind-wheel" aria-hidden="true"></div>',
@@ -61,7 +61,7 @@ function studioKindPaint(f,p){
  stage.querySelector('[data-studio-keep-stamps]').textContent=key==='stamps'?'Keep stamp card':'Keep using stamps';
  const open=stage.querySelector('#studio-kind-configure');
  open.hidden=key==='stamps';
- if(key!=='stamps'){open.href='#dashboard/program/'+key;open.textContent='Set up '+title+' demo';}
+ if(key!=='stamps'){open.href='#dashboard/program/'+key+'/setup';open.textContent='Set up '+title+' demo';}
  for(const b of stage.querySelectorAll('[data-studio-kind-dot]'))b.setAttribute('aria-pressed',String(+b.dataset.studioKindDot===studioKindIndex));
 }
 function studioChooseKind(f,index,focusCard=false){

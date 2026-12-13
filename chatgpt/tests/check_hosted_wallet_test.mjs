@@ -69,3 +69,21 @@ const noRead=async(url,opt)=>{
 assert.deepEqual(await (await walletTest(req({action:'open'}),env,{now,fetcher:noRead,signer})).json(),{status:'link_signed_unverified',url:'https://pay.google.com/gp/v/save/a.b.c'});
 assert.equal((await walletTest(req({action:'inspect'}),env,{now,fetcher:noRead,signer})).status,502);
 assert.equal(patchCount,1);
+const memberEnv={...env,HP_WALLET_TEST_CLASS_ID:'999999.form_and_fringe_demo'};
+const beforeMember={...pass,classId:memberEnv.HP_WALLET_TEST_CLASS_ID,accountId:'fictional-id',textModulesData:[{id:'unchanged',header:'Keep this',body:'Existing detail'}]};
+let memberObject=structuredClone(beforeMember);
+let profileWrites=0;
+const memberFetch=async(url,opt)=>{
+ if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'disposable'});
+ if(opt.method==='PATCH'){
+  const body=JSON.parse(opt.body);assert.deepEqual(Object.keys(body),['accountName','textModulesData']);profileWrites++;
+  memberObject={...memberObject,...body};
+ }
+ return Response.json(memberObject);
+};
+const memberRun=()=>walletTest(req({action:'name_test_ram'}),memberEnv,{now,fetcher:memberFetch,signer});
+assert.deepEqual(await (await memberRun()).json(),{status:'member_named',balance:2,memberName:'Ram'});
+assert.equal(memberObject.textModulesData.at(-1).id,'unchanged');
+assert.deepEqual(memberObject.barcode,beforeMember.barcode);
+assert.equal((await (await memberRun()).json()).status,'already_current');assert.equal(profileWrites,1);
+console.log('PASS: test-member name update is pinned, preserves barcode/artwork/balance, and is idempotent.');

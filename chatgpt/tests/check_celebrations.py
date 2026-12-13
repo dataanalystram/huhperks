@@ -79,7 +79,7 @@ with ns["sync_playwright"]() as pw:
         expect(page.locator("#reward-length")).to_have_text("14/200")
         page.locator('[data-reward-bonus="1"]').click()
         page.get_by_role("button",name="Play the moment").click()
-        expect(page.locator("#full-effect h2")).to_have_text("Maya, nice work!")
+        expect(page.locator("#full-effect h2")).to_have_text("Ram, nice work!")
         expect(page.locator("#full-effect")).to_contain_text("Claim Free regular coffee")
         mask=page.locator(".reward-phone-moment .full-moment-effects i").first
         assert mask.is_visible() == (motion!="reduce")
@@ -106,13 +106,15 @@ with ns["sync_playwright"]() as pw:
             page.locator('[data-rehearse=stamp]').click()
             expect(page.locator('.rehearsal-view .full-moment')).to_have_count(int(stamp==5))
         expect(page.locator('.rehearsal-view .full-moment')).to_have_attribute("data-celebration","arcade")
-        expect(page.locator('.rehearsal-view .full-moment')).to_contain_text("Maya, nice work!")
+        expect(page.locator('.rehearsal-view .full-moment')).to_contain_text("Ram, nice work!")
+        expect(page.locator('.rehearsal-view .full-moment')).to_have_attribute("data-playing",str(motion!="reduce").lower())
         page.locator('[data-rehearse=redeem]').click()
         expect(page.locator('.rehearsal-view .full-moment')).to_have_count(0)
         expect(page.locator('[data-rehearse=redeem]')).to_have_count(0)
         assert page.evaluate("!localStorage.getItem('huhperks-merchant-v1')")
         ns["go"](page,"counter")
-        page.locator('[data-desk-action=join]').click()
+        page.goto(ns['ORIGIN']+'/#dashboard/counter/scan/HP-TEST-RAM')
+        expect(page.locator('.counter-controls h3')).to_have_text('0 / 6 stamps')
         for _ in range(6):
             page.locator('[data-desk-action=checkout]').click()
             page.locator('[data-desk-action=stamp]').click()
@@ -121,7 +123,7 @@ with ns["sync_playwright"]() as pw:
         page.locator('[data-desk-action=cycle]').click()
         expect(page.locator(".counter-controls h3")).to_have_text("1 / 6 stamps")
         data=page.evaluate("JSON.parse(localStorage.getItem('huhperks-merchant-v1'))")
-        assert data["members"]["maya"]["visits"]==6
+        assert data["members"][data["id"]]["visits"]==6
         assert sum(x["type"]=="redeem" for x in data["events"])==1
         assert not errors,errors
         print(f"{width}px: five effects plus extras, copy, sample swipe, save/reload, real practice redemption and one bonus stamp",flush=True)
