@@ -317,6 +317,82 @@ document.addEventListener('submit',e=>{
  try{localStorage.setItem(programmeDraftKey(kind),JSON.stringify(checked.raw));programmeSessions.delete(kind);location.hash='#dashboard/program/'+kind;}
  catch{feedback.textContent='This browser could not save the draft.';}
 });
+const programmeCheckoutCopy={
+ points:['Points at checkout','See what one paid visit or purchase earns, then try spending the points.'],
+ wheel:['Spin at checkout','Fill the card, then reveal one practice prize.'],
+ challenge:['Challenge check-in','Check in, move the sample clock, and test the reward.'],
+ prepaid:['Prepaid at checkout','Load practice credit and see what a purchase deducts.'],
+ membership:['Membership at checkout','Start a sample cycle, use visits, and test a renewal.'],
+ pack:['Visit pack at checkout','Issue the pack and see how a visit or expiry affects it.'],
+ coupon:['Coupon at checkout','Issue an offer and test the order total and redemption rules.'],
+ levels:['Levels at checkout','Record visits and see when the next perk unlocks.']
+};
+function programmeCheckoutBench(kind,state,c,view,tier){
+ const {money}=ProgramRules;
+ if(kind==='points'){
+  const reward=c.tiers[tier]||c.tiers[0],left=Math.max(0,reward.cost-state.points);
+  return ['Points balance',view[0],reward.name,left?left.toLocaleString('en-IE')+' points to go':'Ready to redeem',state.points/reward.cost,left?'earn':'redeem'];
+ }
+ if(kind==='levels'){
+  const next=state.visits<c.second?[c.second,c.secondName]:state.visits<c.third?[c.third,c.thirdName]:null;
+  return ['Current level',view[0],next?'Next: '+next[1]:'Top level reached',next?(next[0]-state.visits)+' visits to go':view[1],next?state.visits/next[0]:1,'visit'];
+ }
+ if(kind==='prepaid')return ['Available balance',view[0],'Paid credit '+money(state.paid),'Bonus credit '+money(state.bonus),null,state.paid+state.bonus>0?'spend':'topup'];
+ if(kind==='membership')return ['Visits available',view[0],c.period==='week'?'Weekly membership':'Monthly membership',state.issued?state.carry+' carried from last cycle':money(c.price)+' per '+c.period,null,state.issued?(state.current+state.carry?'visit':'renew'):'activate'];
+ if(kind==='pack'){
+  const remaining=state.issued?c.days-(state.day-state.issueDay):c.days;
+  return ['Visits remaining',view[0],state.issued?'Sample day '+state.day:c.visits+' visits for '+money(c.price),remaining>0?'Expires in '+remaining+' days':'Validity ended',null,!state.issued||remaining<=0||!state.visits?'buy':'visit'];
+ }
+ if(kind==='coupon'){
+  const offer=c.discountType==='fixed'?money(c.fixed):String(c.percent)+'%';
+  return ['Coupon status',view[0],offer+' off','Minimum order '+money(c.minimum),null,!state.issued?'issue':state.redeemed||view[0]==='Expired'?'time':'redeem'];
+ }
+ if(kind==='challenge')return ['Challenge progress',view[0],view[1],state.redeemed?'Practice reward used':state.broken?'Next check-in starts a new streak':'Day '+(state.day+1)+' · '+ProgramRules.daysOfWeek[state.day%7],(state.progress||0)/c.length,state.ready&&!state.redeemed?'claim':state.pendingDay===state.day?'settle':!state.ready&&!c.closed[state.day%7]&&state.countedDay!==state.day?'scan':state.ready?'':'time'];
+ return ['Stamps to spin',view[0],state.visits>=c.target?'Ready to reveal':'Wheel progress',state.last?'Last prize: '+state.last:'One reveal per full card',state.visits/c.target,state.visits>=c.target?'reveal':'stamp'];
+}
+function programmeCheckoutResult(wrap,line,label,error=false){
+ const result=wrap.querySelector('#programme-result'),stamp=wrap.querySelector('[data-checkout-receipt-label]');
+ if(result.textContent!==line)result.textContent=line;
+ result.dataset.error=String(error);
+ if(stamp.textContent!==label)stamp.textContent=label;
+}
+function programmeCheckoutPaint(wrap,kind,config,state,view,run,notice){
+ const q=s=>wrap.querySelector(s), tier=Number(q('#programme-tier')?.value||0);
+ const [label,value,title,description,progress,next]=programmeCheckoutBench(kind,state,config,view,tier);
+ for(const [key,text] of Object.entries({label,value,title,description})){
+  const el=q('[data-checkout-'+key+']');if(el.textContent!==text)el.textContent=text;
+ }
+ const bar=q('progress[data-checkout-progress]');bar.hidden=progress===null;
+ if(progress!==null)bar.value=Math.min(1,Math.max(0,progress));
+ for(const b of wrap.querySelectorAll('[data-programme-action]'))b.classList.toggle('is-checkout-next',b.dataset.programmeAction===next);
+ const line=notice||run?.last||'Try one action to see what changes.';
+ const badge=notice?'Settings changed':run?.error?'Not applied':run?.last?'Latest result':'Ready to try';
+ programmeCheckoutResult(wrap,line,badge,!!notice||!!run?.error);
+ const entries=run?.history||[],groups=[];
+ for(const text of entries){
+  if(groups.at(-1)?.text===text)groups.at(-1).count++;else groups.push({text,count:1});
+ }
+ const history=q('#programme-history'),details=q('[data-checkout-history]');
+ if(!entries.length)details.open=false;
+ details.hidden=!entries.length;
+ q('[data-checkout-history-count]').textContent=entries.length+(run?.actionCount>entries.length?' recent':'')+(entries.length===1?' action':' actions');
+ const size=5,max=Math.max(0,Math.ceil(groups.length/size)-1),page=Math.min(max,run?.historyPage||0);
+ if(run)run.historyPage=page;
+ const slice=groups.slice(page*size,(page+1)*size);
+ const sig=JSON.stringify(slice);
+ if(history.dataset.rows!==sig){
+  history.dataset.rows=sig;
+  history.replaceChildren(...slice.map(({text,count})=>{
+   const li=document.createElement('li'),label=document.createElement('span');label.textContent=text;li.append(label);
+   if(count>1){const badge=document.createElement('b');badge.textContent='×'+count;badge.setAttribute('aria-label',count+' times');li.append(badge);}
+   return li;
+  }));
+ }
+ q('[data-checkout-history-nav]').hidden=max===0;
+ q('[data-checkout-history-page]').textContent='Page '+(page+1)+' of '+(max+1);
+ q('[data-programme-history-step="-1"]').disabled=page===0;
+ q('[data-programme-history-step="1"]').disabled=page===max;
+}
 function programmePage(_d,p){
  const kind=programmeKey();
  if(!kind)return deskHeading('Card studio','Choose a card','Pick a card format to open its own settings.',deskLink('Back to card types','card/kinds',true));
@@ -327,7 +403,7 @@ function programmePage(_d,p){
  const arrow='<span class="studio-tile-arrow" aria-hidden="true">›</span>';
  const tiles=def.tiles.map(([name,help],i)=>'<button type="button" class="studio-bento-tile" data-studio-tile="'+(i===0?'primary':i===1?'reward':'detail')+'" data-programme-open="'+i+'"><span class="studio-tile-label">'+esc(name)+'</span><strong data-programme-summary="'+i+'"></strong><small>'+esc(help)+'</small>'+arrow+'</button>').join('');
  const acts=def.actions.map(([key,label])=>'<button type="button" class="desk-btn desk-btn-alt" data-programme-action="'+key+'">'+esc(label)+'</button>').join('');
- const fit=programmeFit[kind], art=programmeArt(kind,p);
+ const fit=programmeFit[kind], art=programmeArt(kind,p), [checkoutTitle,checkoutHelp]=programmeCheckoutCopy[kind];
  const appearance=[
   ['Colours','Which colours?',studioColourFields({design:art.design,color:art.swatch})],
   ['Background','What’s behind your card?',null],
@@ -348,9 +424,10 @@ function programmePage(_d,p){
  '<aside class="programme-preview desk-panel desk-mobile-studio studio-shared-preview">'+studioPreviewHeader('data-programme-platform','Wallet preview')+'<div class="programme-wallet studio-frame" data-programme-wallet></div><p class="studio-note">Sample Wallet preview · no pass is issued</p><section class="hp-wallet-publish" aria-label="Publish your card"><button type="button" class="desk-btn" data-programme-publish>Publish changes <span aria-hidden="true">↗</span></button><span data-programme-published-marker>Review and publish to practice only</span></section></aside>'+
  '<div class="programme-main"><form id="programme-form" novalidate><div class="programme-main-head"><h1>Change your card</h1><p>Practice draft</p></div><h2 tabindex="-1" class="sr-only">Programme settings</h2><div id="programme-tiles" class="programme-bento studio-bento-grid"><a class="studio-bento-tile programme-kind-tile" data-studio-tile="kind" href="#dashboard/card/kinds"><span class="studio-tile-label">Kind of card</span><strong>'+esc(def.name)+'</strong><span class="studio-dash-seal" aria-hidden="true"></span>'+arrow+'</a>'+tiles+appearanceTiles+'<a class="studio-bento-tile programme-try-tile" data-studio-tile="try" href="#programme-checkout" data-programme-try><span class="studio-tile-label">Sample checkout</span><strong>'+(kind==='wheel'?'Try the wheel':'Try it at the counter')+'</strong>'+arrow+'</a></div><div class="programme-panel-nav studio-focus-nav" hidden><button type="button" id="programme-back" data-programme-open="home">‹ Back to your card</button><span data-programme-panel-counter></span></div>'+settings+appearancePanels+
  '<div class="desk-actions programme-bottom-actions"><button type="submit" class="desk-btn">Save demo settings</button><button type="button" class="desk-btn desk-btn-alt" data-programme-discard>Discard edits</button></div><button type="button" class="desk-btn desk-btn-alt programme-restore" data-programme-restore-publication hidden>Load published practice version</button><p id="programme-settings-feedback" class="programme-feedback" role="status"></p></form>'+
- '<details class="programme-details" id="programme-checkout"'+(jump?' open':'')+'><summary>Try sample checkout</summary><section class="programme-run" aria-label="Sample checkout"><div class="programme-run-head"><div><span class="programme-kicker">PRACTICE ONLY</span><h2>Sample checkout</h2></div><button type="button" class="desk-btn desk-btn-alt" data-programme-reset>Reset sample</button></div>'+
+ '<details class="programme-details" id="programme-checkout"'+(jump?' open':'')+'><summary>Try sample checkout</summary><section class="programme-run" aria-label="Sample checkout"><div class="programme-run-head"><div><span class="programme-kicker">PRACTICE CHECKOUT</span><h2>'+checkoutTitle+'</h2><p>'+checkoutHelp+'</p></div><button type="button" class="desk-btn desk-btn-alt" data-programme-reset>Reset sample</button></div>'+
+ '<div class="programme-checkout-balance"><div><span data-checkout-label></span><strong data-checkout-value></strong></div><div><span data-checkout-title></span><strong data-checkout-description></strong><progress data-checkout-progress max="1" value="0" aria-label="Progress toward the next milestone" hidden></progress></div></div>'+
  (kind==='wheel'?'<div class="programme-wheel-wrap"><div class="programme-wheel-dial hp-premium-wheel-frame" aria-hidden="true">'+hpPremiumWheelPointer()+'<div class="programme-wheel programme-wheel-weighted" data-checkout-wheel></div></div><div><b>Prize wheel</b><p>Rehearse the reveal with a sample customer. No real prize or live odds.</p><a href="#spin-rehearsal">Open customer rehearsal</a></div></div>':'')+
- '<div class="programme-action-inputs">'+(money?'<label id="programme-amount-field">Sample amount (€)<input id="programme-amount" inputmode="decimal" maxlength="12" value="'+(kind==='prepaid'?esc(value.topup):kind==='coupon'?'20':'12.50')+'"></label>':'')+(days?'<label>Days to advance<input id="programme-days" inputmode="numeric" maxlength="3" value="'+(kind==='challenge'?1:30)+'"></label>':'')+'</div>'+(kind==='prepaid'?'<div class="programme-presets"><button type="button" class="desk-btn desk-btn-alt" data-programme-preset="topup">Use minimum top-up</button><button type="button" class="desk-btn desk-btn-alt" data-programme-preset="sale">Use sample purchase</button></div>':'')+ (kind==='prepaid'?'<div class="programme-presets" aria-label="Preset top-ups">'+[1,2,3,4].map(i=>'<button type="button" class="desk-btn desk-btn-alt" data-programme-preset="preset'+i+'"></button>').join('')+'</div>':'')+(kind==='points'?'<label>Reward tier<select id="programme-tier" aria-label="Reward tier"></select></label>':'')+'<div class="programme-actions">'+acts+'</div><p id="programme-result" class="programme-feedback" role="status">No transactions yet.</p><ul id="programme-history" aria-label="Sample activity"></ul></section></details><details class="programme-details programme-fit"><summary>When to use it <span class="sr-only">WHEN TO USE IT</span></summary><div><strong>'+esc(fit[0])+'</strong><p>'+esc(fit[1])+'</p><p>'+esc(fit[2])+'</p></div></details></div></div>';
+ '<div class="programme-action-inputs">'+(money?'<label id="programme-amount-field">'+(kind==='coupon'?'Sample order total (€)':kind==='points'?'Sample spend (€)':'Sample amount (€)')+'<input id="programme-amount" inputmode="decimal" maxlength="12" value="'+(kind==='prepaid'?esc(value.topup):kind==='coupon'?'20':'12.50')+'"></label>':'')+(days?'<label>Days to advance<input id="programme-days" inputmode="numeric" maxlength="3" value="'+(kind==='challenge'?1:30)+'"></label>':'')+(kind==='points'?'<label>Reward tier<select id="programme-tier" aria-label="Reward tier"></select></label>':'')+'</div>'+(kind==='prepaid'?'<div class="programme-presets"><button type="button" class="desk-btn desk-btn-alt" data-programme-preset="topup">Use minimum top-up</button><button type="button" class="desk-btn desk-btn-alt" data-programme-preset="sale">Use sample purchase</button></div>':'')+ (kind==='prepaid'?'<div class="programme-presets" aria-label="Preset top-ups">'+[1,2,3,4].map(i=>'<button type="button" class="desk-btn desk-btn-alt" data-programme-preset="preset'+i+'"></button>').join('')+'</div>':'')+'<div class="programme-actions" role="group" aria-label="Practice actions">'+acts+'</div><div class="programme-checkout-receipt"><span data-checkout-receipt-label>Ready to try</span><p id="programme-result" role="status">Try one action to see what changes.</p></div><details class="programme-checkout-history" data-checkout-history hidden><summary><span>Sample activity</span><span data-checkout-history-count></span></summary><ul id="programme-history" aria-label="Sample activity"></ul><div data-checkout-history-nav hidden><button type="button" class="desk-btn desk-btn-alt" data-programme-history-step="-1">Newer</button><span data-checkout-history-page tabindex="-1"></span><button type="button" class="desk-btn desk-btn-alt" data-programme-history-step="1">Older</button></div></details><p class="programme-checkout-boundary">Practice only. No charges or Wallet updates.</p></section></details><details class="programme-details programme-fit"><summary>When to use it <span class="sr-only">WHEN TO USE IT</span></summary><div><strong>'+esc(fit[0])+'</strong><p>'+esc(fit[1])+'</p><p>'+esc(fit[2])+'</p></div></details></div></div>';
 }
 const programmePhotoStates=new WeakMap(),programmeLogoStates=new WeakMap();
 function programmeArt(kind,p=studioAppearance(deskProgram()),fields){
@@ -547,7 +624,8 @@ function programmePaint(f){
   if(wheel.dataset.prizes!==sig){wheel.dataset.prizes=sig;wheel.innerHTML=programmeSetupWheel((run?.config||config).prizes,false,true);}
  }
  const art=programmeArt(kind,undefined,f.elements);
- const walletView=kind==='challenge'&&!run?ProgramRules.view(kind,setupSampleState(kind,config),config):kind==='wheel'&&!run?[Math.min(config.target-1,3)+' / '+config.target,view[1]]:view;
+ const inCheckout=q('#programme-checkout').open;
+ const walletView=kind==='challenge'&&!run&&!inCheckout?ProgramRules.view(kind,setupSampleState(kind,config),config):kind==='wheel'&&!run&&!inCheckout?[Math.min(config.target-1,3)+' / '+config.target,view[1]]:view;
  const wallet=q('[data-programme-wallet]'),previous=wallet.querySelector('.wallet-google-viewport'),scrollTop=previous?.scrollTop||0,hadFocus=!!previous&&document.activeElement===previous;
  wallet.innerHTML=programmeWallet(kind,art,walletView,run&&kind==='challenge'?{...run.config,layout:config.layout}:run?.config||config,run,true);
  const nextViewport=wallet.querySelector('.wallet-google-viewport');
@@ -561,11 +639,9 @@ function programmePaint(f){
  });
  for(const b of wrap.querySelectorAll('[data-programme-platform]'))b.setAttribute('aria-pressed',String(b.dataset.programmePlatform===deskCardView));
  programmeTiles(kind,config).forEach((value,i)=>q('[data-programme-summary="'+i+'"]').textContent=value);
- const history=q('#programme-history');history.replaceChildren();
- for(const row of run?.history||[]){const li=document.createElement('li');li.textContent=row;history.append(li);}
  const note=run&&checked.config&&run.fingerprint!==JSON.stringify(checked.config)?'Settings changed. Reset the sample to try the new rules.':null;
- const result=q('#programme-result');result.textContent=note||run?.last||'No transactions yet.';
- result.dataset.error=String(!!note||!!run?.error);
+ const checkoutConfig=run?.config||config;
+ programmeCheckoutPaint(wrap,kind,checkoutConfig,run?.state||ProgramRules.start(kind,checkoutConfig),view,run,note);
  const amount=q('#programme-amount');
  if(amount&&kind==='prepaid'&&checked.config){
   for(const a of wrap.querySelectorAll('[data-programme-action=topup],[data-programme-action=spend]')){
@@ -635,7 +711,11 @@ document.addEventListener('input',e=>{
  f.querySelector('#programme-settings-feedback').textContent='Edits are not saved yet.';
  programmePaint(f);
 });
-document.addEventListener('change',e=>{const f=e.target.closest?.('#programme-form');if(f)programmePaint(f);});
+document.addEventListener('toggle',e=>{
+ if(e.target.id!=='programme-checkout')return;
+ const f=e.target.closest('[data-programme]')?.querySelector('#programme-form');if(f)programmePaint(f);
+},true);
+document.addEventListener('change',e=>{const f=e.target.closest?.('#programme-form')||(e.target.id==='programme-tier'?e.target.closest('[data-programme]')?.querySelector('#programme-form'):null);if(f)programmePaint(f);});
 document.addEventListener('submit',e=>{
  const f=e.target;if(f.id!=='programme-form')return;e.preventDefault();
  const kind=f.closest('[data-programme]').dataset.programme, checked=programmeValidate(f),msg=f.querySelector('#programme-settings-feedback');
@@ -648,17 +728,22 @@ document.addEventListener('submit',e=>{
  catch{msg.textContent='This browser could not save the draft.';msg.dataset.error='true';}
 });
 document.addEventListener('click',e=>{
- const b=e.target.closest?.('[data-programme-try],[data-programme-open],[data-programme-action],[data-programme-reset],[data-programme-discard],[data-programme-preset],[data-programme-platform]');
+ const b=e.target.closest?.('[data-programme-try],[data-programme-open],[data-programme-action],[data-programme-reset],[data-programme-discard],[data-programme-preset],[data-programme-platform],[data-programme-history-step]');
  if(!b)return;
  const wrap=b.closest('[data-programme]'),f=wrap?.querySelector('#programme-form');
  if(!f)return;
  const kind=wrap.dataset.programme;
- if(b.hasAttribute('data-programme-try')){e.preventDefault();const detail=wrap.querySelector('#programme-checkout');detail.open=true;detail.querySelector('summary').focus();return;}
+ if(b.hasAttribute('data-programme-try')){e.preventDefault();const detail=wrap.querySelector('#programme-checkout');detail.open=true;detail.scrollIntoView({block:'start',behavior:'instant'});detail.querySelector('summary').focus({preventScroll:true});return;}
+ if(b.dataset.programmeHistoryStep){
+  const run=programmeSessions.get(kind);if(!run)return;
+  run.historyPage=Math.max(0,(run.historyPage||0)+Number(b.dataset.programmeHistoryStep));programmePaint(f);
+  if(b.disabled)wrap.querySelector('[data-checkout-history-page]').focus({preventScroll:true});return;
+ }
  if(b.dataset.programmePlatform){deskCardView=b.dataset.programmePlatform;programmePaint(f);return;}
  if(b.dataset.programmeOpen!==undefined){programmeShow(f,b.dataset.programmeOpen);return;}
  if(b.dataset.programmePreset&&kind==='prepaid'){
   const checked=programmeValidate(f);
-  if(checked.error){const q=wrap.querySelector('#programme-result');q.textContent=checked.error;q.dataset.error='true';return;}
+  if(checked.error){programmeCheckoutResult(wrap,checked.error,'Check your settings',true);return;}
   wrap.querySelector('#programme-amount').value=checked.raw[b.dataset.programmePreset];return;
  }
  if(b.hasAttribute('data-programme-discard')){
@@ -667,18 +752,18 @@ document.addEventListener('click',e=>{
   const m=f.querySelector('#programme-settings-feedback');m.textContent='Unsaved edits discarded.';m.dataset.error='false';programmePaint(f);return;
  }
  if(b.hasAttribute('data-programme-reset')){programmeSessions.delete(kind);const wheel=wrap.querySelector('.programme-wheel');if(wheel)wheel.style.removeProperty('transform');programmePaint(f);return;}
- const checked=programmeValidate(f),result=wrap.querySelector('#programme-result');
- if(checked.error){result.textContent=checked.error+' Correct the settings before running the sample.';result.dataset.error='true';return;}
+ const checked=programmeValidate(f);
+ if(checked.error){programmeCheckoutResult(wrap,checked.error+' Correct the settings before running the sample.','Check your settings',true);return;}
  const config=checked.config,fingerprint=JSON.stringify(config);
  let run=programmeSessions.get(kind);
  if(run&&run.fingerprint!==fingerprint){programmePaint(f);return;}
- if(!run){run={config,fingerprint,state:ProgramRules.start(kind,config),history:[],last:'',error:false};programmeSessions.set(kind,run);}
+ if(!run){run={config,fingerprint,state:ProgramRules.start(kind,config),history:[],historyPage:0,actionCount:0,last:'',error:false};programmeSessions.set(kind,run);}
  const x=ProgramRules.apply(kind,run.state,b.dataset.programmeAction,config,{amount:wrap.querySelector('#programme-amount')?.value,days:wrap.querySelector('#programme-days')?.value,tier:wrap.querySelector('#programme-tier')?.value});
  run.state=x.state;run.last=x.message;run.error=!x.ok;
  if(x.ok&&kind==='wheel'&&b.dataset.programmeAction==='reveal'){
   const wheel=wrap.querySelector('.programme-wheel');
   if(wheel){const p=config.prizes[run.state.lastIndex],motion=matchMedia('(prefers-reduced-motion: reduce)').matches;wheel.style.transform='rotate('+((motion?0:run.state.reveals*1080)+(360-180*(p.start+p.end)))+'deg)';}
  }
- if(x.ok)run.history=[x.message,...run.history].slice(0,8);
+ if(x.ok){run.history=[x.message,...run.history].slice(0,20);run.historyPage=0;run.actionCount++;}
  programmePaint(f);
 });

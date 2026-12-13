@@ -20,3 +20,11 @@ CHROMIUM_PATH=/path/to/chromium python tests/check_pilot_pagination.py
 CHROMIUM_PATH=/path/to/chromium python tests/check_visit_rehearsal.py
 CHROMIUM_PATH=/path/to/chromium python tests/check_settings_ranges.py
 ```
+
+## Card-type checkout
+
+Open **Your card → Sample checkout** after choosing a non-Stamp card type. Each simulator shows its own balance or progress, the next action, and a single latest result. Expand **Sample activity** to see grouped repeats and page through up to 20 successful browser-local actions. A blocked action does not change the balance or add a history item. Stamps continue to use **Rehearse a visit** for the full guided workflow.
+
+```sh
+CHROMIUM_PATH=/path/to/chromium python tests/check_programme_checkout.py
+```
