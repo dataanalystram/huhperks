@@ -24,11 +24,12 @@ const palette=[['Cobalt','#234dff'],['Lime','#d5ff39'],['Coral','#ff776c'],['Cya
 const $=s=>document.querySelector(s), root=$('#main'), key='huhperks-demo-v1';
 const initial=()=>({step:0,version:2,tpl:null,goal:'',quiet:'Tuesday afternoon',qualify:'',weeks:4,count:4,reward:'',cost:'',shop:'',location:'',motion:true,trade:'',mark:'custom',color:'#234dff',progress:'progress',look:'arcade',tab:'wallet',done:false,visit:false,stamps:0,checkout:1,joined:false,scanOpened:false,redeemed:false});
 let state=initial(), logo='';
-try{const x=JSON.parse(localStorage.getItem(key)||'null');if(x&&typeof x==='object'){state={...state,...x};if(!state.trade)state.trade='';if(!stampSafe(state.mark))state.mark='custom';if(x.days===undefined)state.days=(Number(state.weeks)||4)*7;if(x.version!==2&&Number(x.step)>=6)state.step=Number(x.step)+1;state.version=2;if(x.stamps===undefined&&x.visit)state.stamps=1;if(x.joined===undefined&&x.visit)state.joined=true;state.step=Math.max(0,Math.min(8,Number(state.step)||0));if(state.tpl!==null&&!templates.some(t=>t.id===state.tpl))state=initial();}}catch{}
+try{const x=JSON.parse(localStorage.getItem(key)||'null');if(x&&typeof x==='object'){state={...state,...x};logo=studioLogoSafe(x.brandingLogo)?x.brandingLogo:'';delete state.brandingLogo;if(!state.trade)state.trade='';if(!stampSafe(state.mark))state.mark='custom';if(x.days===undefined)state.days=(Number(state.weeks)||4)*7;if(x.version!==2&&Number(x.step)>=6)state.step=Number(x.step)+1;state.version=2;if(x.stamps===undefined&&x.visit)state.stamps=1;if(x.joined===undefined&&x.visit)state.joined=true;state.step=Math.max(0,Math.min(8,Number(state.step)||0));if(state.tpl!==null&&!templates.some(t=>t.id===state.tpl)){state=initial();logo='';}}}catch{}
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tpl=()=>templates.find(t=>t.id===state.tpl)||templates[0];
-function stampSafe(x){return ['custom','bolt','heart','retail','gift','cafe','barber','pet','beauty','bakery','fitness','florist','restaurant','auto'].includes(x);}
-function save(){try{localStorage.setItem(key,JSON.stringify(state));}catch{}}
+function stampSafe(x){return ['custom','bolt','heart','retail','gift','cafe','barber','pet','beauty','bakery','fitness','florist','restaurant','auto','tea','pizza','book','camera','bike','music','massage','icecream'].includes(x);}
+function studioLogoSafe(x){return typeof x==='string'&&x.length<=230000&&/^data:image\/(?:png|jpeg|webp);base64,[a-z\d+/]+={0,2}$/i.test(x);}
+function save(){try{localStorage.setItem(key,JSON.stringify({...state,brandingLogo:studioLogoSafe(logo)?logo:''}));return true;}catch{return false;}}
 function art(t){if(!t.art)return '<span class="tile-new '+(t.color==='#234dff'?'cobalt':'')+'" style="--tile-accent:'+t.color+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+stampSymbols[t.id]+'</svg></span><strong class="tile-name">'+esc(t.name)+'</strong>';return '<svg viewBox="'+t.art.join(' ')+'" width="'+t.art[2]+'" height="'+t.art[3]+'" aria-hidden="true"><image href="assets/templates.webp" width="1586" height="992"/></svg>';}
 function grid(which){return templates.filter(t=>which!=='home'||(homeFilter==='all'?t.id!=='custom':groups[t.id]===homeFilter)).map(t=>'<button type="button" class="tile" data-template="'+t.id+'" data-origin="'+which+'" aria-label="'+esc(t.name)+' template" aria-pressed="'+(which==='quiz'&&state.tpl===t.id)+'">'+art(t)+'<small>'+esc(t.hint)+'</small></button>').join('');}
 function selectTemplate(t){if(state.tpl===t.id)return;state.tpl=t.id;state.cardDesign=null;state.trade='';state.location='';state.mark='custom';state.qualify=t.join;state.weeks=t.weeks;state.days=t.weeks*7;state.count=t.count;state.reward=t.reward;state.color=t.color;state.cost='';state.shop='';state.done=false;resetVisit();logo='';save();}
@@ -53,9 +54,17 @@ const stampSymbols={
  custom:'<path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z"/>',
  bolt:'<path d="M13 2 4 14h7l-1 8 10-13h-7z"/>',
  heart:'<path d="M12 21 3.8 13A5 5 0 0 1 12 7a5 5 0 0 1 8.2 6Z"/>',
+ tea:'<path d="M5 8h13l-1.6 12H6.6L5 8Zm-1 0h15M6 4h11v4m-4 4 2-2m-5 5 2-2"/>',
+ pizza:'<path d="M3 5a18 18 0 0 1 18 0l-9 16L3 5Zm2 3a14 14 0 0 1 14 0"/><circle cx="10" cy="10" r="1"/><circle cx="14" cy="12" r="1"/>',
+ book:'<path d="M12 6C9 3 6 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 2Zm0 0v15"/>',
+ camera:'<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.1"/><path d="M8 6l1-2h6l1 2m2 3h.1"/>',
+ bike:'<circle cx="5.5" cy="16.5" r="3.8"/><circle cx="18.5" cy="16.5" r="3.8"/><path d="m5.5 16.5 4-7h5l4 7m-13 0h7l4-11h3M8 7h3"/>',
+ music:'<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.3"/><ellipse cx="18" cy="15" rx="3" ry="2.3"/>',
+ massage:'<path d="M12 19c-6 0-9-3-9-8 4 0 7 2 9 5 2-3 5-5 9-5 0 5-3 8-9 8Zm0-3c-3-2-4-7 0-11 4 4 3 9 0 11Z"/>',
+ icecream:'<path d="M7 12a5 5 0 1 1 10 0H7Zm0 0 5 9 5-9m-9 3 4 2 4-2"/>',
  gift:'<path d="M4 10h16v11H4zM3 6h18v5H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z"/>'
 };
-function renderStampArt(t,color,look,n,count,redeemed,backdrop,design,label,stampLogo,interactive=false){
+function renderStampArt(t,color,look,n,count,redeemed,backdrop,design,label,stampLogo,interactive=false,finishWithStamp=false){
  const d=cardDesignClean(design);
  const layered=backdrop!=='jade-crt'&&d.mode!=='legacy';
  const light=look==='clean'||look==='titanium', platinum=look==='titanium';
@@ -72,7 +81,7 @@ function renderStampArt(t,color,look,n,count,redeemed,backdrop,design,label,stam
    const stroke=on?brand:(last?brand:ink), opacity=on||last||photoBackdrop?1:.52;
    const shape='<circle cx="0" cy="0" r="'+radius+'" fill="'+(on?brand:bg)+'" fill-opacity="'+(on?1:photoBackdrop?.78:.38)+'" stroke="'+stroke+'" stroke-width="'+(on?2:1.75)+'" '+(on?'':'stroke-dasharray="4 4"')+' opacity="'+opacity+'"/>'+(on?'<circle cx="0" cy="0" r="'+(radius-5)+'" fill="none" stroke="'+fillInk+'" stroke-opacity=".46"/>':'');
    const custom=on&&!last&&d.badge!=='symbol'?(d.badge==='logo'&&stampLogo?'<image x="-12" y="-12" width="24" height="24" href="'+esc(stampLogo)+'"/>':'<text x="0" y="5" text-anchor="middle" fill="'+fillInk+'" font-size="13" font-weight="850">'+esc(cardInitials(label))+'</text>'):'';
-   const icon=custom||((on||last)?'<svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="'+(on?fillInk:ink)+'" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+stampSymbols[last?'gift':t.mark||t.id]+'</svg>':'<text x="0" y="6" text-anchor="middle" fill="'+ink+'" fill-opacity=".72" font-size="17" font-weight="700">'+(i+1)+'</text>');
+   const icon=custom||((on||last)?'<svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="'+(on?fillInk:ink)+'" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+stampSymbols[last&&!(on&&finishWithStamp)?'gift':t.mark||t.id]+'</svg>':'<text x="0" y="6" text-anchor="middle" fill="'+ink+'" fill-opacity=".72" font-size="17" font-weight="700">'+(i+1)+'</text>');
    return '<g data-slot="'+(i+1)+'" data-state="'+(on?'filled':last?'reward':'empty')+'" '+(interactive?'role="button" tabindex="0" aria-label="Preview '+(i+1)+' of '+count+' stamps" data-studio-slot="'+(i+1)+'" ':'')+'transform="translate('+x+' '+y+')">'+shape+icon+(interactive?'<circle r="'+(radius+8)+'" fill="transparent"/>':'')+'</g>';
  };
  return '<svg class="stamp-panel" viewBox="0 0 480 185" role="'+(interactive?'group':'img')+'" aria-label="'+n+' of '+count+' stamps'+(redeemed?', reward redeemed':'')+'"><rect width="480" height="185" fill="'+bg+'"/>'+(layered?cardBackdropMarkup(d,brand,label):jade?'<image data-backdrop="jade-crt" href="assets/jade-crt.webp" width="480" height="185" preserveAspectRatio="xMidYMid slice"/>':platinum?'<image href="assets/titanium.webp" width="480" height="185" preserveAspectRatio="xMidYMid slice" opacity=".54"/>':'<g fill="none" stroke="'+brand+'" opacity="'+(light?'.18':'.27')+'" stroke-width=".75">'+Array.from({length:13},(_,i)=>'<path d="M-25 '+(i*15-9)+' Q103 '+(i*14-45)+' 240 '+(i*15+9)+' T505 '+(i*15+10)+'"/>').join('')+'</g>')+'<line x1="20" y1="167" x2="460" y2="167" stroke="'+ink+'" opacity=".22"/>'+Array.from({length:count},(_,i)=>slot(i)).join('')+'</svg>';

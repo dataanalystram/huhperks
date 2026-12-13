@@ -41,7 +41,7 @@ function deskCustomer(d,p){
  const sectionHeader='<div class="profile-head"><a class="profile-crumb" href="#dashboard/customers">Customers</a><div>'+deskAvatar(person)+'<h1 tabindex="-1">'+esc(person.name)+'</h1><span class="desk-pill">'+(m.visits>=2?'Regular':'Practice member')+'</span></div></div>';
  const count=p.count,n=Math.min(m.balance,count);
  const cardart=renderStampArt({...p.t,mark:p.mark==='custom'?undefined:p.mark},p.color,p.look,n,count,m.redeemed,undefined,p.design,p.name,logo);
- const card='<section class="desk-panel profile-card-panel"><h2>Loyalty card</h2><div class="profile-pass"><div class="profile-brand"><strong>'+esc(p.name)+'</strong><span aria-hidden="true">▦</span></div>'+cardart+'<div class="profile-card-progress"><strong>'+n+' of '+count+' stamps</strong><span>'+esc(m.redeemed?'Redeemed':p.reward)+'</span></div><div class="profile-mascot">'+shopArcadeArt(p)+'</div></div><div class="profile-number"><label for="profile-card-number">Card number</label><input id="profile-card-number" readonly value="'+esc(profileCards[id])+'"><button class="desk-btn desk-btn-alt" type="button" data-profile-action="copy">Copy</button></div><p id="profile-copy-result" class="sr-only" role="status"></p></section>';
+ const card='<section class="desk-panel profile-card-panel"><h2>Loyalty card</h2><div class="profile-pass"><div class="profile-brand"><strong>'+esc(p.name)+'</strong><span aria-hidden="true">▦</span></div>'+cardart+(n===count&&!m.redeemed?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,person.name.split(' ')[0],m.visits):'')+'<div class="profile-card-progress"><strong>'+n+' of '+count+' stamps</strong><span>'+esc(m.redeemed?'Redeemed':p.reward)+'</span></div><div class="profile-mascot">'+shopArcadeArt(p)+'</div></div><div class="profile-number"><label for="profile-card-number">Card number</label><input id="profile-card-number" readonly value="'+esc(profileCards[id])+'"><button class="desk-btn desk-btn-alt" type="button" data-profile-action="copy">Copy</button></div><p id="profile-copy-result" class="sr-only" role="status"></p></section>';
  const blocked=d.open?.status==='ready'&&d.open.id!==id;
  let stamps='<div class="profile-stamp-buttons">'+[1,2,3].map(q=>'<button type="button" class="desk-btn '+(q===1?'':'desk-btn-alt')+'" data-profile-qty="'+q+'" aria-label="Review '+q+' '+(q===1?'stamp':'stamps')+'" '+(n+q>count||blocked?'disabled':'')+'>'+(q===1?'+1 stamp':'+'+q)+'</button>').join('')+'</div>';
  if(m.redeemed)stamps='<button type="button" class="desk-btn" data-profile-action="cycle">Start next reward cycle</button>';
@@ -76,7 +76,7 @@ function profileDialog(action,qty=0){
  delete:'<p>Remove '+esc(person.name)+'’s practice card and its practice activity from this browser. No real card or Wallet pass is affected.</p>',
  view:studioFrame(p,{platform:'android',balance:Math.min(m.balance,p.count),redeemed:m.redeemed})+'<p>Preview only. No live Wallet pass is connected.</p>',
  redeem:'<p>Mark '+esc(p.reward)+' as handed over to '+esc(person.name)+'.</p>',
- cycle:'<p>Reset the stamp balance to zero. Previous visits and rewards stay in the timeline.</p>'}[action];
+ cycle:'<p>Start a new card '+(m.nextBonus?'with up to '+Number(m.nextBonus)+' thank-you stamps':'with zero stamps')+'. Previous visits and rewards stay in the timeline.</p>'}[action];
  box.innerHTML='<form id="profile-form"><h2 id="profile-dialog-title">'+title+'</h2>'+content+'<div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-profile-action="close" autofocus>'+(action==='view'?'Close':'Cancel')+'</button>'+(action==='view'?'':'<button type="submit" class="desk-btn '+(action==='delete'?'profile-confirm-delete':'')+'">'+({stamp:'Confirm paid visit',delete:'Delete practice card',redeem:'Confirm redemption',cycle:'Start next cycle'}[action])+'</button>')+'</div></form>';
  dialog.showModal();
 }
@@ -128,5 +128,6 @@ document.addEventListener('submit',e=>{
  d.id=previous;
  if(result)putDesk();
  deskNotice=result||'The action couldn’t be recorded. Nothing was added.';
- drawDesk();const status=root.querySelector('.desk-notice');status?.setAttribute('tabindex','-1');status?.focus({preventScroll:true});
+ celebrationJustUnlocked=!!result&&review.action==='stamp'&&m.balance===p.count;
+ drawDesk();celebrationJustUnlocked=false;const status=root.querySelector('.desk-notice');status?.setAttribute('tabindex','-1');status?.focus({preventScroll:true});
 });

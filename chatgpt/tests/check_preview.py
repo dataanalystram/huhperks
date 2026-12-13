@@ -93,6 +93,8 @@ with sync_playwright() as pw:
             page.get_by_role("link", name="Start a rehearsal").click()
             rehearse(page, 6)
         go(page, "card")
+        page.get_by_role("link", name="Change your card").click()
+        expect(page.locator("#desk-card-form")).to_be_visible()
         assert page.evaluate("localStorage.getItem('huhperks-merchant-v1')") is None
         art=page.locator("#studio-frame .stamp-panel")
         expect(page.locator(".desk-mobile-studio").get_by_role("button",name="Jade CRT")).to_have_count(0)
@@ -301,7 +303,7 @@ with sync_playwright() as pw:
         go(page, "numbers")
         expect(page.locator(".desk-metric").filter(has=page.get_by_text("Paid visits", exact=True)).locator("strong")).to_have_text("0")
         go(page, "card")
-        page.get_by_role("link", name="Join preview", exact=True).click()
+        page.get_by_role("link", name="The page they join on").click()
         expect(page.locator(".join-preview-shell h1")).to_have_text("Corner Cup")
         expect(page.locator(".join-preview-shell")).to_contain_text("Coffee on us after 2 paid visits.")
         page.locator("#join-preview-save").click()

@@ -1,10 +1,11 @@
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',svg:'image/svg+xml',webp:'image/webp'};
 const assets={};
-for(const file of ['index.html','card-design.js','card-kind.js','program-rules.js','program-studio.js','app.js','desk.js','customer.js','style.css','desk.css','assets/arcade-action.svg','assets/arcade-cursor.svg','assets/join-preview-qr.svg','assets/templates.webp','assets/titanium.webp','assets/jade-crt.webp','assets/studio-coffee-ceramic.webp',...Array.from({length:20},(_,i)=>'assets/card-backgrounds/'+String(i+1).padStart(2,'0')+'.webp')]){
+for(const file of ['index.html','card-design.js','card-kind.js','program-rules.js','program-studio.js','app.js','desk.js','customer.js','wallet-publish.js','shop-settings.js','shop-settings.css','style.css','desk.css','assets/arcade-action.svg','assets/arcade-cursor.svg','assets/join-preview-qr.svg','assets/templates.webp','assets/titanium.webp','assets/jade-crt.webp','assets/studio-coffee-ceramic.webp',...Array.from({length:20},(_,i)=>'assets/card-backgrounds/'+String(i+1).padStart(2,'0')+'.webp')]){
   assets['/'+file]=[types[file.split('.').pop()],(await readFile('dist/'+file)).toString('base64')];
 }
 assets['/']=assets['/index.html'];
 const source=(await readFile('worker/pilot.mjs','utf8')).replace('export async function pilot','async function pilot');
+const shopSource=(await readFile('worker/shop.mjs','utf8')).replace('export async function shop','async function shop');
 await mkdir('dist/server',{recursive:true});
-await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+source+'\n'+await readFile('worker/entry.inc','utf8'));
+await writeFile('dist/server/index.js','const assets='+JSON.stringify(assets)+';\n'+source+'\n'+shopSource+'\n'+await readFile('worker/entry.inc','utf8'));

@@ -1,6 +1,6 @@
 # HuhPerks ChatGPT prototype
 
-This folder contains the HuhPerks Arcade demo as built in ChatGPT, including the browser UI, practice checkout Worker, database migration, tests, and design assets. It is a prototype, not a production loyalty service.
+This folder contains the HuhPerks Arcade demo as built in ChatGPT, including the browser UI, practice checkout and Shop settings Worker, D1 migrations, tests, and design assets. [SOURCE_SYNC.md](SOURCE_SYNC.md) records the exact source snapshot. It is a prototype, not a production loyalty service.
 
 ## Run locally
 
@@ -9,16 +9,24 @@ cd chatgpt
 python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 ```
 
-Open [the local demo](http://127.0.0.1:4173/). Static serving runs the UI and isolated browser demos only. The shared checkout endpoint needs the Worker and a test D1 binding.
+Open [the local demo](http://127.0.0.1:4173/). Static serving runs the UI and isolated browser demos only. Shared checkout and persistent Shop settings need the Worker, an isolated D1 binding, both SQL migrations, and the trusted owner-only hosting boundary. Static serving cannot exercise these routes.
 
 ## Build and test
+
+Use Node.js 22.13 or newer (the Shop API test uses Node’s SQLite module). Run from the `chatgpt` directory.
 
 ```sh
 node scripts/build-worker.mjs
 node tests/check_program_rules.mjs
+node tests/check_shop_settings.mjs
+node tests/check_shop_backend.mjs
+node tests/check_stamp_personalisation.mjs
+node tests/check_reward_swipe.mjs
+node tests/check_wallet_publish.mjs
+node wallet-layering/test.mjs
 ```
 
-For browser checks, install Python Playwright and its Chromium build, then run `python3 tests/check_preview.py`, `python3 tests/check_programmes.py`, and `python3 tests/check_customer.py`. Set `CHROMIUM_PATH` to use an existing compatible Chromium binary. The pilot checkout tests use Miniflare and the migration in `drizzle/`; see the test headers for commands. The Worker expects an authenticated identity from a trusted hosting gateway. Do not expose it directly and trust caller-supplied identity headers.
+For browser checks, install Python Playwright and its Chromium build, then run `python3 tests/check_preview.py`, `python3 tests/check_programmes.py`, and `python3 tests/check_customer.py`. Set `CHROMIUM_PATH` to use an existing compatible Chromium binary. The pilot checkout tests use Miniflare and the migration in `drizzle/`; see the test headers for commands. Checkout expects authenticated identity from a trusted hosting gateway. The single-workspace Shop route additionally requires the owner-only Site boundary and exact origin described in [docs/SHOP_WORKSPACE_BACKEND.md](docs/SHOP_WORKSPACE_BACKEND.md). Do not expose either as-is on a public Worker or trust caller-supplied identity headers.
 
 ## Artwork
 

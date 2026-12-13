@@ -13,6 +13,7 @@ with ns["sync_playwright"]() as pw:
         page.set_default_timeout(5000)
         page.route(ns["ORIGIN"]+"**",ns["serve"])
         ns["go"](page,"card")
+        page.get_by_role("link",name="Change your card").click()
         page.locator('#studio-overview [data-open-studio-panel=kind]').click()
         for i,k,title,name,new in [
           (4,"prepaid","Prepaid","Minimum top-up (€)","25"),
