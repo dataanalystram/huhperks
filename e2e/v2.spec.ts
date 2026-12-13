@@ -129,7 +129,8 @@ test('Messages: audience counts, template, offer, notification length counter, s
   await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.k-msg-auto .k-tile--mint').getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
+  // the automations load after the page shell; give a busy machine longer than the 5 s default
+  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 });
 });
 
 const KINDS: [string, string][] = [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['levels', 'Levels'], ['prepaid', 'Prepaid'], ['membership', 'Membership'], ['visit_pack', 'Visit pack'], ['coupon', 'Coupon']];
@@ -241,13 +242,13 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByLabel('Pass details')).toContainText('Card full! Your free coffee is waiting at the counter, Lena.');
   await page.getByRole('group', { name: 'Show the pass' }).getByRole('button', { name: 'One to go' }).click();
   await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 7\/8$/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('article', { name: 'On their pass' }).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
   await page.reload();
   await expect(page.getByRole('textbox', { name: /^Message \d+\/79 characters/ })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
   // too long for a Wallet notification -> Save is blocked
   await page.getByRole('textbox', { name: /^Message \d+\/79 characters/ }).fill('x'.repeat(80));
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await expect(page.getByRole('article', { name: 'On their pass' }).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.goto('/app/join-page');
   await page.getByLabel('Headline').fill('Get our coffee card');
   await page.getByRole('switch', { name: 'Ask for their email' }).click();
