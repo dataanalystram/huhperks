@@ -4,7 +4,7 @@ The private practice app lives in `dist/`. The GitHub copy is under `chatgpt/`.
 
 | Path | What to verify |
 | --- | --- |
-| `#dashboard/today` | Select a built-in or uploaded brand logo in **Your card → Name and logo**, save the practice card, and reload Today. The counter art should match that saved choice. Changing the stamp symbol alone must not replace an explicitly chosen business logo. Check the printable Arcade sign as well. |
+| `#dashboard/today` | Select a built-in or uploaded brand logo in **Your card → Name and logo**, save the practice card, and reload Today. The counter art should match that saved choice. With **Match card stamp**, saving a new stamp symbol also updates the Today and printable artwork. An explicitly chosen illustration or uploaded logo stays separate. Check the printable Arcade sign as well. |
 | `#dashboard/pilot` | Ledger history shows five rows per page, with Newer and Older navigation. Refresh preserves the current page; a successful checkout goes back to the latest entries. A disconnected Wallet does not receive balance updates. |
 | `#dashboard/rehearsal` | Start at zero, cancel a practice checkout, confirm a paid visit, retry the same confirmation, fill the card using separate checkouts, redeem once, and restart. The preview and receipt should agree at each step. |
 | `#dashboard/card/design` | The Stamp target, colour and photo controls, and programme settings share the same slider styling. The numeric value and preview still update using native range inputs; swipe-to-redeem is separate. |
@@ -23,7 +23,7 @@ CHROMIUM_PATH=/path/to/chromium python tests/check_settings_ranges.py
 
 ## Card-type checkout
 
-Open **Your card → Sample checkout** after choosing a non-Stamp card type. Each simulator shows its own balance or progress, the next action, and a single latest result. Expand **Sample activity** to see grouped repeats and page through up to 20 successful browser-local actions. A blocked action does not change the balance or add a history item. Stamps continue to use **Rehearse a visit** for the full guided workflow.
+Open **Your card → Sample checkout** after choosing a non-Stamp card type. Each simulator shows its own balance or progress, the next action, and a single latest result. Expand **Sample activity** to see grouped repeats and page through up to 20 successful browser-local actions. A blocked action does not change the balance or add a history item. Stamps continue to use **Rehearse a visit** for the full guided workflow. The rehearsal uses the same desktop preview column, gutters and corner radius as **Your card**, while keeping its own copy and palette. On narrow screens the next action stays ahead of the preview and receipt.
 
 ```sh
 CHROMIUM_PATH=/path/to/chromium python tests/check_programme_checkout.py

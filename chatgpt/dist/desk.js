@@ -515,17 +515,17 @@ function studioColourFields(p){
  const swatches='<div class="studio-swatches" role="group" aria-label="Colour swatches">'+palette.map(([l,v])=>'<button type="button" aria-label="'+esc(l)+'" title="'+esc(l)+'" data-studio-color="'+esc(v)+'" aria-pressed="'+(v===p.color)+'" style="--swatch:'+esc(v)+'"><span></span></button>').join('')+'</div>';
  return studioDesignFields(p,'colours')+'<label>Accent colour<select name="color">'+opts+'</select></label>'+swatches+'<div class="studio-fields"><label>Custom stamp colour<input name="designFill" type="color" value="'+(p.design.fill||p.color)+'" '+(p.design.fill?'':'disabled')+'></label></div><label class="studio-check"><input type="checkbox" name="designFillOn" '+(p.design.fill?'checked':'')+'>Use custom stamp colour</label>';
 }
-function studioStampFields(p){
+function studioStampFields(p,{linkBrand=false}={}){
  const opts=(rows,picked)=>rows.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===picked?'selected':'')+'>'+esc(l)+'</option>').join('');
  const badgeOptions=[['symbol','Symbol'],['seal','Name initials'],['logo','Shop logo']];
  const showcase='<div id="studio-stamp-stage" class="studio-stamp-stage"><span class="studio-press-kicker">STAMP PREVIEW</span><div class="studio-press-light" aria-hidden="true"></div><div class="studio-press-angle" aria-hidden="true"><div class="studio-press-seal"><div class="studio-press-relief"></div></div></div><div class="studio-press-caption"><div><strong id="studio-press-label" aria-live="polite"></strong><small id="studio-press-mode"></small></div><span id="studio-press-index"></span></div></div>';
  const thumbnails=studioMarks.map(([k,t])=>'<button type="button" data-studio-symbol="'+k+'"><i aria-hidden="true">'+studioGlyph(stampSymbols[k==='custom'?p.t.id:k]||stampSymbols.custom)+'</i><span>'+t+'</span></button>').join('');
  const selectors='<div class="studio-symbol-controls"><div class="studio-template-heading"><span>Stamp templates</span><div><button type="button" data-studio-stamp-step="-1" aria-label="Previous stamp template">‹</button><button type="button" data-studio-stamp-step="1" aria-label="Next stamp template">›</button></div></div><div id="studio-symbol-grid" class="studio-symbol-grid studio-symbol-rail" role="group" aria-label="Stamp symbols">'+thumbnails+'</div><small>Swipe the templates or use the arrow keys to browse.</small></div>';
- return '<p>Try a design and see it on the Wallet preview.</p><div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>';
+ return '<p>Try a design and see it on the Wallet preview.</p>'+(linkBrand?'<div class="studio-option-info"><span id="studio-art-link-status">Shop artwork can follow this stamp or use its own design.</span><button type="button" class="desk-btn desk-btn-alt" data-studio-art-follow hidden>Use this stamp as shop artwork</button></div>':'')+'<div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>';
 }
 function studioIdentityFields(p){
- const choice=hpBrandChoice(p.logoMark),opts=[['business','Match business type'],['upload','My uploaded logo'],...Object.entries(hpBrandArtThemes).map(([v,x])=>[v,x[0]])];
- const picker='<label>Brand artwork<select name="logoMark" aria-label="Brand artwork">'+opts.map(([v,n])=>'<option value="'+v+'"'+(choice===v?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label><p class="studio-note">Sets the shop artwork on Today and the printable arcade sign. Your loyalty stamp is separate.</p><div id="studio-brand-artwork" class="studio-brand-artwork" aria-label="Live counter artwork">'+shopArcadeArt(p)+'</div>';
+ const choice=hpBrandChoice(p.logoMark),opts=[['business','Match card stamp'],['upload','My uploaded logo'],...Object.entries(hpBrandArtThemes).map(([v,x])=>[v,x[0]])];
+ const picker='<label>Brand artwork<select name="logoMark" aria-label="Brand artwork">'+opts.map(([v,n])=>'<option value="'+v+'"'+(choice===v?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label><p class="studio-note">Match card stamp uses the selected stamp icon, or the business template if no icon was picked. Choose any other artwork to keep it separate.</p><div id="studio-brand-artwork" class="studio-brand-artwork" aria-label="Live counter artwork">'+shopArcadeArt(p)+'</div>';
  return '<label>Name on the card<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label class="studio-upload">Add your logo <input id="studio-logo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-logo-info"></label><p class="studio-note" id="studio-logo-info" role="status">'+(p.branding?'Logo saved in this browser.':'Optional. PNG, JPG or WebP under 1 MB. Saved logos stay in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" id="studio-remove-logo" hidden>Remove logo</button>'+picker;
 }
 function readStudioLogo(input,stays,accept,msg){
@@ -652,6 +652,13 @@ function updateStudioPreview(){
  studioUpdateStampStage(f,draft);
  f.querySelector('#studio-remove-logo').hidden=!draft.branding;
  const brandPreview=f.querySelector('#studio-brand-artwork');if(brandPreview)brandPreview.innerHTML=shopArcadeArt(draft);
+ const follow=f.querySelector('[data-studio-art-follow]'),status=f.querySelector('#studio-art-link-status');
+ if(follow&&status){
+  const linked=draft.logoMark==='business';
+  follow.hidden=linked;
+  status.textContent=linked?'Shop artwork follows this icon on Today and the printable arcade sign. Save to apply the change.':'Shop artwork is set separately to '+hpCounterBrand(draft).name+'.';
+ }
+
  const detail=f.querySelector('#studio-detail-strip'), rendered=frame.querySelector('.stamp-panel');
  if(detail&&rendered){const strip=rendered.cloneNode(true);strip.setAttribute('role','img');for(const x of strip.querySelectorAll('[data-studio-slot]'))for(const k of ['data-studio-slot','tabindex','role','aria-label'])x.removeAttribute(k);detail.replaceChildren(strip);}
  for(const b of f.querySelectorAll('[data-design-mode]'))b.setAttribute('aria-pressed',String(b.dataset.designMode===mode));
@@ -910,7 +917,7 @@ function deskCard(d,p){
  const gift=panel('gift','A small gift on the way?','<p>A gift before the main reward is a separate perk.</p><div class="studio-option-info"><strong>No gift</strong><span>No additional gift is issued in the practice checkout. Customers can still earn the main reward.</span></div>');
  const colour=panel('colours','Which colours? ',studioColourFields(p));
  const background=studioDesignFields(p).replace('<legend>','<legend tabindex="-1">');
- const stamp=panel('stamp','What is your stamp?',studioStampFields(p));
+ const stamp=panel('stamp','What is your stamp?',studioStampFields(p,{linkBrand:true}));
  const identity=panel('identity','Your name and logo',studioIdentityFields(p));
  return deskHeading('Card studio','Your card','Choose a tile to change one thing at a time.','<div class="desk-actions">'+deskLink('Back to Your card','card',true)+'<button class="desk-btn desk-btn-alt studio-jump" type="button" data-studio-jump="editor">Edit design</button></div>')+
  '<div class="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">'+deskStudio(p)+'<div class="studio-side"><form class="desk-panel studio-bento-form" id="desk-card-form" data-studio-view="overview" novalidate><h2 id="studio-bento-title" tabindex="-1">Change your card</h2><div id="studio-overview" class="studio-bento-grid" role="group" aria-label="Card settings">'+studioBentoCards(p)+'</div><div class="studio-focus-nav" hidden><button type="button" data-open-studio-panel="overview">‹ Back to your card</button><span id="studio-focus-position"></span></div>'+kind+count+reward+gift+colour+background+stamp+identity+
@@ -1184,6 +1191,11 @@ document.addEventListener('click',e=>{
  if(b.hasAttribute('data-studio-next')){
   const f=b.closest('#desk-card-form'), i=f?studioSections.findIndex(x=>x[0]===f.dataset.studioView):-1;
   if(i>=0&&i<studioSections.length-1)studioShowPanel(f,studioSections[i+1][0]);return;
+ }
+ if(b.hasAttribute('data-studio-art-follow')){
+  const f=b.closest('#desk-card-form');if(!f)return;
+  f.elements.logoMark.value='business';updateStudioPreview();
+  f.querySelector('#studio-art-link-status').setAttribute('role','status');return;
  }
  if(b.dataset.studioStampStep){const f=b.closest('#desk-card-form');if(f)studioStepStamp(f,b.dataset.studioStampStep==='-1'?-1:1);return;}
  if(b.dataset.studioSymbol){const f=b.closest('#desk-card-form');if(f)studioSelectStamp(f,b.dataset.studioSymbol);return;}

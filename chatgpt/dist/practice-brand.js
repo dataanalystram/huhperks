@@ -74,7 +74,8 @@ function hpCounterBrand(p){
  const img=p?.branding??(typeof logo==='string'?logo:'');
  const valid=typeof img==='string'&&img.length<=230000&&/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/i.test(img);
  if((p?.logoMark===undefined||choice==='upload')&&valid)return {kind:'upload',img,name:'Uploaded shop logo'};
- const candidate=choice==='business'||choice==='upload'?p?.t?.id:choice;
+ const byCard=p?.mark!=='custom'&&Object.hasOwn(hpBrandArtThemes,p?.mark)?p.mark:p?.t?.id;
+ const candidate=choice==='business'||choice==='upload'?byCard:choice;
  const kind=Object.hasOwn(hpBrandArtThemes,candidate)?candidate:'custom';
  return {kind,name:hpBrandArtThemes[kind][0]};
 }
