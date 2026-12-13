@@ -133,7 +133,7 @@ function huhShopRender(d,p,tabPart=''){
   const installHidden=d.config?.shopInstallHidden;
   return '<section class="hp-shop-hub hp-shop-overview"><h1 class="hp-shop-sr" tabindex="-1">Your shop</h1><nav class="hp-shop-tiles" aria-label="Shop settings">'+primary.map(link).join('')+
    utility.map(([key,title,desc])=>'<a class="hp-shop-utility" data-shop-tile="'+key+'" data-tone="paper" href="'+hpShopPath(key)+'"><strong>'+title+'</strong><small>'+esc(desc)+'</small></a>').join('')+'</nav>'+
-   (installHidden?'<button type="button" class="hp-shop-text-button" data-shop-install>Show phone setup</button>':'<div class="hp-shop-install"><span class="hp-shop-app-icon" aria-hidden="true">✦</span><div><h2>Put HuhPerks on your phone</h2><p>Open the private workspace on your phone, then add it to your home screen.</p><a href="'+hpShopPath('details')+'" data-shop-phone>Show setup steps</a> <button type="button" class="hp-shop-text-button" data-shop-install>Hide this</button></div><img src="assets/shop-workspace-qr.svg" width="108" height="108" alt="QR code to open the private HuhPerks Shop"></div>')+
+   (installHidden?'<button type="button" class="hp-shop-text-button" data-shop-install>Show phone setup</button>':'<div class="hp-shop-install"><span class="hp-shop-app-icon" aria-hidden="true">✦</span><div><h2>Put HuhPerks on your phone</h2><p>Open the private workspace on your phone, then add it to your home screen.</p><a href="'+hpShopPath('details/phone')+'">Show setup steps</a> <button type="button" class="hp-shop-text-button" data-shop-install>Hide this</button></div><img src="assets/shop-workspace-qr.svg" width="108" height="108" alt="QR code to open the private HuhPerks Shop"></div>')+
    '<footer class="hp-shop-footer"><span>Private workspace · No live invites, billing or messages.</span>'+hpShopLinks(hpShopPath('account'),'Your account')+'</footer>'+hpShopSyncBanner()+'</section>';
 
  }
@@ -279,9 +279,8 @@ async function hpShopStory(button){
  finally{button.disabled=false;}
 }
 document.addEventListener('click',e=>{
- const install=e.target.closest?.('[data-shop-install]'),phone=e.target.closest?.('[data-shop-phone]');
+ const install=e.target.closest?.('[data-shop-install]');
  if(install){const d=getDesk();d.config??={};d.config.shopInstallHidden=!d.config.shopInstallHidden;putDesk();drawDesk();document.querySelector('[data-shop-install]')?.focus();return;}
- if(phone){e.preventDefault();location.hash=hpShopPath('details');requestAnimationFrame(()=>document.getElementById('phone-setup')?.scrollIntoView());return;}
  const story=e.target.closest?.('[data-hp-shop-story]');if(story){void hpShopStory(story);return;}
  const remove=e.target.closest?.('[data-hp-shop-remove]'),start=e.target.closest?.('[data-hp-shop-code]');
  if(remove&&['team','locations'].includes(remove.dataset.hpShopRemove)){

@@ -16,7 +16,7 @@ Add `shop(request, env)` to the Worker’s exact `/api/shop-workspace` dispatch.
 - Invalid field → `422 {type:"invalid_field",field}`. Unexpected JSON keys or tenant selectors are rejected. The server does not echo invalid data.
 - Invalid origin → `403`; non-JSON mutations → `415`; request body over 48 KiB → `413`; missing/unavailable DB → `503`. Responses are private and non-cacheable; no CORS permission is added.
 
-Shop details: `name`, `location`, `region`, `address`, `hours`, `website` (HTTPS), `averageSpendMinor` (integer or null), `currency` (ISO), `timeZone` (IANA), `cooldown` (minutes, practice preference).
+Shop details: `name`, `location`, `region`, `address`, `hours`, `instagram` (optional handle), `website` (HTTPS), `averageSpendMinor` (integer or null), `currency` (ISO), `timeZone` (IANA), `cooldown` (minutes, practice preference).
 
 Reviews: `reviewsOn`, `reviewAfter` (1–30 paid visits), `reviewUrl` (allowed Google review/map URLs). No rating gate or incentive; this only saves the configuration, does not send reminders.
 

@@ -57,7 +57,7 @@
 /* Shop follows the reference’s two-row overview, compact utility row and focused subpages. */
 .dark-desk [data-desk-page=shop]{background:#e8ebdf;color:#17233a;color-scheme:light}
 .dark-desk [data-desk-page=shop] .desk-content{width:100%;max-width:1530px;padding:clamp(10px,1.76vw,26px);padding-top:10px}
-.hp-shop-hub{--hp-ink:#17243b;--hp-lime:#d8fa3e;--hp-sage:#d8e6c6;--hp-paper:#fffefa;max-width:none}
+.hp-shop-hub{--hp-ink:#17243b;--hp-lime:#d8fa3e;--hp-sage:#d8e6c6;--hp-paper:#fffefa;max-width:none;width:100%;margin-inline:0}
 .hp-shop-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .hp-shop-tiles{grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(9px,1.15vw,18px);margin:0 0 15px}
 .hp-shop-tiles>a,.hp-shop-tiles>a.hp-shop-utility{position:relative;grid-column:span 1;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;isolation:isolate;overflow:hidden;min-height:clamp(181px,20.5vw,296px);border:0;border-radius:clamp(16px,2.4vw,36px);padding:clamp(13px,2.05vw,32px);box-shadow:none;background:var(--hp-paper);color:var(--hp-ink)}
