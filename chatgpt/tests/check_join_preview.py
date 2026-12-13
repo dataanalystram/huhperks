@@ -19,14 +19,45 @@ with ns["sync_playwright"]() as pw:
         page.goto(ns["ORIGIN"] + "#dashboard/card")
         page.locator('[data-hub-tile="join"]').click()
         expect(page.get_by_role("heading", name="The page they join on")).to_be_visible()
-        expect(page.locator("iframe[title='Customer join page preview']")).to_be_visible()
+        phone = page.locator("[data-join-phone]")
+        expect(phone.get_by_role("heading", name="Get your stamp card")).to_be_visible()
+        assert page.locator(".join-manager iframe").count() == 0
         default_html = page.locator("[data-join-snippet]").input_value()
-        assert "●●○○○✦" in default_html
-        for key in ("button", "outline", "banner", "corner"):
+        assert "Get your card" in default_html and "join-widget-slot" in default_html
+        for key in ("card", "button", "outline", "banner", "corner"):
             page.locator(f"[data-join-widget={key}]").click()
             expect(page.locator(f"[data-join-widget={key}]")).to_have_attribute("aria-pressed", "true")
             expect(page.locator(f"[data-join-widget-view={key}]")).to_be_visible()
-            assert page.locator("[data-join-snippet]").input_value() != default_html
+            assert page.evaluate("""() => {
+                const expected = new DOMParser().parseFromString(document.querySelector('[data-join-snippet]').value, 'text/html').querySelector('a');
+                return expected.outerHTML === document.querySelector('.join-widget-insert > a').outerHTML;
+            }""")
+        phone.get_by_label("First name").fill("Phone Casey")
+        phone.get_by_role("checkbox").check()
+        phone.get_by_role("button", name="Get my card").click()
+        expect(phone.get_by_role("status")).to_contain_text("Phone Casey")
+        assert page.evaluate("localStorage.getItem('huhperks-merchant-v1')") is None
+        phone.get_by_role("button", name="Try again").click()
+        expect(phone.get_by_label("First name")).to_have_value("")
+        settings = page.locator("#join-manager-settings")
+        settings.get_by_label("Headline").fill("Get your coffee card")
+        expect(phone.get_by_role("heading", name="Get your coffee card")).to_be_visible()
+        with page.expect_popup() as unsaved:
+            page.get_by_role("link", name="Open", exact=True).click()
+        expect(unsaved.value.get_by_role("heading", name="Get your stamp card")).to_be_visible()
+        unsaved.value.close()
+        settings.get_by_role("checkbox").uncheck()
+        expect(phone.get_by_label("Birthday month")).to_have_count(0)
+        settings.get_by_role("button", name="Save join page").click()
+        expect(settings.get_by_role("status")).to_contain_text("Saved to this browser")
+        with page.expect_popup() as saved:
+            page.get_by_role("link", name="Open", exact=True).click()
+        expect(saved.value.get_by_role("heading", name="Get your coffee card")).to_be_visible()
+        expect(saved.value.get_by_label("Birthday month")).to_have_count(0)
+        saved.value.close()
+        settings.get_by_label("Headline").fill("")
+        settings.get_by_role("checkbox").check()
+        settings.get_by_role("button", name="Save join page").click()
         with page.expect_popup() as opened:
             page.get_by_role("link", name="Open", exact=True).click()
         page = opened.value
@@ -39,7 +70,7 @@ with ns["sync_playwright"]() as pw:
         submit = page.get_by_role("button", name="Get my card")
         submit.click()
         assert not name.evaluate("(el) => el.validity.valid")
-        assert page.evaluate("localStorage.getItem('huhperks-merchant-v1')") is None
+        assert page.evaluate("JSON.parse(localStorage.getItem('huhperks-merchant-v1')).events.length === 0")
         name.fill("Test Casey")
         submit.click()
         assert not consent.evaluate("(el) => el.validity.valid")

@@ -105,50 +105,75 @@ const hpJoinWidgetOptions=[
  ['card','Your card','Get your stamp card'],
  ['button','Button','Get my stamp card'],
  ['outline','Outline','Get my stamp card'],
- ['banner','Banner','Join the stamp card'],
+ ['banner','Banner','Get your stamp card'],
  ['corner','Corner','Get my stamp card']
 ];
+const hpJoinWidgetHints={card:'Show a sample card and its reward before visitors join.',button:'A bright button for an existing section of your site.',outline:'A quieter button for a page with another main action.',banner:'A full-width strip with your shop name and reward.',corner:'A small floating button in the bottom-right corner.'};
+const hpJoinWidgetFont='font:700 15px/1.35 system-ui,sans-serif;box-sizing:border-box;text-decoration:none;';
 const hpJoinWidgetStyles={
- card:'display:block;max-width:320px;padding:1.2rem 1.4rem;background:#1a293f;color:#fff;border-radius:20px;text-decoration:none;font:700 1rem/1.35 system-ui;',
- button:'display:inline-block;padding:.8rem 1.2rem;background:#b7ef20;color:#192840;border-radius:999px;text-decoration:none;font:700 1rem/1.35 system-ui;',
- outline:'display:inline-block;padding:.75rem 1.15rem;border:2px solid #192840;color:#192840;background:#fff;border-radius:999px;text-decoration:none;font:700 1rem/1.35 system-ui;',
- banner:'display:block;text-align:center;padding:1rem;background:#b7ef20;color:#192840;text-decoration:none;font:700 1rem/1.35 system-ui;',
- corner:'position:fixed;right:1rem;bottom:1rem;z-index:10;display:inline-block;padding:.85rem 1.2rem;background:#1a293f;color:#fff;border:2px solid #b7ef20;border-radius:999px;text-decoration:none;font:700 1rem/1.35 system-ui;'
+ card:'display:block;width:min(100%,400px);background:#17263d;color:#fff;border:1px solid #293d59;border-radius:20px;overflow:hidden;text-align:left;box-shadow:0 12px 30px #17263d29;',
+ button:'display:inline-flex;align-items:center;gap:12px;padding:13px 22px;min-height:46px;background:#b7ef20;color:#192840;border-radius:10px;',
+ outline:'display:inline-flex;align-items:center;gap:12px;padding:12px 21px;min-height:46px;border:1.5px solid #192840;color:#192840;background:#fff;border-radius:10px;',
+ banner:'display:flex;width:100%;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:11px;padding:14px 18px;background:#17263d;color:#fff;border-radius:10px;',
+ corner:'position:fixed;right:16px;bottom:16px;z-index:10;display:inline-flex;align-items:center;gap:10px;max-width:calc(100% - 32px);min-height:46px;padding:11px 17px;background:#17263d;color:#fff;border:1px solid #31435b;border-radius:999px;box-shadow:0 6px 20px #17263d33;'
 };
-function hpJoinWidgetSlots(p){
- return Array.from({length:6},(_,i)=>'<span class="join-widget-slot'+(i<2?' is-earned':'')+'">'+(i<2?hpMerchantBranding(p,'stamp'):i===5?'✦':i+1)+'</span>').join('');
+const hpJoinArrow='<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h9m-4-4 4 4-4 4"/></svg>';
+function hpJoinWidgetCard(p){
+ const total=Math.max(2,Math.min(12,Number(p.count)||6)),earned=Math.min(3,total-1);
+ const displaySlots=Array.from({length:total},(_,i)=>{
+  const filled=i<earned,last=i===total-1;
+  return '<span class="join-widget-slot" style="position:relative;display:grid;place-items:center;width:min(100%,52px);aspect-ratio:1;border-radius:50%;border:1px '+(filled?'solid #b7ef20;background:#b7ef20;color:#17263d':'dashed #8092aa;color:#e6edf6')+';font:700 11px system-ui">'+(filled?'<span style="display:grid;width:49%;aspect-ratio:1">'+hpMerchantBranding(p,'stamp').replace('<svg ','<svg style="width:100%;height:100%" ')+'</span>':last?'&#10022;':i+1)+'</span>';
+ }).join('');
+ const cols=Math.ceil(total/2),stamp='stamps';
+ const shop=esc(p.name);
+ return '<span style="display:flex;justify-content:space-between;gap:12px;align-items:center;padding:16px 19px"><strong style="font-size:17px;overflow-wrap:anywhere">'+shop+'</strong><span style="font-size:12px;white-space:nowrap;color:#c5f747">'+earned+'/'+total+' '+stamp+'</span></span>'+
+ '<span aria-hidden="true" style="display:grid;grid-template-columns:repeat('+cols+',minmax(0,1fr));justify-items:center;gap:11px;padding:14px 19px;background-color:#1d304b;background-image:linear-gradient(90deg,#ffffff10 1px,transparent 1px),linear-gradient(#ffffff10 1px,transparent 1px);background-size:15px 15px">'+displaySlots+'</span>'+
+ '<span style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:14px 19px;color:#c5f747"><span style="color:#e4ebf6;font-size:13px">'+esc(p.reward)+'</span><span style="display:inline-flex;align-items:center;gap:7px">Get your card '+hpJoinArrow+'</span></span>';
 }
 function hpJoinWidgetCode(key,url,p){
  const opt=hpJoinWidgetOptions.find(row=>row[0]===key)||hpJoinWidgetOptions[0];
- const content=opt[0]==='card'?'<strong>'+esc(p.name)+'</strong><span aria-hidden="true" style="display:block;margin:.35rem 0;color:#b7ef20;letter-spacing:.3em">●●○○○✦</span>'+opt[2]:opt[2];
- return '<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" style="'+hpJoinWidgetStyles[opt[0]]+'">'+content+'</a>';
+ p=studioAppearance(p);
+ const text=opt[2];
+ const content=key==='card'?hpJoinWidgetCard(p):key==='banner'?'<span style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(p.name)+'</strong><small style="display:block;color:#d4deed;font-size:12px;font-weight:500">'+esc(p.reward)+' after '+esc(p.count)+' paid visits</small></span><span style="display:inline-flex;align-items:center;gap:8px;background:#b7ef20;color:#17263d;border-radius:7px;padding:8px 11px">'+text+hpJoinArrow+'</span>':text+hpJoinArrow;
+ return '<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" style="'+hpJoinWidgetFont+hpJoinWidgetStyles[opt[0]]+'">'+content+'</a>';
 }
 function hpJoinWidgetPreview(key,p){
- const opt=hpJoinWidgetOptions.find(row=>row[0]===key)||hpJoinWidgetOptions[0];
- return '<div class="join-widget-demo" data-join-widget-view="'+opt[0]+'"><div class="join-widget-website" aria-hidden="true"><i></i><i></i><i></i></div>'+
- '<a class="join-widget-link" href="#join-preview" target="_blank" rel="noopener">'+(opt[0]==='card'?'<span class="join-widget-stamp">'+hpMerchantBranding(p)+'</span><span class="join-widget-name">'+esc(p.name)+'</span><span class="join-widget-slots" aria-hidden="true">'+hpJoinWidgetSlots(p)+'</span>':'')+'<strong>'+opt[2]+'</strong></a></div>';
+ return '<div class="join-widget-demo" data-join-widget-view="'+key+'">'+
+ '<div class="join-widget-toolbar" aria-hidden="true"><b>'+esc(p.name)+'</b><span><i></i><i></i><i></i></span></div>'+
+ '<div class="join-widget-canvas">'+(key==='card'?'':'<div class="join-widget-placeholder" aria-hidden="true"><b>Good to see you.</b><i></i><i></i><i></i></div>')+
+ '<div class="join-widget-insert">'+hpJoinWidgetCode(key,hpPracticeUrl('join'),p)+'</div></div></div>';
 }
-function deskJoinPage(_d,p){
+function hpJoinPageSettings(d=getDesk()){
+ const saved=d.config?.joinPage||{};
+ return {headline:typeof saved.headline==='string'?saved.headline.slice(0,75):'',welcome:typeof saved.welcome==='string'?saved.welcome.slice(0,160):'',birthday:saved.birthday!==false};
+}
+function deskJoinPage(d,p){
+ const settings=hpJoinPageSettings(d);
  const url=hpPracticeUrl('join');
- return '<section class="join-manager" aria-labelledby="join-manager-title"><header class="join-manager-hero"><div>'+
+ return '<section class="join-manager join-manager-refined" aria-labelledby="join-manager-title"><header class="join-manager-hero"><div>'+
  '<a href="#dashboard/card" class="join-manager-back">‹ Your card</a><h1 id="join-manager-title" tabindex="-1">The page they join on</h1>'+
- '<p>See what customers see when they scan your code or open your link. Try the preview and pick a button for your website.</p></div>'+
+ '<p>What people see after scanning your poster or opening your join link.</p></div>'+
  '<div class="join-manager-seal" aria-hidden="true">'+hpMerchantBranding(p,'stamp')+'</div></header>'+
  '<div class="join-manager-grid"><div class="join-manager-tools">'+
- '<section class="join-manager-panel" aria-labelledby="join-link-title"><h2 id="join-link-title">Your join link</h2><p>Copy this link to review the private practice page.</p>'+
- '<input class="join-manager-url" aria-label="Private join preview URL" value="'+esc(url)+'" readonly spellcheck="false">'+
- '<div class="join-manager-actions"><button type="button" class="join-manager-primary" data-join-copy="link">Copy link</button><a class="join-manager-secondary" href="#join-preview" target="_blank" rel="noopener">Open</a></div>'+
- '<small>This link requires access to your private Site. It is not a public customer sign-up link.</small><p class="join-manager-feedback" role="status" data-join-feedback="link"></p></section>'+
- '<section class="join-manager-panel" aria-labelledby="join-widgets-title"><h2 id="join-widgets-title">Buttons for your website</h2><p>Choose how your link could look on a website.</p>'+
- '<div class="join-widget-options" aria-label="Website button style">'+hpJoinWidgetOptions.map(([key,label],i)=>'<button type="button" data-join-widget="'+key+'" aria-pressed="'+(i===0)+'">'+label+'</button>').join('')+'</div>'+
- '<div data-join-widget-preview>'+hpJoinWidgetPreview('card',p)+'</div>'+
- '<label class="join-widget-code">Practice HTML<textarea data-join-snippet readonly rows="3" spellcheck="false">'+esc(hpJoinWidgetCode('card',url,p))+'</textarea></label>'+
- '<div class="join-manager-actions"><button type="button" class="join-manager-secondary" data-join-copy="snippet">Copy HTML</button></div>'+
- '<small>For rehearsal only. This HTML points to the same private page and will not enrol customers.</small><p class="join-manager-feedback" role="status" data-join-feedback="snippet"></p></section></div>'+
- '<section class="join-manager-phone-column" aria-labelledby="join-phone-title"><h2 id="join-phone-title">Customer preview</h2>'+
+ '<section class="join-manager-panel join-manager-link-panel" aria-labelledby="join-link-title"><h2 id="join-link-title">Your join link</h2><p>Open the same page as the QR on your practice poster.</p>'+
+ '<div class="join-manager-link-row"><input class="join-manager-url" aria-label="Private join preview URL" value="'+esc(url)+'" readonly spellcheck="false">'+
+ '<button type="button" class="join-manager-primary" data-join-copy="link">Copy link</button><a class="join-manager-secondary" href="#join-preview" target="_blank" rel="noopener">Open</a></div>'+
+ '<small>Private practice link. Only people with access to this demo can open it.</small><p class="join-manager-feedback" role="status" data-join-feedback="link"></p></section>'+
+ '<section class="join-manager-panel join-manager-widget-panel" aria-labelledby="join-widgets-title"><h2 id="join-widgets-title">Buttons for your website</h2><p>Pick a style and see exactly how the button looks on a sample site.</p>'+
+ '<div class="join-widget-options" role="group" aria-label="Website button style">'+hpJoinWidgetOptions.map(([key,label],i)=>'<button type="button" data-join-widget="'+key+'" aria-pressed="'+(i===0)+'">'+label+'</button>').join('')+'</div>'+
+ '<div data-join-widget-preview>'+hpJoinWidgetPreview('card',p)+'</div><p class="join-widget-hint" data-join-variant-hint>'+hpJoinWidgetHints.card+'</p>'+
+ '<div class="join-widget-export"><div><strong>Use this design</strong><small>The HTML opens your private preview. It won’t enrol customers.</small></div><button type="button" class="join-manager-primary" data-join-copy="snippet">Copy HTML</button></div>'+
+ '<details class="join-widget-source"><summary>View HTML</summary><label class="join-widget-code"><span class="join-sr-only">Website button HTML</span><textarea data-join-snippet readonly rows="4" spellcheck="false">'+esc(hpJoinWidgetCode('card',url,p))+'</textarea></label></details>'+
+ '<p class="join-manager-feedback" role="status" data-join-feedback="snippet"></p></section>'+
+ '<form class="join-manager-panel join-manager-settings" id="join-manager-settings" aria-labelledby="join-settings-title"><h2 id="join-settings-title">What customers see</h2><p>Change the copy and preview it before saving. Opening hours and address come from your <a href="#dashboard/shop">Shop settings</a>.</p>'+
+ '<label for="join-settings-headline">Headline</label><input id="join-settings-headline" name="headline" value="'+esc(settings.headline)+'" placeholder="Get your stamp card" maxlength="75">'+
+ '<label for="join-settings-welcome">Welcome text</label><textarea id="join-settings-welcome" name="welcome" rows="2" placeholder="Collect a stamp every paid visit." maxlength="160">'+esc(settings.welcome)+'</textarea>'+
+ '<label class="join-settings-birthday"><input type="checkbox" name="birthday" '+(settings.birthday?'checked':'')+'> Show optional birthday field</label>'+
+ '<div class="join-manager-actions"><button type="submit" class="join-manager-primary">Save join page</button><span class="join-manager-feedback" role="status" data-join-settings-status></span></div></form></div>'+
+ '<section class="join-manager-phone-column" aria-labelledby="join-phone-title"><h2 id="join-phone-title" class="join-sr-only">Customer preview</h2>'+
  '<div class="join-manager-phone"><div class="join-manager-notch" aria-hidden="true"></div>'+
- '<iframe title="Customer join page preview" src="./?join-frame=1#join-preview" tabindex="-1"></iframe></div>'+
- '<a class="join-phone-open" href="#join-preview" target="_blank" rel="noopener">Try the full join preview</a></section></div></section>';
+ '<div class="join-phone-screen" data-join-phone role="region" aria-label="Interactive customer preview" tabindex="0">'+hpCustomerJoinMarkup(p,{surface:'phone'})+'</div></div>'+
+ '<div class="join-phone-footer"><span>Interactive practice preview</span><a class="join-phone-open" href="#join-preview" target="_blank" rel="noopener">Open full page</a></div></section></div></section>';
 }
 document.addEventListener('click',async e=>{
  const widget=e.target.closest('[data-join-widget]');
@@ -157,6 +182,7 @@ document.addEventListener('click',async e=>{
   area.querySelectorAll('[data-join-widget]').forEach(b=>b.setAttribute('aria-pressed',String(b===widget)));
   area.querySelector('[data-join-widget-preview]').innerHTML=hpJoinWidgetPreview(key,deskProgram());
   area.querySelector('[data-join-snippet]').value=hpJoinWidgetCode(key,hpPracticeUrl('join'),deskProgram());
+  area.querySelector('[data-join-variant-hint]').textContent=hpJoinWidgetHints[key];
   area.querySelector('[data-join-feedback="snippet"]').textContent='';
  }
  const copy=e.target.closest('[data-join-copy]');if(!copy)return;
@@ -165,6 +191,7 @@ document.addEventListener('click',async e=>{
  try{
   await navigator.clipboard.writeText(field.value);status.textContent=kind==='link'?'Private join link copied.':'Practice HTML copied.';
  }catch{
+  if(kind==='snippet')field.closest('details').open=true;
   field.focus();field.select();status.textContent='Selected for copying. Use your device’s Copy command.';
  }
 });
@@ -173,51 +200,80 @@ const hpJoinMonths=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('en',{m
 function hpJoinOptions(count,labels){
  return Array.from({length:count},(_,i)=>'<option value="'+(i+1)+'">'+(labels?.[i]||i+1)+'</option>').join('');
 }
-function renderJoinPreview(){
- const p=deskProgram(),shop=getDesk().config?.shopSettings||{},address=shop.address||p.location,hours=shop.hours,embedded=new URLSearchParams(location.search).get('join-frame')==='1';
- const visit=hours||address?'<aside class="join-visit" aria-labelledby="join-visit-title"><h2 id="join-visit-title">Visit us</h2><dl>'+
+function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',settings=hpJoinPageSettings()}={}){
+ const phone=surface==='phone',prefix=phone?'phone-':'',shop=getDesk().config?.shopSettings||{},address=shop.address||p.location,hours=shop.hours;
+ const visit=hours||address?'<aside class="join-visit" aria-labelledby="'+prefix+'join-visit-title"><h3 id="'+prefix+'join-visit-title">Visit us</h3><dl>'+
   (hours?'<div><dt>Opening hours</dt><dd>'+esc(hours)+'</dd></div>':'')+
   (address?'<div><dt>Address</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(address)+'" target="_blank" rel="noopener noreferrer">'+esc(address)+'</a></dd></div>':'')+
   '</dl></aside>':'';
- const form='<form id="join-preview-form">'+
-  '<div class="join-field"><label for="join-first-name">First name</label><input id="join-first-name" name="firstName" required maxlength="40" autocomplete="off" placeholder="Sample first name"></div>'+
-  '<fieldset class="join-field join-birthday"><legend>Birthday <small>Optional</small></legend><div>'+
-  '<select id="join-birthday-month" name="month" aria-label="Birthday month"><option value="">Month</option>'+hpJoinOptions(12,hpJoinMonths)+'</select>'+
-  '<select id="join-birthday-day" name="day" aria-label="Birthday day"><option value="">Day</option>'+hpJoinOptions(31)+'</select></div></fieldset>'+
-  '<label class="join-consent"><input type="checkbox" name="consent" required><span>I understand this is a practice card, not a real sign-up.</span></label>'+
-  '<details class="join-privacy"><summary>Preview privacy</summary><p>Use a sample name. The details entered here are not sent or saved. The merchant demo records only the fixed sample card, with no stamp.</p></details>'+
-  '<button class="join-primary" type="submit" id="join-preview-save">Get my card</button>'+
-  '<p class="join-wallet-note">No extra app needed. Wallet saving is simulated in this preview.</p></form>';
- root.innerHTML='<section class="join-preview-page hp-customer-join'+(embedded?' hp-join-embedded':'')+'" aria-labelledby="join-heading"><div class="join-preview-stack">'+
+ const form='<form id="'+prefix+'join-preview-form" data-join-form="'+surface+'">'+
+  '<div class="join-field"><label for="'+prefix+'join-first-name">First name</label><input id="'+prefix+'join-first-name" name="firstName" required maxlength="40" autocomplete="off" placeholder="Sample first name"></div>'+
+  (settings.birthday?'<fieldset class="join-field join-birthday"><legend>Birthday <small>Optional</small></legend><div>'+
+  '<select name="month" aria-label="Birthday month"><option value="">Month</option>'+hpJoinOptions(12,hpJoinMonths)+'</select>'+
+  '<select name="day" aria-label="Birthday day"><option value="">Day</option>'+hpJoinOptions(31)+'</select></div></fieldset>':'')+
+  '<label class="join-consent"><input type="checkbox" name="consent" required><span>This is a practice card, not a real sign-up.</span></label>'+
+  '<button class="join-primary" type="submit" id="'+prefix+'join-preview-save">Get my card</button>'+
+  '<p class="join-wallet-note">No extra app needed. Wallet saving is simulated here.</p>'+
+  '<details class="join-privacy"><summary>Preview privacy</summary><p>Use a sample name. We don’t send or save the details you enter.</p></details></form>';
+ const h=phone?'h3':'h1';
+ return '<section class="join-preview-page hp-customer-join'+(phone?' hp-join-embedded':'')+'" aria-labelledby="'+prefix+'join-heading"><div class="join-preview-stack">'+
  '<header class="join-hero"><div class="join-merchant-mark">'+hpMerchantBranding(p)+'</div><p class="join-merchant">'+esc(p.name)+'</p>'+
- '<h1 id="join-heading">'+(joinPreviewSaved?'Your sample card is ready':'Get your stamp card')+'</h1>'+
- '<p>'+esc(p.reward)+' after '+p.count+' paid visits.</p></header>'+
- '<article class="join-preview-shell">'+(joinPreviewSaved?'<div class="join-saved"><p role="status" tabindex="-1">You’re ready to practise, '+esc(joinPreviewFirstName)+'. No real account, Wallet pass or stamp was created.</p>'+deskArt(p,0)+'<button class="join-primary" type="button" data-join-restart>Try again</button></div>':form)+
+ '<'+h+' id="'+prefix+'join-heading" class="join-screen-title">'+(saved?'Your sample card is ready':esc(settings.headline||'Get your stamp card'))+'</'+h+'>'+
+ '<p>'+esc(settings.welcome||('Collect a stamp every paid visit. '+p.reward+' after '+p.count+(p.count===1?' stamp.':' stamps.')))+'</p></header>'+
+ '<article class="join-preview-shell">'+(saved?'<div class="join-saved"><p role="status" tabindex="-1">You’re ready to practise, '+esc(firstName)+'. No real account, Wallet pass or stamp was created.</p>'+deskArt(p,0)+'<button class="join-primary" type="button" data-join-restart="'+surface+'">Try again</button></div>':form)+
  visit+'<footer><span><b>HuhPerks</b> stamp card</span><span>Private practice preview</span></footer></article>'+
- '<a class="join-back" href="#dashboard/card">Back to Your card</a></div></section>';
+ (phone?'':'<a class="join-back" href="#dashboard/card">Back to Your card</a>')+'</div></section>';
 }
+function renderJoinPreview(){
+ root.innerHTML=hpCustomerJoinMarkup(deskProgram(),{saved:joinPreviewSaved,firstName:joinPreviewFirstName});
+}
+function hpRenderPhoneJoin(screen,firstName=''){
+ const managerForm=screen.closest('.join-manager')?.querySelector('#join-manager-settings');
+ screen.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',saved:!!firstName,firstName,settings:managerForm?hpReadJoinManagerForm(managerForm):hpJoinPageSettings()});
+ screen.scrollTop=0;
+ screen.querySelector(firstName?'[role=status]':'input[name=firstName]')?.focus({preventScroll:true});
+}
+function hpReadJoinManagerForm(form){
+ const values=new FormData(form);
+ return {headline:String(values.get('headline')||'').trim().slice(0,75),welcome:String(values.get('welcome')||'').trim().slice(0,160),birthday:values.has('birthday')};
+}
+document.addEventListener('input',e=>{
+ const form=e.target.form;if(form?.id!=='join-manager-settings')return;
+ const phone=form.closest('.join-manager').querySelector('[data-join-phone]');
+ phone.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',settings:hpReadJoinManagerForm(form)});
+ form.querySelector('[data-join-settings-status]').textContent='Not saved yet.';
+});
 document.addEventListener('change',e=>{
- const field=e.target;if(field.id!=='join-birthday-month'&&field.id!=='join-birthday-day')return;
- const form=field.form,month=form.elements.namedItem('month'),day=form.elements.namedItem('day'),previous=day.value;
+ const field=e.target,form=field.form;
+ if(!form?.matches('[data-join-form]')||!['month','day'].includes(field.name))return;
+ const month=form.elements.namedItem('month'),day=form.elements.namedItem('day'),previous=day.value;
  const count=month.value?new Date(Date.UTC(2024,Number(month.value),0)).getUTCDate():31;
  if(field===month){day.innerHTML='<option value="">Day</option>'+hpJoinOptions(count);day.value=Number(previous)<=count?previous:'';}
  month.setCustomValidity('');day.setCustomValidity('');
 });
-document.addEventListener('input',e=>{if(e.target.id==='join-first-name')e.target.setCustomValidity('');});
+document.addEventListener('input',e=>{if(e.target.name==='firstName'&&e.target.form?.matches('[data-join-form]'))e.target.setCustomValidity('');});
 document.addEventListener('submit',e=>{
- const form=e.target;if(form.id!=='join-preview-form')return;e.preventDefault();
+ const form=e.target;
+ if(form.id==='join-manager-settings'){
+  e.preventDefault();const d=getDesk();d.config=d.config||{};d.config.joinPage=hpReadJoinManagerForm(form);putDesk();
+  form.querySelector('[data-join-settings-status]').textContent='Saved to this browser.';
+  return;
+ }
+ if(!form.matches('[data-join-form]'))return;e.preventDefault();
  const name=form.elements.namedItem('firstName'),month=form.elements.namedItem('month'),day=form.elements.namedItem('day');
  if(!name.value.trim()){name.setCustomValidity('Enter a sample first name.');name.reportValidity();return;}
- if(Boolean(month.value)!==Boolean(day.value)){
+ if(month&&day&&Boolean(month.value)!==Boolean(day.value)){
   const field=month.value?day:month;field.setCustomValidity('Choose both a month and a day, or leave both blank.');field.reportValidity();return;
  }
- if(new URLSearchParams(location.search).get('join-frame')==='1')return;
+ if(form.dataset.joinForm==='phone'){hpRenderPhoneJoin(form.closest('[data-join-phone]'),name.value.trim());return;}
  joinPreviewFirstName=name.value.trim();hpEnsureRam(getDesk(),true);joinPreviewSaved=true;renderJoinPreview();
  root.querySelector('.join-saved [role=status]')?.focus();window.scrollTo(0,0);
 });
-document.addEventListener('click',e=>{if(e.target.closest('[data-join-restart]')){
+document.addEventListener('click',e=>{
+ const restart=e.target.closest('[data-join-restart]');if(!restart)return;
+ if(restart.dataset.joinRestart==='phone'){hpRenderPhoneJoin(restart.closest('[data-join-phone]'));return;}
  joinPreviewFirstName='';joinPreviewSaved=false;renderJoinPreview();root.querySelector('#join-first-name')?.focus();
-}});
+});
 function deskCounter(d,p){
  const pick=demoPeople.find(x=>x.id===d.id)||demoPeople[0],member=deskMember(d,pick.id),open=d.open;
  const tx=open?.id===pick.id?open:null,blocked=open?.status==='ready'&&open.id!==pick.id,full=member&&member.balance>=p.count;
@@ -621,13 +677,14 @@ function celebrationMoment(p,key=celebrationSaved(),animate=false,person='Ram',v
 function deskCardHome(d,p){
  p=studioAppearance(p);
  const count=Object.keys(d.members).length,bonus=celebrationOptions[celebrationSaved()];
- const tile=(title,desc,href,kind,art='')=>'<a class="card-hub-tile" data-hub-tile="'+kind+'" href="'+href+'"><span>'+title+'</span><strong>'+esc(desc)+'</strong>'+art+'<small aria-hidden="true">↗</small></a>';
- return '<section class="card-hub" aria-label="Your card overview"><aside class="card-hub-preview studio-workspace"><div><p class="card-hub-label">LOYALTY STUDIO</p><h1 tabindex="-1">Your card</h1><p>'+count+' practice '+(count===1?'card':'cards')+' saved · no live passes shown</p></div>'+studioFrame(p,{platform:'apple',editor:true,interactive:false})+'<small>Sample Wallet preview</small></aside>'+
+ const tile=(title,desc,href,kind,art='',feature='')=>'<a class="card-hub-tile" data-hub-tile="'+kind+'" href="'+href+'"><span>'+title+'</span>'+(feature||'<strong>'+esc(desc)+'</strong>')+art+'<small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l8-8M6 4h6v6"/></svg></small></a>';
+ const earn='<div class="hub-earn-summary"><strong>'+esc(p.count)+'</strong><span>'+(p.count===1?'stamp':'stamps')+', then '+esc(p.reward)+'</span></div>';
+ return '<section class="card-hub" aria-label="Your card overview"><aside class="card-hub-preview studio-workspace"><div class="card-hub-intro"><h1 tabindex="-1">Your card</h1><p>'+count+' practice '+(count===1?'card':'cards')+' saved</p></div>'+studioFrame(p,{platform:'apple',editor:true,interactive:false})+'<small>Sample Wallet preview · no live passes shown</small></aside>'+
  '<div class="card-hub-actions">'+
- tile('Change your card',p.name,deskHref('card/design'),'design','<span class="hub-seal" aria-hidden="true">'+hpMerchantBranding(p)+'</span>')+
- tile('What they earn',p.count+' stamps · '+p.reward,deskHref('card/design/reward'),'earn')+
+ tile('Change your card',p.name,deskHref('card/design'),'design','<span class="hub-seal" aria-hidden="true">'+hpMerchantBranding(p,'stamp')+'</span>')+
+ tile('What they earn','',deskHref('card/design/reward'),'earn','',earn)+
  tile('When it’s full',bonus.name,deskHref('card/full'),'full','<span class="hub-art" aria-hidden="true">'+bonus.mark+'</span>')+
- tile('The page they join on','Join link, website buttons and customer preview',deskHref('card/join'),'join','<span class="hub-art" aria-hidden="true">✷</span>')+
+ tile('The page they join on','Join link, buttons and preview',deskHref('card/join'),'join','<span class="hub-art" aria-hidden="true">✷</span>')+
  tile('Print the code','Counter sign and poster',deskHref('poster'),'print','<span class="hub-qr" aria-hidden="true">'+hpPracticeQrImage('join','Private practice join code','class="hp-practice-qr"')+'</span>')+
  '</div></section>';
 }
