@@ -1348,3 +1348,5 @@ body.desk-mode #main .desk-shell.studio-editorial-page,
 }
 .studio-stamp-stage[data-stamp-face=symbol] .studio-press-relief{color:var(--clay-graze);filter:drop-shadow(1px 2px 0 var(--clay-recess)) drop-shadow(0 -1px 0 var(--clay-edge))}
 @media(max-width:700px){.studio-editorial-page .studio-tile-stamp.studio-ceramic-medal{bottom:-21%;right:6%}}
+.hp-wallet-dialog [hidden]{display:none!important}
+.hp-wallet-dialog [data-hp-native-tools]{margin-top:12px}

@@ -1,6 +1,6 @@
 # ChatGPT Site source snapshot
 
-Source revision: `97c3d6c7241d93b067cd58931f4b6e63da240787`.
+Source revision: `a4c3768569c48351b8eced7a75a219bdd9ad4657`.
 
 Current app source, tests, migrations and runtime artwork are reproduced from the hosted Site source. The export excludes the Site deployment configuration, generated Worker bundle and local tooling cache. Existing historical artwork, earlier Form & Fringe source and the self-contained Wallet renderer remain in place.
 

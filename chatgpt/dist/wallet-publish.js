@@ -1,8 +1,35 @@
-/* The private Site never receives Google credentials or a customer barcode. */
+/* The hosted test adapter is owner-only. Secrets and barcode values never enter this browser. */
 const hpWalletTest={total:9,seen:2};
 let hpWalletReview=null;
+const hpNativeTestMessages={
+ not_configured:'The hosted test connection has not been configured or has expired.',
+ test_pass_mismatch:'Google did not return the agreed active test pass. Nothing was changed.',
+ google_auth_failed:'Google did not accept the test credential. Nothing was changed.',
+ google_wallet_failed:'Google Wallet did not confirm the requested operation. Inspect the pass before retrying.',
+ artwork_not_hosted:'The exact PNG is not available on the public artwork host. Nothing was changed.',
+ balance_changed:'The Wallet balance changed. Check it again before publishing.',
+ readback_mismatch:'Google did not verify the expected result. Open the pass and check before retrying.'
+};
+async function hpNativeTestRequest(payload){
+ const opts=payload?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}:{};
+ const r=await fetch('/api/wallet-test',{...opts,credentials:'same-origin',cache:'no-store'});
+ let b;try{b=await r.json();}catch{throw Error('The hosted Wallet connection is unavailable here.');}
+ if(!r.ok)throw Error(hpNativeTestMessages[b?.status]||'Google Wallet could not be verified.');
+ return b;
+}
+async function hpNativeTestInit(dialog){
+ try{
+   if(location.hostname!=='huhperks-arcade-demo.somarajulaxmanprasad.chatgpt.site')return;
+   const c=await hpNativeTestRequest();if(!dialog.isConnected)return;
+   if(c.status!=='configured')return;
+   const stateEl=dialog.querySelector('[data-locked]');stateEl.textContent='Ready to verify';stateEl.removeAttribute('data-locked');
+   dialog.querySelector('[data-hp-native-tools]').hidden=false;
+   dialog.querySelector('[data-hp-native-publish]').hidden=!c.artwork;
+ }catch{}
+}
+
 function hpWalletControls(){
- return '<section class="hp-wallet-publish" aria-label="Publish your card"><button type="button" class="desk-btn" data-hp-publish>Publish changes <span aria-hidden="true">↗</span></button><span>Private preview · Google Wallet not linked to this editor</span></section>';
+ return '<section class="hp-wallet-publish" aria-label="Publish your card"><button type="button" class="desk-btn" data-hp-publish>Publish changes <span aria-hidden="true">↗</span></button><span>Private preview · Google Wallet test tools in Publish</span></section>';
 }
 function hpWalletDraft(){
  const form=root.querySelector('#desk-card-form');
@@ -13,11 +40,12 @@ function hpWalletModal(draft){
  const dialog=document.createElement('dialog');
  dialog.id='hp-wallet-dialog';dialog.className='hp-wallet-dialog';
  dialog.setAttribute('aria-labelledby','hp-wallet-title');
- dialog.innerHTML='<header><span>CARD STUDIO</span><button type="button" data-hp-close aria-label="Close publish review">×</button></header><h2 id="hp-wallet-title">Review your changes</h2><p class="hp-wallet-subtitle">'+esc(draft.name)+'</p><div class="hp-wallet-options"><article><div><h3>Private practice preview</h3><span class="hp-wallet-state">Available</span></div><p>Save this design in this browser. You can reopen it from Card Studio.</p><button class="desk-btn" type="button" data-hp-save>Publish to practice preview</button></article><article><div><h3>Google Wallet test pass</h3><span class="hp-wallet-state" data-locked>Not linked</span></div><p>The saved pass and Card Studio are separate. Prepare artwork for the existing nine-stamp test card without issuing a new pass or changing its balance.</p><label>Artwork for this stamp balance <select data-hp-balance aria-label="Test pass stamp balance">'+Array.from({length:10},(_,i)=>'<option value="'+i+'"'+(i===hpWalletTest.seen?' selected':'')+'>'+i+' of 9'+(i===hpWalletTest.seen?' (last verified)':'')+'</option>').join('')+'</select></label><div class="hp-wallet-sample"></div><button class="desk-btn desk-btn-alt" type="button" data-hp-art>Download test artwork</button></article></div><p role="status" id="hp-wallet-status">Your phone pass has not changed.</p>';
+ dialog.innerHTML='<header><span>CARD STUDIO</span><button type="button" data-hp-close aria-label="Close publish review">×</button></header><h2 id="hp-wallet-title">Review your changes</h2><p class="hp-wallet-subtitle">'+esc(draft.name)+'</p><div class="hp-wallet-options"><article><div><h3>Private practice preview</h3><span class="hp-wallet-state">Available</span></div><p>Save this design in this browser. You can reopen it from Card Studio.</p><button class="desk-btn" type="button" data-hp-save>Publish to practice preview</button></article><article><div><h3>Google Wallet test pass</h3><span class="hp-wallet-state" data-hp-native-state data-locked>Not linked</span></div><p>Use your existing Android test pass. Preview work does not change it, and artwork publishing never changes its balance or QR.</p><label>Artwork for this stamp balance <select data-hp-balance aria-label="Test pass stamp balance">'+Array.from({length:10},(_,i)=>'<option value="'+i+'"'+(i===hpWalletTest.seen?' selected':'')+'>'+i+' of 9'+(i===hpWalletTest.seen?' (last verified)':'')+'</option>').join('')+'</select></label><div class="hp-wallet-sample"></div><button class="desk-btn desk-btn-alt" type="button" data-hp-art>Download test artwork</button><div class="desk-actions" data-hp-native-tools hidden><button type="button" class="desk-btn desk-btn-alt" data-hp-native-action="inspect">Check test pass</button><button type="button" class="desk-btn desk-btn-alt" data-hp-native-action="open">Get Wallet link</button><button type="button" class="desk-btn" data-hp-native-action="publish" data-hp-native-publish hidden>Publish artwork to test pass</button><a class="desk-btn" data-hp-native-link rel="noopener noreferrer" target="_blank" hidden>Open in Google Wallet ↗</a></div></article></div><p role="status" id="hp-wallet-status">Your phone pass has not changed.</p>';
  document.body.append(dialog);
  hpWalletPreview(dialog,draft,hpWalletTest.seen);
  dialog.addEventListener('close',()=>{hpWalletReview=null;dialog.remove();root.querySelector('[data-hp-publish]')?.focus();},{once:true});
  dialog.showModal();
+ void hpNativeTestInit(dialog);
 }
 function hpWalletSvg(p,n){
  const t={...p.t,mark:p.mark==='custom'?undefined:p.mark};
@@ -62,6 +90,33 @@ document.addEventListener('click',async e=>{
  const dialog=el.closest('#hp-wallet-dialog');if(!dialog)return;
  if(el.hasAttribute('data-hp-close')){dialog.close();return;}
  const status=dialog.querySelector('#hp-wallet-status');
+ if(el.dataset.hpNativeAction&&hpWalletReview){
+  const action=el.dataset.hpNativeAction;
+  const actions=[...dialog.querySelectorAll('[data-hp-native-action]')];actions.forEach(b=>b.disabled=true);
+  const link=dialog.querySelector('[data-hp-native-link]');link.hidden=true;link.removeAttribute('href');
+  status.textContent='Checking the existing Google Wallet test pass…';
+  try{
+   const payload={action};
+   if(action==='publish'){
+    payload.balance=Number(dialog.querySelector('[data-hp-balance]').value);
+    const png=await hpWalletRaster(hpWalletReview,payload.balance);
+    const bytes=Uint8Array.from(atob(png.slice(22)),c=>c.charCodeAt(0));
+    payload.sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+   }
+   const result=await hpNativeTestRequest(payload);if(!dialog.isConnected)return;
+   if(!Number.isInteger(result.balance)||result.balance<0||result.balance>9)throw Error('Google did not return a valid test balance.');
+   dialog.querySelector('[data-hp-balance]').value=String(result.balance);hpWalletPreview(dialog,hpWalletReview,result.balance);
+   const stateEl=dialog.querySelector('[data-hp-native-state]');
+   if(stateEl&&stateEl.textContent==='Ready to verify')stateEl.textContent='Google verified';
+   if(action==='open'){
+    const u=new URL(result.url);if(u.origin!=='https://pay.google.com'||!u.pathname.startsWith('/gp/v/save/'))throw Error('Wallet link could not be verified.');
+    link.href=u.href;link.hidden=false;status.textContent='Use this link on Android with your test Google account. It points to the same pass.';
+   }else if(action==='publish')status.textContent='Google verified the test artwork. The pass is still '+result.balance+' of 9, with the same QR.';
+   else status.textContent='Google verified your existing test pass at '+result.balance+' of 9. Nothing was changed.';
+  }catch(error){status.textContent=error.message||'The test action did not complete.';}
+  finally{actions.forEach(b=>b.disabled=false);}
+  return;
+ }
  if(el.hasAttribute('data-hp-save')){
   const f=root.querySelector('#desk-card-form');if(!f)return;
   f.requestSubmit();

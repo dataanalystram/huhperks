@@ -1,6 +1,7 @@
 export default {
   async fetch(request,env){
     const path=new URL(request.url).pathname;
+    if(path==='/api/wallet-test')return walletTest(request,env);
     if(path==='/api/shop-workspace')return shop(request,env);
     if(path==='/api/pilot-checkout')return pilot(request,env);
     if(request.method!=='GET'&&request.method!=='HEAD')return new Response(null,{status:405});

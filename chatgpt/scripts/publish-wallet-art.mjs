@@ -34,7 +34,7 @@ export async function publishPreparedArtwork({art,base,objectId,classId,get,patc
  testId(objectId);testId(classId);
  if(objectId.split('.')[0]!==classId.split('.')[0])throw Error('The configured pass and class must belong to the same test issuer.');
  const before=await get();
- if(before.id!==objectId||before.classId!==classId||before.state!=='ACTIVE')throw Error('The expected active test pass was not found.');
+ if(before.id!==objectId||before.classId!==classId||String(before.state).toUpperCase()!=='ACTIVE')throw Error('The expected active test pass was not found.');
  if(currentBalance(before)!==art.balance)throw Error('The export balance differs from Google Wallet. Prepare artwork for the current balance.');
  const url=publicArtworkURL(base,art.name),bytes=await fetchAsset(url);
  if(digest(bytes)!==digest(art.bytes))throw Error('The signed-out public PNG does not match your prepared artwork.');
