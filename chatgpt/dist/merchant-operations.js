@@ -105,19 +105,30 @@ function hpOpsNumbersSource(practice,goal,end,hash){
 function hpOpsSampleLabel(id){
  return /^sample-\d{4}$/.test(id)?'Sample customer '+Number(id.slice(7)):null;
 }
-function hpOpsReport(d,days=hpOpsDays,end=deskDay(),returnDays=hpOpsReturnDays,goal=0){
- const start=hpOpsShift(end,1-days),prev=hpOpsShift(start,-days),prevEnd=hpOpsShift(start,-1);
- const items=(d.events||[]).filter(e=>e.id&&e.time&&Number.isFinite(Date.parse(e.time)))
+function hpOpsOrderedEvents(events,end){
+ return (events||[]).filter(e=>e.id&&e.time&&Number.isFinite(Date.parse(e.time)))
   .map(e=>({...e,day:deskDay(e.time)})).filter(e=>e.day<=end).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
- const within=(e,a,b)=>e.day>=a&&e.day<=b;
+}
+function hpOpsValidPaid(items){
  // A voided original checkout remains void even if another copy appears in the ledger.
  const key=e=>e.id+':'+e.serial;
  const voidKeys=new Set(items.filter(e=>['void','stamp'].includes(e.type)&&(e.type==='void'||e.void)&&Number.isInteger(e.serial)).map(key));
- const seen=new Set(),paid=items.filter(e=>{
+ const seen=new Set();
+ return items.filter(e=>{
   if(!hpOpsVisit(e))return false;
-  if(!Number.isInteger(e.serial))return true; // Older entries may have no checkout ID.
+  if(!Number.isInteger(e.serial))return true;
   const k=key(e);if(voidKeys.has(k)||seen.has(k))return false;seen.add(k);return true;
  });
+}
+function hpOpsLastPaid(events,end=deskDay()){
+ const map=new Map();
+ for(const event of hpOpsValidPaid(hpOpsOrderedEvents(events,end)))map.set(event.id,event);
+ return map;
+}
+function hpOpsReport(d,days=hpOpsDays,end=deskDay(),returnDays=hpOpsReturnDays,goal=0){
+ const start=hpOpsShift(end,1-days),prev=hpOpsShift(start,-days),prevEnd=hpOpsShift(start,-1);
+ const items=hpOpsOrderedEvents(d.events,end),paid=hpOpsValidPaid(items);
+ const within=(e,a,b)=>e.day>=a&&e.day<=b;
  const period=paid.filter(e=>within(e,start,end)),previous=paid.filter(e=>within(e,prev,prevEnd)),events=items.filter(e=>within(e,start,end));
  const counts=entries=>new Set(entries.map(e=>e.id));
  const known=new Map();
@@ -190,12 +201,51 @@ function hpOpsClass(member,last,end=deskDay()){
  return 'new';
 }
 const hpOpsSegments=[['regular','Regulars'],['returning','Coming back'],['new','New'],['at_risk','Slipping away'],['lapsed','Gone quiet']];
-function hpOpsNumberPeople(rows,render){
- if(!rows.length)return '<p class="hp-ops-caption">No matching practice customers.</p>';
- return '<ul class="hp-num-people">'+rows.map(x=>{
-  const label=demoPeople.find(person=>person.id===x.id)?.name;
-  return '<li>'+(label?'<a href="'+profileHref(encodeURIComponent(x.id))+'">'+esc(label)+'</a>':'<span>'+esc(hpOpsSampleLabel(x.id)||'Practice customer')+'</span>')+'<span>'+render(x)+'</span></li>';
- }).join('')+'</ul>';
+const hpOpsSegmentHelp={regular:'4 or more paid visits',returning:'2–3 paid visits',new:'0–1 paid visits',at_risk:'Last paid visit 31–60 days ago',lapsed:'Last paid visit 61+ days ago'};
+const hpOpsSegmentHref=(key,sample=false)=>deskHref('customers/'+(sample?'sample/':'')+key);
+const hpOpsPeoplePageSize=10,hpOpsPeopleLists=new Map();
+const hpOpsPeopleSearch=v=>String(v??'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().trim();
+function hpOpsPeoplePage(rows,query='',page=1){
+ const terms=hpOpsPeopleSearch(query).split(/\s+/).filter(Boolean);
+ const matches=terms.length?rows.filter(row=>terms.every(term=>row.search.includes(term))):rows;
+ const total=matches.length,pages=Math.max(1,Math.ceil(total/hpOpsPeoplePageSize));
+ const current=Math.min(pages,Math.max(1,Number.isInteger(page)?page:1));
+ const offset=(current-1)*hpOpsPeoplePageSize;
+ return {current,pages,total,from:total?offset+1:0,to:Math.min(total,offset+hpOpsPeoplePageSize),rows:matches.slice(offset,offset+hpOpsPeoplePageSize)};
+}
+function hpOpsPeopleRows(view){
+ if(!view.rows.length)return '<p class="hp-ops-caption hp-num-people-empty">'+(view.query?'No customers match your search.':'No customers in this breakdown.')+'</p>';
+ return '<ul class="hp-num-people">'+view.rows.map(x=>'<li>'+(x.href?'<a href="'+esc(x.href)+'">'+esc(x.label)+'</a>':'<span>'+esc(x.label)+'</span>')+'<span>'+x.detail+'</span></li>').join('')+'</ul>';
+}
+function hpOpsPeopleRange(v){return v.total?'Showing '+deskNum(v.from)+'–'+deskNum(v.to)+' of '+deskNum(v.total)+' '+(v.total===1?'customer':'customers'):'0 customers';}
+function hpOpsPeopleView(state){
+ const view=hpOpsPeoplePage(state.rows,state.query,state.page);state.page=view.current;view.query=hpOpsPeopleSearch(state.query);return view;
+}
+function hpOpsNumberPeople(key,rows,render,scope){
+ const prior=hpOpsPeopleLists.get(key),keep=prior?.scope===scope;
+ const state={scope,query:keep?prior.query:'',page:keep?prior.page:1,rows:rows.map(x=>{
+  const person=demoPeople.find(person=>person.id===x.id);
+  const label=person?.name||hpOpsSampleLabel(x.id)||'Practice customer';
+  return {label,href:person?profileHref(encodeURIComponent(x.id)):'',detail:render(x),search:hpOpsPeopleSearch([label,x.id,person?hpOpsCode(person):''].join(' '))};
+ })};
+ hpOpsPeopleLists.set(key,state);
+ if(!rows.length)return '<p class="hp-ops-caption hp-num-people-empty">No customers in this breakdown.</p>';
+ const v=hpOpsPeopleView(state);
+ const title=key==='cohort'?'Search return cohort':'Search customers with rewards waiting';
+ return '<div class="hp-num-people-panel" data-hp-people="'+key+'">'+
+ '<div class="hp-num-people-tools"><label for="hp-num-people-'+key+'">'+title+'</label><input id="hp-num-people-'+key+'" data-hp-people-search type="search" maxlength="100" placeholder="Search by name or card number" autocomplete="off" value="'+esc(state.query)+'"></div>'+
+ '<div data-hp-people-results>'+hpOpsPeopleRows(v)+'</div>'+
+ '<div class="hp-num-people-footer"><span aria-live="polite" aria-atomic="true" data-hp-people-range>'+hpOpsPeopleRange(v)+'</span>'+
+ '<nav aria-label="'+(key==='cohort'?'Return cohort pagination':'Rewards waiting pagination')+'"><button type="button" class="desk-btn desk-btn-alt" data-hp-people-page="-1" '+(v.current===1?'disabled':'')+'>Previous</button><span data-hp-people-position>Page '+v.current+' of '+v.pages+'</span><button type="button" class="desk-btn desk-btn-alt" data-hp-people-page="1" '+(v.current===v.pages?'disabled':'')+'>Next</button></nav></div></div>';
+}
+function hpOpsRefreshPeople(panel){
+ const state=panel&&hpOpsPeopleLists.get(panel.dataset.hpPeople);if(!state)return;
+ const v=hpOpsPeopleView(state);
+ panel.querySelector('[data-hp-people-results]').innerHTML=hpOpsPeopleRows(v);
+ panel.querySelector('[data-hp-people-range]').textContent=hpOpsPeopleRange(v);
+ panel.querySelector('[data-hp-people-position]').textContent='Page '+v.current+' of '+v.pages;
+ panel.querySelector('[data-hp-people-page="-1"]').disabled=v.current===1;
+ panel.querySelector('[data-hp-people-page="1"]').disabled=v.current===v.pages;
 }
 function huhOpsNumbers(d,p){
  const today=deskDay(),source=hpOpsNumbersSource(d,p.count,today,location.hash),sample=source.sample;
@@ -203,8 +253,7 @@ function huhOpsNumbers(d,p){
  const report=hpOpsReport(d,hpOpsDays,today,hpOpsReturnDays,source.goal);
  const peak=Math.max(1,...report.buckets.flatMap(b=>[b.visits,b.previous])),selected=report.buckets.find(x=>x.day===hpOpsWeek)||report.buckets.at(-1),rate=report.eligible?Math.round(report.repeated/report.eligible*100):null;
  const distribution=Object.fromEntries(hpOpsSegments.map(([k])=>[k,0]));
- const lastById=new Map();
- for(const e of d.events)if(hpOpsVisit(e)&&(!lastById.has(e.id)||Date.parse(e.time)>Date.parse(lastById.get(e.id).time)))lastById.set(e.id,e);
+ const lastById=hpOpsLastPaid(d.events,today);
  for(const [id,m] of Object.entries(d.members))distribution[hpOpsClass(m,lastById.get(id),today)]++;
  const cards=Object.keys(d.members).length,amounts=Object.entries(report.spent).sort(([a],[b])=>a.localeCompare(b)),horizon=report.returnDays;
  const metric=(title,val,sub,tone,section)=>'<article class="hp-ops-number" data-tone="'+tone+'"><h2>'+title+'</h2><strong>'+val+'</strong><small>'+sub+'</small><button type="button" class="hp-num-jump" data-hp-num-jump="'+section+'">View details</button></article>';
@@ -214,21 +263,24 @@ function huhOpsNumbers(d,p){
  const priorReturn=report.priorMature.filter(x=>x.returned).length,priorN=report.priorMature.length;
  const joins=report.cohortRows.reduce((n,x)=>n+x.joined,0), first=report.cohortRows.reduce((n,x)=>n+x.first,0), second=report.cohortRows.reduce((n,x)=>n+x.second,0);
  const funnel=(title,n)=>'<div><span>'+title+'</span><span class="hp-num-funnel-track" aria-hidden="true"><i style="width:'+(joins?Math.round(100*n/joins):0)+'%"></i></span><strong>'+n+'</strong></div>';
- const detail=(id,title,content)=>'<details class="hp-num-detail" id="'+id+'"><summary>'+title+'</summary>'+content+'</details>';
+ const wasOpen=id=>root.querySelector('[data-numbers-mode="'+(sample?'sample':'practice')+'"] #'+id)?.open===true;
+ const detail=(id,title,content)=>'<details class="hp-num-detail" id="'+id+'" '+(wasOpen(id)?'open':'')+'><summary>'+title+'</summary>'+content+'</details>';
+ const peopleScope=(sample?'sample':'practice')+':'+today+':'+hpOpsDays;
  return '<section class="hp-ops hp-ops-numbers" aria-label="Practice loyalty analytics" data-numbers-mode="'+(sample?'sample':'practice')+'"><header class="hp-ops-report-head"><span class="hp-num-kicker">LOYALTY REPORT · '+(sample?'FICTIONAL SAMPLE':'PRACTICE DATA')+'</span><h1 tabindex="-1">'+(sample?'Numbers for 1,000 customers':'Your numbers')+'</h1><p class="hp-num-intro">'+(sample?'See how a busy café’s loyalty programme looks across six months of fictional activity.':'See who comes back and which rewards are waiting.')+'</p><div class="hp-ops-period" role="group" aria-label="Period">'+[7,30,90].map(days=>'<button type="button" data-hp-ops-days="'+days+'" aria-pressed="'+(hpOpsDays===days)+'">'+days+' days</button>').join('')+'<button type="button" class="hp-ops-download" data-hp-ops-csv="report">'+hpOpsGlyph('download')+'Download</button></div>'+hpOpsWheel(p)+'</header>'+
  '<div class="hp-num-sample-bar"><div><strong>'+ (sample?'1,000 fictional customers':'See Numbers with more activity')+'</strong><p>'+(sample?'Fictional visits, rewards and EUR spend. The selected period shows only activity in that window. Your practice data is unchanged.':'Open a fictional 1,000-customer café without changing your practice data.')+'</p></div><a class="desk-btn desk-btn-alt" href="#dashboard/numbers'+(sample?'':'/sample')+'">'+(sample?'Back to practice numbers':'Try 1,000 sample customers')+'</a></div>'+
  '<p class="hp-num-window">'+esc(fmt(report.start)+' to '+fmt(report.end))+' <span>vs '+esc(fmt(report.prev)+' to '+fmt(report.prevEnd))+' · Today is partial</span></p>'+
  '<div class="hp-ops-number-grid hp-num-key-metrics">'+metric(horizon+'-day second visit',rate===null?'—':rate+'%',eligible?repeat+' of '+eligible+' eligible first-time loyalty customers':'No first visits with a full '+horizon+'-day follow-up','lime','hp-num-retention')+metric('Paid visits',deskNum(report.visits),deskNum(report.active)+' unique customers · '+deskNum(report.previousVisits)+' visits in the previous period','ink','hp-num-visit-trend')+metric('Rewards waiting now',report.waiting.length,old?old+' waiting for 14 days or more':'Snapshot of all practice cards','sage','hp-num-rewards')+'</div>'+
+ '<section class="hp-ops-card hp-num-quick-groups" aria-labelledby="hp-num-quick-title"><div class="hp-ops-section-title"><div><h2 id="hp-num-quick-title">Find a customer group</h2><p class="hp-ops-caption">Based on each customer’s status now, independent of the report period.</p></div></div><div class="hp-num-quick-links">'+hpOpsSegments.map(([key,text])=>'<a href="'+hpOpsSegmentHref(key,sample)+'" data-segment="'+key+'"><span>'+text+'</span><strong>'+deskNum(distribution[key])+'</strong><small>'+hpOpsSegmentHelp[key]+'</small></a>').join('')+'</div></section>'+
  '<div class="hp-ops-report-grid">'+
  '<section class="hp-ops-card hp-num-span" id="hp-num-retention" tabindex="-1"><div class="hp-ops-section-title"><div><h2>Do customers come back?</h2><p class="hp-ops-caption">A repeat visit is on a later day. Only customers with a full follow-up window count.</p></div><div class="hp-num-horizon" role="group" aria-label="Return window">'+[30,60].map(n=>'<button type="button" data-hp-num-return="'+n+'" aria-pressed="'+(horizon===n)+'">'+n+' days</button>').join('')+'</div></div><div class="hp-num-cohort-compare"><div><span>First visits '+esc(fmt(report.firstStart)+' to '+fmt(report.firstEnd))+'</span><strong>'+(eligible?repeat+' / '+eligible:'—')+'</strong><small>'+(eligible?(eligible-repeat)+' did not return within '+horizon+' days':'No eligible customers')+'</small></div><div><span>Previous first-visit cohort: '+esc(fmt(report.prevFirstStart)+' to '+fmt(report.prevFirstEnd))+'</span><strong>'+(priorN?priorReturn+' / '+priorN:'—')+'</strong><small>'+(priorN?Math.round(100*priorReturn/priorN)+'% returned':'No eligible customers')+'</small></div></div>'+
- detail('hp-num-cohort-people','See customers behind this rate ('+eligible+')',hpOpsNumberPeople(report.mature,x=>esc((x.returned?'Returned '+fmt(x.second):'No return in '+horizon+' days')+' · first visit '+fmt(x.first))))+'</section>'+
+ detail('hp-num-cohort-people','See customers behind this rate ('+eligible+')',hpOpsNumberPeople('cohort',report.mature,x=>esc((x.returned?'Returned '+fmt(x.second):'No return in '+horizon+' days')+' · first visit '+fmt(x.first)),peopleScope+':'+horizon))+'</section>'+
  '<section class="hp-ops-card" id="hp-num-visit-trend" tabindex="-1"><div class="hp-ops-section-title"><h2>Visit trend</h2><span class="desk-metric hp-ops-visit-total"><span>Paid visits</span> <strong>'+deskNum(report.visits)+'</strong></span></div><p class="hp-num-legend"><span>Current</span><span>Previous</span></p><div class="hp-ops-chart hp-num-chart" aria-label="Paid visits compared with previous period">'+report.buckets.map(b=>'<button type="button" style="--level:'+Math.round(b.visits/peak*100)+'%;--prior:'+Math.round(b.previous/peak*100)+'%" data-hp-ops-week="'+b.day+'" aria-pressed="'+(b===selected)+'" aria-label="'+label(b)+': '+b.visits+' visits, previous '+b.previous+'"><span>'+b.visits+'</span><span class="hp-num-bars" aria-hidden="true"><i></i><i></i></span><small>'+esc(fmt(b.day))+'</small></button>').join('')+'</div><p class="hp-ops-caption" aria-live="polite">'+label(selected)+': '+selected.visits+' paid '+(selected.visits===1?'visit':'visits')+' · '+selected.previous+' in the matching previous interval</p></section>'+
  '<section class="hp-ops-card"><h2>From saved card to a second visit</h2><p class="hp-ops-caption">Cards first saved in this period, tracked through today. Recent sign-ups have had less time to return.</p><div class="hp-num-funnel">'+funnel('Card saved',joins)+funnel('First paid visit',first)+funnel('Second paid visit',second)+'</div>'+
  (joins?detail('hp-num-join-cohorts','See weekly sign-up cohorts','<table class="hp-num-cohorts"><thead><tr><th scope="col">Week of</th><th scope="col">Saved</th><th scope="col">First</th><th scope="col">Second</th></tr></thead><tbody>'+report.cohortRows.map(x=>'<tr><th scope="row">'+esc(fmt(x.week))+'</th><td>'+x.joined+'</td><td>'+x.first+'</td><td>'+x.second+'</td></tr>').join('')+'</tbody></table>'):'<p class="hp-ops-caption">No cards were first saved in this period.</p>')+'</section>'+
  '<section class="hp-ops-card" id="hp-num-rewards" tabindex="-1"><h2>Rewards</h2><p class="hp-ops-caption">Unlocked and redeemed are separate events, not a conversion rate.</p><dl class="hp-num-ops"><div><dt>Unlocked in period</dt><dd>'+report.earned+'</dd></div><div><dt>Redeemed in period</dt><dd>'+report.rewards+'</dd></div><div><dt>Waiting now</dt><dd>'+report.waiting.length+'</dd></div><div><dt>Of those, waiting 14+ days</dt><dd>'+old+'</dd></div></dl>'+
- detail('hp-num-reward-people','See customers with rewards waiting ('+report.waiting.length+')',hpOpsNumberPeople(report.waiting,x=>x.age===null?'Earned date not recorded':x.age===0?'Unlocked today':x.age+' days waiting'))+'</section>'+
+ detail('hp-num-reward-people','See customers with rewards waiting ('+report.waiting.length+')',hpOpsNumberPeople('rewards',report.waiting,x=>x.age===null?'Earned date not recorded':x.age===0?'Unlocked today':x.age+' days waiting',peopleScope))+'</section>'+
  '<section class="hp-ops-card"><h2>Recorded spend</h2>'+(amounts.length?'<ul class="hp-num-spend">'+amounts.map(([c,v])=>'<li><strong>'+esc(profileCurrency(v,c))+'</strong><span>'+c+'</span></li>').join('')+'</ul>':'<p class="hp-ops-spend">Not recorded</p>')+'<p class="hp-ops-caption">'+report.amountCount+' of '+report.visits+' visits have an entered amount. This isn’t total sales.</p><div class="hp-num-funnel">'+funnelCoverage(report.amountCount,report.visits)+'</div><p class="hp-ops-caption">Currencies are reported separately.</p></section>'+
- '<section class="hp-ops-card hp-ops-segments"><div class="hp-ops-section-title"><h2>Customer mix now</h2><span>'+deskNum(cards)+(sample?' fictional customers':' practice '+(cards===1?'card':'cards'))+'</span></div><div class="hp-ops-mix" aria-hidden="true">'+hpOpsSegments.filter(([key])=>distribution[key]).map(([key])=>'<i data-segment="'+key+'" style="flex-grow:'+distribution[key]+'"></i>').join('')+'</div><ul>'+hpOpsSegments.map(([key,text])=>'<li>'+(sample?'<div class="hp-num-sample-segment">':'<a href="'+deskHref('customers/'+key)+'">')+'<span><i data-segment="'+key+'"></i>'+text+'</span><strong>'+deskNum(distribution[key])+'</strong>'+(sample?'</div>':'</a>')+'</li>').join('')+'</ul></section>'+
+ '<section class="hp-ops-card hp-ops-segments"><div class="hp-ops-section-title"><h2>Customer mix now</h2><span>'+deskNum(cards)+(sample?' fictional customers':' practice '+(cards===1?'card':'cards'))+'</span></div><div class="hp-ops-mix" aria-hidden="true">'+hpOpsSegments.filter(([key])=>distribution[key]).map(([key])=>'<i data-segment="'+key+'" style="flex-grow:'+distribution[key]+'"></i>').join('')+'</div><ul>'+hpOpsSegments.map(([key,text])=>'<li><a href="'+hpOpsSegmentHref(key,sample)+'"><span><i data-segment="'+key+'"></i>'+text+'</span><strong>'+deskNum(distribution[key])+'</strong></a></li>').join('')+'</ul></section>'+
  '<section class="hp-ops-card"><h2>At the counter</h2><dl class="hp-num-ops"><div><dt>First-time loyalty visitors</dt><dd>'+report.newPeople+'</dd></div><div><dt>Previously visited</dt><dd>'+report.returning+'</dd></div><div><dt>Reached fourth paid visit</dt><dd>'+report.regulars+'</dd></div><div><dt>Visits corrected</dt><dd>'+report.voided+'</dd></div></dl></section>'+
  '<details class="hp-ops-card hp-num-method"><summary>How these numbers are worked out</summary><p>'+(sample?'Uses a separate fictional dataset with a six-stamp reward and roughly six months of history. No practice or live records are included.':'Uses this browser’s Stamps practice ledger and the shop’s local calendar.')+' Confirmed checkouts count once, even if several stamps were issued. Voided visits are excluded. “First visit” means the first confirmed visit recorded here, not necessarily a customer’s first-ever shop visit. Earned dates are shown only when a valid checkout recorded the completed card cycle. Other card types, campaign impact and real sales aren’t included.</p></details></div></section>';
 }
@@ -236,6 +288,11 @@ function funnelCoverage(entered,total){
  return '<div><span>Amount coverage</span><span class="hp-num-funnel-track" aria-hidden="true"><i style="width:'+(total?Math.round(100*entered/total):0)+'%"></i></span><strong>'+(total?Math.round(100*entered/total)+'%':'—')+'</strong></div>';
 }
 document.addEventListener('input',e=>{
+ if(e.target.matches('[data-hp-people-search]')){
+  const panel=e.target.closest('[data-hp-people]'),state=hpOpsPeopleLists.get(panel?.dataset.hpPeople);
+  if(state){state.query=e.target.value.slice(0,100);state.page=1;hpOpsRefreshPeople(panel);}
+  return;
+ }
  if(e.target.id!=='hp-ops-counter-search')return;
  hpOpsFind=e.target.value;
  const x=root.querySelector('#hp-ops-counter-members');if(x)x.innerHTML=hpOpsCounterRows(getDesk(),deskProgram());
@@ -325,6 +382,14 @@ document.addEventListener('submit',e=>{
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-hp-people-page')){
+  const panel=b.closest('[data-hp-people]'),state=hpOpsPeopleLists.get(panel?.dataset.hpPeople);
+  if(!state||b.disabled)return;
+  state.page+=Number(b.dataset.hpPeoplePage);
+  hpOpsRefreshPeople(panel);
+  if(b.disabled)panel.querySelector('[data-hp-people-page]:not([disabled])')?.focus({preventScroll:true});
+  return;
+ }
  if(b.dataset.hpOpsWallet){
   const platform=b.dataset.hpOpsWallet;
   if(!['android','apple'].includes(platform))return;

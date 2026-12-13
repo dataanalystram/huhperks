@@ -137,36 +137,47 @@ document.addEventListener('submit',e=>{
  drawDesk();celebrationJustUnlocked=false;const status=root.querySelector('.desk-notice');status?.setAttribute('tabindex','-1');status?.focus({preventScroll:true});
 });
 /* Reference-style directory over the same private ledger. */
-let hpOpsCustomerRoute='';
-const hpOpsCustomerFilters=[['all','Everyone'],['ready','Reward waiting'],['regular','Regulars'],['vip','VIP'],['today','Here today'],['repeat','Repeat guests'],['returning','Coming back'],['new','New'],['at_risk','Slipping away'],['lapsed','Gone quiet']];
+let hpOpsCustomerRoute='',hpOpsCustomerGroup='all';
+const hpOpsCustomerActions=[['all','Any visit or reward status'],['ready','Reward ready'],['today','Here today'],['repeat','Repeat guests'],['vip','VIP']];
+function hpOpsCustomerGroupHref(key='all',sample=false){
+ return key==='all'?deskHref(sample?'customers/sample':'customers'):hpOpsSegmentHref(key,sample);
+}
+function hpOpsCustomerMode(hash){
+ const parts=String(hash).split('?')[0].split('/'),sample=parts[2]==='sample',key=parts[sample?3:2];
+ return {sample,group:hpOpsSegments.some(([id])=>id===key)?key:'all'};
+}
 function hpOpsCustomerList(d,p){
- return deskDirectory(d,p).map(x=>{
-  const events=x.fixture?[]:profileEvents(d,x.id), last=events.find(e=>e.type==='stamp'&&!e.void);
-  const spend=Object.entries(profileSpent(events)).map(([cur,c])=>profileCurrency(c,cur)).join(' + ');
-  return {...x,code:x.code||hpOpsCode(x)||x.id,tier:x.visits>=10?'VIP':x.visits>=4?'Regular':'',segment:hpOpsClass(x,last),email:x.email||'',phone:x.phone||x.whatsapp||'',spend,lastLabel:last?hpOpsTime(last.time):x.fixture?'Sample visit':'No paid visit'};
+ const end=deskDay(),source=deskCustomerSamples?hpOpsSampleLedger(end):d,events=source.events,ordered=hpOpsOrderedEvents(events,end),paid=hpOpsValidPaid(ordered),lastById=hpOpsLastPaid(events,end),byId=new Map();
+ for(const event of paid){if(!byId.has(event.id))byId.set(event.id,[]);byId.get(event.id).push(event);}
+ const directory=deskCustomerSamples?Object.entries(source.members).map(([id,m],i)=>({...m,id,name:hpOpsSampleLabel(id),code:'HP-'+String(i+1).padStart(4,'0'),mark:'S',tone:['violet','coral','green'][i%3],fixture:true})):deskDirectory(d,p);
+ return directory.map(x=>{
+  const last=lastById.get(x.id),spend=Object.entries(profileSpent(byId.get(x.id)||[])).map(([cur,c])=>profileCurrency(c,cur)).join(' + ');
+  return {...x,code:x.code||hpOpsCode(x)||x.id,tier:x.visits>=10?'VIP':x.visits>=4?'Regular':'',segment:hpOpsClass(x,last,end),email:x.email||'',phone:x.phone||x.whatsapp||'',spend,last:last?Date.parse(last.time):0,today:!!last&&deskDay(last.time)===end,lastLabel:last?hpOpsTime(last.time):'No paid visit'};
  });
 }
+const hpOpsCustomerGoal=(x,p)=>x.fixture?hpOpsSampleGoal:p.count;
+const hpOpsCustomerReady=(x,p)=>x.balance>=hpOpsCustomerGoal(x,p)&&!x.redeemed;
 const hpOpsCustomerMatches=(x,p,key)=>{
  if(key==='all')return true;
- if(key==='ready')return rdy(x,p);
+ if(key==='ready')return hpOpsCustomerReady(x,p);
  if(key==='today')return x.today;
  if(key==='repeat')return x.visits>=2;
  if(key==='vip')return x.visits>=10;
  return x.segment===key;
 };
 function hpOpsCustomerFiltered(d,p){
- const q=deskSearch.toLowerCase().trim();
- const list=hpOpsCustomerList(d,p).filter(x=>hpOpsCustomerMatches(x,p,deskFilter)&&(!q||[x.name,x.code,x.email,x.phone].join(' ').toLowerCase().includes(q)));
+ const q=hpOpsPeopleSearch(deskSearch);
+ const list=hpOpsCustomerList(d,p).filter(x=>hpOpsCustomerMatches(x,p,hpOpsCustomerGroup)&&hpOpsCustomerMatches(x,p,deskFilter)&&(!q||hpOpsPeopleSearch([x.name,x.code,x.email,x.phone].join(' ')).includes(q)));
  return list.sort((a,b)=>deskCustomerSort==='name'?a.name.localeCompare(b.name):deskCustomerSort==='stamps'?b.balance-a.balance||b.last-a.last:b.last-a.last);
 }
 function hpOpsCustomerContent(d,p){
  const list=hpOpsCustomerFiltered(d,p),size=deskPageSize,pages=Math.max(1,Math.ceil(list.length/size));
  deskCustomerPage=Math.min(pages,Math.max(1,deskCustomerPage));
  const start=(deskCustomerPage-1)*size,rows=list.slice(start,start+size);
- if(!rows.length)return '<p class="hp-ops-directory-empty" role="status">No customers match. Try a different filter or search.</p>';
+ if(!rows.length)return '<p class="hp-ops-directory-empty" role="status">0 customers match. Try a different group, filter or search.</p>';
  return '<div class="hp-ops-directory-labels" aria-hidden="true"><span>Customer</span><span>Visits</span><span>Last visit</span><span>Recorded spend</span><span>Card progress</span></div><ul class="customer-rows hp-ops-directory-rows">'+rows.map(x=>{
-  const progress=Math.max(0,Math.min(100,Math.round(100*x.balance/p.count)))||0;
-  const balance=rdy(x,p)?'<b class="hp-ops-badge is-ready">Reward ready</b>':x.fixture?'<small>Sample only</small>':'<small>'+x.balance+'/'+p.count+' stamps</small><span class="hp-ops-dir-track" aria-hidden="true"><i style="width:'+progress+'%"></i></span>';
+  const progress=Math.max(0,Math.min(100,Math.round(100*x.balance/hpOpsCustomerGoal(x,p))))||0;
+  const balance=hpOpsCustomerReady(x,p)?'<b class="hp-ops-badge is-ready">Reward ready</b>':'<small>'+x.balance+'/'+hpOpsCustomerGoal(x,p)+' stamps</small><span class="hp-ops-dir-track" aria-hidden="true"><i style="width:'+progress+'%"></i></span>';
   const avatar='<span class="hp-ops-dir-avatar" data-tone="'+esc(x.tone||'green')+'" aria-hidden="true">'+esc(x.mark||x.name.slice(0,1))+'</span>';
   const info='<span class="hp-ops-dir-person">'+avatar+'<span class="hp-ops-dir-name"><strong>'+esc(x.name)+'</strong>'+(x.tier?'<span class="hp-ops-badge">'+esc(x.tier)+'</span>':'')+'<small>'+esc(x.code)+'</small></span></span><span class="hp-ops-dir-visits">'+x.visits+' '+(x.visits===1?'visit':'visits')+'</span><span class="hp-ops-dir-last">'+esc(x.lastLabel)+'</span><span class="hp-ops-dir-spend">'+(x.spend?'<span class="sr-only">Recorded spend </span>'+esc(x.spend):'<span aria-hidden="true">—</span><span class="sr-only">No spend recorded</span>')+'</span><span class="hp-ops-dir-reward">'+balance+'</span>';
   return '<li>'+(x.fixture?'<span class="hp-ops-directory-main">'+info+'</span>':'<a class="hp-ops-directory-main" href="'+profileHref(encodeURIComponent(x.id))+'">'+info+'</a><button type="button" class="hp-ops-directory-counter" data-desk-open-person="'+esc(x.id)+'" aria-label="Open '+esc(x.name)+' at counter" title="Open at counter">'+hpOpsGlyph('arrow')+'</button>')+'</li>';
@@ -174,17 +185,19 @@ function hpOpsCustomerContent(d,p){
 }
 function huhOpsCustomers(d,p){
  if(hpOpsCustomerRoute!==location.hash){
-  const seg=(location.hash.split('/')[2]||'').split('?')[0];if(hpOpsCustomerFilters.some(([k])=>k===seg)){deskFilter=seg;deskCustomerPage=1;deskSearch='';}
+  const next=hpOpsCustomerMode(location.hash);
+  deskCustomerSamples=next.sample;hpOpsCustomerGroup=next.group;deskFilter='all';deskCustomerPage=1;deskSearch='';
   hpOpsCustomerRoute=location.hash;
  }
- const list=hpOpsCustomerList(d,p),chosen=['all','ready','regular','vip','today','repeat'];
- if(!chosen.includes(deskFilter))chosen.push(deskFilter);
- const controls=hpOpsCustomerFilters.filter(([key])=>chosen.includes(key)).map(([key,label])=>'<button type="button" data-desk-filter="'+key+'" aria-pressed="'+(deskFilter===key)+'">'+label+' <span>'+deskNum(list.filter(x=>hpOpsCustomerMatches(x,p,key)).length)+'</span></button>').join('');
+ const list=hpOpsCustomerList(d,p),defs=[['all','All'],...hpOpsSegments],selectedLabel=defs.find(([key])=>key===hpOpsCustomerGroup)?.[1]||'All';
+ const groups=defs.map(([key,label])=>'<button type="button" data-hp-ops-customer-group="'+key+'" data-desk-filter="'+key+'" aria-pressed="'+(hpOpsCustomerGroup===key)+'">'+label+' <span>'+deskNum(list.filter(x=>hpOpsCustomerMatches(x,p,key)).length)+'</span></button>').join('');
+ const scoped=list.filter(x=>hpOpsCustomerMatches(x,p,hpOpsCustomerGroup));
+ const controls=hpOpsCustomerActions.map(([key,label])=>'<option value="'+key+'" '+(deskFilter===key?'selected':'')+'>'+label+(key==='all'?'':' ('+deskNum(scoped.filter(x=>hpOpsCustomerMatches(x,p,key)).length)+')')+'</option>').join('');
  const total=deskNum(list.length)+' '+(list.length===1?'customer':'customers');
  return '<section class="hp-ops hp-ops-directory"><header class="hp-ops-directory-head"><div class="hp-ops-directory-intro"><p class="hp-ops-directory-kicker">LOYALTY DIRECTORY</p><h1 tabindex="-1">Customers</h1><p><strong>'+total+'</strong><span> · '+(deskCustomerSamples?'Sample data':'Practice workspace')+'</span></p></div><div class="hp-ops-directory-header-actions"><button type="button" class="hp-ops-download" data-hp-ops-csv="customers" '+(deskCustomerSamples?'disabled':'')+'>'+hpOpsGlyph('download')+'Download the list</button></div></header>'+
  '<section class="hp-ops-directory-panel" aria-label="Customer list">'+
- '<div class="hp-ops-directory-tools"><label class="hp-ops-search">'+hpOpsGlyph('search')+'<input id="desk-search" type="search" aria-label="Find a customer by name, phone, email or card number" placeholder="Find a name or card number" maxlength="160" value="'+esc(deskSearch)+'"></label><label class="hp-ops-sort">Sort by<select id="desk-customer-sort" aria-label="Sort customers">'+[['recent','Recent visit'],['name','Name'],['stamps','Most stamps']].map(([value,label])=>'<option value="'+value+'" '+(deskCustomerSort===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label></div>'+
- '<div class="hp-ops-directory-filters" role="group" aria-label="Filter customers">'+controls+'</div><div id="hp-ops-customer-results">'+hpOpsCustomerContent(d,p)+'</div></section><div class="hp-ops-directory-foot"><p class="hp-ops-caption">Spend reflects only amounts recorded on confirmed practice visits.</p><div class="hp-ops-directory-examples">'+
+ '<div class="hp-ops-directory-tools"><label class="hp-ops-search">'+hpOpsGlyph('search')+'<input id="desk-search" type="search" aria-label="Find a customer by name, phone, email or card number" placeholder="Find a name or card number" maxlength="160" value="'+esc(deskSearch)+'"></label><label class="hp-ops-sort">Sort by<select id="desk-customer-sort" aria-label="Sort customers">'+[['recent','Recent visit'],['name','Name'],['stamps','Most stamps']].map(([value,label])=>'<option value="'+value+'" '+(deskCustomerSort===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label class="hp-ops-sort hp-customers-status">Visit or reward status<select id="hp-ops-customer-status">'+controls+'</select></label></div>'+
+ '<p class="hp-customers-group-label" id="hp-customers-group-label">Quick groups</p><div class="hp-ops-directory-filters" role="group" aria-labelledby="hp-customers-group-label">'+groups+'</div><p class="hp-customers-group-note"><strong>'+esc(selectedLabel)+'</strong> · '+deskNum(scoped.length)+' '+(scoped.length===1?'customer':'customers')+(hpOpsSegmentHelp[hpOpsCustomerGroup]?' · '+esc(hpOpsSegmentHelp[hpOpsCustomerGroup]):'')+'</p><div id="hp-ops-customer-results">'+hpOpsCustomerContent(d,p)+'</div></section><div class="hp-ops-directory-foot"><p class="hp-ops-caption">Spend reflects only amounts recorded on confirmed practice visits.</p><div class="hp-ops-directory-examples">'+
  (!deskCustomerSamples&&!d.members.maya?'<button class="desk-btn desk-btn-alt" type="button" data-profile-example>Open Maya’s example</button>':'')+
  '<button type="button" class="desk-btn desk-btn-alt" data-customer-fixtures aria-pressed="'+deskCustomerSamples+'">'+(deskCustomerSamples?'Back to practice customers':'Try 1,000 sample customers')+'</button>'+(deskCustomerSamples?'<small>Generated samples cannot be changed at the till or exported.</small>':'')+'</div></div></section>';
 }
@@ -193,7 +206,10 @@ function hpOpsRefreshCustomers(){
  if(results)results.innerHTML=hpOpsCustomerContent(getDesk(),deskProgram());
 }
 document.addEventListener('input',e=>{if(e.target.id==='desk-search')hpOpsRefreshCustomers();});
-document.addEventListener('change',e=>{if(e.target.id==='desk-customer-sort')hpOpsRefreshCustomers();});
+document.addEventListener('change',e=>{
+ if(e.target.id==='desk-customer-sort')hpOpsRefreshCustomers();
+ if(e.target.id==='hp-ops-customer-status'){deskFilter=e.target.value;deskCustomerPage=1;hpOpsRefreshCustomers();}
+});
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');
  if(!b||!location.hash.startsWith('#dashboard/customers'))return;
