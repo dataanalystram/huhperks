@@ -104,13 +104,15 @@ document.addEventListener('click',async e=>{
     payload.sha256=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
    }
    const result=await hpNativeTestRequest(payload);if(!dialog.isConnected)return;
-   if(!Number.isInteger(result.balance)||result.balance<0||result.balance>9)throw Error('Google did not return a valid test balance.');
-   dialog.querySelector('[data-hp-balance]').value=String(result.balance);hpWalletPreview(dialog,hpWalletReview,result.balance);
-   const stateEl=dialog.querySelector('[data-hp-native-state]');
-   if(stateEl&&stateEl.textContent==='Ready to verify')stateEl.textContent='Google verified';
+   const signedOnly=action==='open'&&result.status==='link_signed_unverified';
+   if(!signedOnly){
+    if(!Number.isInteger(result.balance)||result.balance<0||result.balance>9)throw Error('Google did not return a valid test balance.');
+    dialog.querySelector('[data-hp-balance]').value=String(result.balance);hpWalletPreview(dialog,hpWalletReview,result.balance);
+    const stateEl=dialog.querySelector('[data-hp-native-state]');if(stateEl)stateEl.textContent='Google verified';
+   }
    if(action==='open'){
     const u=new URL(result.url);if(u.origin!=='https://pay.google.com'||!u.pathname.startsWith('/gp/v/save/'))throw Error('Wallet link could not be verified.');
-    link.href=u.href;link.hidden=false;status.textContent='Use this link on Android with your test Google account. It points to the same pass.';
+    link.href=u.href;link.hidden=false;status.textContent=signedOnly?'Open this link on Android to confirm the same test pass. The Site could not read its live balance.':'Use this link on Android with your test Google account. It points to the same pass.';
    }else if(action==='publish')status.textContent='Google verified the test artwork. The pass is still '+result.balance+' of 9, with the same QR.';
    else status.textContent='Google verified your existing test pass at '+result.balance+' of 9. Nothing was changed.';
   }catch(error){status.textContent=error.message||'The test action did not complete.';}

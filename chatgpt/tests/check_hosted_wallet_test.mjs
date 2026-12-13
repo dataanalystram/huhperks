@@ -41,3 +41,31 @@ assert.equal((await (await run({action:'publish',balance:2,sha256})).json()).sta
 assert.equal(patchCount,1);
 pass.classId='999999.wrong-class';assert.equal((await run({action:'open'})).status,409);assert.equal(patchCount,1);
 console.log('PASS: hosted test config/expiry, no cross-site actions, pinned Wallet object, signed-open claims, artwork digest, unchanged balance and QR, no repeated patch.');
+const pair=await crypto.subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
+const pkcs8=Buffer.from(await crypto.subtle.exportKey('pkcs8',pair.privateKey)).toString('base64');
+const ephemerallyGeneratedPem='-----BEGIN PRIVATE KEY-----\n'+pkcs8+'\n-----END PRIVATE KEY-----';
+const realSignerEnv={...env,HP_WALLET_TEST_GOOGLE_JSON:JSON.stringify({...JSON.parse(env.HP_WALLET_TEST_GOOGLE_JSON),private_key:ephemerallyGeneratedPem})};
+pass.classId=env.HP_WALLET_TEST_CLASS_ID;
+const validateJwt=async jwt=>{
+ const [h,b,s]=jwt.split('.');
+ assert.equal(JSON.parse(Buffer.from(h,'base64url')).alg,'RS256');
+ assert.equal(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',pair.publicKey,Buffer.from(s,'base64url'),Buffer.from(h+'.'+b)),true);
+ return JSON.parse(Buffer.from(b,'base64url'));
+};
+const saved=await walletTest(req({action:'open'}),realSignerEnv,{now,fetcher:async(url,opt)=>{
+ if(url==='https://oauth2.googleapis.com/token'){
+  const jwt=await validateJwt(new URLSearchParams(opt.body).get('assertion'));assert.equal(jwt.aud,url);
+ }
+ return fetcher(url,opt);
+}});
+assert.equal(saved.status,200);
+const signedLink=(await saved.json()).url;
+assert.deepEqual((await validateJwt(signedLink.split('/').at(-1))).payload,{loyaltyObjects:[{id:pass.id}]});
+console.log('PASS: native WebCrypto verifies both real RSA signatures with a disposable generated key.');
+const noRead=async(url,opt)=>{
+ if(url.includes('walletobjects.googleapis.com'))throw new TypeError('network request failed');
+ return fetcher(url,opt);
+};
+assert.deepEqual(await (await walletTest(req({action:'open'}),env,{now,fetcher:noRead,signer})).json(),{status:'link_signed_unverified',url:'https://pay.google.com/gp/v/save/a.b.c'});
+assert.equal((await walletTest(req({action:'inspect'}),env,{now,fetcher:noRead,signer})).status,502);
+assert.equal(patchCount,1);
