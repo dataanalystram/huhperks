@@ -2224,3 +2224,49 @@ html:has(.studio-shared-preview) {scrollbar-gutter:stable}
  .hp-ops-directory .hp-ops-directory-tools:has(.hp-customers-status){grid-template-columns:repeat(2,minmax(0,1fr))}
  .hp-ops-directory .hp-ops-directory-tools:has(.hp-customers-status)>.hp-ops-search{grid-column:1/-1}
 }
+
+/* Customer confirmation: the card bridges a navy welcome band and paper actions. */
+.hp-join-success{
+ --hp-join-success-navy:#182a43;--hp-join-success-ink:#17263d;--hp-join-success-paper:#f2f4f3;
+ display:grid;place-items:start center;min-height:100svh;padding:clamp(23px,3.8vw,48px) 15px 25px;
+ background:linear-gradient(to bottom,var(--hp-join-success-navy) 0 clamp(230px,33vh,328px),var(--hp-join-success-paper) clamp(230px,33vh,328px) 100%);
+ color:var(--hp-join-success-ink);box-sizing:border-box
+}
+.hp-join-success-inner{width:min(100%,440px);min-width:0;text-align:center}
+.hp-join-success-head{color:#fff;margin:0 auto 19px;display:grid;justify-items:center;gap:6px}
+.hp-join-success-tag{padding:4px 10px;border:1px solid #8091a6;border-radius:20px;color:#e0e9f4;font-size:.73rem;font-weight:650;line-height:1.18}
+.hp-join-success-head :is(h1,h3){margin:0;color:#fff;font-size:clamp(1.69rem,4vw,2.4rem);line-height:1.06;letter-spacing:-.054em;overflow-wrap:anywhere;max-width:100%;text-wrap:balance}
+.hp-join-success-head p{margin:0;color:#dfe9f3;font-size:clamp(.9rem,1.5vw,1.08rem);line-height:1.4}
+.hp-join-success .hp-join-success-card{display:grid;gap:9px;justify-items:center;width:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;text-align:center;color:inherit}
+.hp-join-success .hp-join-card-face{display:grid;grid-template-columns:1fr;justify-items:center;width:100%;min-width:0;margin:0;padding:0}
+.hp-join-success .hp-join-card-face .studio-wallet-preview{width:min(100%,354px);min-width:0;margin:0 auto;border-radius:16px;border:0;box-shadow:0 15px 31px #16233842}
+.hp-join-success .hp-join-card-face .wallet-apple{padding:0}
+.hp-join-success .hp-join-card-face .studio-pass{background:var(--wallet-base,#182a43);color:var(--wallet-text,#fff);padding-bottom:13px;border:0}
+.hp-join-success .hp-join-card-face .wallet-apple .studio-pass-head{padding:13px 15px 10px}
+.hp-join-success .hp-join-card-face .wallet-apple .wallet-apple-fields{padding:14px 14px 12px}
+.hp-join-success .hp-join-card-face .wallet-apple-fields :is(b,strong){font-size:.86rem}
+.hp-join-success .hp-join-card-face .wallet-apple .studio-scan{border:0;padding:12px 0 2px}
+.hp-join-wallet-actions{display:grid;gap:7px;width:100%;margin-top:5px}
+.hp-join-success .hp-join-wallet-button{display:flex;align-items:center;justify-content:center;gap:11px;min-height:48px;width:100%;border:1px solid #28364b;border-radius:11px;background:#1e2836;color:#fff;text-align:left;font:inherit;cursor:pointer}
+.hp-join-success .hp-join-wallet-button[aria-pressed=true]{background:#090d14;box-shadow:inset 0 0 0 1px #718399}
+.hp-join-success .hp-join-wallet-button:hover{background:#30455c}
+.hp-join-wallet-button span{display:grid;gap:2px;min-width:95px;line-height:1}
+.hp-join-wallet-button span small{font-size:.68rem;color:#d9e3ed}
+.hp-join-wallet-button span strong{font-size:.95rem;font-weight:650}
+.hp-join-wallet-symbol{width:20px;height:15px;flex:none;border-radius:3px;background:linear-gradient(to bottom,#4aa1f0 0 27%,#71b959 27% 51%,#eac348 51% 76%,#e9786c 76% 100%);box-shadow:inset 0 0 0 1px #ffffff42}
+.hp-join-success-card :is(.hp-join-success-status,.hp-join-wallet-feedback,.hp-join-success-instructions,.hp-join-success-brand){margin:0;color:#4a5861;font-size:.8rem;line-height:1.42;max-width:46ch;overflow-wrap:anywhere}
+.hp-join-success-card .hp-join-success-status{font-weight:620;outline:none}
+.hp-join-success-card .hp-join-wallet-feedback{font-size:.74rem;line-height:1.14}
+.hp-join-success-links{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:7px 16px}
+.hp-join-success .hp-join-success-links :is(button,a){border:0;background:none;color:#243b58;font:650 .83rem system-ui,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 0}
+.hp-join-success :is(button,a):focus-visible{outline:2px solid #4161de;outline-offset:3px}
+.hp-join-success.hp-join-success-phone{min-height:100%;padding:38px 9px 13px;background:linear-gradient(to bottom,var(--hp-join-success-navy) 0 220px,var(--hp-join-success-paper) 220px 100%)}
+.hp-join-success-phone .hp-join-success-head{margin-bottom:13px}
+.hp-join-success-phone .hp-join-success-head h3{font-size:clamp(1.2rem,4.7vw,1.6rem)}
+.hp-join-success-phone .hp-join-success-head p{font-size:.81rem}
+.hp-join-success-phone .hp-join-success-card{gap:7px}
+.hp-join-success-phone .hp-join-card-face .wallet-apple .wallet-apple-fields{padding:9px}
+.hp-join-success-phone .hp-join-card-face .wallet-apple-fields :is(b,strong){font-size:.75rem}
+.hp-join-success-phone .hp-join-card-face .wallet-apple .studio-scan{padding-top:5px}
+.hp-join-success-phone .hp-join-wallet-button{min-height:42px}
+body.desk-mode header.hp-join-success-head{background:transparent!important;position:static;border:0;box-shadow:none;padding:0}

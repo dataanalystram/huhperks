@@ -36,6 +36,12 @@ with ns["sync_playwright"]() as pw:
         phone.get_by_role("checkbox").check()
         phone.get_by_role("button", name="Get my card").click()
         expect(phone.get_by_role("status")).to_contain_text("Phone Casey")
+        expect(phone.get_by_role("heading", name="You’re in, Phone Casey!")).to_be_visible()
+        expect(phone.locator('[data-join-wallet-card] [data-device=apple]')).to_be_visible()
+        phone.get_by_role("button", name="Preview in Google Wallet").click()
+        expect(phone.locator('[data-join-wallet-card] [data-device=android]')).to_be_visible()
+        expect(phone.get_by_label("Illustrative QR, not scannable")).to_be_visible()
+        expect(phone.locator('.hp-join-wallet-feedback')).to_have_text("Showing Google Wallet preview")
         assert page.evaluate("localStorage.getItem('huhperks-merchant-v1')") is None
         phone.get_by_role("button", name="Try again").click()
         expect(phone.get_by_label("First name")).to_have_value("")
@@ -104,6 +110,15 @@ with ns["sync_playwright"]() as pw:
         status = page.locator(".join-saved [role=status]")
         expect(status).to_contain_text("Test Casey")
         expect(status).to_contain_text("No real account, Wallet pass or stamp")
+        expect(page.get_by_role("heading", name="You’re in, Test Casey!")).to_be_visible()
+        expect(page.locator('[data-join-wallet-card] [data-device=apple]')).to_be_visible()
+        expect(page.locator('[data-join-wallet-card] .wallet-apple-fields')).to_contain_text("Test Casey")
+        expect(page.locator('[data-join-wallet-card] [aria-label="1 of 6 stamps"]')).to_be_visible()
+        page.get_by_role("button", name="Preview in Google Wallet").click()
+        expect(page.locator('[data-join-wallet-card] [data-device=android]')).to_be_visible()
+        expect(page.locator('[data-join-wallet-card] .wallet-google-fields')).to_contain_text("Test Casey")
+        page.get_by_role("button", name="Preview in Apple Wallet").click()
+        expect(page.locator('[data-join-wallet-card] [data-device=apple]')).to_be_visible()
         assert page.evaluate("""() => {
             const raw=localStorage.getItem('huhperks-merchant-v1'), d=JSON.parse(raw);
             return !raw.includes('Test Casey')&&!raw.includes('person@example.test')&&d.events.length===1&&d.events[0].type==='join'&&d.events[0].welcomeStamp===1&&d.members.ram.balance===1&&d.members.ram.visits===0;

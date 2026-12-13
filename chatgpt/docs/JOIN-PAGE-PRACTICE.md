@@ -14,3 +14,7 @@ Reference review: the reference app’s signed-in Join Page controls were inspec
 | Save / Discard | Save applies to the standalone practice page in this browser. Discard restores the last saved options. No public page changes. |
 
 The customer page does not store names, birthdays, or email addresses entered in the form. It can save only the existing fictional practice member to the browser’s local ledger.
+
+## After signup
+
+The confirmation renders the entered sample first name, the current practice stamp balance, and the shop’s saved art. Apple and Google buttons change the on-page preview only. Both use a deliberately non-scannable illustration; neither issues a pass, sends customer data, or modifies an existing Wallet. The merchant’s embedded phone preview does not change the practice ledger. Try again resets the form, not the existing practice card.

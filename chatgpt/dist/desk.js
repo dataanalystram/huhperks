@@ -223,12 +223,30 @@ document.addEventListener('click',async e=>{
   field.focus();field.select();status.textContent='Selected for copying. Use your device’s Copy command.';
  }
 });
-let joinPreviewSaved=false,joinPreviewFirstName='',joinPreviewBalance=0,joinPreviewBonus=false;
+let joinPreviewSaved=false,joinPreviewFirstName='',joinPreviewBalance=0,joinPreviewBonus=false,hpJoinPhoneIdentity=null;
 const hpJoinMonths=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1))));
 function hpJoinOptions(count,labels){
  return Array.from({length:count},(_,i)=>'<option value="'+(i+1)+'">'+(labels?.[i]||i+1)+'</option>').join('');
 }
+function hpJoinWalletCard(p,{firstName,balance,platform='apple'}){
+ const n=Math.max(0,Math.min(p.count,Number(balance)||0));
+ return studioFrame(studioAppearance(p),{balance:n,platform,editor:true,interactive:false,memberName:firstName,memberCode:'HP-SAMPLE',illustrativeQr:true,rewardEmbedded:true});
+}
+function hpJoinSuccessMarkup(p,{surface,firstName,balance,bonus}){
+ const phone=surface==='phone',heading=phone?'h3':'h1',id=phone?'phone-join-heading':'join-heading';
+ const choice=(key,name)=>'<button type="button" class="hp-join-wallet-button" data-join-wallet="'+key+'" aria-pressed="'+(key==='apple')+'"><i class="hp-join-wallet-symbol" aria-hidden="true"></i><span><small>Preview in</small><strong>'+name+' Wallet</strong></span></button>';
+ return '<section class="hp-join-success'+(phone?' hp-join-success-phone':'')+'" aria-labelledby="'+id+'"><div class="hp-join-success-inner"><header class="hp-join-success-head"><span class="hp-join-success-tag">Practice card</span>'+
+ '<'+heading+' id="'+id+'">You’re in, '+esc(firstName)+'!</'+heading+'><p>Here’s how your card would look in your phone’s Wallet.</p></header>'+
+ '<div class="join-preview-shell join-saved hp-join-success-card"><div class="studio-workspace hp-join-card-face" data-join-wallet-card>'+hpJoinWalletCard(p,{firstName,balance})+'</div>'+
+ '<div class="hp-join-wallet-actions" role="group" aria-label="Choose a Wallet preview">'+choice('apple','Apple')+choice('android','Google')+'</div>'+
+ '<p class="hp-join-wallet-feedback" aria-live="polite">Showing Apple Wallet preview</p>'+
+ '<p class="hp-join-success-status" role="status" tabindex="-1">Sample card ready for '+esc(firstName)+'. '+(bonus?'One welcome stamp on your practice card. No paid visit was recorded. ':'')+'No real account, Wallet pass or stamp was created.</p>'+
+ '<p class="hp-join-success-instructions">In a real programme, customers show their card at the counter. This sample code isn’t scannable.</p>'+
+ '<div class="hp-join-success-links"><button type="button" data-join-restart="'+surface+'">Try again</button>'+(phone?'':'<a href="#dashboard/card">Back to Your card</a>')+'</div>'+
+ '<p class="hp-join-success-brand">Stamp card preview by <strong>HuhPerks</strong></p></div></div></section>';
+}
 function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',settings=hpJoinPageSettings(),balance=0,bonus=false}={}){
+ if(saved)return hpJoinSuccessMarkup(p,{surface,firstName,balance,bonus});
  const phone=surface==='phone',prefix=phone?'phone-':'',{address,hours,instagram}=settings;
  const visit=hours||address||instagram?'<aside class="join-visit" aria-labelledby="'+prefix+'join-visit-title"><h3 id="'+prefix+'join-visit-title">Visit us</h3><dl>'+
   (hours?'<div><dt>Opening hours</dt><dd>'+esc(hours)+'</dd></div>':'')+
@@ -248,10 +266,10 @@ function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',setting
  const h=phone?'h3':'h1';
  return '<section class="join-preview-page hp-customer-join'+(phone?' hp-join-embedded':'')+'" aria-labelledby="'+prefix+'join-heading"><div class="join-preview-stack">'+
  '<header class="join-hero"><div class="join-merchant-mark">'+hpMerchantBranding(p)+'</div><p class="join-merchant">'+esc(p.name)+'</p>'+
- '<'+h+' id="'+prefix+'join-heading" class="join-screen-title">'+(saved?'Your sample card is ready':esc(settings.headline||'Get your stamp card'))+'</'+h+'>'+
+ '<'+h+' id="'+prefix+'join-heading" class="join-screen-title">'+esc(settings.headline||'Get your stamp card')+'</'+h+'>'+
  '<p>'+esc(settings.welcome||('Collect a stamp every paid visit. '+p.reward+' after '+p.count+(p.count===1?' stamp.':' stamps.')))+'</p>'+
- (!saved&&settings.welcomeStamp?'<span class="join-welcome-badge">✦ 1 welcome stamp on your first card</span>':'')+'</header>'+
- '<article class="join-preview-shell">'+(saved?'<div class="join-saved"><p role="status" tabindex="-1">You’re ready to practise, '+esc(firstName)+'. '+(bonus?'One welcome stamp on your practice card. No paid visit was recorded. ':'')+'No real account, Wallet pass or stamp was created.</p>'+deskArt(p,balance)+'<button class="join-primary" type="button" data-join-restart="'+surface+'">Try again</button></div>':form)+
+ (settings.welcomeStamp?'<span class="join-welcome-badge">✦ 1 welcome stamp on your first card</span>':'')+'</header>'+
+ '<article class="join-preview-shell">'+form+
  visit+'<footer><span><b>HuhPerks</b> stamp card</span><span>Private practice preview</span></footer></article>'+
  (phone?'':'<a class="join-back" href="#dashboard/card">Back to Your card</a>')+'</div></section>';
 }
@@ -261,6 +279,7 @@ function renderJoinPreview(){
 function hpRenderPhoneJoin(screen,firstName=''){
  const managerForm=screen.closest('.join-manager')?.querySelector('#join-manager-settings');
  const settings=managerForm?hpReadJoinManagerForm(managerForm):hpJoinPageSettings(),bonus=!!firstName&&settings.welcomeStamp;
+ hpJoinPhoneIdentity=firstName?{firstName,balance:bonus?1:0}:null;
  screen.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',saved:!!firstName,firstName,settings,balance:bonus?1:0,bonus});
  screen.scrollTop=0;
  screen.querySelector(firstName?'[role=status]':'input[name=firstName]')?.focus({preventScroll:true});
@@ -274,6 +293,7 @@ document.addEventListener('input',e=>{
  const phone=form.closest('.join-manager').querySelector('[data-join-phone]');
  if(e.target.name==='instagram')e.target.setCustomValidity('');
  const settings=hpReadJoinManagerForm(form);
+ hpJoinPhoneIdentity=null;
  phone.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',settings});
  form.querySelector('#join-welcome-count').textContent=form.elements.namedItem('welcome').value.length+'/200';
  form.querySelector('[data-join-settings-status]').textContent='Not saved yet.';
@@ -312,11 +332,23 @@ document.addEventListener('submit',e=>{
  root.querySelector('.join-saved [role=status]')?.focus();window.scrollTo(0,0);
 });
 document.addEventListener('click',e=>{
+ const wallet=e.target.closest('[data-join-wallet]');
+ if(wallet){
+  const success=wallet.closest('.hp-join-success'),phone=success?.closest('[data-join-phone]'),platform=wallet.dataset.joinWallet;
+  if(!success||!['apple','android'].includes(platform))return;
+  const preview=phone?hpJoinPhoneIdentity:{firstName:joinPreviewFirstName,balance:joinPreviewBalance};
+  if(!preview?.firstName)return;
+  success.querySelector('[data-join-wallet-card]').innerHTML=hpJoinWalletCard(deskProgram(),{...preview,platform});
+  success.querySelectorAll('[data-join-wallet]').forEach(button=>button.setAttribute('aria-pressed',String(button===wallet)));
+  success.querySelector('.hp-join-wallet-feedback').textContent='Showing '+(platform==='apple'?'Apple':'Google')+' Wallet preview';
+  return;
+ }
  const reset=e.target.closest('[data-join-reset]');
  if(reset){
   const form=reset.form,settings=hpJoinPageSettings();
   Object.entries(settings).forEach(([key,value])=>{const el=form.elements.namedItem(key);if(!el)return;if(typeof value==='boolean')el.checked=value;else el.value=value;el.setCustomValidity('');});
   form.querySelector('#join-welcome-count').textContent=settings.welcome.length+'/200';
+  hpJoinPhoneIdentity=null;
   form.closest('.join-manager').querySelector('[data-join-phone]').innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',settings});
   form.querySelector('[data-join-settings-status]').textContent='Restored your saved settings.';
   return;
