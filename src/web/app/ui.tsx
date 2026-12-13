@@ -82,17 +82,30 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: { 
   );
 }
 
+const MAX_TICKS = 11;
+
 export function Slider({ value, onChange, min, max, step = 1, label, ticks }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; ticks?: number[] }) {
-  const t = ticks ?? Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+  const all = ticks ?? Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+  // A wide range (e.g. line intensity 5–80) can't print every number: on a 360px phone the row of 76 labels forced the
+  // whole designer ~1250px wide (v3.2 phone bug). Past MAX_TICKS show the ends and the current value instead.
+  const many = all.length > MAX_TICKS;
   return (
     <span className="k-slider">
       <input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="k-ticks" aria-hidden="true">
-        {t.map((n) => (
-          <span key={n} data-on={n === value}>
-            {n}
-          </span>
-        ))}
+      <span className="k-ticks" aria-hidden="true" data-compact={many || undefined}>
+        {many ? (
+          <>
+            <span>{min}</span>
+            <span data-on="true">{value}</span>
+            <span>{max}</span>
+          </>
+        ) : (
+          all.map((n) => (
+            <span key={n} data-on={n === value}>
+              {n}
+            </span>
+          ))
+        )}
       </span>
     </span>
   );
