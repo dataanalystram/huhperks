@@ -27,7 +27,7 @@ with sync_playwright() as pw:
     expect(b.locator("#pilot-status")).to_contain_text("Nothing extra was added.")
     expect(b.locator(".studio-pass .stamp-panel")).to_have_attribute("aria-label","1 of 6 stamps")
     expect(b.locator(".pilot-events").get_by_text("Paid visit recorded",exact=True)).to_have_count(1)
-    expect(b.locator(".pilot-wallet")).to_contain_text("not connected")
+    expect(b.locator(".pilot-wallet")).to_contain_text("Not connected")
     b.reload()
     expect(b.locator(".studio-pass .stamp-panel")).to_have_attribute("aria-label","1 of 6 stamps")
     assert a.evaluate("document.documentElement.scrollWidth <= innerWidth")

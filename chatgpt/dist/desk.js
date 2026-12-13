@@ -15,7 +15,7 @@ function getDesk(){
 }
 function putDesk(){try{localStorage.setItem(deskKey,JSON.stringify(getDesk()));}catch{}}
 function deskProgram(){const t=state.tpl?tpl():templates[1], configured=!!(state.tpl&&state.done);
- return {t,name:(typeof state.shop==='string'?state.shop.trim():'')||t.shop,reward:state.reward||t.reward,rule:state.qualify||t.join,count:state.tpl?countFor():6,color:palette.some(([,c])=>c===state.color)?state.color:t.color,location:(typeof state.location==='string'?state.location.trim():''),design:cardDesignClean(state.cardDesign),look:['arcade','clean','mono'].includes(state.look)?state.look:'arcade',mark:stampSafe(state.mark)?state.mark:'custom',configured};}
+ return {t,name:(typeof state.shop==='string'?state.shop.trim():'')||t.shop,reward:state.reward||t.reward,rule:state.qualify||t.join,count:state.tpl?countFor():6,color:palette.some(([,c])=>c===state.color)?state.color:t.color,location:(typeof state.location==='string'?state.location.trim():''),design:cardDesignClean(state.cardDesign),look:['arcade','clean','mono'].includes(state.look)?state.look:'arcade',branding:logo,logoMark:hpBrandChoice(state.logoMark??(logo?'upload':'business')),mark:stampSafe(state.mark)?state.mark:'custom',configured};}
 const deskHref=(p)=>'#dashboard/'+p;
 const deskNum=(n)=>new Intl.NumberFormat('en-IE').format(n);
 function deskMember(d,id){return d.members[id]||null;}
@@ -59,13 +59,13 @@ function deskShopGlyph(p){
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(stampSymbols[mark]||stampSymbols.custom)+'</svg>';
 }
 function shopArcadeArt(p){
- const kind=p.t.id, brew=['cafe','bakery','restaurant'].includes(kind),cuts=['barber','beauty'].includes(kind);
+ const art=hpCounterBrand(p),kind=art.kind,brew=kind==='cafe',cuts=kind==='barber';
  const shell=brew
   ? '<path class="arc-cream" d="M75 64h99l-15 80c-3 15-14 20-30 20h-13c-14 0-22-9-24-20z"/><path class="arc-coral" d="M81 86h88l-9 49H90z"/><path class="arc-lime" d="M71 56q0-12 12-12h81q12 0 15 13l1 10H70z"/><path d="M99 35c-11-8 9-12 3-20m25 20c-11-8 10-12 4-20m25 20c-11-8 8-12 4-20"/><path d="M108 104h1m33 0h1m-28 11q12 11 22 0"/>'
   : cuts
   ? '<path class="arc-coral" d="M114 91 71 29q-9-15 7-14l60 59zm18-12 49-64q15-1 6 14l-42 61z"/><path class="arc-lime" d="M133 79c-9-1-18 6-24 13-21-9-46 6-46 31 0 20 18 37 39 34 21-4 30-20 27-37 12 0 21-8 22-18 2-11-8-22-18-23z"/><path class="arc-cream" d="M112 125a15 15 0 1 1-30 0 15 15 0 1 1 30 0"/><path class="arc-lime" d="M144 99c17-8 41 5 41 26 0 23-26 39-46 25-16-11-16-32-3-45z"/><path class="arc-cream" d="M169 125a13 13 0 1 1-26 0 13 13 0 1 1 26 0"/><circle class="arc-cream" cx="133" cy="96" r="6"/>'
-  : '<path class="arc-coral" d="M73 64h103l8 86q2 15-13 15H83q-15 0-14-15z"/><path class="arc-cream" d="M101 68V52a25 25 0 0 1 50 0v16h-11V53a14 14 0 0 0-28 0v15z"/><path class="arc-lime" d="M97 91h57v41H97z"/><path d="M110 105h1m29 0h1m-26 9q10 10 20 0"/>';
- return '<svg class="counter-arcade-drawing" viewBox="0 0 248 224" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path class="arc-track" d="M33 193h179M43 198h145"/><path d="M19 93h27M30 80h24M197 85h29M201 100h35M17 141h20"/><g class="arc-character" transform="rotate(-10 124 102)">'+shell+'<path d="M82 112 57 113 48 94m125 15 24-5 9-19"/><path class="arc-cream" d="M37 87q2-9 11-7l7 10-5 11-11-2zm163-9 9-8 9 2 3 10-7 9-13-3z"/><path d="M112 153l-9 19-16 7m62-25 16 17 10 6"/><path class="arc-lime" d="M89 166l13 6 1 12H76l1-8zm77 1 12 6 7 11h-27l-5-7z"/><path class="arc-coral" d="M53 182q6 8 20 8h100q15 0 23-8l-5 11q-5 7-20 7H73q-15 0-20-10z"/><circle class="arc-cream" cx="86" cy="206" r="7"/><circle class="arc-cream" cx="164" cy="206" r="7"/></g><path class="arc-lime" d="m218 31 4 11 11 3-11 5-4 10-4-10-10-5 10-3zM27 29l3 7 8 3-8 3-3 7-3-7-8-3 8-3z"/></g></svg>';
+  : hpCounterBrandShell(art);
+ return '<svg class="counter-arcade-drawing" viewBox="0 0 248 224" data-brand-art="'+kind+'" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"><path class="arc-track" d="M33 193h179M43 198h145"/><path d="M19 93h27M30 80h24M197 85h29M201 100h35M17 141h20"/><g class="arc-character" transform="rotate(-10 124 102)">'+shell+'<path d="M82 112 57 113 48 94m125 15 24-5 9-19"/><path class="arc-cream" d="M37 87q2-9 11-7l7 10-5 11-11-2zm163-9 9-8 9 2 3 10-7 9-13-3z"/><path d="M112 153l-9 19-16 7m62-25 16 17 10 6"/><path class="arc-lime" d="M89 166l13 6 1 12H76l1-8zm77 1 12 6 7 11h-27l-5-7z"/><path class="arc-coral" d="M53 182q6 8 20 8h100q15 0 23-8l-5 11q-5 7-20 7H73q-15 0-20-10z"/><circle class="arc-cream" cx="86" cy="206" r="7"/><circle class="arc-cream" cx="164" cy="206" r="7"/></g><path class="arc-lime" d="m218 31 4 11 11 3-11 5-4 10-4-10-10-5 10-3zM27 29l3 7 8 3-8 3-3 7-3-7-8-3 8-3z"/></g></svg>';
 }
 function qrSprayStage(){
  const dots=[];const random=i=>{const x=Math.sin(81.72+i*78.23)*43758.5453;return x-Math.floor(x);};
@@ -524,7 +524,9 @@ function studioStampFields(p){
  return '<p>Try a design and see it on the Wallet preview.</p><div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>';
 }
 function studioIdentityFields(p){
- return '<label>Name on the card<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label class="studio-upload">Add your logo <input id="studio-logo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-logo-info"></label><p class="studio-note" id="studio-logo-info" role="status">'+(p.branding?'Logo saved in this browser.':'Optional. PNG, JPG or WebP under 1 MB. Saved logos stay in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" id="studio-remove-logo" hidden>Remove logo</button>';
+ const choice=hpBrandChoice(p.logoMark),opts=[['business','Match business type'],['upload','My uploaded logo'],...Object.entries(hpBrandArtThemes).map(([v,x])=>[v,x[0]])];
+ const picker='<label>Brand artwork<select name="logoMark" aria-label="Brand artwork">'+opts.map(([v,n])=>'<option value="'+v+'"'+(choice===v?' selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label><p class="studio-note">Sets the shop artwork on Today and the printable arcade sign. Your loyalty stamp is separate.</p><div id="studio-brand-artwork" class="studio-brand-artwork" aria-label="Live counter artwork">'+shopArcadeArt(p)+'</div>';
+ return '<label>Name on the card<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label class="studio-upload">Add your logo <input id="studio-logo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-logo-info"></label><p class="studio-note" id="studio-logo-info" role="status">'+(p.branding?'Logo saved in this browser.':'Optional. PNG, JPG or WebP under 1 MB. Saved logos stay in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" id="studio-remove-logo" hidden>Remove logo</button>'+picker;
 }
 function readStudioLogo(input,stays,accept,msg){
  const file=input.files?.[0];if(!file)return;
@@ -551,7 +553,7 @@ function studioDraft(p,f){
   count:Number.isInteger(next)&&next>=2&&next<=12?next:p.count,
   color:palette.some(([,c])=>c===value('color'))?value('color'):p.color,
   look:studioLooks.some(([v])=>v===value('look'))?value('look'):p.look,
-  mark:stampSafe(value('mark'))?value('mark'):p.mark};
+  logoMark:hpBrandChoice(value('logoMark')),mark:stampSafe(value('mark'))?value('mark'):p.mark};
 }
 // Decorative QR pattern. It deliberately omits QR format and payload data.
 const studioSampleQR=(()=>{
@@ -649,6 +651,7 @@ function updateStudioPreview(){
  f.querySelector('#studio-symbol-grid').hidden=draft.design.badge!=='symbol';
  studioUpdateStampStage(f,draft);
  f.querySelector('#studio-remove-logo').hidden=!draft.branding;
+ const brandPreview=f.querySelector('#studio-brand-artwork');if(brandPreview)brandPreview.innerHTML=shopArcadeArt(draft);
  const detail=f.querySelector('#studio-detail-strip'), rendered=frame.querySelector('.stamp-panel');
  if(detail&&rendered){const strip=rendered.cloneNode(true);strip.setAttribute('role','img');for(const x of strip.querySelectorAll('[data-studio-slot]'))for(const k of ['data-studio-slot','tabindex','role','aria-label'])x.removeAttribute(k);detail.replaceChildren(strip);}
  for(const b of f.querySelectorAll('[data-design-mode]'))b.setAttribute('aria-pressed',String(b.dataset.designMode===mode));
@@ -923,12 +926,12 @@ function deskRehearsal(_d,saved){
  const ready=joined&&bal>=p.count&&!m.redeemed,complete=!!m?.redeemed;
  const phase=!joined?0:paid===0?1:!ready&&!complete?2:3;
  const steps=['Save a card','Confirm a paid visit','Fill the card','Redeem the reward'];
- const headings=['A customer walks in','One payment, one stamp','A reason to come back',complete?'Reward handed over':'Reward unlocked'];
+ const headings=['Save a customer card','Confirm the first visit','Build the next reward',complete?'Reward handed over':'Hand over the reward'];
  const explain=[
-  'Play the customer first. Save a sample card and see that it starts with zero stamps.',
-  'Switch to staff. Open a checkout first, then confirm the qualifying visit. Opening the checkout doesn’t add a stamp.',
-  'Each return visit needs a separate checkout and confirmation. Replay the last confirmation if you want to check that it can’t add a second stamp.',
-  complete?'This sample reward was redeemed once. A fresh rehearsal starts with an empty card.':'The card is full. Switch to staff to mark the reward as handed over.'
+  'Start as the customer. Save Ram’s sample card and check that it has no stamps yet.',
+  tx?.status==='ready'?'Nothing has been stamped yet. Confirm the paid visit, or cancel to see that the balance stays the same.':'Now act as staff. Open a checkout first; only confirmation adds a stamp.',
+  tx?.status==='ready'?'Confirm this return visit to add one stamp to the same card.':'Keep confirming one checkout per return visit. Try repeating a confirmation: it must not add another stamp.',
+  complete?'You issued one practice reward. Start a fresh run any time.':'Ram’s card is full. Mark the reward as handed over once, after serving it.'
  ];
  const ctl=(action,copy,show=true,alt=false)=>show?'<button type="button" class="desk-btn '+(alt?'desk-btn-alt':'')+'" data-rehearse="'+action+'">'+copy+'</button>':'';
  const controls='<div class="rehearsal-controls">'+
@@ -940,12 +943,16 @@ function deskRehearsal(_d,saved){
   ctl('redeem','Redeem sample reward',ready)+
   ctl('reset','Start a fresh rehearsal',complete||joined&&(saved.count!==p.count||saved.name!==p.name||saved.reward!==p.reward||saved.rule!==p.rule||saved.color!==p.color||saved.look!==p.look||saved.mark!==p.mark),!complete)+'</div>';
  const duplicateCopy=duplicate==='blocked'?'Repeat blocked. The stamp count stayed the same.':duplicate==='failed'?'Unexpected result. Stop and report this check.':'Not checked in this run.';
- return deskHeading('Counter rehearsal','Try a visit before going live','One practice customer, from joining to claiming the reward.',deskLink('Back to card','card',true))+
-  '<ol class="rehearsal-steps" aria-label="Rehearsal progress">'+steps.map((label,i)=>'<li '+(i===phase&&!complete?'aria-current="step"':'')+' data-done="'+(i<phase||complete)+'"><b aria-hidden="true">'+(i<phase||complete?'✓':i+1)+'</b><span>'+label+'</span></li>').join('')+'</ol>'+
-  '<div class="rehearsal-grid"><section class="desk-panel rehearsal-main"><span class="rehearsal-role">'+(!joined?'CUSTOMER VIEW':'STAFF VIEW')+'</span><h2>'+headings[phase]+'</h2><p>'+explain[phase]+'</p>'+controls+'<p class="rehearsal-feedback" id="rehearsal-feedback" role="status" tabindex="-1">'+esc(feedback||'Practice only. No payment, Google Wallet pass or customer record is created.')+'</p></section>'+
-  '<section class="desk-panel rehearsal-view"><span class="desk-eyebrow">CUSTOMER CARD · PRACTICE</span><div class="studio-frame">'+studioFrame(p,{platform:'android',balance:bal,redeemed:complete})+'</div>'+(ready?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,hpPracticeMember.name,paid):'')+'<p>'+(joined?'This is the same sample card after each visit.':'Preview of the card before saving.')+'</p></section>'+
-  '<section class="desk-panel rehearsal-results"><h2>Run receipt</h2><dl class="rehearsal-receipt" aria-label="Rehearsal results"><div><dt>Card saved</dt><dd>'+(joined?'Yes, with zero stamps':'Not yet')+'</dd></div><div><dt>Paid visits recorded</dt><dd>'+paid+'</dd></div><div><dt>Repeat confirmation</dt><dd>'+duplicateCopy+'</dd></div><div><dt>Reward</dt><dd>'+(complete?'Redeemed once':ready?'Ready to redeem':'Not earned yet')+'</dd></div></dl>'+
-  '<div class="rehearsal-boundaries"><strong>Before your first real customer</strong><p>Save a real Android pass, then check one stamp updates on that same pass. Rehearsal results never count toward Customers or Numbers.</p>'+deskLink('Test the shared ledger','pilot',true)+'</div></section></div>';
+ const stage=complete?'Run complete':'Step '+(phase+1)+' of '+steps.length;
+ const remaining=Math.max(0,p.count-bal);
+ const next=complete?'Reward redeemed':ready?'Reward ready':remaining+' to go';
+ return '<div class="hp-visit-rehearsal"><header class="rehearsal-hero"><div><span class="rehearsal-overline"><i aria-hidden="true"></i> COUNTER TRAINING</span><h1>Rehearse a visit</h1><p>Learn the checkout on Ram’s sample card, from the first stamp to handing over a reward.</p></div><div class="rehearsal-hero-meta"><span>Practice mode · No live changes</span>'+deskLink('Back to card','card',true)+'</div></header>'+
+  '<ol class="rehearsal-steps" aria-label="Rehearsal progress">'+steps.map((label,i)=>'<li '+(i===phase&&!complete?'aria-current="step"':'')+' data-done="'+(i<phase||complete)+'"><b aria-hidden="true">'+(i<phase||complete?'✓':'0'+(i+1))+'</b><span>'+label+'</span></li>').join('')+'</ol>'+
+  '<div class="rehearsal-grid"><section class="desk-panel rehearsal-main"><div class="rehearsal-step-position"><span class="rehearsal-role">'+(!joined?'CUSTOMER ACTION':'STAFF ACTION')+'</span><span>'+stage+'</span></div><h2>'+headings[phase]+'</h2><p>'+explain[phase]+'</p>'+controls+'<p class="rehearsal-feedback" id="rehearsal-feedback" role="status" tabindex="-1">'+esc(feedback||'No payment, pass or customer record is created.')+'</p></section>'+
+  '<section class="desk-panel rehearsal-view"><div class="rehearsal-view-head"><div><span class="rehearsal-role">CUSTOMER VIEW</span><h2>Ram’s sample card</h2></div><span>Wallet preview</span></div><div class="studio-frame">'+studioFrame(p,{platform:'android',balance:bal,redeemed:complete})+'</div>'+(ready?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,hpPracticeMember.name,paid):'')+'<div class="rehearsal-progress"><span><strong>'+bal+' / '+p.count+'</strong> stamps</span><span>'+next+'</span></div><progress aria-label="Practice stamp progress" value="'+bal+'" max="'+p.count+'"></progress></section>'+
+  '<section class="desk-panel rehearsal-results"><div class="rehearsal-step-position"><h2>Run receipt</h2><span>'+stage+'</span></div><dl class="rehearsal-receipt" aria-label="Rehearsal results"><div><dt>Card saved</dt><dd>'+(joined?'Saved · Started at zero':'Not yet')+'</dd></div><div><dt>Paid visits recorded</dt><dd>'+paid+'</dd></div><div><dt>Checkout cancellation</dt><dd>'+(rehearsalRun.cancelled?'Checked · No stamp added':'Not checked')+'</dd></div><div><dt>Repeat confirmation</dt><dd>'+duplicateCopy+'</dd></div><div><dt>Reward</dt><dd>'+(complete?'Redeemed once':ready?'Ready to redeem':'Not earned yet')+'</dd></div></dl></section></div>'+
+  '<aside class="rehearsal-boundaries"><div><strong>Before your first real checkout</strong><p>Test that staff can update the same Android pass. This run never counts toward Customers or Numbers.</p></div>'+deskLink('Test the shared ledger','pilot',true)+'</aside></div>';
+
 
 }
 function changeRehearsal(action){
@@ -960,6 +967,7 @@ function changeRehearsal(action){
  }else{
   const result=deskTransition(run.data,run.program,action);
   if(!result)return;
+  if(action==='cancel')run.cancelled=true;
   run.feedback=result;
   celebrationJustUnlocked=action==='stamp'&&run.data.members[run.data.id]?.balance===run.program.count;
  }
@@ -969,12 +977,27 @@ function changeRehearsal(action){
 
 let pilotView=null,pilotPending=false,pilotNeedsRefresh=false,pilotMessage='',pilotEpoch=0;
 const pilotNames={join:'Card saved',open:'Checkout opened',stamp:'Paid visit recorded',cancel:'Checkout cancelled',redeem:'Reward redeemed',restart:'New reward cycle'};
+let pilotHistoryPage=0;
+const pilotHistorySize=5;
+function pilotHistory(v){
+ if(!v)return '<h2>Ledger history</h2><p>No ledger loaded.</p>';
+ const list=Array.isArray(v.events)?v.events:[];
+ if(!list.length)return '<h2>Ledger history</h2><p>No checkouts yet. Saving the sample card starts at zero.</p>';
+ const total=list.length,pages=Math.ceil(total/pilotHistorySize);
+ pilotHistoryPage=Math.min(Math.max(0,pilotHistoryPage),pages-1);
+ const first=pilotHistoryPage*pilotHistorySize,last=Math.min(first+pilotHistorySize,total);
+ return '<header class="pilot-history-head"><h2>Ledger history</h2><p>Latest '+total+' '+(total===1?'entry':'entries')+'</p></header>'+
+ '<ol id="pilot-events" class="pilot-events" start="'+(first+1)+'">'+list.slice(first,last).map(e=>'<li><strong>'+esc(pilotNames[e.action]||'Action recorded')+'</strong><span>'+esc(e.stampCount)+' / '+esc(v.goal)+' stamps</span></li>').join('')+'</ol>'+
+ '<nav class="pilot-history-nav" aria-label="Ledger history pages"><span id="pilot-history-range" tabindex="-1" aria-live="polite">'+(first+1)+'–'+last+' of '+total+'</span>'+
+ (pages>1?'<div><button type="button" aria-controls="pilot-events" data-pilot-history="-1" '+(first===0?'disabled':'')+'>Newer</button><button type="button" aria-controls="pilot-events" data-pilot-history="1" '+(last===total?'disabled':'')+'>Older</button></div>':'')+'</nav>';
+}
+
 function pilotRender(){
  const el=root.querySelector('#pilot-panel');if(!el)return;
  const v=pilotView;
  const ctl=(action,copy,show=true,alt=false)=>show?'<button type="button" class="desk-btn '+(alt?'desk-btn-alt':'')+'" data-pilot="'+action+'" '+(pilotPending||pilotNeedsRefresh&&action!=='refresh'?'disabled':'')+'>'+copy+'</button>':'';
  let controls=ctl('refresh',v?'Refresh balance':'Load ledger',true,true);
- let card='',history='';
+ let card='';
  if(v){
   const p={t:templates[1],name:'Flat Out Coffee',reward:'Free regular coffee',color:templates[1].color,count:v.goal,mark:'custom',look:'arcade',branding:''};
   controls=ctl('join','Save sample card',v.phase==='empty')+
@@ -983,11 +1006,11 @@ function pilotRender(){
    ctl('redeem','Redeem sample reward',v.balance===v.goal&&v.phase==='stamped')+
    ctl('restart','Start next reward cycle',v.phase==='redeemed')+controls;
   card=studioFrame(p,{platform:'android',balance:v.balance,redeemed:v.phase==='redeemed'});
-  history='<h2>Ledger history</h2>'+(v.events.length?'<ol class="pilot-events">'+v.events.map(e=>'<li><strong>'+esc(pilotNames[e.action]||'Action recorded')+'</strong><span>'+e.stampCount+' / '+v.goal+' stamps</span></li>').join('')+'</ol>':'<p>No checkouts yet. Saving the sample card starts at zero.</p>');
+
  }
- el.innerHTML='<div class="pilot-grid"><section class="desk-panel pilot-main"><span class="rehearsal-role">PRIVATE TEST · FICTIONAL CARD</span><h2>Flat Out Coffee</h2><p>Open this test on a second device signed in to the same ChatGPT account, then refresh it after the first device records a visit.</p><div class="desk-actions pilot-controls">'+controls+'</div><p id="pilot-status" role="status" tabindex="-1">'+esc(pilotMessage||(pilotPending?'Checking the shared balance…':'Ready when you are.'))+'</p><p class="pilot-wallet"><strong>Wallet:</strong> not connected. A recorded visit updates the shared ledger, not the Android pass.</p></section>'+
+ el.innerHTML='<div class="pilot-grid"><section class="desk-panel pilot-main"><span class="rehearsal-role">PRIVATE TEST · FICTIONAL CARD</span><h2>Flat Out Coffee</h2><p>Open this test on a second device signed in to the same ChatGPT account, then refresh it after the first device records a visit.</p><div class="desk-actions pilot-controls">'+controls+'</div><p id="pilot-status" role="status" tabindex="-1">'+esc(pilotMessage||(pilotPending?'Checking the shared balance…':'Ready when you are.'))+'</p><div class="pilot-wallet"><div><strong>Google Wallet</strong><span>Not connected</span></div><p>Visits are recorded in the ledger only.</p></div></section>'+
   '<section class="desk-panel pilot-card"><span class="desk-eyebrow">CUSTOMER CARD · TEST ONLY</span>'+(card?'<div class="studio-frame">'+card+'</div>':'<p>The card appears here when the ledger loads.</p>')+'</section>'+
-  '<section class="desk-panel pilot-history">'+(history||'<h2>Ledger history</h2><p>No ledger loaded.</p>')+'</section></div>';
+  '<section class="desk-panel pilot-history">'+pilotHistory(v)+'</section></div>';
 }
 async function pilotAction(action){
  if(pilotPending)return;
@@ -1000,7 +1023,7 @@ async function pilotAction(action){
   });
   const json=result.headers.get('content-type')?.includes('application/json')?await result.json():null;
   if(epoch!==pilotEpoch)return;
-  if(json?.view){pilotView=json.view;pilotNeedsRefresh=false;}else pilotNeedsRefresh=true;
+  if(json?.view){pilotView=json.view;pilotNeedsRefresh=false;if(!isRefresh&&result.ok)pilotHistoryPage=0;}else pilotNeedsRefresh=true;
   pilotMessage=result.ok&&json?.view?(isRefresh?'Shared balance is up to date.':(pilotNames[action]||'Saved')+'.'):
    result.status===409?'Nothing extra was added. The shared balance is now up to date.':
    result.status===401?'Sign in to this private Site with ChatGPT, then reload.':
@@ -1012,7 +1035,7 @@ async function pilotAction(action){
  }}
 }
 function pilotPage(){
- pilotEpoch++;pilotView=null;pilotMessage='';pilotPending=false;pilotNeedsRefresh=false;
+ pilotEpoch++;pilotView=null;pilotHistoryPage=0;pilotMessage='';pilotPending=false;pilotNeedsRefresh=false;
  queueMicrotask(()=>{if(location.hash==='#dashboard/pilot')pilotAction('refresh');});
  return deskHeading('Shared checkout test','One paid visit. One stamp.','Test a saved balance across devices without sending anything to a customer.',deskLink('Back to rehearsal','rehearsal',true))+'<div id="pilot-panel"></div>';
 }
@@ -1034,7 +1057,7 @@ function deskNumbers(d){
 }
 function deskShop(d,p){return huhShopRender(d,p,location.hash.split('/')[2]||'overview');}
 function deskPoster(d,p){return deskHeading('COUNTER KIT','Join sign','Preview a counter sign. Its QR opens a private practice page, not live customer signup.',deskLink('Back to card','card',true))+
- '<div class="desk-columns"><article class="desk-panel"><h2>Put it by the till.</h2><p>A future live poster would open your customer join page.</p><div class="desk-filter" aria-label="Poster format">'+[['a4','A4'],['a5','A5'],['tent','Table tent']].map(([k,v])=>'<button type="button" data-poster-format="'+k+'" aria-pressed="'+(k===deskPosterFormat)+'">'+v+'</button>').join('')+'</div><div class="desk-filter" aria-label="Poster theme">'+[['brand','Arcade'],['paper','Paper']].map(([k,v])=>'<button type="button" data-poster-style="'+k+'" aria-pressed="'+(k===deskPosterStyle)+'">'+v+'</button>').join('')+'</div><div class="desk-actions">'+deskButton('Print sample','print',{alt:true})+deskLink('Test the join flow','counter')+'</div></article><article class="desk-poster" data-size="'+deskPosterFormat+'" data-style="'+deskPosterStyle+'"><span>HuhPerks counter print</span><h2>'+esc(p.name)+'</h2>'+(deskPosterStyle==='brand'?'<span class="desk-poster-brand">'+hpMerchantBranding(p)+'</span>':'')+hpPracticeQrImage('join','Private practice join code','class="desk-qr desk-qr-real hp-practice-qr"')+'<strong>OPEN THE PRIVATE JOIN DEMO</strong><p>'+esc(p.reward)+' after '+p.count+' stamps</p></article></div>';}
+ '<div class="desk-columns"><article class="desk-panel"><h2>Put it by the till.</h2><p>A future live poster would open your customer join page.</p><div class="desk-filter" aria-label="Poster format">'+[['a4','A4'],['a5','A5'],['tent','Table tent']].map(([k,v])=>'<button type="button" data-poster-format="'+k+'" aria-pressed="'+(k===deskPosterFormat)+'">'+v+'</button>').join('')+'</div><div class="desk-filter" aria-label="Poster theme">'+[['brand','Arcade'],['paper','Paper']].map(([k,v])=>'<button type="button" data-poster-style="'+k+'" aria-pressed="'+(k===deskPosterStyle)+'">'+v+'</button>').join('')+'</div><div class="desk-actions">'+deskButton('Print sample','print',{alt:true})+deskLink('Test the join flow','counter')+'</div></article><article class="desk-poster" data-size="'+deskPosterFormat+'" data-style="'+deskPosterStyle+'"><span>HuhPerks counter print</span><h2>'+esc(p.name)+'</h2>'+(deskPosterStyle==='brand'?'<span class="desk-poster-brand">'+shopArcadeArt(p)+'</span>':'')+hpPracticeQrImage('join','Private practice join code','class="desk-qr desk-qr-real hp-practice-qr"')+'<strong>OPEN THE PRIVATE JOIN DEMO</strong><p>'+esc(p.reward)+' after '+p.count+' stamps</p></article></div>';}
 const sameHuhPerksWordmark=(href)=>'<a class="word desk-wordmark" href="'+href+'" aria-label="HuhPerks home">Huh<span>Perks</span><i>✦</i></a>';
 function drawDemoLogin(){
  const p=deskProgram();
@@ -1141,6 +1164,12 @@ document.addEventListener('click',e=>{
   }
  }
 
+ if(b.dataset.pilotHistory&&location.hash==='#dashboard/pilot'&&pilotView){
+  const step=Number(b.dataset.pilotHistory);if(step!==1&&step!==-1)return;
+  pilotHistoryPage+=step;pilotRender();
+  const next=root.querySelector('[data-pilot-history="'+step+'"]:not([disabled])')||root.querySelector('#pilot-history-range');
+  next?.focus({preventScroll:true});return;
+ }
  if(b.dataset.pilot&&location.hash==='#dashboard/pilot'){pilotAction(b.dataset.pilot);return;}
  if(b.dataset.rehearse&&location.hash==='#dashboard/rehearsal'){changeRehearsal(b.dataset.rehearse);return;}
  const d=getDesk();
@@ -1163,7 +1192,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.studioBadge)f.elements.designBadge.value=b.dataset.studioBadge;
   if(b.dataset.studioArtMode){if(b.dataset.studioArtMode==='photo'&&f.elements.designMode.value!=='photo')studioLastPattern=f.elements.designMode.value;f.elements.designMode.value=b.dataset.studioArtMode==='photo'?'photo':studioLastPattern;}
   if(b.hasAttribute('data-studio-full'))studioSampleBalance=studioDraft(deskProgram(),f).count;
-  if(b.id==='studio-remove-logo'){studioLogoRead++;studioLogoDraft='';f.querySelector('#studio-logo-upload').value='';f.querySelector('#studio-logo-info').textContent='Logo removed from this draft.';f.querySelector('#studio-logo-upload').focus();}
+  if(b.id==='studio-remove-logo'){studioLogoRead++;studioLogoDraft='';if(f.elements.logoMark.value==='upload')f.elements.logoMark.value='business';f.querySelector('#studio-logo-upload').value='';f.querySelector('#studio-logo-info').textContent='Logo removed from this draft.';f.querySelector('#studio-logo-upload').focus();}
   updateStudioPreview();return;
  }
  if(b.dataset.designPalette){
@@ -1221,7 +1250,7 @@ document.addEventListener('change',e=>{
  }
  if(e.target.id==='studio-logo-upload'&&e.target.form?.id==='desk-card-form'){
   const input=e.target,seq=++studioLogoRead,msg=input.form.querySelector('#studio-logo-info');
-  readStudioLogo(input,()=>seq===studioLogoRead&&input.isConnected,value=>{studioLogoDraft=value;updateStudioPreview();},msg);return;
+  readStudioLogo(input,()=>seq===studioLogoRead&&input.isConnected,value=>{studioLogoDraft=value;input.form.elements.logoMark.value='upload';updateStudioPreview();},msg);return;
  }
  if(e.target.closest('#desk-card-form'))updateStudioPreview();if(e.target.id!=='desk-customer-sort')return;deskCustomerSort=e.target.value;deskCustomerPage=1;const list=root.querySelector('#desk-members');if(list)list.innerHTML=deskRows(getDesk(),deskProgram());});
 document.addEventListener('reset',e=>{if(e.target.id==='desk-card-form'){studioLogoDraft=null;studioLogoRead++;studioPhotoDraft=null;studioPhotoRead++;requestAnimationFrame(()=>{updateStudioPreview();const msg=root.querySelector('#studio-save-status');if(msg)msg.textContent='Unsaved edits discarded.';});}});
@@ -1232,12 +1261,12 @@ document.addEventListener('submit',e=>{const f=e.target;
   if(invalid){studioShowPanel(f,invalid.closest('[data-studio-panel]')?.dataset.studioPanel,false);invalid.reportValidity();return;}
   const next=studioDraft(deskProgram(),f),where=state.location;
   if(!state.tpl)selectTemplate(next.t);
-  Object.assign(state,{shop:next.name,reward:next.reward,count:next.count,color:next.color,look:next.look,mark:next.mark,location:where,cardDesign:next.design});logo=next.branding;studioLogoDraft=null;studioLogoRead++;f.querySelector('#studio-logo-upload').value='';f.querySelector('#studio-logo-info').textContent=logo?'Logo saved in this browser.':'No logo added.';const didSave=save();
+  Object.assign(state,{shop:next.name,reward:next.reward,count:next.count,color:next.color,look:next.look,mark:next.mark,logoMark:next.logoMark,location:where,cardDesign:next.design});logo=next.branding;studioLogoDraft=null;studioLogoRead++;f.querySelector('#studio-logo-upload').value='';f.querySelector('#studio-logo-info').textContent=logo?'Logo saved in this browser.':'No logo added.';const didSave=save();
   studioPhotoDraft=null;studioPhotoRead++;
   f.querySelector('#studio-photo-upload').value='';
   f.querySelector('#studio-photo-info').textContent=next.design.upload?'Photo saved to this browser.':'PNG, JPG or WebP up to 5 MB. The photo stays in this browser.';
 
-  for(const [k,v] of Object.entries({designMode:next.design.mode,designBase:next.design.base,designLine:next.design.line,designFill:next.design.fill||next.color,designStrength:next.design.opacity,designShade:next.design.shade,designCrop:next.design.crop,designSource:next.design.own?'upload':'gallery',designPhoto:next.design.photo,designBadge:next.design.badge,name:next.name,reward:next.reward,count:next.count,color:next.color,look:next.look,mark:next.mark})){
+  for(const [k,v] of Object.entries({designMode:next.design.mode,designBase:next.design.base,designLine:next.design.line,designFill:next.design.fill||next.color,designStrength:next.design.opacity,designShade:next.design.shade,designCrop:next.design.crop,designSource:next.design.own?'upload':'gallery',designPhoto:next.design.photo,designBadge:next.design.badge,name:next.name,reward:next.reward,count:next.count,color:next.color,look:next.look,mark:next.mark,logoMark:next.logoMark})){
    const el=f.elements.namedItem(k);el.value=v;el.defaultValue=v;
    if(el.tagName==='SELECT')for(const o of el.options)o.defaultSelected=o.value===v;
   }

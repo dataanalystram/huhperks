@@ -7,7 +7,10 @@ runInNewContext(read('qrcode-vendor.js')+'\n'+read('practice-brand.js')+';this.l
 const p=ctx.lib;
 assert.equal(p.hpPracticeMember.name,'Ram');
 assert.match(p.hpMerchantBranding({t:{id:'cafe'},mark:'custom'}),/id="cup"/);
-assert.match(p.hpMerchantBranding({t:{id:'cafe'},mark:'barber'}),/id="scissors"/);
+assert.match(p.hpMerchantBranding({t:{id:'cafe'},mark:'barber'},'stamp'),/id="scissors"/);
+assert.match(p.hpMerchantBranding({t:{id:'cafe'},mark:'barber'}),/id="cup"/);
+assert.match(p.hpMerchantBranding({t:{id:'cafe'},mark:'cafe',logoMark:'barber'}),/id="scissors"/);
+assert.match(p.hpMerchantBranding({t:{id:'barber'},logoMark:'invalid'}),/id="scissors"/);
 const image='data:image/png;base64,abc=';
 assert.match(p.hpMerchantBranding({t:{id:'cafe'},branding:image}),/data:image\/png/);
 assert.match(p.hpMerchantBranding({t:{id:'cafe'},branding:'https://outside.invalid/x.png'}),/id="cup"/);
