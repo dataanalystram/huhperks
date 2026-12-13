@@ -13,34 +13,44 @@ const hpBrowserRewardPage=(()=> {
   return body;
  }
  const status=(s)=>'<p class="hp-red-status" role="status">'+esc(s)+'</p>';
- function ornament(effect,p){
-  const motion=playing&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const motionAllowed=()=>!matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const spark='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 1c0 6.5 4.5 11 11 11-6.5 0-11 4.5-11 11 0-6.5-4.5-11-11-11 6.5 0 11-4.5 11-11Z" fill="currentColor"/></svg>';
+ const arrow='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ function ornament(effect,p,motion){
   if(effect==='finale'&&typeof arcadeFinale==='function')return arcadeFinale(p,motion);
   if(effect==='foil'&&typeof fullTicketCard==='function')return fullTicketCard(p,motion);
-  return '<span class="hp-red-medal" aria-hidden="true">✦</span><div class="full-moment-effects" aria-hidden="true">'+(motion&&typeof fullParticles==='function'?fullParticles(effect,p):'')+'</div>';
+  return '<span class="hp-red-medal" aria-hidden="true">'+spark+'</span><div class="full-moment-effects" aria-hidden="true">'+(motion&&typeof fullParticles==='function'?fullParticles(effect,p):'')+'</div>';
+ }
+ function cardMeter(value){
+  if(!Number.isInteger(value))return '';
+  return '<div class="hp-red-meter"><span><strong>'+value+' / 9</strong> stamps</span><span class="hp-red-pips" aria-hidden="true">'+Array.from({length:9},(_,i)=>'<i'+(i<value?' data-stamped':'')+'></i>').join('')+'</span></div>';
  }
  function draw(focus=false){
   if(!host?.isConnected)return;
+  pointer=null;
   const cfg=run?.config||{},phase=demo?run?.status:native?.status,stamp=demo?9:native?.balance;
   const eligible=['ready','ready_blocked'].includes(phase),p=typeof deskProgram==='function'?deskProgram():{};
+  const effect=cfg.effect||'finale',motion=playing&&effect!=='quiet'&&motionAllowed();
   const headline=cfg.headline||'{name}, you made it!',body=cfg.message||'Your reward: {reward}.';
   const review='<p id="hp-red-disclosure">'+(demo?moneyFree:'Show this screen at the counter. Only an authorised confirmation records redemption.')+'</p>';
-  const celebration='<section class="hp-red-celebration" data-effect="'+esc(cfg.effect||'finale')+'" data-playing="'+(playing&&!matchMedia('(prefers-reduced-motion: reduce)').matches)+'"><div class="hp-red-art">'+ornament(cfg.effect||'finale',p)+'</div><p class="hp-red-tag">Reward unlocked</p><h1 tabindex="-1">'+esc(textFor(headline))+'</h1><p>'+esc(textFor(body))+'</p></section>';
+  const celebration='<section class="hp-red-celebration" data-effect="'+esc(effect)+'" data-playing="'+motion+'"><div class="hp-red-edition"><span>THE PERKS CLUB</span><span>09 / 09</span></div><div class="hp-red-art">'+ornament(effect,p,motion)+'</div><div class="hp-red-title"><p class="hp-red-tag"><i></i> Reward unlocked</p><h1 tabindex="-1">'+esc(textFor(headline))+'</h1><p class="hp-red-message">'+esc(textFor(body))+'</p></div></section>';
   const badge=demo?'Browser rehearsal':'From Google Wallet';
-  const header='<header class="hp-red-top"><span class="hp-red-mark" aria-hidden="true">✦</span><div><strong>'+esc(venue())+'</strong><span>'+badge+'</span></div></header>';
+  const header='<header class="hp-red-top"><span class="hp-red-mark" aria-hidden="true">'+spark+'</span><strong>'+esc(venue())+'</strong><span class="hp-red-origin">'+badge+'</span></header>';
   let card='';
   if(eligible){
-   card=celebration+'<article class="hp-red-claim"><h2>'+esc(gift())+'</h2>'+review+'<div class="hp-red-buttons"><button type="button" class="hp-red-secondary" data-hp-red="play">Play it again</button></div>'+
-    (demo?'<label class="hp-red-slider">Swipe to confirm test redemption<input id="hp-red-swipe" type="range" min="0" max="100" value="0" aria-describedby="hp-red-disclosure"></label><button type="button" class="hp-red-direct" data-hp-red="confirm_demo">Confirm test redemption</button>':phase==='ready'?'<button type="button" class="hp-red-main" data-hp-red="confirm_wallet">Confirm at the test counter</button>':status(message(phase)))+'</article>';
+   const replay=effect!=='quiet'&&motionAllowed()?'<button type="button" class="hp-red-link" data-hp-red="play"><span aria-hidden="true">↻</span> Play it again</button>':'';
+   card=celebration+'<article class="hp-red-claim"><div class="hp-red-ticket-line"><p class="hp-red-ticket-type">CUSTOMER REWARD</p>'+replay+'</div><h2>'+esc(gift())+'</h2>'+review+
+    (demo?'<div class="hp-red-slider"><label for="hp-red-swipe">Swipe to confirm test redemption</label><div class="hp-red-track"><span class="hp-red-thumb" aria-hidden="true">'+arrow+'</span><input id="hp-red-swipe" type="range" min="0" max="100" value="0" aria-describedby="hp-red-disclosure"></div></div><button type="button" class="hp-red-link hp-red-direct" data-hp-red="confirm_demo">Confirm test redemption</button>':phase==='ready'?'<button type="button" class="hp-red-main" data-hp-red="confirm_wallet">Confirm at the test counter</button>':status(message(phase)))+'</article>';
   }else if(phase==='redeemed'){
    const when=(demo?run?.redeemedAt:native?.redeemedAt);
-   card='<article class="hp-red-receipt"><p class="hp-red-tag">✓ Redeemed</p><h1 tabindex="-1">'+esc(gift())+'</h1><p>'+esc(venue())+'</p>'+(when?'<time datetime="'+esc(when)+'">'+esc(new Date(when).toLocaleString('en-IE'))+'</time>':'')+'<p>'+(demo?moneyFree+((run?.config?.bonus??0)>0?' The next practice card starts with '+run.config.bonus+' bonus stamp'+(run.config.bonus===1?'':'s')+'.':''):'Google verified '+native.balance+' of 9 stamps on the next card.')+'</p>'+(demo?'<button type="button" class="hp-red-secondary" data-hp-red="begin">Start a fresh rehearsal</button>':'')+'</article>';
+   card='<article class="hp-red-receipt" data-playing="'+motionAllowed()+'"><div class="hp-red-receipt-icon" aria-hidden="true">✓</div><p class="hp-red-tag">Reward redeemed</p><h1 tabindex="-1">'+esc(gift())+'</h1><div class="hp-red-receipt-meta"><span>'+esc(venue())+'</span>'+(when?'<time datetime="'+esc(when)+'">'+esc(new Date(when).toLocaleString('en-IE'))+'</time>':'')+'</div><p>'+(demo?moneyFree+((run?.config?.bonus??0)>0?' The next practice card starts with '+run.config.bonus+' bonus stamp'+(run.config.bonus===1?'':'s')+'.':''):'Google verified '+native.balance+' of 9 stamps on the next card.')+'</p>'+(demo?'<button type="button" class="hp-red-main" data-hp-red="begin">Start a fresh rehearsal</button>':cardMeter(native?.balance))+'</article>';
   }else{
-   const hasCount=Number.isInteger(stamp),t=hasCount?'Your stamp card':'Checking your card';
-   card='<article class="hp-red-earning"><p class="hp-red-tag">Ram · Test member</p><h1 tabindex="-1">'+t+'</h1>'+(hasCount?'<p class="hp-red-balance"><strong>'+stamp+' <small>/ 9</small></strong><span>Stamps</span></p>':'')+'<p>'+esc(phase?message(phase):'Reading the existing test pass…')+'</p>'+
+   const hasCount=Number.isInteger(stamp),t=hasCount?'Your stamp card':phase?'Wallet check unavailable':'Checking your card';
+   card='<article class="hp-red-earning"><div class="hp-red-edition"><span>THE PERKS CLUB</span><span>MEMBER CARD</span></div><p class="hp-red-tag"><i></i> Ram · Test member</p><h1 tabindex="-1">'+t+'</h1>'+cardMeter(stamp)+'<p class="hp-red-message">'+esc(phase?message(phase):'Reading the existing test pass…')+'</p>'+
     (phase?'<button type="button" class="hp-red-main" data-hp-red="check">Check Wallet again</button>':'')+'</article>';
   }
-  host.innerHTML=header+card+(error?status(error):'')+'<footer class="hp-red-footer">'+(demo?'<button type="button" class="hp-red-secondary" data-hp-red="wallet">Back to the Wallet check</button>':'<button type="button" class="hp-red-secondary" data-hp-red="begin">Try a full-card rehearsal</button>')+'<small>Private HuhPerks test · No billing</small></footer>';
+  host.innerHTML=header+card+(error?status(error):'')+'<footer class="hp-red-footer">'+(demo?'<button type="button" class="hp-red-link" data-hp-red="wallet">Back to the Wallet check</button>':'<button type="button" class="hp-red-link" data-hp-red="begin">Try a full-card rehearsal</button>')+'<small>HuhPerks · Private test</small></footer>';
+  host.setAttribute('aria-busy',String(busy));
   for(const b of host.querySelectorAll('button,input'))b.disabled=busy;
   if(focus)host.querySelector('h1')?.focus({preventScroll:true});
  }
@@ -68,9 +78,33 @@ const hpBrowserRewardPage=(()=> {
  }
  function bind(el){
   el.addEventListener('click',e=>{const b=e.target.closest?.('[data-hp-red]');if(b)void act(b.dataset.hpRed);});
-  el.addEventListener('pointerdown',e=>{if(e.target.id==='hp-red-swipe'&&e.isPrimary&&e.button===0)pointer=e.pointerId;});
-  el.addEventListener('pointercancel',e=>{if(e.pointerId===pointer){pointer=null;if(e.target.id==='hp-red-swipe')e.target.value=0;}});
-  el.addEventListener('pointerup',e=>{if(e.pointerId===pointer&&e.target.id==='hp-red-swipe'){pointer=null;if(Number(e.target.value)>=98)void act('confirm_demo');else e.target.value=0;}});
+  const set=(input,value)=>{input.value=value;input.closest('.hp-red-track').style.setProperty('--swipe',value+'%');};
+  el.addEventListener('pointerdown',e=>{
+   const input=e.target;if(input.id!=='hp-red-swipe'||!e.isPrimary||e.button!==0)return;
+   const box=input.getBoundingClientRect();
+   e.preventDefault();input.focus({preventScroll:true});
+   const start=document.dir==='rtl'?box.right-e.clientX:e.clientX-box.left;
+   if(start>46){set(input,0);return;}
+   pointer={id:e.pointerId,x:e.clientX,width:Math.max(1,box.width-46)};
+   input.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove',e=>{
+   if(e.pointerId!==pointer?.id||e.target.id!=='hp-red-swipe')return;
+   const travel=(e.clientX-pointer.x)*(document.dir==='rtl'?-1:1);
+   set(e.target,Math.round(Math.max(0,Math.min(100,travel/pointer.width*100))));
+  });
+  const cancel=e=>{
+   if(e.pointerId!==pointer?.id)return;
+   pointer=null;if(e.target.id==='hp-red-swipe')set(e.target,0);
+  };
+  el.addEventListener('pointercancel',cancel);
+  el.addEventListener('lostpointercapture',cancel);
+  el.addEventListener('pointerup',e=>{
+   if(e.pointerId!==pointer?.id||e.target.id!=='hp-red-swipe')return;
+   const confirm=Number(e.target.value)>=98;
+   cancel(e);if(confirm)void act('confirm_demo');
+  });
+  el.addEventListener('input',e=>{if(e.target.id==='hp-red-swipe')set(e.target,Number(e.target.value));});
   el.addEventListener('keydown',e=>{if(e.target.id==='hp-red-swipe'&&e.key==='Enter'){e.preventDefault();void act('confirm_demo');}});
  }
  return {async open(){

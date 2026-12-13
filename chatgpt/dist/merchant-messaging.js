@@ -1,5 +1,7 @@
 /* Private practice only: no network, notification APIs, or member writes. */
 (() => {
+ const prefsKey='hp:wallet-update-preferences:v1';
+ const DAY=864e5;
  const key='hp:merchant-messages:v1',autoKey='hp:message-automation-practice:v1', referralKey='hp:referral-rehearsal:v1';
  const read=(k,fallback)=>{try{return JSON.parse(localStorage.getItem(k))??fallback;}catch{return fallback;}};
  const write=(k,value)=>{try{localStorage.setItem(k,JSON.stringify(value));return true;}catch{return false;}};
@@ -21,7 +23,7 @@
   if(!event?.id||event.paid!==true||event.priorPaid!==0||event.payer!=='sample-friend')return {state,error:'Only the friend’s first paid purchase qualifies.'};
   return {state:{...state,awarded:true,purchase:event.id},bonuses:{inviter:1,friend:1}};
  }
- function campaign(values,stamp=Date.now(),history=[]){
+ function campaign(values,stamp=Date.now(),history=[],paused={}){
   if(!audiences.some(([v])=>v===values.audience)||!['now','later'].includes(values.delivery))return {error:'Choose a valid audience and delivery time.'};
   if(!cap(values.title)||cap(values.title).length>55||!cap(values.text)||cap(values.text).length>180)return {error:'Enter a title and message within the limits.'};
   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.quietFrom)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(values.quietTo)||!['1','2','3'].includes(String(values.weekly)))return {error:'Choose valid quiet hours and a weekly limit.'};
@@ -32,21 +34,86 @@
   const quiet=a===b?false:a<b?clock>=a&&clock<b:clock>=a||clock<b;
   if(quiet){if(a>b&&clock>=a)t.setDate(t.getDate()+1);const [hr,min]=b.split(':').map(Number);t.setHours(hr,min,0,0);}
   if(values.offerUntil&&Date.parse(values.offerUntil+'T23:59:59')<t.getTime())return {error:'The offer ends before the simulated delivery time.'};
-  const names=match(values.audience).filter(x=>history.filter(event=>event.people?.includes(x.name)&&event.eligibleAt<=t.getTime()&&event.eligibleAt>t.getTime()-7*864e5).length<Number(values.weekly)).map(x=>x.name);
+  const names=match(values.audience).filter(x=>!paused[x.name]&&underWalletLimit(x.name,t.getTime(),history,Number(values.weekly))).map(x=>x.name);
   if(!names.length)return {error:'No opted-in practice members are eligible under this weekly limit.'};
-  return {event:{title:cap(values.title),text:cap(values.text),audience:values.audience,people:names,count:names.length,stamp,eligibleAt:t.getTime(),quiet,status:'Simulated'}};
+  return {event:{title:cap(values.title),text:cap(values.text),audience:values.audience,people:names,count:names.length,stamp,eligibleAt:t.getTime(),expiresAt:Math.min(t.getTime()+7*DAY,values.offerUntil?Date.parse(values.offerUntil+'T23:59:59')+1000:Infinity),quiet,status:'Simulated'}};
  }
+ function underWalletLimit(name,target,history,max){
+  const times=[target,...history.filter(x=>x.people?.includes(name)&&Number.isFinite(x.eligibleAt)&&(!Number.isFinite(x.withdrawnAt)||x.withdrawnAt>=x.eligibleAt)&&Math.abs(x.eligibleAt-target)<7*DAY).map(x=>x.eligibleAt)].sort((a,b)=>a-b);
+  let start=0;
+  for(let i=0;i<times.length;i++){while(times[i]-times[start]>=7*DAY)start++;if(i-start+1>max)return false;}
+  return true;
+ }
+ function walletHistory(box){
+  const events=Array.isArray(box.queue)?box.queue:[];
+  return events.filter(x=>x&&Number.isFinite(x.eligibleAt)).map((x,i)=>({...x,id:x.id||'legacy-'+x.stamp+'-'+(events.length-i),expiresAt:Number.isFinite(x.expiresAt)?x.expiresAt:x.eligibleAt+7*DAY}));
+ }
+ function walletCandidate(rows,name,now){
+  // Select newest first; an expired or withdrawn update must not revive its predecessor.
+  return rows.filter(x=>x.people?.includes(name)&&x.eligibleAt<=now&&!(Number.isFinite(x.withdrawnAt)&&x.withdrawnAt<x.eligibleAt)).sort((a,b)=>b.eligibleAt-a.eligibleAt||b.stamp-a.stamp)[0];
+ }
+ function walletPromotion(rows,name,now=Date.now(),paused=false){
+  const newest=walletCandidate(rows,name,now);
+  return newest&&!paused&&!Number.isFinite(newest.withdrawnAt)&&newest.expiresAt>now?newest:null;
+ }
+ function walletHistoryState(x,rows,now,paused={}){
+  if(Number.isFinite(x.withdrawnAt))return 'Withdrawn';
+  if(x.eligibleAt>now)return 'Scheduled';
+  if(x.expiresAt<=now)return 'Expired';
+  if(x.people?.some(name=>walletPromotion(rows,name,now,!!paused[name])?.id===x.id))return 'Current';
+  if(x.people?.some(name=>paused[name]&&walletPromotion(rows,name,now)?.id===x.id))return 'Hidden by preference';
+  return 'Replaced';
+ }
+ function walletCurrent(p,{person='Ram',ready=false,now=Date.now()}={}){
+  const paused=!!read(prefsKey,{})[person],promo=walletPromotion(walletHistory(read(key,{})),person,now,paused);
+  return (ready?'<article><small>READY TO USE</small><strong>'+safe(p.reward)+'</strong><p>Show your card at the counter to redeem.</p></article>':'')+
+   (promo?'<article><small>SHOP UPDATE</small><strong>'+safe(promo.title)+'</strong><p>'+safe(promo.text)+'</p><time datetime="'+new Date(promo.expiresAt).toISOString()+'">Until '+safe(dt(promo.expiresAt))+'</time></article>':'');
+ }
+ globalThis.huhWalletUpdates=(p,options)=>{
+  const current=walletCurrent(p,options);
+  if(!current)return '';
+  return '<div class="hp-pass-updates" aria-label="Current updates">'+current+'</div>';
+ };
+ globalThis.huhWalletCustomer=()=>{
+  const d=getDesk(),p=deskProgram(),member=deskMember(d,'ram'),prefs=read(prefsKey,{});
+  const ready=!!member&&!member.redeemed&&member.balance>=p.count;
+  const current=walletCurrent(p,{ready});
+  root.innerHTML='<section class="hp-wallet-customer"><header><span>CUSTOMER VIEW · PRIVATE PRACTICE</span><h1 tabindex="-1">Wallet updates</h1><p>'+safe(p.name)+' · Ram’s practice card</p></header><main><section><h2>What’s current</h2><div class="hp-wallet-current" data-hp-current aria-live="polite">'+(current||'<p>No current updates.</p>')+'</div></section><section><h2>Manage updates</h2><p>Turning off promotions does not hide a reward you’ve earned.</p><label><input type="checkbox" data-hp-wallet-promos '+(!prefs.Ram?'checked':'')+'> Show shop promotions in this practice view</label><p data-hp-wallet-pref-result role="status"></p></section><a href="#dashboard/messages">Back to practice Messages</a></main></section>';
+  clearTimeout(walletRefresh);
+  const refresh=()=>{
+   const pane=root.querySelector('[data-hp-current]');
+   if(location.hash!=='#wallet-updates'||!pane)return;
+   const body=walletCurrent(p,{ready})||'<p>No current updates.</p>';
+   if(body!==pane.dataset.body){pane.innerHTML=body;pane.dataset.body=body;}
+   walletRefresh=setTimeout(refresh,1000);
+  };
+  refresh();
+ };
+ let walletRefresh=0;
  const dt=n=>new Date(n).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
  globalThis.huhMerchantMessages=(_d,p)=>{
   const box=read(key,{}),v={...defaults,...box.draft};
   const option=([k,n])=>'<option value="'+k+'"'+(v.audience===k?' selected':'')+'>'+n+'</option>';
   const field=(name,title,type,attr='')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" '+attr+' value="'+safe(v[name])+'"></label>';
-  const queue=(box.queue||[]).map(x=>'<li><strong>'+safe(x.title)+'</strong><span>'+x.count+' fictional recipient'+(x.count===1?'':'s')+' · '+safe(dt(x.eligibleAt))+(x.quiet?' · Held for quiet hours':'')+'</span><small>Simulation only</small></li>').join('');
+  const rows=walletHistory(box),now=Date.now(),paused=read(prefsKey,{});
+  const queue=rows.map(x=>{
+   const state=walletHistoryState(x,rows,now,paused);
+   return '<li><div><strong>'+safe(x.title)+'</strong><p>'+safe(x.text)+'</p><span>'+x.count+' fictional recipient'+(x.count===1?'':'s')+' · '+safe(dt(x.eligibleAt))+' (simulated delivery)'+(x.quiet?' · Held for quiet hours':'')+'</span><small>Logged '+safe(dt(x.stamp))+' · Simulation only'+(x.withdrawnAt?' · Withdrawn '+safe(dt(x.withdrawnAt)):'')+'</small></div><div><strong class="hp-wallet-history-state">'+state+'</strong>'+(['Scheduled','Current','Hidden by preference'].includes(state)?'<button type="button" class="desk-btn desk-btn-alt" data-hp-withdraw="'+safe(x.id)+'">Withdraw from preview</button>':'')+'</div></li>';
+  }).join('');
   const auto=read(autoKey,{});
-  const autoTile=(id,title,copy)=>{const a=auto[id]||{};return '<form class="hp-message-auto" data-hp-auto="'+id+'"><h3>'+title+'</h3><label><input type="checkbox" name="enabled" '+(a.enabled?'checked':'')+'> Enable practice draft</label><label>Test wording<textarea name="wording" maxlength="180">'+safe(a.wording??copy)+'</textarea></label>'+(id==='birthday'?'<label>Sample bonus stamps<input name="bonus" type="number" min="0" max="3" value="'+safe(a.bonus??1)+'"></label>':'')+'<button type="submit" class="desk-btn desk-btn-alt">Save automation draft</button><button type="button" class="desk-btn desk-btn-alt" data-hp-auto-preview>Load in composer</button><p role="status"></p></form>';};
+  const autoTile=(id,title,copy,trigger)=>{
+   const a=auto[id]||{}, enabled=Boolean(a.enabled);
+   return '<form class="hp-message-auto" data-hp-auto="'+id+'"><div class="hp-auto-heading"><h3>'+title+'</h3><label class="hp-auto-switch"><input type="checkbox" name="enabled" aria-label="Enable '+title.toLowerCase()+' practice draft" '+(enabled?'checked':'')+'><span aria-hidden="true"></span></label></div><p>'+trigger+'</p><label class="hp-auto-wording">Message<textarea name="wording" maxlength="180">'+safe(a.wording??copy)+'</textarea></label>'+(id==='birthday'?'<label class="hp-auto-bonus">Bonus stamps<input name="bonus" type="number" min="0" max="3" value="'+safe(a.bonus??1)+'"></label>':'')+'<div class="hp-campaign-buttons"><button type="submit" class="desk-btn desk-btn-alt">Save automation draft</button><button type="button" class="desk-btn desk-btn-alt" data-hp-auto-preview>Load in composer</button></div><p role="status"></p></form>';
+  };
   return '<section class="hp-campaign"><div class="hp-campaign-grid">'+
-   '<form id="hp-campaign-form" class="desk-panel"><div class="hp-campaign-title"><span class="desk-eyebrow">Messages · Private practice</span><h1>A note on their lock screen</h1><p>Rehearse who receives it and when. Nothing is sent.</p></div><div class="hp-campaign-buttons"><button type="button" data-hp-campaign-template="welcome">Welcome</button><button type="button" data-hp-campaign-template="reward">Almost there</button><button type="button" data-hp-campaign-template="return">Come back</button></div><label>Audience<select name="audience">'+audiences.map(option).join('')+'</select></label><p id="hp-campaign-aud" class="desk-quiet">'+match(v.audience).length+' opted-in fictional members</p>'+field('title','Title','text','maxlength="55"')+'<label>Message<textarea name="text" maxlength="180">'+safe(v.text)+'</textarea></label><details><summary>Offer, timing and frequency</summary>'+field('offerUntil','Offer expiry (optional)','date')+'<label>Simulate delivery<select name="delivery"><option value="now">Now</option><option value="later"'+(v.delivery==='later'?' selected':'')+'>Schedule</option></select></label>'+field('when','Scheduled time (this device’s time zone)','datetime-local')+'<div class="hp-campaign-pair">'+field('quietFrom','Quiet from','time')+field('quietTo','Quiet until','time')+'</div><label>Maximum messages per week<select name="weekly">'+[1,2,3].map(n=>'<option'+(String(n)===v.weekly?' selected':'')+'>'+n+'</option>').join('')+'</select></label></details><div class="hp-campaign-buttons"><button type="submit" class="desk-btn desk-btn-alt" value="draft">Save draft</button><button type="submit" class="desk-btn" value="test">Queue test only</button></div><p id="hp-campaign-feedback" role="status"></p></form>'+
-   '<aside class="desk-panel hp-campaign-phone"><div class="desk-lock"><span>FICTIONAL LOCK SCREEN</span><strong>9:41</strong><section><b>'+safe(p.name)+'</b><p id="hp-campaign-title">'+safe(v.title||'Your title')+'</p><p id="hp-campaign-text">'+safe(v.text||'Your message appears here.')+'</p></section></div></aside></div><section class="hp-message-autos"><h2>Automatic messages</h2><p>Save drafts and preview the copy. These settings never trigger delivery or award stamps.</p><div>'+autoTile('lapsed','When someone slips away','It’s been a while. We’d love to see you again.')+autoTile('birthday','On their birthday','Happy birthday from your favourite shop!')+'<article class="hp-message-auto"><h3>Quiet hours and limits</h3><p>Set delivery hours and the maximum per person in the composer. The test queue shows when a message would be eligible.</p></article></div></section><article class="desk-panel hp-campaign-history"><h2>Test queue</h2><p>No push, email or message will be sent.</p><ul>'+(queue||'<li>No practice messages queued yet.</li>')+'</ul></article></section>';
+   '<form id="hp-campaign-form" class="desk-panel"><div class="hp-campaign-title"><span class="desk-eyebrow">Messages · Private practice</span><h1>Say it on their lock screen</h1><p>A little note for the people who come back.</p></div><div class="hp-campaign-composer"><label class="hp-campaign-audience-label" aria-hidden="true">Audience<select name="audience" tabindex="-1">'+audiences.map(option).join('')+'</select></label><div class="hp-campaign-audiences" role="group" aria-label="Choose an audience">'+audiences.map(([k,n])=>'<button type="button" data-hp-audience="'+k+'" aria-pressed="'+(v.audience===k)+'">'+n+'</button>').join('')+'</div><p id="hp-campaign-aud" class="desk-quiet">'+match(v.audience).filter(x=>!paused[x.name]).length+' opted-in fictional members</p><div class="hp-campaign-buttons hp-campaign-presets"><button type="button" data-hp-campaign-template="welcome">Welcome</button><button type="button" data-hp-campaign-template="reward">Almost there</button><button type="button" data-hp-campaign-template="return">Come back</button></div>'+field('title','Title','text','maxlength="55" placeholder="Give it a title"')+'<label>Message<textarea name="text" maxlength="180" placeholder="Write what they’ll see on their phone">'+safe(v.text)+'</textarea></label><div id="hp-campaign-offer" '+(v.offerUntil?'':'hidden')+'>'+field('offerUntil','Offer expiry (optional)','date')+'</div><div id="hp-campaign-timing" '+(v.delivery==='later'?'':'hidden')+'><label>Simulate delivery<select name="delivery"><option value="now">Now</option><option value="later"'+(v.delivery==='later'?' selected':'')+'>Schedule</option></select></label>'+field('when','Scheduled time (this device’s time zone)','datetime-local')+'</div><div class="hp-campaign-buttons hp-campaign-actions"><button type="submit" class="desk-btn" value="test">Queue test only</button><button type="button" data-hp-toggle="offer" aria-controls="hp-campaign-offer" aria-expanded="'+Boolean(v.offerUntil)+'">Add an offer</button><button type="button" data-hp-toggle="timing" aria-controls="hp-campaign-timing" aria-expanded="'+(v.delivery==='later')+'">Send it later</button><button type="submit" class="desk-btn desk-btn-alt" value="draft">Save draft</button></div><p id="hp-campaign-feedback" role="status"></p></div></form>'+
+   '<aside class="desk-panel hp-campaign-phone"><div class="desk-lock"><div class="hp-campaign-clock"><span>MONDAY, 14 DECEMBER</span><strong>9:41</strong></div><section><div class="hp-campaign-sender"><span aria-hidden="true">✦</span><b>'+safe(p.name)+'</b><small>now</small></div><p id="hp-campaign-title">'+safe(v.title||'Your title')+'</p><p id="hp-campaign-text">'+safe(v.text||'Your message appears here.')+'</p></section><span class="hp-phone-caption">Sample lock screen</span></div></aside></div><section class="hp-message-autos"><h2>Automatic messages</h2><p>Save practice drafts. Nothing sends or awards stamps.</p><div>'+autoTile('lapsed','When someone slips away','It’s been a while. We’d love to see you again.','A small nudge for a regular who’s late coming back.')+autoTile('birthday','On their birthday','Happy birthday from your favourite shop!','A note for their birthday, with an optional extra.')+'<section class="hp-message-auto hp-message-limits"><h3>Never too much</h3><p>Respect quiet hours and keep messages occasional.</p><div class="hp-campaign-pair">'+field('quietFrom','Quiet from','time','form="hp-campaign-form"')+field('quietTo','Quiet until','time','form="hp-campaign-form"')+'</div><label>Messages per week<select name="weekly" form="hp-campaign-form">'+[1,2,3].map(n=>'<option'+(String(n)===v.weekly?' selected':'')+'>'+n+'</option>').join('')+'</select></label><button type="button" class="desk-btn desk-btn-alt" data-hp-save-limits>Save limits</button><p role="status"></p></section></div></section><article class="desk-panel hp-campaign-history"><div class="hp-wallet-history-head"><div><h2>Message history</h2><p>Dated records stay here after a message expires, is replaced, or is withdrawn. No live messages are sent.</p></div><a class="desk-btn desk-btn-alt" href="#wallet-updates">Open customer view</a></div><details class="hp-wallet-policy"><summary>How Wallet updates work</summary><ul><li>Ordinary stamp changes don’t add a message. The card still shows its latest stamp balance.</li><li>The current reward replaces outdated states. Redeeming clears the ready notice; the checkout stays in the activity log.</li><li>Only the latest eligible shop promotion is shown. It expires after seven days or when the offer ends, whichever comes first. A replaced message does not come back.</li><li>The customer can turn promotions off without losing their rewards. The shop can withdraw a notice without deleting its dated history.</li><li>This preview simulates delivery and uses this browser’s data. No native Wallet message or push is sent.</li></ul></details><p data-hp-history-status role="status"></p><ul>'+(queue||'<li>No practice messages queued yet.</li>')+'</ul></article></section>';
+
+ };
+ const referralAccepted=r=>Number.isSafeInteger(r.accepted)&&r.accepted>=0?r.accepted:(Number(r.claimed)||0)+(r.joined&&!r.awarded?1:0);
+ globalThis.huhReferralStats=()=>{
+  const r=read(referralKey,referralEmpty());
+  return {accepted:referralAccepted(r),qualified:Number(r.claimed)||0,code:r.code||''};
  };
  globalThis.huhReferralRender=(enabled,bonus,limit)=>{
   const r=read(referralKey,referralEmpty()),claimed=Number(r.claimed)||0,base=location.origin+'/#dashboard/shop/referrals/'+(r.code||'');
@@ -56,32 +123,68 @@
  function preview(form){
   document.querySelector('#hp-campaign-title').textContent=form.elements.title.value||'Your title';
   document.querySelector('#hp-campaign-text').textContent=form.elements.text.value||'Your message appears here.';
-  const group=form.elements.audience.value,all=match(group,false).length,opted=match(group).length;
+  const group=form.elements.audience.value,all=match(group,false).length,paused=read(prefsKey,{}),opted=match(group).filter(x=>!paused[x.name]).length;
+  form.querySelectorAll('[data-hp-audience]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hpAudience===group)));
   document.querySelector('#hp-campaign-aud').textContent=opted+' opted-in fictional members'+(all>opted?' · '+(all-opted)+' opted-out excluded':'');
  }
  if(typeof document==='undefined'){
-  globalThis.huhMerchantPracticeRules={match,campaign,qualify};return;
+  globalThis.huhMerchantPracticeRules={match,campaign,qualify,referralAccepted,walletHistory,walletPromotion,walletHistoryState,underWalletLimit};return;
  }
  document.addEventListener('input',e=>{if(e.target.form?.id==='hp-campaign-form')preview(e.target.form);});
- document.addEventListener('change',e=>{if(e.target.form?.id==='hp-campaign-form')preview(e.target.form);});
+ document.addEventListener('change',e=>{
+  if(e.target.form?.id==='hp-campaign-form')preview(e.target.form);
+  if(e.target.matches('[data-hp-wallet-promos]')){
+   const prefs=read(prefsKey,{}),paused=!e.target.checked;
+   if(!write(prefsKey,{...prefs,Ram:paused})){e.target.checked=paused;root.querySelector('[data-hp-wallet-pref-result]').textContent='This browser could not save the preference.';return;}
+   globalThis.huhWalletCustomer();
+   root.querySelector('[data-hp-wallet-promos]').focus({preventScroll:true});
+   root.querySelector('[data-hp-wallet-pref-result]').textContent=paused?'Shop promotions turned off.':'Shop promotions turned on.';
+  }
+ });
  document.addEventListener('submit',e=>{
   const form=e.target,id=form.dataset?.hpAuto;
   if(['lapsed','birthday'].includes(id)){
    e.preventDefault();const fd=new FormData(form),wording=cap(fd.get('wording')),out=form.querySelector('[role=status]'),bonus=id==='birthday'?Number(fd.get('bonus')):0;
    if(!wording||wording.length>180||!Number.isInteger(bonus)||bonus<0||bonus>3){out.textContent='Check the wording and sample bonus.';return;}
-   out.textContent=write(autoKey,{...read(autoKey,{}),[id]:{wording,bonus,enabled:fd.has('enabled')}})?'Practice draft saved. No message is scheduled.':'This browser could not save the draft.';return;
+   const enabled=fd.has('enabled');
+   out.textContent=write(autoKey,{...read(autoKey,{}),[id]:{wording,bonus,enabled}})?'Practice draft saved. No message is scheduled.':'This browser could not save the draft.';
+   return;
   }
   if(form.id!=='hp-campaign-form')return;e.preventDefault();
-  const out=form.querySelector('#hp-campaign-feedback'), draft=Object.fromEntries(new FormData(form)), box=read(key,{}), queue=box.queue||[];
+  const out=form.querySelector('#hp-campaign-feedback'), draft=Object.fromEntries(new FormData(form)), box=read(key,{}), queue=walletHistory(box);
   if(e.submitter?.value==='test'){
-   const {error,event}=campaign(draft,Date.now(),queue);if(error){out.textContent=error;return;}
-   if(!write(key,{draft,queue:[event,...queue].slice(0,40)})){out.textContent='This browser could not save the test.';return;}
+   const {error,event}=campaign(draft,Date.now(),queue,read(prefsKey,{}));if(error){out.textContent=error;return;}
+   if(!write(key,{draft,queue:[{...event,id:crypto.randomUUID()},...queue]})){out.textContent='This browser could not save the test.';return;}
    drawDesk();document.querySelector('#hp-campaign-feedback').textContent='Queued a simulation for '+event.count+' opted-in fictional members. Nothing was sent.';return;
   }
   out.textContent=write(key,{draft,queue})?'Draft saved in this browser.':'This browser could not save the draft.';
  });
  document.addEventListener('click',async e=>{
   const b=e.target.closest?.('button');if(!b)return;
+  if(b.dataset.hpWithdraw){
+   const box=read(key,{}),rows=walletHistory(box),id=b.dataset.hpWithdraw;
+   if(!rows.some(x=>x.id===id&&!Number.isFinite(x.withdrawnAt)))return;
+   const saved=write(key,{...box,queue:rows.map(x=>x.id===id?{...x,withdrawnAt:Date.now()}:x)});
+   if(saved)drawDesk();
+   const out=document.querySelector('[data-hp-history-status]');
+   if(out){out.textContent=saved?'Withdrawn from the customer view. The history entry stays.':'This browser could not withdraw the message.';out.setAttribute('tabindex','-1');out.focus({preventScroll:true});}
+   return;
+  }
+  if(b.dataset.hpAudience){b.form.elements.audience.value=b.dataset.hpAudience;preview(b.form);return;}
+  if(b.dataset.hpToggle){
+   const el=document.getElementById(b.getAttribute('aria-controls')),show=el.hidden;el.hidden=!show;
+   b.setAttribute('aria-expanded',String(show));
+   if(b.dataset.hpToggle==='timing')b.form.elements.delivery.value=show?'later':'now';
+   if(!show&&b.dataset.hpToggle==='offer')b.form.elements.offerUntil.value='';
+   if(show)el.querySelector('input')?.focus();return;
+  }
+  if(b.hasAttribute('data-hp-save-limits')){
+   const form=document.querySelector('#hp-campaign-form'), box=read(key,{}), previous={...defaults,...box.draft};
+   const draft={...previous,...Object.fromEntries(['quietFrom','quietTo','weekly'].map(k=>[k,form.elements[k].value]))};
+   const out=b.parentElement.querySelector('[role=status]');
+   if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.quietFrom)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.quietTo)||!['1','2','3'].includes(draft.weekly)){out.textContent='Choose valid quiet hours and a weekly limit.';return;}
+   out.textContent=write(key,{...box,draft})?'Limits saved for practice.':'This browser could not save the limits.';return;
+  }
   if(b.hasAttribute('data-hp-auto-preview')){
    const form=document.querySelector('#hp-campaign-form'),src=b.closest('[data-hp-auto]');if(!form||!src)return;
    form.elements.title.value=src.dataset.hpAuto==='birthday'?'Happy birthday!':'See you soon?';
@@ -91,10 +194,10 @@
   const action=b.dataset.hpRefAction;if(!action)return;
   const el=b.closest('[data-hp-referral]'),r=read(referralKey,referralEmpty()),enabled=el.dataset.active==='1',bonus=Number(el.dataset.bonus);let next,error,notice;
   if(action==='copy'){try{await navigator.clipboard.writeText(el.querySelector('a').href);notice='Private practice link copied. It only replays this browser’s rehearsal.';}catch{notice='Could not copy. Use the practice invite link instead.';}document.querySelector('#hp-ref-feedback').textContent=notice;return;}
-  if(action==='new'&&enabled&&bonus===1&&!r.code&&(Number(r.claimed)||0)<Number(el.dataset.limit)){next={...referralEmpty(),claimed:Number(r.claimed)||0,code:'practice-'+crypto.randomUUID().slice(0,8)};notice='Practice invite created. Nothing was sent.';}
-  if(action==='join'&&r.code&&!r.joined){next={...r,joined:true};notice='Friend joined. No bonus until their first paid purchase.';}
-  if(action==='paid'){const result=qualify(r,{id:r.code+'-first',paid:true,priorPaid:0,payer:'sample-friend'},enabled,bonus,Number(el.dataset.limit),Number(r.claimed)||0);error=result.error;if(!error){next={...result.state,claimed:(Number(r.claimed)||0)+1};notice='Qualified · one practice stamp each. No live cards changed.';}}
-  if(action==='reset'){next={...referralEmpty(),claimed:Number(r.claimed)||0};notice='Invite cleared. The practice referral count and shop settings were kept.';}
+  if(action==='new'&&enabled&&bonus===1&&!r.code&&(Number(r.claimed)||0)<Number(el.dataset.limit)){next={...referralEmpty(),claimed:Number(r.claimed)||0,accepted:referralAccepted(r),code:'practice-'+crypto.randomUUID().slice(0,8)};notice='Practice invite created. Nothing was sent.';}
+  if(action==='join'&&r.code&&!r.joined){next={...r,joined:true,accepted:referralAccepted(r)+1};notice='Friend joined. No bonus until their first paid purchase.';}
+  if(action==='paid'){const result=qualify(r,{id:r.code+'-first',paid:true,priorPaid:0,payer:'sample-friend'},enabled,bonus,Number(el.dataset.limit),Number(r.claimed)||0);error=result.error;if(!error){next={...result.state,claimed:(Number(r.claimed)||0)+1,accepted:referralAccepted(r)};notice='Qualified · one practice stamp each. No live cards changed.';}}
+  if(action==='reset'){next={...referralEmpty(),claimed:Number(r.claimed)||0,accepted:referralAccepted(r)};notice='Invite cleared. The practice referral count and shop settings were kept.';}
   if(next){if(!write(referralKey,next)){document.querySelector('#hp-ref-feedback').textContent='This browser could not save the rehearsal.';return;}drawDesk();}
   document.querySelector('#hp-ref-feedback').textContent=error||notice||'No change.';
  });

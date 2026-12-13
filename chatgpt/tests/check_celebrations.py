@@ -96,8 +96,17 @@ with ns["sync_playwright"]() as pw:
         expect(page.locator('[data-celebration-choice=arcade]')).to_have_attribute("aria-pressed","true")
         expect(page.locator("#reward-bonus")).to_have_text("1")
         expect(page.locator("#reward-headline")).to_have_value("{name}, nice work!")
+        frame=page.locator(".reward-phone")
+        apple_size=frame.evaluate("(e)=>[e.offsetWidth,e.offsetHeight]")
         page.locator('[data-celebration-wallet=android]').click()
         expect(page.locator("#full-wallet-frame .wallet-google")).to_be_visible()
+        assert frame.evaluate("(e)=>[e.offsetWidth,e.offsetHeight]")==apple_size
+        assert page.locator(".full-wallet-screen").evaluate("(e)=>getComputedStyle(e).overflowY")=="auto"
+        assert page.locator(".full-wallet-screen").evaluate("(e)=>e.offsetWidth>=e.closest('.reward-phone').clientWidth-1")
+        assert page.locator(".full-wallet-screen").evaluate("(e)=>{const a=e.querySelector('.studio-scan'),b=e.querySelector('.stamp-panel');return a.getBoundingClientRect().top<b.getBoundingClientRect().top}")
+        page.locator('[data-celebration-wallet=apple]').click()
+        expect(page.locator("#full-wallet-frame .wallet-apple")).to_be_visible()
+        assert frame.evaluate("(e)=>[e.offsetWidth,e.offsetHeight]")==apple_size
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("link",name="Try in rehearsal").click()
         page.locator('[data-rehearse=join]').click()

@@ -41,12 +41,63 @@ assert.equal(R.cents('0.01'),1);assert.equal(R.cents('2.34'),234);assert.equal(R
  l.apply('visit');assert.equal(l.view()[0],'Regular');l.apply('visit');l.apply('visit');assert.equal(l.view()[0],'VIP');
 }
 {
- const defaults=R.defaults('wheel');assert.ok(R.validate('wheel',{...defaults,second:defaults.first}).error);
+ const defaults=R.defaults('wheel');
+ assert.equal(R.validate('wheel',defaults).config.prizes.map(x=>x.percent).join(','),'57,29,14');
+ assert.ok(R.validate('wheel',{...defaults,prizes:[defaults.prizes[0],defaults.prizes[0]]}).error);
+ assert.ok(R.validate('wheel',{...defaults,prizes:[defaults.prizes[0]]}).error);
+ assert.ok(R.validate('wheel',{...defaults,prizes:Array.from({length:7},(_,i)=>({name:'Prize '+i,frequency:'often'}))}).error);
+ const two=R.validate('wheel',{...defaults,prizes:[{name:'One',frequency:'rarely'},{name:'Two',frequency:'very'}]}).config;
+ assert.equal(two.prizes.map(x=>x.percent).join(','),'20,80');
+ assert.equal(R.apply('wheel',{...R.empty(),visits:two.target},'reveal',two,{quantile:.18}).state.last,'One');
+ assert.equal(R.apply('wheel',{...R.empty(),visits:two.target},'reveal',two,{quantile:.20}).state.last,'Two');
  assert.ok(R.validate('wheel',{...defaults,target:'3'}).error);
  assert.ok(R.validate('wheel',{...defaults,target:'13'}).error);
  const w=start('wheel',{target:'4'});
  w.apply('reveal',{},false);for(let i=0;i<4;i++)w.apply('stamp');w.apply('stamp',{},false);
- assert.equal(w.apply('reveal').last,defaults.first);w.apply('reveal',{},false);
- for(let i=0;i<4;i++)w.apply('stamp');assert.equal(w.apply('reveal').last,defaults.second);
+ assert.equal(w.apply('reveal').last,defaults.prizes[0].name);w.apply('reveal',{},false);
+ for(let i=0;i<4;i++)w.apply('stamp');assert.equal(w.apply('reveal').last,defaults.prizes[1].name);
+}
+{
+ const prior={rate:'10',minimum:'1',threshold:'200',reward:'Free coffee'};
+ const migrated=R.validate('points',prior);assert.equal(migrated.config.earnMode,'spend');assert.equal(migrated.config.tiers.length,1);
+ const first={...prior,earnMode:'visit',visitRate:'15',threshold:'10',tierCount:'3',tier2Cost:'20',tier2Name:'Free bagel',tier3Cost:'30',tier3Name:'Free lunch'};
+ const cfg=R.validate('points',first).config;assert.equal(cfg.tiers.length,3);
+ assert.match(R.validate('points',{...first,tier3Cost:'8'}).error,/cost more/);
+ assert.match(R.validate('points',{...first,tier3Name:'free bagel'}).error,/different/);
+ const source=R.apply('points',R.empty(),'earn',cfg).state;
+ assert.equal(source.points,15);
+ assert.equal(R.apply('points',source,'redeem',cfg,{tier:'3'}).ok,false);
+ assert.equal(R.apply('points',source,'redeem',cfg,{tier:'1'}).ok,false);
+ const earned=R.apply('points',source,'earn',cfg).state;
+ const redeemed=R.apply('points',earned,'redeem',cfg,{tier:'1'});
+ assert.equal(redeemed.state.points,10);assert.match(redeemed.message,/Free bagel/);
+ const top={topup:'20',sale:'8',bonus:'10',bonusCap:'5'};
+ assert.equal(R.validate('prepaid',top).config.presets.join(','),'2500,5000,7500,10000');
+ assert.match(R.validate('prepaid',{...top,preset2:'5'}).error,/increase/);
+ assert.match(R.validate('prepaid',{...top,preset4:'x'}).error,/amount 4/);
+ const cfgPre=R.validate('prepaid',{...top,preset4:'120'}).config;
+ const load=R.apply('prepaid',R.empty(),'topup',cfgPre,{amount:'120'});
+ assert.equal(load.state.paid,12000);assert.equal(load.state.bonus,500);
 }
 console.log('PASS: all seven programme rule sets, successful and blocked actions, money and threshold boundaries');
+const welcomeSpinConfig=R.validate('wheel',{...R.defaults('wheel'),joiningStamp:'on',tagline:'Choose your next treat'}).config;
+assert.equal(R.start('wheel',welcomeSpinConfig).visits,1);
+assert.equal(welcomeSpinConfig.tagline,'Choose your next treat');
+const nextSpin=R.apply('wheel',{...R.start('wheel',welcomeSpinConfig),visits:welcomeSpinConfig.target},'reveal',welcomeSpinConfig);
+assert.equal(nextSpin.state.visits,0,'The joining stamp applies once, not every spin');
+{
+ const c=start('challenge',{length:'7',delay:'60',weeklyRest:'1',totalRest:'1',closed1:'closed',layout:'calendar'});
+ c.apply('claim',{},false);
+ c.apply('scan');assert.match(c.view()[1],/60 min/);assert.equal(c.view()[0],'0 / 7');
+ c.apply('scan',{},false);c.apply('settle');c.apply('settle',{},false);assert.equal(c.view()[0],'1 / 7');
+ c.apply('time',{days:'1'});c.apply('scan',{},false);assert.equal(c.view()[1],'Shop closed');
+ c.apply('time',{days:'1'});c.apply('time',{days:'1'});c.apply('time',{days:'1'});assert.equal(c.view()[1],'Streak ended');
+ c.apply('scan');c.apply('settle');assert.equal(c.view()[0],'1 / 7');
+}
+{
+ const c=start('challenge',{length:'7',delay:'0',weeklyRest:'0',totalRest:'0'});
+ for(let i=0;i<7;i++){c.apply('scan');if(i<6)c.apply('time',{days:'1'});}
+ assert.equal(c.view()[1],'Reward ready');c.apply('claim');c.apply('claim',{},false);assert.equal(c.view()[1],'Redeemed');
+ assert.ok(R.validate('challenge',{...R.defaults('challenge'),length:'7',totalRest:'7'}).error);
+ console.log('Challenge: delayed/duplicate check-in, closure, rest allowance, restart and one-time reward verified.');
+}

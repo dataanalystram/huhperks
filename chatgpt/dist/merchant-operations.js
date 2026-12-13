@@ -23,6 +23,12 @@ function hpOpsCounterRows(d,p){
   return '<button type="button" class="hp-ops-counter-member" data-desk-person="'+esc(x.id)+'" aria-pressed="'+(x.id===d.id)+'"><span><strong>'+esc(x.name)+'</strong><small>'+esc(m?(last?hpOpsTime(last.time):'Card saved'):'Sample card not saved')+'</small></span>'+(m&&rdy(m,p)?'<span class="hp-ops-badge is-ready">Reward ready</span>':m?'<span class="hp-ops-badge">'+m.balance+'/'+p.count+' stamps</span>':'')+'</button>';
  }).join(''):'<p class="hp-ops-caption" role="status">No practice customers match.</p>';
 }
+let hpCounterWalletDevice='';
+function hpOpsCounterWallet(p,person,member){
+ const platform=hpCounterWalletDevice||deskCardView;
+ const balance=Math.max(0,Math.min(p.count,member?.balance||0));
+ return '<section class="hp-ops-counter-preview" aria-labelledby="counter-wallet-title"><div class="hp-ops-counter-preview-head"><h3 id="counter-wallet-title">Customer Wallet preview</h3><div role="group" aria-label="Counter Wallet platform">'+[['android','Google Wallet'],['apple','Apple Wallet']].map(([key,title])=>'<button type="button" data-hp-ops-wallet="'+key+'" aria-pressed="'+(platform===key)+'">'+title+'</button>').join('')+'</div></div><div class="hp-ops-counter-device">'+studioFrame(studioAppearance(p),{editor:true,interactive:false,googleViewport:true,platform,balance,redeemed:!!member?.redeemed,memberName:person.name,memberCode:hpOpsCode(person)||'Practice card',illustrativeQr:true})+'</div><p class="hp-ops-caption">'+(member?'Shows the selected practice card using your saved design. No Wallet pass is changed.':'Preview only. This practice card hasn’t been saved yet.')+'</p></section>';
+}
 function huhOpsCounter(d,p){
  const pick=demoPeople.find(x=>x.id===d.id)||demoPeople[0],member=deskMember(d,pick.id),open=d.open;
  const tx=open?.id===pick.id?open:null,blocked=open?.status==='ready'&&open.id!==pick.id,full=member&&member.balance>=p.count;
@@ -31,38 +37,96 @@ function huhOpsCounter(d,p){
  const trail=d.events.slice(0,10);
  return '<section class="hp-ops hp-ops-counter"><h1 class="sr-only" tabindex="-1">Counter</h1><div class="hp-ops-counter-grid"><div class="hp-ops-counter-left">'+
  '<button type="button" class="hp-ops-scan" data-hp-ops-scan><span class="hp-ops-scan-icon">'+hpOpsGlyph('scan')+'</span><span><strong>Scan a card</strong><small>Try a sample card code. It won’t stamp until you confirm payment.</small></span></button>'+
+ '<a class="hp-ops-station-link" href="#station"><span class="hp-ops-station-icon">'+hpOpsGlyph('scan')+'</span><span><strong>Counter tablet</strong><small>Show a new practice QR every 20 seconds</small></span><span aria-hidden="true">›</span></a>'+
  '<section class="hp-ops-card hp-ops-counter-today"><div class="hp-ops-section-title"><h2>Today at the counter</h2>'+deskLink('Rehearse a visit','rehearsal',true)+'</div><dl class="hp-ops-till-stats">'+[['Visits',today.filter(hpOpsVisit).length],['New cards',today.filter(e=>e.type==='join').length],['Rewards given',today.filter(e=>e.type==='redeem').length]].map(([label,n])=>'<div><dt>'+label+'</dt><dd>'+deskNum(n)+'</dd></div>').join('')+'</dl><h3>Recent activity</h3>'+hpOpsActivity(d,trail)+'</section></div>'+
  '<div class="hp-ops-counter-right"><section class="hp-ops-card hp-ops-finder"><h2>Find a customer</h2><label class="hp-ops-search">'+hpOpsGlyph('search')+'<input type="search" id="hp-ops-counter-search" value="'+esc(hpOpsFind)+'" maxlength="160" placeholder="Name or card number" aria-label="Find a customer"></label><div id="hp-ops-counter-members" aria-live="polite">'+hpOpsCounterRows(d,p)+'</div></section>'+
  '<section id="hp-ops-checkout" class="hp-ops-card counter-controls" tabindex="-1"><div class="hp-ops-section-title"><div><p class="hp-ops-kicker">Selected customer</p><h2>'+esc(pick.name)+'</h2></div><span class="hp-ops-badge">'+esc(hpOpsCode(pick)||'Practice card')+'</span></div>'+
  '<div class="desk-counter-flow">'+(!member?'<h3>Save their practice card</h3>'+hpOpsLiveRow('This creates a demo member. No stamp is added.')+deskButton('Save sample customer card','join'):'<h3>'+member.balance+' / '+p.count+' stamps</h3>'+hpOpsLiveRow(esc(p.rule))+
  (member.redeemed?'<p class="desk-pill">Reward redeemed</p>'+deskButton('Start next reward cycle','cycle',{alt:true}):full?'<p class="hp-ops-badge is-ready">Reward ready</p><div class="desk-actions">'+deskButton('Redeem reward','redeem')+'</div>':tx?.status==='ready'?'<p>Checkout #'+tx.serial+' is open. Confirm only after the qualifying visit is paid.</p><div class="desk-actions">'+deskButton('Confirm paid visit','stamp')+deskButton('Cancel open checkout','cancel',{alt:true})+'</div>':tx?.status==='stamped'?'<p>Checkout #'+tx.serial+' is recorded.</p><div class="desk-actions">'+deskButton('Recorded','stamp',{off:true})+deskButton('Open next checkout','checkout',{alt:true})+'</div>':'<p>No checkout open for this member.</p>'+(blocked?'<div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-desk-open-person="'+esc(open.id)+'">Return to open checkout</button>'+deskButton('Cancel open checkout','cancel',{alt:true})+'</div>':deskButton('Open checkout','checkout')))+
  (latest&&!member.redeemed?'<div class="desk-quiet-action">'+deskButton('Undo last stamp','undo',{alt:true})+'</div>':''))+'</div>'+
- '<div class="hp-ops-counter-preview">'+deskArt(p,member?.balance||0)+(full&&!member.redeemed?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,pick.name.split(' ')[0],member.visits):'')+'</div></section></div></div>'+
- '<dialog class="hp-ops-dialog" id="hp-ops-scan-dialog" aria-labelledby="hp-ops-scan-title"><form id="hp-ops-scan-form"><h2 id="hp-ops-scan-title">Enter a practice card number</h2><p>No camera or live Wallet connection. Use a sample code such as <b>'+esc(hpOpsCode(pick)||'HP-0248')+'</b>. Looking up a code never adds a stamp.</p><label>Card number<input name="code" required maxlength="45" autocomplete="off"></label><p class="hp-ops-error" role="status"></p><div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-hp-ops-close-scan>Cancel</button><button type="submit" class="desk-btn">Find card</button></div></form></dialog></section>';
+ hpOpsCounterWallet(p,pick,member)+(full&&!member.redeemed?celebrationMoment(p,celebrationSaved(),celebrationJustUnlocked,pick.name.split(' ')[0],member.visits):'')+'</section></div></div>'+
+ '<dialog class="hp-ops-dialog" id="hp-ops-scan-dialog" aria-labelledby="hp-ops-scan-title"><form id="hp-ops-scan-form"><h2 id="hp-ops-scan-title">Scan a practice card</h2><p>Use your camera or enter a card number such as <b>'+esc(hpOpsCode(pick)||'HP-0248')+'</b>. Finding a card does not add a stamp.</p><div class="hp-ops-camera"><video data-hp-ops-video playsinline muted autoplay hidden aria-label="Private camera preview"></video><button type="button" class="desk-btn desk-btn-alt" data-hp-ops-camera>Enable camera</button><p class="hp-ops-camera-status" aria-live="polite" data-hp-ops-camera-status></p></div><label>Card number<input name="code" required maxlength="45" autocomplete="off"></label><p class="hp-ops-error" role="status" data-hp-ops-scan-error></p><div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-hp-ops-close-scan>Cancel</button><button type="submit" class="desk-btn">Find card</button></div></form></dialog></section>';
 }
 const hpOpsCsv=(name,rows)=>{
  const cell=v=>'"'+String(v??'').replace(/^[\u0000-\u0020]*[=+\-@]|\u0009|\u000d/g,(x,i)=>i===0?"'"+x:' ').replace(/"/g,'""')+'"';
  const file=new Blob([rows.map(r=>r.map(cell).join(',')).join('\r\n')+'\r\n'],{type:'text/csv;charset=utf-8'});
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
 };
-let hpOpsDays=30,hpOpsWeek='';
-function hpOpsReport(d,days=hpOpsDays){
- const end=deskDay(),start=hpOpsShift(end,1-days),prev=hpOpsShift(start,-days);
- const within=(e,a,b)=>{if(!e.time||!Number.isFinite(Date.parse(e.time)))return false;const day=deskDay(e.time);return day>=a&&day<=b};
- const paid=d.events.filter(hpOpsVisit);
- const period=paid.filter(e=>within(e,start,end)),previous=paid.filter(e=>within(e,prev,hpOpsShift(start,-1))),events=d.events.filter(e=>within(e,start,end));
- const counts=entries=>Object.fromEntries(entries.reduce((m,e)=>m.set(e.id,(m.get(e.id)||0)+1),new Map()));
+let hpOpsDays=30,hpOpsWeek='',hpOpsReturnDays=30;
+function hpOpsReport(d,days=hpOpsDays,end=deskDay(),returnDays=hpOpsReturnDays,goal=0){
+ const start=hpOpsShift(end,1-days),prev=hpOpsShift(start,-days),prevEnd=hpOpsShift(start,-1);
+ const items=(d.events||[]).filter(e=>e.id&&e.time&&Number.isFinite(Date.parse(e.time)))
+  .map(e=>({...e,day:deskDay(e.time)})).filter(e=>e.day<=end).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));
+ const within=(e,a,b)=>e.day>=a&&e.day<=b;
+ // A voided original checkout remains void even if another copy appears in the ledger.
+ const key=e=>e.id+':'+e.serial;
+ const voidKeys=new Set(items.filter(e=>['void','stamp'].includes(e.type)&&(e.type==='void'||e.void)&&Number.isInteger(e.serial)).map(key));
+ const seen=new Set(),paid=items.filter(e=>{
+  if(!hpOpsVisit(e))return false;
+  if(!Number.isInteger(e.serial))return true; // Older entries may have no checkout ID.
+  const k=key(e);if(voidKeys.has(k)||seen.has(k))return false;seen.add(k);return true;
+ });
+ const period=paid.filter(e=>within(e,start,end)),previous=paid.filter(e=>within(e,prev,prevEnd)),events=items.filter(e=>within(e,start,end));
+ const counts=entries=>new Set(entries.map(e=>e.id));
+ const known=new Map();
+ for(const event of paid){if(!known.has(event.id))known.set(event.id,[]);known.get(event.id).push(event);}
  const customers=counts(period),earlier=counts(previous);
- const active=Object.keys(customers).length,returning=Object.values(customers).filter(n=>n>=2).length;
- const regulars=Object.values(d.members).length?Object.keys(customers).filter(id=>{
-   const visits=paid.filter(e=>e.id===id).sort((a,b)=>a.time.localeCompare(b.time));
-   return visits[3]&&within(visits[3],start,end);
- }).length:0;
- const week0=hpOpsShift(start,-new Date(start+'T12:00:00Z').getUTCDay()),buckets=[];
- for(let day=week0;day<=end;day=hpOpsShift(day,7)){
-  const right=hpOpsShift(day,6);buckets.push({day,visits:period.filter(e=>within(e,day,right)).length});
+ let returning=0,newPeople=0,regulars=0;
+ // Today is a partial day. Include only first visits with a complete follow-up window.
+ const firstEnd=hpOpsShift(end,-returnDays-1),firstStart=hpOpsShift(firstEnd,1-days);
+ const prevFirstStart=hpOpsShift(firstStart,-days),prevFirstEnd=hpOpsShift(firstStart,-1);
+ const mature=[],priorMature=[],joinByMember=new Map();
+ for(const e of items)if(e.type==='join'&&!e.void&&!joinByMember.has(e.id))joinByMember.set(e.id,e);
+ const cohorts=new Map();
+ for(const [id,join] of joinByMember){
+  if(!within(join,start,end))continue;
+  const w=hpOpsShift(join.day,-((new Date(join.day+'T12:00:00Z').getUTCDay()+6)%7));
+  const row=cohorts.get(w)||{week:w,joined:0,first:0,second:0,customers:[]};
+  const since=(known.get(id)||[]).filter(e=>Date.parse(e.time)>=Date.parse(join.time));
+  const first=since[0],second=first&&since.find(e=>e.day>first.day);
+  row.joined++;if(first)row.first++;if(second)row.second++;
+  row.customers.push({id,first:first?.day,second:second?.day});cohorts.set(w,row);
  }
- return {start,end,events,visits:period.length,active,returning,prior:Object.keys(earlier).length,regulars,buckets,spent:profileSpent(period),rewards:events.filter(e=>e.type==='redeem').length};
+ for(const [id,list] of known){
+  const first=list[0],second=list.find(e=>e.day>first.day),fourth=list[3];
+  if(customers.has(id)){if(first.day<start)returning++;else newPeople++;}
+  if(fourth&&within(fourth,start,end))regulars++;
+  const row={id,first:first.day,second:second?.day,returned:!!second&&second.day<=hpOpsShift(first.day,returnDays)};
+  if(within(first,firstStart,firstEnd))mature.push(row);
+  else if(within(first,prevFirstStart,prevFirstEnd))priorMature.push(row);
+ }
+ const earned=new Map(),redeemed=new Map();
+ const cycleKey=e=>e.id+':'+e.cycle;
+ for(const e of paid)if(Number.isInteger(e.cycle)&&Number.isInteger(e.goal)&&e.goal>0&&e.balanceAfter>=e.goal&&!earned.has(cycleKey(e)))earned.set(cycleKey(e),e);
+ let legacyRedeemed=0;
+ for(const e of items)if(e.type==='redeem'&&!e.void){
+  if(!Number.isInteger(e.cycle)){if(within(e,start,end))legacyRedeemed++;continue;}
+  if(!redeemed.has(cycleKey(e)))redeemed.set(cycleKey(e),e);
+ }
+ const waiting=[];
+ for(const [id,m] of Object.entries(d.members||{})){
+  if(!(goal>0&&m.balance>=goal&&!m.redeemed))continue;
+  const at=earned.get(cycleKey({id,cycle:m.cycle}));
+  const age=at&&!redeemed.has(cycleKey(at))?Math.round((Date.parse(end+'T12:00:00Z')-Date.parse(at.day+'T12:00:00Z'))/86400000):null;
+  waiting.push({id,age});
+ }
+ waiting.sort((a,b)=>(b.age??-1)-(a.age??-1)||a.id.localeCompare(b.id));
+ const buckets=[],step=days===7?1:7;
+ for(let day=start;day<=end;day=hpOpsShift(day,step)){
+  const right=[hpOpsShift(day,step-1),end].sort()[0];
+  const old=hpOpsShift(day,-days),oldRight=hpOpsShift(right,-days);
+  buckets.push({day,right,visits:period.filter(e=>within(e,day,right)).length,previous:previous.filter(e=>within(e,old,oldRight)).length});
+ }
+ const cohortRows=[...cohorts.values()].sort((a,b)=>b.week.localeCompare(a.week));
+ return {start,end,prev,prevEnd,firstStart,firstEnd,prevFirstStart,prevFirstEnd,returnDays,
+ mature,priorMature,eligible:mature.length,repeated:mature.filter(x=>x.returned).length,cohortRows,waiting,
+ oldWaiting:waiting.filter(x=>x.age!==null&&x.age>=14),
+ earned:[...earned.values()].filter(e=>within(e,start,end)).length,
+ events,stamps:period.reduce((n,e)=>n+(Number.isInteger(e.quantity)&&[1,2,3].includes(e.quantity)?e.quantity:1),0),visits:period.length,previousVisits:previous.length,active:customers.size,
+ returning,newPeople,prior:earlier.size,regulars,buckets,spent:profileSpent(period),amountCount:period.filter(profilePurchase).length,
+ joins:cohortRows.reduce((n,x)=>n+x.joined,0),
+ rewards:[...redeemed.values()].filter(e=>within(e,start,end)).length+legacyRedeemed,
+ voided:events.filter(e=>e.type==='void'&&!e.void).length};
 }
 function hpOpsClass(member,last,end=deskDay()){
  if(!member.visits)return 'new';
@@ -74,42 +138,219 @@ function hpOpsClass(member,last,end=deskDay()){
  return 'new';
 }
 const hpOpsSegments=[['regular','Regulars'],['returning','Coming back'],['new','New'],['at_risk','Slipping away'],['lapsed','Gone quiet']];
+function hpOpsNumberPeople(rows,render){
+ if(!rows.length)return '<p class="hp-ops-caption">No matching practice customers.</p>';
+ return '<ul class="hp-num-people">'+rows.map(x=>{
+  const label=demoPeople.find(person=>person.id===x.id)?.name;
+  return '<li>'+(label?'<a href="'+profileHref(encodeURIComponent(x.id))+'">'+esc(label)+'</a>':'<span>Practice customer</span>')+'<span>'+render(x)+'</span></li>';
+ }).join('')+'</ul>';
+}
 function huhOpsNumbers(d,p){
- const report=hpOpsReport(d),peak=Math.max(1,...report.buckets.map(b=>b.visits)),selected=report.buckets.find(x=>x.day===hpOpsWeek)||report.buckets.at(-1),rate=report.active?Math.round(report.returning/report.active*100):null;
+ const report=hpOpsReport(d,hpOpsDays,deskDay(),hpOpsReturnDays,p.count);
+ const peak=Math.max(1,...report.buckets.flatMap(b=>[b.visits,b.previous])),selected=report.buckets.find(x=>x.day===hpOpsWeek)||report.buckets.at(-1),rate=report.eligible?Math.round(report.repeated/report.eligible*100):null;
  const distribution=Object.fromEntries(hpOpsSegments.map(([k])=>[k,0]));
  for(const [id,m] of Object.entries(d.members))distribution[hpOpsClass(m,d.events.find(e=>e.id===id&&hpOpsVisit(e)))]++;
- const cards=Object.keys(d.members).length, documented=Object.entries(report.spent).map(([c,v])=>profileCurrency(v,c)).join(' + ')||'Not recorded';
- const metric=(title,val,sub,tone)=>'<article class="hp-ops-number" data-tone="'+tone+'"><h2>'+title+'</h2><strong>'+val+'</strong><small>'+sub+'</small></article>';
- return '<section class="hp-ops hp-ops-numbers"><header class="hp-ops-report-head"><a href="'+deskHref('today')+'">‹ Today</a><h1 tabindex="-1">Your numbers</h1><div class="hp-ops-period" role="group" aria-label="Period">'+[7,30,90].map(days=>'<button type="button" data-hp-ops-days="'+days+'" aria-pressed="'+(hpOpsDays===days)+'">'+days+' days</button>').join('')+'<button type="button" class="hp-ops-download" data-hp-ops-csv="report">'+hpOpsGlyph('download')+'Download</button></div>'+hpOpsWheel(p)+'</header>'+
- '<div class="hp-ops-number-grid">'+metric('New regulars',report.regulars,'Came for the fourth time','lime')+metric('Brought back','—','No message attribution connected','ink')+metric('Come again',rate===null?'—':rate+'%',report.returning+' repeat visitors in this period','sage')+metric('People who came',report.active,(report.active-report.prior>0?'+':'')+(report.active-report.prior)+' vs previous period','paper')+'</div>'+
- '<div class="hp-ops-report-grid"><section class="hp-ops-card"><div class="hp-ops-section-title"><h2>Visits a week</h2><span class="desk-metric hp-ops-visit-total"><span>Paid visits</span> <strong>'+report.visits+'</strong> <small>in '+hpOpsDays+' days</small></span></div><div class="hp-ops-chart" aria-label="Weekly paid visits">'+report.buckets.map(b=>'<button type="button" style="--level:'+Math.round(b.visits/peak*100)+'%" data-hp-ops-week="'+b.day+'" aria-pressed="'+(b===selected)+'" aria-label="Week of '+esc(savedDate(b.day+'T12:00:00Z',true))+': '+b.visits+' visits"><span>'+b.visits+'</span><b></b><small>'+esc(savedDate(b.day+'T12:00:00Z',true))+'</small></button>').join('')+'</div><p class="hp-ops-caption">Week of '+esc(savedDate(selected.day+'T12:00:00Z',true))+': '+selected.visits+' paid '+(selected.visits===1?'visit':'visits')+'</p></section>'+
- '<section class="hp-ops-card hp-ops-segments"><div class="hp-ops-section-title"><h2>Your customers</h2><span>'+cards+' practice '+(cards===1?'card':'cards')+'</span></div><div class="hp-ops-mix" aria-hidden="true">'+hpOpsSegments.filter(([key])=>distribution[key]).map(([key])=>'<i data-segment="'+key+'" style="flex-grow:'+distribution[key]+'"></i>').join('')+'</div><ul>'+hpOpsSegments.map(([key,label])=>'<li><a href="'+deskHref('customers/'+key)+'"><span><i data-segment="'+key+'"></i>'+label+'</span><strong>'+distribution[key]+'</strong></a></li>').join('')+'</ul></section>'+
- '<section class="hp-ops-card"><h2>Recorded spend</h2><p class="hp-ops-spend">'+esc(documented)+'</p><p class="hp-ops-caption">Amounts entered on confirmed practice visits only. Missing visit amounts are not estimated. Different currencies are not added together.</p></section>'+
- '<section class="hp-ops-card"><h2>Reward activity</h2><p class="hp-ops-spend">'+report.rewards+'</p><p class="hp-ops-caption">Rewards handed over during this period. Practice activity only.</p></section></div></section>';
+ const cards=Object.keys(d.members).length,amounts=Object.entries(report.spent).sort(([a],[b])=>a.localeCompare(b)),horizon=report.returnDays;
+ const metric=(title,val,sub,tone,section)=>'<article class="hp-ops-number" data-tone="'+tone+'"><h2>'+title+'</h2><strong>'+val+'</strong><small>'+sub+'</small><button type="button" class="hp-num-jump" data-hp-num-jump="'+section+'">View details</button></article>';
+ const fmt=day=>savedDate(day+'T12:00:00Z',true);
+ const label=b=>esc(fmt(b.day)+(b.day===b.right?'':' to '+fmt(b.right)));
+ const old=report.oldWaiting.length,eligible=report.eligible,repeat=report.repeated;
+ const priorReturn=report.priorMature.filter(x=>x.returned).length,priorN=report.priorMature.length;
+ const joins=report.cohortRows.reduce((n,x)=>n+x.joined,0), first=report.cohortRows.reduce((n,x)=>n+x.first,0), second=report.cohortRows.reduce((n,x)=>n+x.second,0);
+ const funnel=(title,n)=>'<div><span>'+title+'</span><span class="hp-num-funnel-track" aria-hidden="true"><i style="width:'+(joins?Math.round(100*n/joins):0)+'%"></i></span><strong>'+n+'</strong></div>';
+ const detail=(id,title,content)=>'<details class="hp-num-detail" id="'+id+'"><summary>'+title+'</summary>'+content+'</details>';
+ return '<section class="hp-ops hp-ops-numbers" aria-label="Practice loyalty analytics"><header class="hp-ops-report-head"><span class="hp-num-kicker">LOYALTY REPORT · PRACTICE DATA</span><h1 tabindex="-1">Your numbers</h1><p class="hp-num-intro">See who comes back and which rewards are waiting.</p><div class="hp-ops-period" role="group" aria-label="Period">'+[7,30,90].map(days=>'<button type="button" data-hp-ops-days="'+days+'" aria-pressed="'+(hpOpsDays===days)+'">'+days+' days</button>').join('')+'<button type="button" class="hp-ops-download" data-hp-ops-csv="report">'+hpOpsGlyph('download')+'Download</button></div>'+hpOpsWheel(p)+'</header>'+
+ '<p class="hp-num-window">'+esc(fmt(report.start)+' to '+fmt(report.end))+' <span>vs '+esc(fmt(report.prev)+' to '+fmt(report.prevEnd))+' · Today is partial</span></p>'+
+ '<div class="hp-ops-number-grid hp-num-key-metrics">'+metric(horizon+'-day second visit',rate===null?'—':rate+'%',eligible?repeat+' of '+eligible+' eligible first-time loyalty customers':'No first visits with a full '+horizon+'-day follow-up','lime','hp-num-retention')+metric('Paid visits',report.visits,report.active+' unique customers · '+report.previousVisits+' visits in the previous period','ink','hp-num-visit-trend')+metric('Rewards waiting now',report.waiting.length,old?old+' waiting for 14 days or more':'Snapshot of all practice cards','sage','hp-num-rewards')+'</div>'+
+ '<div class="hp-ops-report-grid">'+
+ '<section class="hp-ops-card hp-num-span" id="hp-num-retention" tabindex="-1"><div class="hp-ops-section-title"><div><h2>Do customers come back?</h2><p class="hp-ops-caption">A repeat visit is on a later day. Only customers with a full follow-up window count.</p></div><div class="hp-num-horizon" role="group" aria-label="Return window">'+[30,60].map(n=>'<button type="button" data-hp-num-return="'+n+'" aria-pressed="'+(horizon===n)+'">'+n+' days</button>').join('')+'</div></div><div class="hp-num-cohort-compare"><div><span>First visits '+esc(fmt(report.firstStart)+' to '+fmt(report.firstEnd))+'</span><strong>'+(eligible?repeat+' / '+eligible:'—')+'</strong><small>'+(eligible?(eligible-repeat)+' did not return within '+horizon+' days':'No eligible customers')+'</small></div><div><span>Previous first-visit cohort: '+esc(fmt(report.prevFirstStart)+' to '+fmt(report.prevFirstEnd))+'</span><strong>'+(priorN?priorReturn+' / '+priorN:'—')+'</strong><small>'+(priorN?Math.round(100*priorReturn/priorN)+'% returned':'No eligible customers')+'</small></div></div>'+
+ detail('hp-num-cohort-people','See customers behind this rate ('+eligible+')',hpOpsNumberPeople(report.mature,x=>esc((x.returned?'Returned '+fmt(x.second):'No return in '+horizon+' days')+' · first visit '+fmt(x.first))))+'</section>'+
+ '<section class="hp-ops-card" id="hp-num-visit-trend" tabindex="-1"><div class="hp-ops-section-title"><h2>Visit trend</h2><span class="desk-metric hp-ops-visit-total"><span>Paid visits</span> <strong>'+report.visits+'</strong></span></div><p class="hp-num-legend"><span>Current</span><span>Previous</span></p><div class="hp-ops-chart hp-num-chart" aria-label="Paid visits compared with previous period">'+report.buckets.map(b=>'<button type="button" style="--level:'+Math.round(b.visits/peak*100)+'%;--prior:'+Math.round(b.previous/peak*100)+'%" data-hp-ops-week="'+b.day+'" aria-pressed="'+(b===selected)+'" aria-label="'+label(b)+': '+b.visits+' visits, previous '+b.previous+'"><span>'+b.visits+'</span><span class="hp-num-bars" aria-hidden="true"><i></i><i></i></span><small>'+esc(fmt(b.day))+'</small></button>').join('')+'</div><p class="hp-ops-caption" aria-live="polite">'+label(selected)+': '+selected.visits+' paid '+(selected.visits===1?'visit':'visits')+' · '+selected.previous+' in the matching previous interval</p></section>'+
+ '<section class="hp-ops-card"><h2>From saved card to a second visit</h2><p class="hp-ops-caption">Cards first saved in this period, tracked through today. Recent sign-ups have had less time to return.</p><div class="hp-num-funnel">'+funnel('Card saved',joins)+funnel('First paid visit',first)+funnel('Second paid visit',second)+'</div>'+
+ (joins?detail('hp-num-join-cohorts','See weekly sign-up cohorts','<table class="hp-num-cohorts"><thead><tr><th scope="col">Week of</th><th scope="col">Saved</th><th scope="col">First</th><th scope="col">Second</th></tr></thead><tbody>'+report.cohortRows.map(x=>'<tr><th scope="row">'+esc(fmt(x.week))+'</th><td>'+x.joined+'</td><td>'+x.first+'</td><td>'+x.second+'</td></tr>').join('')+'</tbody></table>'):'<p class="hp-ops-caption">No cards were first saved in this period.</p>')+'</section>'+
+ '<section class="hp-ops-card" id="hp-num-rewards" tabindex="-1"><h2>Rewards</h2><p class="hp-ops-caption">Unlocked and redeemed are separate events, not a conversion rate.</p><dl class="hp-num-ops"><div><dt>Unlocked in period</dt><dd>'+report.earned+'</dd></div><div><dt>Redeemed in period</dt><dd>'+report.rewards+'</dd></div><div><dt>Waiting now</dt><dd>'+report.waiting.length+'</dd></div><div><dt>Of those, waiting 14+ days</dt><dd>'+old+'</dd></div></dl>'+
+ detail('hp-num-reward-people','See customers with rewards waiting ('+report.waiting.length+')',hpOpsNumberPeople(report.waiting,x=>x.age===null?'Earned date not recorded':x.age===0?'Unlocked today':x.age+' days waiting'))+'</section>'+
+ '<section class="hp-ops-card"><h2>Recorded spend</h2>'+(amounts.length?'<ul class="hp-num-spend">'+amounts.map(([c,v])=>'<li><strong>'+esc(profileCurrency(v,c))+'</strong><span>'+c+'</span></li>').join('')+'</ul>':'<p class="hp-ops-spend">Not recorded</p>')+'<p class="hp-ops-caption">'+report.amountCount+' of '+report.visits+' visits have an entered amount. This isn’t total sales.</p><div class="hp-num-funnel">'+funnelCoverage(report.amountCount,report.visits)+'</div><p class="hp-ops-caption">Currencies are reported separately.</p></section>'+
+ '<section class="hp-ops-card hp-ops-segments"><div class="hp-ops-section-title"><h2>Customer mix now</h2><span>'+cards+' practice '+(cards===1?'card':'cards')+'</span></div><div class="hp-ops-mix" aria-hidden="true">'+hpOpsSegments.filter(([key])=>distribution[key]).map(([key])=>'<i data-segment="'+key+'" style="flex-grow:'+distribution[key]+'"></i>').join('')+'</div><ul>'+hpOpsSegments.map(([key,text])=>'<li><a href="'+deskHref('customers/'+key)+'"><span><i data-segment="'+key+'"></i>'+text+'</span><strong>'+distribution[key]+'</strong></a></li>').join('')+'</ul></section>'+
+ '<section class="hp-ops-card"><h2>At the counter</h2><dl class="hp-num-ops"><div><dt>First-time loyalty visitors</dt><dd>'+report.newPeople+'</dd></div><div><dt>Previously visited</dt><dd>'+report.returning+'</dd></div><div><dt>Reached fourth paid visit</dt><dd>'+report.regulars+'</dd></div><div><dt>Visits corrected</dt><dd>'+report.voided+'</dd></div></dl></section>'+
+ '<details class="hp-ops-card hp-num-method"><summary>How these numbers are worked out</summary><p>Uses this browser’s Stamps practice ledger and the shop’s local calendar. Confirmed checkouts count once, even if several stamps were issued. Voided visits are excluded. “First visit” means the first confirmed visit recorded here, not necessarily a customer’s first-ever shop visit. Earned dates are shown only when a valid checkout recorded the completed card cycle. Other card types, campaign impact and real sales aren’t included.</p></details></div></section>';
+}
+function funnelCoverage(entered,total){
+ return '<div><span>Amount coverage</span><span class="hp-num-funnel-track" aria-hidden="true"><i style="width:'+(total?Math.round(100*entered/total):0)+'%"></i></span><strong>'+(total?Math.round(100*entered/total)+'%':'—')+'</strong></div>';
 }
 document.addEventListener('input',e=>{
  if(e.target.id!=='hp-ops-counter-search')return;
  hpOpsFind=e.target.value;
  const x=root.querySelector('#hp-ops-counter-members');if(x)x.innerHTML=hpOpsCounterRows(getDesk(),deskProgram());
 });
+let hpOpsScanSession=null;
+function hpOpsStopCamera(dialog){
+ const scan=hpOpsScanSession;if(!scan||(dialog&&dialog!==scan.dialog))return;
+ hpOpsScanSession=null;clearTimeout(scan.timer);scan.watch.disconnect();
+ if(scan.stream)for(const track of scan.stream.getTracks())track.stop();
+ scan.video.pause();scan.video.srcObject=null;scan.video.hidden=true;
+ scan.button.disabled=false;scan.button.textContent='Enable camera';
+}
+function hpOpsReadPracticeCard(input){
+ if(typeof input!=='string')return null;
+ const value=input.trim();
+ const code=value===hpPracticeUrl('counter')?hpPracticeMember.code:value.toUpperCase();
+ return /^[A-Z0-9-]{1,45}$/.test(code)?demoPeople.find(x=>hpOpsCode(x)&&hpOpsCode(x).toUpperCase()===code)||null:null;
+}
+function hpOpsAcceptScan(dialog,input){
+ const person=hpOpsReadPracticeCard(input);if(!person)return false;
+ hpOpsStopCamera(dialog);
+ const d=getDesk();d.id=person.id;putDesk();deskNotice='Practice card found. No stamp was added.';dialog.close();drawDesk();root.querySelector('#hp-ops-checkout')?.focus();return true;
+}
+async function hpOpsStartCamera(dialog){
+ const status=dialog.querySelector('[data-hp-ops-camera-status]');
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){
+  status.textContent='Camera access is not available in this browser. Open the secure preview in your browser, or enter the card number below.';return;
+ }
+ if(typeof globalThis.jsQR!=='function'){
+  status.textContent='The scanner did not load. Refresh the page, or enter the card number below.';return;
+ }
+ hpOpsStopCamera();
+ const video=dialog.querySelector('video'),button=dialog.querySelector('[data-hp-ops-camera]');
+ const scan={dialog,video,button,watch:new MutationObserver(()=>{
+  if(!dialog.isConnected||!dialog.open)hpOpsStopCamera(dialog);
+ })};
+ scan.watch.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['open']});
+ hpOpsScanSession=scan;button.disabled=true;status.textContent='Waiting for camera permission…';
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:960},height:{ideal:720}},audio:false});
+  if(hpOpsScanSession!==scan||!dialog.isConnected||!dialog.open){for(const track of stream.getTracks())track.stop();return;}
+  scan.stream=stream;video.srcObject=stream;video.hidden=false;await video.play();
+  if(hpOpsScanSession!==scan)return;
+  button.textContent='Stop camera';button.disabled=false;
+  status.textContent='Point the camera at the practice card QR. The image stays on this device.';
+  for(const track of stream.getVideoTracks())track.addEventListener('ended',()=>{
+   if(hpOpsScanSession!==scan)return;
+   hpOpsStopCamera(dialog);status.textContent='The camera stopped. Enable it again or enter the card number.';
+  },{once:true});
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  if(!ctx)throw new Error('Camera frames unavailable');
+  const read=()=>{
+   if(hpOpsScanSession!==scan)return;
+   if(!dialog.open||!dialog.isConnected){hpOpsStopCamera(dialog);return;}
+   if(video.readyState>=2&&video.videoWidth&&video.videoHeight){
+    try{
+     const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+     const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale);
+     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+     ctx.drawImage(video,0,0,w,h);
+     const found=globalThis.jsQR(ctx.getImageData(0,0,w,h).data,w,h,{inversionAttempts:'attemptBoth'});
+     ctx.clearRect(0,0,w,h);
+     if(found?.data){
+      if(hpOpsAcceptScan(dialog,found.data))return;
+      status.textContent='That QR is not a HuhPerks practice card. Try the practice QR or enter a card number.';
+     }
+    }catch{hpOpsStopCamera(dialog);status.textContent='Camera scanning failed. Try again or enter the card number.';return;}
+   }
+   scan.timer=setTimeout(read,150);
+  };
+  read();
+ }catch(error){
+  if(hpOpsScanSession!==scan)return;
+  hpOpsStopCamera(dialog);
+  status.textContent=error?.name==='NotAllowedError'||error?.name==='SecurityError'?'Camera access was blocked. Allow camera access in your browser, or enter the card number below.':'Could not start the camera. Check that it is available, or enter the card number below.';
+ }
+}
+window.addEventListener('pagehide',()=>hpOpsStopCamera());
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden||!hpOpsScanSession)return;
+ const dialog=hpOpsScanSession.dialog;hpOpsStopCamera(dialog);
+ dialog.querySelector('[data-hp-ops-camera-status]').textContent='Camera paused while the page was hidden. Enable it again to keep scanning.';
+});
 document.addEventListener('submit',e=>{
  const f=e.target;if(f.id!=='hp-ops-scan-form')return;e.preventDefault();
- const value=String(new FormData(f).get('code')||'').trim().toUpperCase();
- const p=demoPeople.find(x=>hpOpsCode(x)&&hpOpsCode(x).toUpperCase()===value);
- if(!p){f.querySelector('[role=status]').textContent='No practice card matches that number.';return;}
- const d=getDesk();d.id=p.id;putDesk();deskNotice='Practice card found. No stamp was added.';f.closest('dialog').close();drawDesk();root.querySelector('#hp-ops-checkout')?.focus();
+ if(!hpOpsAcceptScan(f.closest('dialog'),String(new FormData(f).get('code')||'')))f.querySelector('[data-hp-ops-scan-error]').textContent='No practice card matches that number.';
 });
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
- if(b.hasAttribute('data-hp-ops-scan')){root.querySelector('#hp-ops-scan-dialog')?.showModal();return;}
- if(b.hasAttribute('data-hp-ops-close-scan')){b.closest('dialog')?.close();return;}
+ if(b.dataset.hpOpsWallet){
+  const platform=b.dataset.hpOpsWallet;
+  if(!['android','apple'].includes(platform))return;
+  const preview=b.closest('.hp-ops-counter-preview');
+  if(!preview)return;
+  hpCounterWalletDevice=platform;
+  const d=getDesk(),person=demoPeople.find(x=>x.id===d.id)||demoPeople[0];
+  preview.outerHTML=hpOpsCounterWallet(deskProgram(),person,deskMember(d,person.id));
+  root.querySelector('[data-hp-ops-wallet="'+platform+'"]')?.focus({preventScroll:true});return;
+ }
+ if(b.hasAttribute('data-hp-ops-scan')){
+  const dialog=root.querySelector('#hp-ops-scan-dialog');
+  if(dialog&&!dialog.open){dialog.addEventListener('close',()=>hpOpsStopCamera(dialog),{once:true});dialog.showModal();}
+  return;
+ }
+ if(b.hasAttribute('data-hp-ops-camera')){
+  const dialog=b.closest('dialog');
+  if(hpOpsScanSession?.dialog===dialog){hpOpsStopCamera(dialog);dialog.querySelector('[data-hp-ops-camera-status]').textContent='Camera stopped.';}
+  else void hpOpsStartCamera(dialog);return;
+ }
+ if(b.hasAttribute('data-hp-ops-close-scan')){const dialog=b.closest('dialog');hpOpsStopCamera(dialog);dialog.close();return;}
  if(b.dataset.hpOpsDays){
   const n=Number(b.dataset.hpOpsDays);if(![7,30,90].includes(n))return;
   hpOpsDays=n;hpOpsWeek='';drawDesk();root.querySelector('[data-hp-ops-days="'+n+'"]')?.focus();return;
  }
+ if(b.dataset.hpNumReturn){
+  const n=Number(b.dataset.hpNumReturn);if(![30,60].includes(n))return;
+  hpOpsReturnDays=n;drawDesk();root.querySelector('[data-hp-num-return="'+n+'"]')?.focus();return;
+ }
+ if(b.dataset.hpNumJump){
+  const section=document.getElementById(b.dataset.hpNumJump);
+  if(section){section.focus({preventScroll:true});section.scrollIntoView({block:'start'});}
+  return;
+ }
  if(b.dataset.hpOpsWeek){hpOpsWeek=b.dataset.hpOpsWeek;drawDesk();root.querySelector('[data-hp-ops-week="'+hpOpsWeek+'"]')?.focus();return;}
  if(b.dataset.hpOpsCsv==='report'){
-  const r=hpOpsReport(getDesk());
-  hpOpsCsv('huhperks-practice-report-'+hpOpsDays+'-days.csv',[['Mode','Start date','End date','Confirmed visits','People who came','Repeat visitors','New regulars','Rewards given'],['Practice',r.start,r.end,r.visits,r.active,r.returning,r.regulars,r.rewards],[],['Week of','Confirmed visits'],...r.buckets.map(x=>[x.day,x.visits]),[],['Recorded currency','Recorded spend minor'],...Object.entries(r.spent)]);return;
+  const r=hpOpsReport(getDesk(),hpOpsDays,deskDay(),hpOpsReturnDays,deskProgram().count);
+  hpOpsCsv('huhperks-practice-report-'+hpOpsDays+'-days.csv',[
+   ['Mode','Start date','End date','Confirmed visits','Previous visits','Active customers','New visitors','Previously visited','New regulars','Rewards given','Visits corrected','New cards','Visits with amount','Rewards earned','Rewards waiting now','Waiting 14+ days'],
+   ['Practice',r.start,r.end,r.visits,r.previousVisits,r.active,r.newPeople,r.returning,r.regulars,r.rewards,r.voided,r.joins,r.amountCount,r.earned,r.waiting.length,r.oldWaiting.length],[],
+   ['Cohort','First visits from','First visits to','Return window days','Eligible first visits','Second visit within window'],
+   ['Current',r.firstStart,r.firstEnd,r.returnDays,r.eligible,r.repeated],
+   ['Previous',r.prevFirstStart,r.prevFirstEnd,r.returnDays,r.priorMature.length,r.priorMature.filter(x=>x.returned).length],[],
+   ['Join week','Cards saved','First paid visit','Second paid visit'],...r.cohortRows.map(x=>[x.week,x.joined,x.first,x.second]),[],
+   ['Interval start','Interval end','Confirmed visits','Previous interval'],...r.buckets.map(x=>[x.day,x.right,x.visits,x.previous]),[],
+   ['Recorded currency','Recorded spend minor'],...Object.entries(r.spent)
+  ]);return;
  }
 });
+
+/* The station QR is a private rehearsal, not a stamp credential. */
+let hpStationTimer=0;
+function hpStopStation(){
+ clearTimeout(hpStationTimer);hpStationTimer=0;
+}
+function hpStationTick(){
+ const frame=root.querySelector('[data-station-timer]');
+ if(!frame)return;
+ const now=Date.now(),slot=hpStationSlot(now);
+ const ms=(slot+1)*hpStationInterval-now;
+ if(frame.dataset.slot!==String(slot)){
+  const url=hpPracticeOrigin+'/'+hpStationHash(slot);
+  const svg=hpPracticeQrForUrl(url),image=frame.querySelector('img');
+  frame.dataset.slot=String(slot);
+  if(svg)image.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  frame.querySelector('a').href=hpStationHash(slot);
+ }
+ frame.style.setProperty('--station-progress',(ms/hpStationInterval*100)+'%');
+ frame.querySelector('[data-station-seconds]').textContent=Math.ceil(ms/1000)+'s';
+ hpStationTimer=setTimeout(hpStationTick,Math.min(ms,250));
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&location.hash==='#station'){hpStopStation();hpStationTick();}
+});
+function hpRenderStation(){
+ const p=deskProgram(),hash=location.hash;
+ if(hash!=='#station'){
+  const status=hpStationState(hash);
+  const title={current:'Practice code scanned',expired:'This code has expired',invalid:'That code isn’t valid'}[status];
+  const copy={current:'This confirms the counter code is current. Staff still confirm any paid practice visit. No stamp was added.',expired:'Ask the counter tablet for its latest code and scan again.',invalid:'Scan the QR shown on the counter tablet.'}[status];
+  root.innerHTML='<section class="hp-station hp-station-checkin"><article><div class="hp-station-brand-mark">'+hpMerchantBranding(p)+'</div><p class="hp-station-kicker">PRIVATE PRACTICE</p><h1>'+title+'</h1><p>'+copy+'</p><a class="hp-station-button" href="'+(status==='current'?'#dashboard/counter/scan/HP-TEST-RAM':'#station')+'">'+(status==='current'?'Open practice checkout':'Back to counter display')+'</a></article></section>';
+  return;
+ }
+ root.innerHTML='<section class="hp-station"><header><div class="hp-station-brand"><span class="hp-station-brand-mark">'+hpMerchantBranding(p)+'</span><strong>'+esc(p.name)+'</strong></div><div><a class="hp-station-button" href="#dashboard/counter">Staff counter</a><a href="#dashboard/shop">Exit</a></div></header><main><section class="hp-station-stamp"><p class="hp-station-kicker">PRIVATE PRACTICE</p><h1>Scan for your stamp</h1><p>Open your phone camera and point it here.</p><div class="hp-station-qr" data-station-timer><a aria-label="Open the current practice stamp code"><img width="360" height="360" alt="Rotating practice stamp QR"></a><div aria-hidden="true"><span></span></div><small>New code in <b data-station-seconds>20s</b></small></div><p class="hp-station-note">The code changes every 20 seconds. This test doesn’t award real stamps.</p></section><aside><h2>New here?</h2><p>'+p.count+' paid visits unlock '+esc(p.reward)+'.</p><a href="#join-preview" aria-label="Open practice join page">'+hpPracticeQrImage('join','Practice joining QR')+'</a><p class="hp-station-note">This join code stays the same.</p></aside></main></section>';
+ hpStationTick();
+}

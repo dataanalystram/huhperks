@@ -27,3 +27,29 @@ assert.match(qualify(receipt.state,paid,true,1,5).error,/already/);
 assert.match(qualify(receipt.state,{...paid,id:'sale2'},true,1,5).error,/already/);
 assert.equal(referral.awarded,false);
 console.log('PASS: opted-in audience, quiet hours, weekly limit, schedule and offer validation; referral first purchase, cap, duplicate block and one stamp apiece.');
+const accepted=globalThis.huhMerchantPracticeRules.referralAccepted;
+assert.equal(accepted({claimed:2,joined:true,awarded:true}),2);
+assert.equal(accepted({claimed:2,joined:true,awarded:false}),3);
+assert.equal(accepted({claimed:2,accepted:4,joined:false}),4);
+const {walletHistory,walletPromotion,walletHistoryState,underWalletLimit}=globalThis.huhMerchantPracticeRules;
+const at=Date.UTC(2026,11,13,12),D=864e5;
+const rows=walletHistory({queue:[
+ {id:'replacement',title:'New',people:['Ram'],eligibleAt:at+D,stamp:at,expiresAt:at+2*D},
+ {id:'older',title:'Old',people:['Ram'],eligibleAt:at,stamp:at,expiresAt:at+7*D}
+]});
+assert.equal(walletPromotion(rows,'Ram',at-1),null);
+assert.equal(walletPromotion(rows,'Ram',at).id,'older');
+assert.equal(walletPromotion(rows,'Ram',at+D).id,'replacement');
+assert.equal(walletPromotion(rows,'Ram',at+D,true),null);
+assert.equal(walletPromotion(rows,'Ram',at+2*D),null,'older promotion must not revive');
+const removed=rows.map(x=>x.id==='replacement'?{...x,withdrawnAt:at+1.5*D}:x);
+assert.equal(walletPromotion(removed,'Ram',at+1.5*D),null);
+assert.equal(walletHistoryState(removed[0],removed,at+1.5*D),'Withdrawn');
+assert.equal(walletHistoryState(rows[0],rows,at+D,{Ram:true}),'Hidden by preference');
+assert.equal(walletHistoryState(rows[1],rows,at+D),'Replaced');
+assert.equal(walletHistoryState(rows[0],rows,at),'Scheduled');
+assert.equal(walletPromotion(rows,'Theo',at+D),null);
+assert.equal(underWalletLimit('Ram',at-2*D,rows.slice(0,1),1),false,'later scheduled send reserves its slot');
+assert.equal(underWalletLimit('Ram',at-6*D,rows.slice(0,1),1),true,'exact 7-day separation is allowed');
+assert.equal(walletHistory({queue:[{stamp:at,eligibleAt:at} ]})[0].expiresAt,at+7*D);
+console.log('PASS: rolling cap with future reservations, expiry and no revival, withdrawal, preferences and legacy history.');

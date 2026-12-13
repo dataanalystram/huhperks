@@ -2,6 +2,15 @@
 const hpPracticeMember={id:'ram',name:'Ram',mark:'R',tone:'green',code:'HP-TEST-RAM'};
 const hpPracticeOrigin='https://huhperks-arcade-demo.somarajulaxmanprasad.chatgpt.site';
 const hpPracticeRoutes={join:'#join-preview',counter:'#dashboard/counter/scan/HP-TEST-RAM',shop:'#dashboard/shop',card:'#dashboard/card/design'};
+const hpStationInterval=20000;
+const hpStationSlot=(now=Date.now())=>Math.floor(now/hpStationInterval);
+const hpStationHash=slot=>'#station/check-in/'+slot.toString(36);
+const hpStationState=(hash,now=Date.now())=>{
+ const match=/^#station\/check-in\/([0-9a-z]{1,9})$/.exec(hash);
+ if(!match)return 'invalid';
+ const slot=parseInt(match[1],36),current=hpStationSlot(now);
+ return slot===current?'current':slot<current?'expired':'invalid';
+};
 const hpPracticeQRCache=new Map();
 function hpPracticeUrl(kind){
  const hash=hpPracticeRoutes[kind];if(!hash)return '';
@@ -11,6 +20,7 @@ function hpPracticeUrl(kind){
 function hpPracticeQrSvg(kind){return hpPracticeQrForUrl(hpPracticeUrl(kind));}
 function hpPracticeQrForUrl(href){
  const allowed=Object.keys(hpPracticeRoutes).some(k=>hpPracticeUrl(k)===href)||
+  (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#station\/check-in\/[0-9a-z]{1,9}$/.test(href.slice(hpPracticeOrigin.length+1)))||
   (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#dashboard\/shop\/referrals\/practice-[0-9a-f]{8}$/.test(href.slice(hpPracticeOrigin.length+1)));
  if(!allowed||typeof qrcode!=='function')return '';
  if(hpPracticeQRCache.has(href))return hpPracticeQRCache.get(href);

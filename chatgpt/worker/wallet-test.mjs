@@ -79,7 +79,7 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512){void reader.cancel().catch(()=>{});throw hpNativeError(413,'request_rejected');}raw+=decoder.decode(value,{stream:true});}
   let b;try{b=JSON.parse(raw+decoder.decode());}catch{throw hpNativeError(400,'request_rejected');}
   const action=b?.action, allowed=action==='publish'?['action','balance','sha256']:['action'];
-  if(!['inspect','open','publish','name_test_ram','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
+  if(!['inspect','open','publish','name_test_ram','install_spin_demo_link','remove_spin_demo_link','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
   let artUrl;
   if(action==='publish'){
    if(!config.art||!Number.isInteger(b.balance)||b.balance<0||b.balance>9||typeof b.sha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sha256))
@@ -87,6 +87,9 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
    artUrl=new URL('huhperks-'+b.sha256.slice(0,24)+'.png',config.art).href;
    stage='artwork_fetch';await hpNativeArt(artUrl,b.sha256,fetcher);
   }
+  const isSpinLink=['install_spin_demo_link','remove_spin_demo_link'].includes(action);
+  if(isSpinLink&&(!request.headers.get('oai-authenticated-user-id')||!config.classId.endsWith('.form_and_fringe_demo')))
+   throw hpNativeError(403,'test_pass_mismatch');
   stage='test_key_signing';const iat=Math.floor(now/1000),sign=await signer(config.key);
   const assertion=await sign({iss:config.key.client_email,aud:hpNativeOauth,scope:hpNativeScope,iat,exp:iat+300});
   stage='google_oauth';
@@ -112,6 +115,23 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   try{before=await google('GET');}
   catch(e){if(action==='open'&&!e?.status)return await openLink(null);throw e;}
   const balance=hpNativeCheck(before,config);
+  if(isSpinLink){
+   const id='hp_spin_rehearsal';
+   const link={id,uri:origin+'/#spin-rehearsal',description:'Try Spin to Win (test)'};
+   const install=action==='install_spin_demo_link',links=before.linksModuleData||{},list=Array.isArray(links.uris)?links.uris:[];
+   const current=list.filter(item=>item.id===id);
+   if((!install&&!current.length)||(install&&current.length===1&&current[0].uri===link.uri&&current[0].description===link.description))
+    return hpNativeJson({status:install?'spin_demo_link_installed':'spin_demo_link_removed',balance});
+   const other=list.filter(item=>item.id!==id),uris=install?[...other,link]:other;
+   await google('PATCH',{linksModuleData:{...links,uris}});
+   const after=await google('GET'),read=after?.linksModuleData?.uris||[];
+   if(hpNativeCheck(after,config)!==balance||after.accountId!==before.accountId||
+      JSON.stringify(after.barcode)!==JSON.stringify(before.barcode)||JSON.stringify(after.heroImage)!==JSON.stringify(before.heroImage)||
+      other.some(item=>!read.some(x=>x.id===item.id&&x.uri===item.uri&&x.description===item.description))||
+      (install?!read.some(x=>x.id===id&&x.uri===link.uri&&x.description===link.description):read.some(x=>x.id===id)))
+    throw hpNativeError(409,'readback_mismatch');
+   return hpNativeJson({status:install?'spin_demo_link_installed':'spin_demo_link_removed',balance});
+  }
   if(action==='inspect')return hpNativeJson({status:'verified',balance,artwork:!!config.art});
   if(action==='open')return await openLink(balance);
   if(['install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)){

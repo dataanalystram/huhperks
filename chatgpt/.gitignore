@@ -1,1 +1,8 @@
 /dist/server/
+/.openai/
+/.wrangler/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+__pycache__/

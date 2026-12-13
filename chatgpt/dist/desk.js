@@ -15,7 +15,7 @@ function getDesk(){
 }
 function putDesk(){try{localStorage.setItem(deskKey,JSON.stringify(getDesk()));}catch{}}
 function deskProgram(){const t=state.tpl?tpl():templates[1], configured=!!(state.tpl&&state.done);
- return {t,name:(typeof state.shop==='string'?state.shop.trim():'')||t.shop,reward:state.reward||t.reward,rule:state.qualify||t.join,count:state.tpl?countFor():6,color:palette.some(([,c])=>c===state.color)?state.color:t.color,location:(typeof state.location==='string'?state.location.trim():''),design:cardDesignClean(state.cardDesign),look:['arcade','clean','mono','titanium'].includes(state.look)?state.look:'arcade',mark:stampSafe(state.mark)?state.mark:'custom',configured};}
+ return {t,name:(typeof state.shop==='string'?state.shop.trim():'')||t.shop,reward:state.reward||t.reward,rule:state.qualify||t.join,count:state.tpl?countFor():6,color:palette.some(([,c])=>c===state.color)?state.color:t.color,location:(typeof state.location==='string'?state.location.trim():''),design:cardDesignClean(state.cardDesign),look:['arcade','clean','mono'].includes(state.look)?state.look:'arcade',mark:stampSafe(state.mark)?state.mark:'custom',configured};}
 const deskHref=(p)=>'#dashboard/'+p;
 const deskNum=(n)=>new Intl.NumberFormat('en-IE').format(n);
 function deskMember(d,id){return d.members[id]||null;}
@@ -101,12 +101,55 @@ function deskToday(d,p){
  '<div class="arcade-workbench-side"><a class="arcade-sales-note" href="#dashboard/numbers"><span>Paid visits today</span><strong>'+deskNum(countToday)+'</strong><span>See the numbers</span></a><article class="desk-panel arcade-card-shelf"><div><h2>Your card</h2>'+deskLink('Preview','card',true)+'</div>'+deskArt(p,chosen?.balance||0)+'</article></div></div>'+
  '<div class="desk-below-today"><article class="desk-panel desk-next"><h2>'+esc(next[0])+'</h2><p>'+esc(next[1])+'</p><p class="desk-record-note">'+m.members+' saved / '+m.repeats+' returned / '+m.rewards+' redeemed</p>'+deskLink(next[2],next[3],true)+'</article><article class="desk-panel desk-board-log"><h2>Recent activity</h2>'+deskActivity(d,4)+'</article></div>';
 }
-let joinPreviewSaved=false;
-function renderJoinPreview(){
- const p=deskProgram();
- root.innerHTML='<section class="join-preview-page"><article class="join-preview-shell"><a class="join-back" href="#dashboard/today">Back to the practice dashboard</a><div class="today-mark">'+hpMerchantBranding(p)+'</div><h1>'+esc(p.name)+'</h1><p>'+esc(p.reward)+' after '+p.count+' paid visits.</p>'+deskArt(p,0)+(joinPreviewSaved?'<p role="status">Ram’s practice card is saved in this browser. No real account, Wallet pass or stamp was created.</p>':'<button type="button" class="desk-btn" id="join-preview-save">Show a sample saved card</button>')+'<p class="join-preview-note">Private practice page. Do not use this QR with customers.</p></article></section>';
+let joinPreviewSaved=false,joinPreviewFirstName='';
+const hpJoinMonths=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1))));
+function hpJoinOptions(count,labels){
+ return Array.from({length:count},(_,i)=>'<option value="'+(i+1)+'">'+(labels?.[i]||i+1)+'</option>').join('');
 }
-document.addEventListener('click',e=>{if(e.target.closest('#join-preview-save')){hpEnsureRam(getDesk(),true);joinPreviewSaved=true;renderJoinPreview();root.querySelector('[role=status]')?.setAttribute('tabindex','-1');root.querySelector('[role=status]')?.focus();}});
+function renderJoinPreview(){
+ const p=deskProgram(),shop=getDesk().config?.shopSettings||{},address=shop.address||p.location,hours=shop.hours;
+ const visit=hours||address?'<aside class="join-visit" aria-labelledby="join-visit-title"><h2 id="join-visit-title">Visit us</h2><dl>'+
+  (hours?'<div><dt>Opening hours</dt><dd>'+esc(hours)+'</dd></div>':'')+
+  (address?'<div><dt>Address</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(address)+'" target="_blank" rel="noopener noreferrer">'+esc(address)+'</a></dd></div>':'')+
+  '</dl></aside>':'';
+ const form='<form id="join-preview-form">'+
+  '<div class="join-field"><label for="join-first-name">First name</label><input id="join-first-name" name="firstName" required maxlength="40" autocomplete="off" placeholder="Sample first name"></div>'+
+  '<fieldset class="join-field join-birthday"><legend>Birthday <small>Optional</small></legend><div>'+
+  '<select id="join-birthday-month" name="month" aria-label="Birthday month"><option value="">Month</option>'+hpJoinOptions(12,hpJoinMonths)+'</select>'+
+  '<select id="join-birthday-day" name="day" aria-label="Birthday day"><option value="">Day</option>'+hpJoinOptions(31)+'</select></div></fieldset>'+
+  '<label class="join-consent"><input type="checkbox" name="consent" required><span>I understand this is a practice card, not a real sign-up.</span></label>'+
+  '<details class="join-privacy"><summary>Preview privacy</summary><p>Use a sample name. The details entered here are not sent or saved. The merchant demo records only the fixed sample card, with no stamp.</p></details>'+
+  '<button class="join-primary" type="submit" id="join-preview-save">Get my card</button>'+
+  '<p class="join-wallet-note">No extra app needed. Wallet saving is simulated in this preview.</p></form>';
+ root.innerHTML='<section class="join-preview-page hp-customer-join" aria-labelledby="join-heading"><div class="join-preview-stack">'+
+ '<header class="join-hero"><div class="join-merchant-mark">'+hpMerchantBranding(p)+'</div><p class="join-merchant">'+esc(p.name)+'</p>'+
+ '<h1 id="join-heading">'+(joinPreviewSaved?'Your sample card is ready':'Get your stamp card')+'</h1>'+
+ '<p>'+esc(p.reward)+' after '+p.count+' paid visits.</p></header>'+
+ '<article class="join-preview-shell">'+(joinPreviewSaved?'<div class="join-saved"><p role="status" tabindex="-1">You’re ready to practise, '+esc(joinPreviewFirstName)+'. No real account, Wallet pass or stamp was created.</p>'+deskArt(p,0)+'<button class="join-primary" type="button" data-join-restart>Try again</button></div>':form)+
+ visit+'<footer><span><b>HuhPerks</b> stamp card</span><span>Private practice preview</span></footer></article>'+
+ '<a class="join-back" href="#dashboard/card">Back to Your card</a></div></section>';
+}
+document.addEventListener('change',e=>{
+ const field=e.target;if(field.id!=='join-birthday-month'&&field.id!=='join-birthday-day')return;
+ const form=field.form,month=form.elements.namedItem('month'),day=form.elements.namedItem('day'),previous=day.value;
+ const count=month.value?new Date(Date.UTC(2024,Number(month.value),0)).getUTCDate():31;
+ if(field===month){day.innerHTML='<option value="">Day</option>'+hpJoinOptions(count);day.value=Number(previous)<=count?previous:'';}
+ month.setCustomValidity('');day.setCustomValidity('');
+});
+document.addEventListener('input',e=>{if(e.target.id==='join-first-name')e.target.setCustomValidity('');});
+document.addEventListener('submit',e=>{
+ const form=e.target;if(form.id!=='join-preview-form')return;e.preventDefault();
+ const name=form.elements.namedItem('firstName'),month=form.elements.namedItem('month'),day=form.elements.namedItem('day');
+ if(!name.value.trim()){name.setCustomValidity('Enter a sample first name.');name.reportValidity();return;}
+ if(Boolean(month.value)!==Boolean(day.value)){
+  const field=month.value?day:month;field.setCustomValidity('Choose both a month and a day, or leave both blank.');field.reportValidity();return;
+ }
+ joinPreviewFirstName=name.value.trim();hpEnsureRam(getDesk(),true);joinPreviewSaved=true;renderJoinPreview();
+ root.querySelector('.join-saved [role=status]')?.focus();window.scrollTo(0,0);
+});
+document.addEventListener('click',e=>{if(e.target.closest('[data-join-restart]')){
+ joinPreviewFirstName='';joinPreviewSaved=false;renderJoinPreview();root.querySelector('#join-first-name')?.focus();
+}});
 function deskCounter(d,p){
  const pick=demoPeople.find(x=>x.id===d.id)||demoPeople[0],member=deskMember(d,pick.id),open=d.open;
  const tx=open?.id===pick.id?open:null,blocked=open?.status==='ready'&&open.id!==pick.id,full=member&&member.balance>=p.count;
@@ -153,7 +196,7 @@ function deskMessages(d,p){
  '<div class="desk-columns"><form id="desk-message-form" class="desk-panel"><h2>Write a message</h2><div class="desk-filter">'+[['winback','Invite them back'],['reward','Reward ready'],['news','Shop news']].map(([k,n])=>'<button type="button" data-desk-message="'+k+'">'+n+'</button>').join('')+'</div><label>Preview audience<select name="audience">'+[['all','All demo members'],['repeat','Repeat guests'],['ready','Members with a reward ready']].map(([k,n])=>'<option value="'+k+'" '+(audience===k?'selected':'')+'>'+n+'</option>').join('')+'</select></label><label>Message<textarea name="text" maxlength="180" required placeholder="Write an optional update…">'+esc(text)+'</textarea></label><button class="desk-btn" type="submit">Save draft</button><p class="desk-quiet">Saving is local. No push, email, scheduling or outreach.</p></form><article class="desk-panel desk-lock-pad"><div class="desk-lock"><span>DEMO LOCK SCREEN</span><strong>10:24</strong><section><b>'+esc(p.name)+'</b><p id="desk-lock-text">'+esc(text||'Your draft will appear here.')+'</p></section></div></article></div>';
 }
 let studioSampleBalance=null,studioLastPattern='legacy';
-const studioLooks=[['arcade','Arcade'],['clean','Paper'],['mono','After Hours'],['titanium','Titanium']];
+const studioLooks=[['arcade','Arcade'],['clean','Paper'],['mono','After Hours']];
 const studioMarks=[['custom','Match business type'],['cafe','Coffee cup'],['barber','Scissors'],['pet','Paw'],['heart','Heart'],['beauty','Sparkle'],['fitness','Dumbbell'],['bakery','Croissant'],['florist','Flower'],['bolt','Lightning'],['retail','Shopping bag'],['gift','Gift'],['restaurant','Cloche'],['auto','Car'],['tea','Tea & boba'],['pizza','Pizza'],['icecream','Ice cream'],['book','Open book'],['camera','Camera'],['bike','Bicycle'],['music','Music note'],['massage','Lotus']];
 const studioGlyph=(path)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
 let studioLogoDraft=null, studioLogoRead=0, studioPhotoDraft=null, studioPhotoRead=0;
@@ -166,7 +209,7 @@ function studioStampShowcase(p){
  const img=kind==='logo'&&p.branding?'<img src="'+esc(p.branding)+'" alt="">':'';
  const face=kind==='seal'?'<span>'+esc(cardInitials(p.name))+'</span>':kind==='logo'?(img||'<span>'+esc(cardInitials(p.name))+'</span>'):glyph;
  const legacy=p.design.mode==='legacy';
- const ink=p.design.fill||(legacy&&p.look==='mono'?'#f2f6ff':legacy&&p.look==='titanium'?'#2556e8':p.color);
+ const ink=p.design.fill||(legacy&&p.look==='mono'?'#f2f6ff':p.color);
  return {html:face,face:kind==='logo'?(img?'logo':'initials'):kind==='seal'?'initials':'symbol',symbol:actual,title:code==='custom'&&kind==='symbol'?((studioMarks.find(([k])=>k===actual)||[])[1]||'Business symbol'):title,ink,index,
   mode:kind==='seal'?'Pressed name seal':kind==='logo'?(img?'Your uploaded mark':'Initials until you add a logo'):'Embossed symbol',
   more:kind!=='symbol'?'':String(index+1).padStart(2,'0')+' / '+String(studioMarks.length).padStart(2,'0')};
@@ -183,7 +226,7 @@ function studioUpdateStampStage(f,p){
   stage.querySelector('#studio-press-label').textContent=x.title;
   stage.querySelector('#studio-press-mode').textContent=x.mode;
   stage.querySelector('#studio-press-index').textContent=x.more;
-  if(f.dataset.studioView==='stamp'&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&relief.animate){
+  if((f.dataset.studioView==='stamp'||(f.id==='programme-form'&&!stage.closest('fieldset').hidden))&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&relief.animate){
    for(const a of relief.getAnimations())a.cancel();
    relief.animate([{opacity:.55,transform:'rotateY(-27deg) scale(.93)'},{opacity:1,transform:'rotateY(0deg) scale(1)'}],{duration:280,easing:'cubic-bezier(.15,.75,.22,1)'});
   }
@@ -194,7 +237,7 @@ function studioUpdateStampStage(f,p){
 }
 function studioSelectStamp(f,key,focus=false,shiftRail=true){
  if(!studioMarks.some(([k])=>k===key))return;
- f.elements.mark.value=key;updateStudioPreview();
+ f.elements.mark.value=key;if(f.id==='programme-form')programmePaint(f);else updateStudioPreview();
  const rail=f.querySelector('#studio-symbol-grid'),button=rail?.querySelector('[data-studio-symbol="'+key+'"]');
  if(!rail||!button||rail.hidden)return;
  if(focus)button.focus({preventScroll:true});
@@ -227,18 +270,18 @@ document.addEventListener('pointerout',e=>{
 document.addEventListener('keydown',e=>{
  const b=e.target.closest?.('#studio-symbol-grid [data-studio-symbol]');
  if(!b||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
- const f=b.closest('#desk-card-form');if(!f)return;
+ const f=b.closest('#desk-card-form,#programme-form');if(!f)return;
  e.preventDefault();
  if(e.key==='Home'||e.key==='End')studioSelectStamp(f,studioMarks[e.key==='Home'?0:studioMarks.length-1][0],true);
  else studioStepStamp(f,e.key==='ArrowRight'?1:-1,true);
 });
-function studioDesignDraft(f,fd){
+function studioReadDesignFields(f,fd,upload=''){
  const get=k=>fd.get(k);
- const upload=studioPhotoDraft??cardDesignClean(state.cardDesign).upload;
  return cardDesignClean({mode:get('designMode'),base:get('designBase'),line:f.elements.designLine.value,fill:get('designFillOn')?get('designFill'):'',
   same:!!get('designLink'),opacity:get('designStrength'),shade:get('designShade'),crop:get('designCrop'),
   photo:get('designPhoto'),badge:get('designBadge'),watermark:!!get('designWatermark'),upload,own:get('designSource')==='upload'});
 }
+function studioDesignDraft(f,fd){return studioReadDesignFields(f,fd,studioPhotoDraft??cardDesignClean(state.cardDesign).upload);}
 function studioDesignFields(p,part){
  const d=p.design;
  const input=(key,label,value)=>'<label>'+label+'<input type="color" name="'+key+'" value="'+value+'"></label>';
@@ -259,6 +302,40 @@ function studioDesignFields(p,part){
  '<label class="studio-upload">Upload a background<input id="studio-photo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-photo-info"></label><p class="studio-note" id="studio-photo-info" role="status">'+(d.upload?'A photo is stored in this browser.':'PNG, JPG or WebP up to 5 MB. The photo stays in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" data-studio-remove-photo>Remove my photo</button>'+
  '<div class="studio-fields">'+slider('designShade','Tint strength',d.shade,0,85)+slider('designCrop','Crop focus',d.crop,0,100)+'</div></div>'+
  '<div data-design-part="watermark">'+check('designWatermark','Add a subtle initials watermark',d.watermark)+'</div></fieldset>';
+}
+function studioColourFields(p){
+ const opts=palette.map(([label,value])=>'<option value="'+esc(value)+'" '+(value===p.color?'selected':'')+'>'+esc(label)+'</option>').join('');
+ const swatches='<div class="studio-swatches" role="group" aria-label="Colour swatches">'+palette.map(([l,v])=>'<button type="button" aria-label="'+esc(l)+'" title="'+esc(l)+'" data-studio-color="'+esc(v)+'" aria-pressed="'+(v===p.color)+'" style="--swatch:'+esc(v)+'"><span></span></button>').join('')+'</div>';
+ return studioDesignFields(p,'colours')+'<label>Accent colour<select name="color">'+opts+'</select></label>'+swatches+'<div class="studio-fields"><label>Custom stamp colour<input name="designFill" type="color" value="'+(p.design.fill||p.color)+'" '+(p.design.fill?'':'disabled')+'></label></div><label class="studio-check"><input type="checkbox" name="designFillOn" '+(p.design.fill?'checked':'')+'>Use custom stamp colour</label>';
+}
+function studioStampFields(p){
+ const opts=(rows,picked)=>rows.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===picked?'selected':'')+'>'+esc(l)+'</option>').join('');
+ const badgeOptions=[['symbol','Symbol'],['seal','Name initials'],['logo','Shop logo']];
+ const showcase='<div id="studio-stamp-stage" class="studio-stamp-stage"><span class="studio-press-kicker">STAMP PREVIEW</span><div class="studio-press-light" aria-hidden="true"></div><div class="studio-press-angle" aria-hidden="true"><div class="studio-press-seal"><div class="studio-press-relief"></div></div></div><div class="studio-press-caption"><div><strong id="studio-press-label" aria-live="polite"></strong><small id="studio-press-mode"></small></div><span id="studio-press-index"></span></div></div>';
+ const thumbnails=studioMarks.map(([k,t])=>'<button type="button" data-studio-symbol="'+k+'"><i aria-hidden="true">'+studioGlyph(stampSymbols[k==='custom'?p.t.id:k]||stampSymbols.custom)+'</i><span>'+t+'</span></button>').join('');
+ const selectors='<div class="studio-symbol-controls"><div class="studio-template-heading"><span>Stamp templates</span><div><button type="button" data-studio-stamp-step="-1" aria-label="Previous stamp template">‹</button><button type="button" data-studio-stamp-step="1" aria-label="Next stamp template">›</button></div></div><div id="studio-symbol-grid" class="studio-symbol-grid studio-symbol-rail" role="group" aria-label="Stamp symbols">'+thumbnails+'</div><small>Swipe the templates or use the arrow keys to browse.</small></div>';
+ return '<p>Try a design and see it on the Wallet preview.</p><div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>';
+}
+function studioIdentityFields(p){
+ return '<label>Name on the card<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label class="studio-upload">Add your logo <input id="studio-logo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-logo-info"></label><p class="studio-note" id="studio-logo-info" role="status">'+(p.branding?'Logo saved in this browser.':'Optional. PNG, JPG or WebP under 1 MB. Saved logos stay in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" id="studio-remove-logo" hidden>Remove logo</button>';
+}
+function readStudioLogo(input,stays,accept,msg){
+ const file=input.files?.[0];if(!file)return;
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1000000){input.value='';msg.textContent='Choose a PNG, JPG or WebP under 1 MB.';return;}
+ const reader=new FileReader(),image=new Image(),fail=()=>{if(stays())msg.textContent='This logo couldn’t be opened.';};
+ reader.onload=()=>{if(stays())image.src=String(reader.result);};reader.onerror=image.onerror=fail;
+ image.onload=()=>{
+  if(!stays())return;
+  try{
+   const canvas=document.createElement('canvas'),scale=Math.min(1,384/Math.max(image.naturalWidth,image.naturalHeight));
+   canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+   const ctx=canvas.getContext('2d');if(!ctx){fail();return;}ctx.drawImage(image,0,0,canvas.width,canvas.height);
+   const payload=canvas.toDataURL('image/webp',.94);
+   if(!studioLogoSafe(payload)){input.value='';msg.textContent='This logo is too detailed. Try a smaller image.';return;}
+   accept(payload);msg.textContent='Logo ready. Save to keep it in this browser.';
+  }catch{fail();}
+ };
+ reader.readAsDataURL(file);
 }
 function studioDraft(p,f){
  const fd=new FormData(f),value=k=>String(fd.get(k)||'').trim();
@@ -282,6 +359,16 @@ const studioSampleQR=(()=>{
  }
  return '<svg aria-hidden="true" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><path fill="#111" d="'+cells.join('')+'"/></svg>';
 })();
+function studioGoogleChrome(compact=false){
+ return compact?'':'<div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>◢ ▰ ▮</span></div><div class="wallet-google-nav" aria-hidden="true"><span>←</span><span>☆</span></div>';
+}
+function studioGoogleShell(face,css,inStudio){
+ return '<div class="studio-phone studio-wallet-preview wallet-google'+(inStudio?' wallet-google-editor':'')+'" data-device="android"'+css+'>'+(inStudio?'<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0">'+face+'</div>':face)+'</div>';
+}
+function studioPreviewHeader(attr,group='Wallet preview',setup=false){
+ const back='<svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+ return '<div class="studio-preview-header studio-preview-toolbar">'+(setup?'<button type="button" class="studio-preview-back" data-setup-previous aria-label="All card types">'+back+'</button>':'<a class="studio-preview-back" href="#dashboard/card/kinds" aria-label="All card types">'+back+'</a>')+'<div class="desk-filter" role="group" aria-label="'+esc(group)+'">'+[['apple','Apple'],['android','Google']].map(([key,title])=>'<button type="button" '+attr+'="'+(setup&&key==='android'?'google':key)+'" aria-label="'+title+' Wallet" aria-pressed="'+(key===deskCardView)+'"><span aria-hidden="true">'+title+'</span></button>').join('')+'</div></div>';
+}
 function studioFrame(p,options={}){
  const platform=options.platform||deskCardView,apple=platform==='apple',n=options.balance??Math.min(3,p.count-1);
  const remain=p.count-n, ready=remain===0&&!options.redeemed;
@@ -292,24 +379,30 @@ function studioFrame(p,options={}){
  const logoHTML=branding?'<img alt="" src="'+esc(branding)+'">':'<span aria-hidden="true">'+(stampSymbols[t.mark||t.id]?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">'+stampSymbols[t.mark||t.id]+'</svg>':'✦')+'</span>';
  if(options.editor){
   const nLabel=n+' of '+p.count+' stamps';
-  const code=hpPracticeMember.code;
-  const qr='<div class="studio-scan" aria-label="Private practice counter QR"><div class="studio-scan-paper">'+hpPracticeQrImage('counter','Scan to find Ram at the practice counter','class="hp-practice-qr"')+(apple?'<span>'+code+'</span>':'')+'</div>'+(!apple?'<span>'+code+'</span>':'')+'<small>PRACTICE ONLY</small></div>';
+  const code=esc(options.memberCode||hpPracticeMember.code);
+  const sampleOnly=options.illustrativeQr===true;
+  const qrArt=sampleOnly?studioSampleQR:hpPracticeQrImage('counter','Scan to find Ram at the practice counter','class="hp-practice-qr"');
+  const qrLabel=sampleOnly?'Illustrative QR, not scannable':'Private practice counter QR';
+  const qrNote=sampleOnly?'PREVIEW · NOT SCANNABLE':'PRACTICE ONLY';
+  const qr='<div class="studio-scan" aria-label="'+qrLabel+'"><div class="studio-scan-paper">'+qrArt+(apple?'<span>'+code+'</span>':'')+'</div>'+(!apple?'<span>'+code+'</span>':'')+'<small>'+qrNote+'</small></div>';
   const badge='<div class="studio-logo">'+logoHTML+'</div>';
   const score='<div class="studio-balance"><span>Stamps</span><b class="studio-score" aria-label="'+nLabel+'">'+n+'<span> / '+p.count+'</span></b></div>';
-  const member=esc(options.memberName||hpPracticeMember.name),remaining=ready?'Reward ready':remain+' to go';
+  const member=esc(options.memberName||hpPracticeMember.name),remaining=options.redeemed?'Redeemed':ready?'Reward ready':remain+' to go';
   const reward='<div class="studio-reward" data-ready="'+ready+'"><span>Reward</span><strong>'+esc(p.reward)+'</strong></div>';
   const data=(title,value)=>'<div><dt>'+title+'</dt><dd>'+value+'</dd></div>';
   const details='<dl class="wallet-google-fields">'+data('Member name',member)+data('Member ID',code)+'<div><dt>Reward</dt><dd>'+reward.replace('<span>Reward</span>','')+'</dd></div>'+data('To go',remaining)+'</dl>';
   const custom=p.design.mode!=='legacy';
   const css=' style="--merchant-ink:'+(p.design.fill||p.color)+(custom?';--wallet-base:'+p.design.base+';--wallet-text:'+cardTextInk(p.design.base):'')+'"';
+  const notices=!options.rewardEmbedded&&typeof huhWalletUpdates==='function'?huhWalletUpdates(p,{person:options.memberName||hpPracticeMember.name,ready}):'';
   const title='<strong>'+esc(p.name)+'</strong>';
   const label=esc(p.name)+' loyalty card';
-  if(apple)return '<div class="studio-phone studio-wallet-preview wallet-apple" data-device="apple"'+css+'><article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+score+'</div>'+design+'<div class="wallet-apple-fields">'+reward+'<div><span>To go</span><b>'+remaining+'</b></div><div><span>Member</span><b>'+member+'</b></div></div>'+qr+'</article></div>';
+  if(apple)return '<div class="studio-phone studio-wallet-preview wallet-apple" data-device="apple"'+css+'><article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+score+'</div>'+design+'<div class="wallet-apple-fields">'+reward+'<div><span>To go</span><b>'+remaining+'</b></div><div><span>Member</span><b>'+member+'</b></div></div>'+qr+notices+'</article></div>';
   const inStudio=!!options.googleViewport;
-  const displayQr=inStudio?'<div class="studio-scan wallet-google-code" aria-label="Private practice counter QR"><div class="studio-scan-paper">'+hpPracticeQrImage('counter','Scan to find Ram at the practice counter','class="hp-practice-qr"')+'</div><span>'+code+'</span></div>':qr;
-  const info=inStudio?'<details class="wallet-google-how"><summary>How it works</summary><p>'+esc(p.rule)+'. Collect '+p.count+' stamps for '+esc(p.reward)+'.</p></details><div class="wallet-google-links"><a href="/reward" target="_blank" rel="noopener">Your card online <span aria-hidden="true">↗</span></a><small>Private practice preview</small></div>':'';
-  const face='<div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>◢ ▰ ▮</span></div><div class="wallet-google-nav" aria-hidden="true"><span>←</span><span>☆</span></div><article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+'<p>'+esc(p.name)+' stamp card</p></div>'+displayQr+score+design+details+info+'</article>';
-  return '<div class="studio-phone studio-wallet-preview wallet-google'+(inStudio?' wallet-google-editor':'')+'" data-device="android"'+css+'>'+(inStudio?'<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0">'+face+'</div>':face)+'</div>';
+  const displayQr=inStudio?'<div class="studio-scan wallet-google-code" aria-label="'+qrLabel+'"><div class="studio-scan-paper">'+qrArt+'</div><span>'+code+'</span>'+(sampleOnly?'<small>'+qrNote+'</small>':'')+'</div>':qr;
+  const info=inStudio?'<details class="wallet-google-how"><summary>How it works</summary><p>'+esc(p.rule)+'. Collect '+p.count+' stamps for '+esc(p.reward)+'.</p></details>'+(sampleOnly?'':'<div class="wallet-google-links"><a href="/reward" target="_blank" rel="noopener">Your card online <span aria-hidden="true">↗</span></a><small>Private practice preview</small></div>'):'';
+  const compact=!!options.rewardEmbedded;
+  const face=studioGoogleChrome(compact)+'<article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+'<p>'+(compact?'Stamp card':esc(p.name)+' stamp card')+'</p></div>'+displayQr+score+design+details+notices+info+'</article>';
+  return studioGoogleShell(face,css,inStudio);
  }
  return '<div class="studio-phone" data-device="'+platform+'" style="--merchant-ink:'+p.color+'"><div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>● ▰</span></div><div class="studio-wallet-name">'+(apple?'Apple Wallet concept':'Google Wallet concept')+'</div><article class="studio-pass" aria-label="'+esc(p.name)+' loyalty card"><div class="studio-pass-head"><div class="studio-logo">'+logoHTML+'</div><strong>'+esc(p.name)+'</strong><b class="studio-score" aria-label="'+n+' of '+p.count+' stamps">'+n+'<span> / '+p.count+'</span></b></div>'+design+'<div class="studio-reward" data-ready="'+ready+'"><span>'+stage+'</span><strong>'+esc(p.reward)+'</strong></div>'+(n>0?'<div class="studio-member"><span>Ram</span><b>HP-TEST-RAM</b></div>':'')+'</article></div>';
 }
@@ -363,16 +456,16 @@ function updateStudioPreview(){
  for(const b of root.querySelectorAll('[data-card-preview]'))b.setAttribute('aria-pressed',String(b.dataset.cardPreview===deskCardView));
 }
 function deskStudio(p){
- return '<article class="desk-panel desk-mobile-studio"><div class="studio-preview-header"><span class="desk-eyebrow">CUSTOMER VIEW</span><div class="desk-filter" role="group" aria-label="Phone preview">'+[['android','Google Wallet'],['apple','Apple Wallet']].map(([k,v])=>'<button type="button" data-card-preview="'+k+'" aria-pressed="'+(k===deskCardView)+'">'+v+'</button>').join('')+'</div></div>'+hpWalletControls()+'<div id="studio-frame" class="studio-frame" tabindex="-1" aria-live="polite">'+studioFrame(p,{editor:true})+'</div><p class="studio-note">Tap a stamp to preview progress. No real stamps are added.</p></article>';
+ return '<article class="desk-panel desk-mobile-studio studio-shared-preview">'+studioPreviewHeader('data-card-preview')+'<div id="studio-frame" class="studio-frame" tabindex="-1" aria-live="polite">'+studioFrame(p,{editor:true,googleViewport:true})+'</div><p class="studio-note">Tap a stamp to preview progress. No real stamps are added.</p>'+hpWalletControls()+'</article>';
 }
 const studioSections=[
  ['kind','Kind of card'],['count','Stamps'],['reward','Reward'],['gift','Gift on the way'],
  ['colours','Colours'],['background','Background'],['stamp','Stamp'],['identity','Name and logo']
 ];
-function studioBentoCards(p){
+function studioBentoSummaries(p){
  const d=p.design, origin=d.mode==='legacy';
- const stamp=d.fill||(origin&&p.look==='mono'?'#f2f6ff':origin&&p.look==='titanium'?'#2556e8':p.color), ink=d.same?stamp:d.line;
- const base=origin?({titanium:'#e4e9f2',clean:'#f4f6fd',mono:'#111726'}[p.look]||'#142143'):d.base;
+ const stamp=d.fill||(origin&&p.look==='mono'?'#f2f6ff':p.color), ink=d.same?stamp:d.line;
+ const base=origin?({clean:'#f4f6fd',mono:'#111726'}[p.look]||'#142143'):d.base;
  const badgeKey=p.mark==='custom'?p.t.id:p.mark, badge=stampSymbols[badgeKey]||stampSymbols.custom;
  const svg=(mark)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+mark+'</svg>';
  const chosen=studioStampShowcase(p);
@@ -389,7 +482,11 @@ function studioBentoCards(p){
   stamp:chosen.face==='symbol'&&chosen.symbol==='cafe'?'<img class="studio-tile-ceramic" src="assets/studio-coffee-ceramic.webp" alt="" aria-hidden="true" data-stamp-face="symbol" data-stamp-symbol="cafe">':ceramic,
   identity:'<strong>'+esc(p.name)+'</strong><span class="studio-tile-logo" aria-hidden="true">'+(p.branding?'<img alt="" src="'+esc(p.branding)+'">':svg(badge))+'</span>'
  };
- return studioSections.map(([k,label])=>'<button type="button" class="studio-bento-tile" data-open-studio-panel="'+k+'" aria-label="'+label+'"><span class="studio-tile-label">'+label+'</span>'+summaries[k]+'<span class="studio-tile-arrow" aria-hidden="true">›</span></button>').join('');
+ return summaries;
+}
+function studioBentoCards(p){
+ const summaries=studioBentoSummaries(p);
+ return studioSections.map(([k,label])=>'<button type="button" class="studio-bento-tile" data-studio-tile="'+k+'" data-open-studio-panel="'+k+'" aria-label="'+label+'"><span class="studio-tile-label">'+label+'</span>'+summaries[k]+'<span class="studio-tile-arrow" aria-hidden="true">›</span></button>').join('');
 }
 function studioShowPanel(f,k,focus=true){
  const choice=studioSections.findIndex(x=>x[0]===k);
@@ -469,6 +566,11 @@ function deskCardHome(d,p){
 function fullEffectButtons(keys){
  return keys.map(key=>{const o=celebrationOptions[key];return '<button type="button" data-celebration-choice="'+key+'" aria-pressed="'+(key===celebrationDraft.effect)+'"><strong>'+o.name+'</strong><small>'+o.desc+'</small></button>';}).join('');
 }
+function fullWalletContent(p){
+ const name=celebrationPlatform==='apple'?'Apple':'Google';
+ return '<p class="full-wallet-status">Reward ready</p><div class="full-wallet-screen" role="region" aria-label="'+name+' Wallet preview, scroll for card details" tabindex="0">'+
+ studioFrame(p,{platform:celebrationPlatform,balance:p.count,editor:true,interactive:false,rewardEmbedded:true})+'</div>';
+}
 function deskFullCard(p){
  p=studioAppearance(p);const m=celebrationDraft;
  return '<div class="full-studio full-reference"><header class="full-studio-head"><a href="'+deskHref('card')+'">‹ Card</a><h1 tabindex="-1">When it is full</h1><p>What customers see on their phone after the final stamp.</p></header>'+
@@ -478,8 +580,8 @@ function deskFullCard(p){
  '<div class="full-reference-tokens"><strong>Placeholders</strong><p>Tap to insert into the message.</p><div aria-label="Placeholders">'+Object.entries(rewardTokens).map(([id,label])=>'<button type="button" data-reward-token="'+id+'"><code>{'+id+'}</code> '+label+'</button>').join('')+'</div></div>'+
  '<div class="full-reference-bonus"><div><strong>Thank-you stamps</strong><p>Give them a head start on their next card after they redeem.</p></div><div role="group" aria-label="Thank-you stamps"><button type="button" data-reward-bonus="-1" aria-label="One fewer thank-you stamp">−</button><output id="reward-bonus" aria-live="polite">'+m.bonus+'</output><button type="button" data-reward-bonus="1" aria-label="One more thank-you stamp">+</button></div></div>'+
  '<div class="desk-actions"><button type="submit" class="desk-btn">Save reward moment</button><button type="button" class="desk-btn desk-btn-alt" data-celebration-replay>▷ Play the moment</button></div><p id="celebration-feedback" role="status">Swipe to try sample redemption. No real rewards are issued.</p></form>'+
- '<aside class="full-reference-device"><figure aria-label="Preview on a customer’s phone"><div class="reward-phone" style="--reward-ink:'+p.color+'"><div class="reward-phone-notch" aria-hidden="true"></div><div class="reward-phone-card studio-workspace" id="full-wallet-frame"><p>Reward ready</p>'+studioFrame(p,{platform:celebrationPlatform,balance:p.count,editor:true,interactive:false})+'</div><div id="full-effect"></div></div><figcaption>Ram is a sample customer. The reveal plays in HuhPerks, not inside Wallet.</figcaption></figure>'+
- '<div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="'+(celebrationPlatform===id)+'">'+title+'</button>').join('')+'</div></aside></div>'+
+ '<aside class="full-reference-device"><div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="'+(celebrationPlatform===id)+'">'+title+'</button>').join('')+'</div>'+
+ '<figure aria-label="Preview on a customer’s phone"><div class="reward-phone" style="--reward-ink:'+p.color+'"><div class="reward-phone-notch" aria-hidden="true"></div><div class="reward-phone-card studio-workspace" id="full-wallet-frame">'+fullWalletContent(p)+'</div><div id="full-effect"></div></div><figcaption>Ram is a sample customer. The reveal plays in HuhPerks, not inside Wallet.</figcaption></figure></aside></div>'+
  '<footer class="full-studio-next">'+deskLink('Try in rehearsal','rehearsal',true)+'<a href="/reward" target="_blank" rel="noopener"><small>Wallet handoff</small>Open the browser reward page ↗</a><a href="#join-preview"><small>Next</small>The page they join on →</a></footer></div>';
 }
 let fullSwipe=null,fullReceiptAt=null,fullReceiptDetails=null;
@@ -589,22 +691,18 @@ function deskCard(d,p){
  studioSampleBalance=null;studioLastPattern=p.design.mode==='photo'?'legacy':p.design.mode;
  const opts=(rows,picked)=>rows.map(([v,l])=>'<option value="'+esc(v)+'" '+(v===picked?'selected':'')+'>'+esc(l)+'</option>').join('');
  const panel=(name,title,content)=>'<fieldset data-studio-panel="'+name+'" hidden><legend tabindex="-1">'+title+'</legend>'+content+'</fieldset>';
- const colors='<div class="studio-swatches" role="group" aria-label="Colour swatches">'+palette.map(([l,v])=>'<button type="button" aria-label="'+esc(l)+'" title="'+esc(l)+'" data-studio-color="'+esc(v)+'" aria-pressed="'+(v===p.color)+'" style="--swatch:'+esc(v)+'"><span></span></button>').join('')+'</div>';
+
  const kind=panel('kind','Which card fits your shop?',studioKindChooser(p));
  const count=panel('count','How many stamps fill the card?','<p>Pick a target from 2 to 12 stamps.</p><div class="studio-count-control"><output id="studio-count-value" aria-hidden="true">'+p.count+'</output><span>stamps</span><input id="studio-count-range" type="range" min="2" max="12" value="'+p.count+'" aria-label="Stamp target"><label>Stamps to earn it<input type="number" name="count" required min="2" max="12" value="'+p.count+'"></label></div>');
  const ideas=[...new Set([p.reward,...(suggestions[p.t.id]||suggestions.custom)])].slice(0,4);
  const reward=panel('reward','What do they get when it’s full?','<p id="studio-reward-milestone">'+p.count+' stamps unlock this reward.</p><div class="studio-reward-options" role="group" aria-label="Suggested rewards">'+ideas.map(r=>'<button type="button" data-studio-reward="'+esc(r)+'">'+esc(r)+'</button>').join('')+'</div><label>Or write your own<input name="reward" required maxlength="80" placeholder="e.g. A coffee on us" value="'+esc(p.reward)+'"></label><div class="studio-reward-callout"><span class="desk-eyebrow">WHAT CUSTOMERS SEE</span><strong id="studio-reward-customer">'+esc(p.reward)+'</strong><button class="desk-btn desk-btn-alt" type="button" data-studio-full>Preview a full card</button>'+deskLink('Choose a celebration','card/full',true)+'</div>');
  const gift=panel('gift','A small gift on the way?','<p>A gift before the main reward is a separate perk.</p><div class="studio-option-info"><strong>No gift</strong><span>No additional gift is issued in the practice checkout. Customers can still earn the main reward.</span></div>');
- const colour=panel('colours','Which colours? ',studioDesignFields(p,'colours')+'<label>Accent colour<select name="color">'+opts(palette.map(([l,v])=>[v,l]),p.color)+'</select></label>'+colors+'<div class="studio-fields"><label>Custom stamp colour<input name="designFill" type="color" value="'+(p.design.fill||p.color)+'" '+(p.design.fill?'':'disabled')+'></label></div><label class="studio-check"><input type="checkbox" name="designFillOn" '+(p.design.fill?'checked':'')+'>Use custom stamp colour</label>');
+ const colour=panel('colours','Which colours? ',studioColourFields(p));
  const background=studioDesignFields(p).replace('<legend>','<legend tabindex="-1">');
- const badgeOptions=[['symbol','Symbol'],['seal','Name initials'],['logo','Shop logo']];
- const showcase='<div id="studio-stamp-stage" class="studio-stamp-stage"><span class="studio-press-kicker">STAMP PREVIEW</span><div class="studio-press-light" aria-hidden="true"></div><div class="studio-press-angle" aria-hidden="true"><div class="studio-press-seal"><div class="studio-press-relief"></div></div></div><div class="studio-press-caption"><div><strong id="studio-press-label" aria-live="polite"></strong><small id="studio-press-mode"></small></div><span id="studio-press-index"></span></div></div>';
- const thumbnails=studioMarks.map(([k,t])=>'<button type="button" data-studio-symbol="'+k+'"><i aria-hidden="true">'+studioGlyph(stampSymbols[k==='custom'?p.t.id:k]||stampSymbols.custom)+'</i><span>'+t+'</span></button>').join('');
- const selectors='<div class="studio-symbol-controls"><div class="studio-template-heading"><span>Stamp templates</span><div><button type="button" data-studio-stamp-step="-1" aria-label="Previous stamp template">‹</button><button type="button" data-studio-stamp-step="1" aria-label="Next stamp template">›</button></div></div><div id="studio-symbol-grid" class="studio-symbol-grid studio-symbol-rail" role="group" aria-label="Stamp symbols">'+thumbnails+'</div><small>Swipe the templates or use the arrow keys to browse.</small></div>';
- const stamp=panel('stamp','What is your stamp?','<p>Try a design and see it on the Wallet preview.</p><div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>');
- const identity=panel('identity','Your name and logo','<label>Name on the card<input name="name" required maxlength="45" value="'+esc(p.name)+'"></label><label class="studio-upload">Add your logo <input id="studio-logo-upload" type="file" accept="image/png,image/jpeg,image/webp" aria-describedby="studio-logo-info"></label><p class="studio-note" id="studio-logo-info" role="status">'+(logo?'Logo saved in this browser.':'Optional. PNG, JPG or WebP under 1 MB. Saved logos stay in this browser.')+'</p><button class="desk-btn desk-btn-alt" type="button" id="studio-remove-logo" hidden>Remove logo</button>');
+ const stamp=panel('stamp','What is your stamp?',studioStampFields(p));
+ const identity=panel('identity','Your name and logo',studioIdentityFields(p));
  return deskHeading('Card studio','Your card','Choose a tile to change one thing at a time.','<div class="desk-actions">'+deskLink('Back to Your card','card',true)+'<button class="desk-btn desk-btn-alt studio-jump" type="button" data-studio-jump="editor">Edit design</button></div>')+
- '<div class="card-editor-bento studio-workspace studio-bento-layout">'+deskStudio(p)+'<div class="studio-side"><form class="desk-panel studio-bento-form" id="desk-card-form" data-studio-view="overview" novalidate><h2 id="studio-bento-title" tabindex="-1">Change your card</h2><div id="studio-overview" class="studio-bento-grid" role="group" aria-label="Card settings">'+studioBentoCards(p)+'</div><div class="studio-focus-nav" hidden><button type="button" data-open-studio-panel="overview">‹ Back to your card</button><span id="studio-focus-position"></span></div>'+kind+count+reward+gift+colour+background+stamp+identity+
+ '<div class="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">'+deskStudio(p)+'<div class="studio-side"><form class="desk-panel studio-bento-form" id="desk-card-form" data-studio-view="overview" novalidate><h2 id="studio-bento-title" tabindex="-1">Change your card</h2><div id="studio-overview" class="studio-bento-grid" role="group" aria-label="Card settings">'+studioBentoCards(p)+'</div><div class="studio-focus-nav" hidden><button type="button" data-open-studio-panel="overview">‹ Back to your card</button><span id="studio-focus-position"></span></div>'+kind+count+reward+gift+colour+background+stamp+identity+
  '<div class="studio-focus-actions desk-actions" hidden><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="overview">Done</button><button type="button" class="desk-btn" data-studio-next></button></div><div class="desk-actions studio-save-actions"><button class="desk-btn" type="submit">Save practice card</button><button type="reset" class="desk-btn desk-btn-alt">Discard edits</button><button type="button" class="desk-btn desk-btn-alt studio-jump" data-studio-jump="preview">See preview</button></div><p id="studio-save-status" class="studio-note" role="status">Edits stay in the preview until you save them to this browser.</p></form><article class="desk-panel card-style-utility"><span>See it in use</span>'+deskLink('Counter sign','poster',true)+deskLink('Simulate a visit','counter',true)+deskLink('Rehearse a full visit','rehearsal')+'<a href="#join-preview" class="desk-btn desk-btn-alt">Join preview</a></article></div></div>';
 }
 /* The rehearsal uses the same checkout rules as the counter, but never its data. */
@@ -756,7 +854,7 @@ function drawDesk(focus=false){
  const more=deskTabs.filter(t=>['messages','numbers','shop'].includes(t[0]));
  const navTab=tab==='customer'?'customers':['poster','program'].includes(tab)?'card':['rehearsal','pilot'].includes(tab)?'counter':tab;
  const shopName=esc(p.name);
- root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'?' studio-editorial-page':tab==='shop'?' studio-editorial-page shop-reference-page':'')+'"><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></div><div class="arcade-deck-meta"><span class="dark-practice-label">Practice mode</span>'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
+ root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'||tab==='program'?' studio-editorial-page':tab==='shop'?' studio-editorial-page shop-reference-page':'')+'"><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></div><div class="arcade-deck-meta"><span class="dark-practice-label">Practice mode</span>'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
 
  if(tab==='today')runQrSpray();
  if(tab==='shop'&&location.hash==='#dashboard/shop/details/phone')requestAnimationFrame(()=>document.getElementById('phone-setup')?.scrollIntoView({block:'center',behavior:'instant'}));
@@ -767,7 +865,7 @@ function drawDesk(focus=false){
   else if(f&&cardPart==='design'&&location.hash.split('/')[3]==='reward')studioShowPanel(f,'reward',false);
  }
  if(cardPart==='full')celebrationPaint();
- if(tab==='program'){const f=root.querySelector('#programme-form');if(f)programmePaint(f);}
+ if(tab==='program'){const f=root.querySelector('#programme-form'),setup=root.querySelector('#programme-setup');if(f)programmePaint(f);else if(setup)programmeSetupPaint(setup);}
  if(focus)root.querySelector('h1')?.focus({preventScroll:true});
 }
 document.addEventListener('click',e=>{
@@ -810,7 +908,8 @@ document.addEventListener('click',e=>{
   if(['apple','android'].includes(b.dataset.celebrationWallet)){
    celebrationPlatform=b.dataset.celebrationWallet;
    const p=studioAppearance(deskProgram());
-   root.querySelector('#full-wallet-frame').innerHTML='<p>Reward ready</p>'+studioFrame(p,{platform:celebrationPlatform,balance:p.count,editor:true,interactive:false});
+   root.querySelector('#full-wallet-frame').innerHTML=fullWalletContent(p);
+   if(fullStage==='reveal'){fullStage='card';celebrationPaint();}
    for(const c of root.querySelectorAll('[data-celebration-wallet]'))c.setAttribute('aria-pressed',String(c===b));return;
   }
   if(b.dataset.celebrationChoice&&deskHas(celebrationOptions,b.dataset.celebrationChoice)){
@@ -888,7 +987,7 @@ document.addEventListener('input',e=>{const n=e.target;
  if(n.matches('#desk-message-form textarea'))root.querySelector('#desk-lock-text').textContent=n.value||'Your draft will appear here.';
 });
 document.addEventListener('change',e=>{
- if(e.target.id==='studio-photo-upload'){
+ if(e.target.id==='studio-photo-upload'&&e.target.form?.id==='desk-card-form'){
   const input=e.target,file=input.files[0], msg=root.querySelector('#studio-photo-info'), seq=++studioPhotoRead;
   if(!file)return;
   if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5242880){
@@ -908,27 +1007,9 @@ document.addEventListener('change',e=>{
   image.onerror=()=>{if(seq===studioPhotoRead&&input.isConnected)msg.textContent='This photo couldn’t be opened.';};
   reader.onload=()=>{if(seq===studioPhotoRead&&input.isConnected)image.src=String(reader.result);};reader.onerror=image.onerror;reader.readAsDataURL(file);return;
  }
- if(e.target.id==='studio-logo-upload'){
-  const input=e.target,file=input.files[0],msg=root.querySelector('#studio-logo-info'),seq=++studioLogoRead;
-  if(!file)return;
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1000000){input.value='';msg.textContent='Choose PNG, JPG or WebP under 1 MB.';return;}
-  const reader=new FileReader();reader.onload=()=>{
-   const candidate=new Image();candidate.onload=()=>{
-    if(seq!==studioLogoRead||!input.isConnected)return;
-    const canvas=document.createElement('canvas');
-    const scale=Math.min(1,384/Math.max(candidate.naturalWidth,candidate.naturalHeight));
-    canvas.width=Math.max(1,Math.round(candidate.naturalWidth*scale));
-    canvas.height=Math.max(1,Math.round(candidate.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');if(!ctx){msg.textContent='Couldn’t open this logo.';return;}
-    ctx.drawImage(candidate,0,0,canvas.width,canvas.height);
-    const small=canvas.toDataURL('image/webp',.94);
-    if(!studioLogoSafe(small)){input.value='';msg.textContent='This logo is too detailed. Try a smaller image.';return;}
-    studioLogoDraft=small;updateStudioPreview();msg.textContent='Logo ready. Save to keep it in this browser.';
-   };
-   candidate.onerror=()=>{if(seq===studioLogoRead&&input.isConnected){input.value='';msg.textContent='This file could not be opened as an image.';}};
-   candidate.src=String(reader.result);
-  };
-  reader.readAsDataURL(file);return;
+ if(e.target.id==='studio-logo-upload'&&e.target.form?.id==='desk-card-form'){
+  const input=e.target,seq=++studioLogoRead,msg=input.form.querySelector('#studio-logo-info');
+  readStudioLogo(input,()=>seq===studioLogoRead&&input.isConnected,value=>{studioLogoDraft=value;updateStudioPreview();},msg);return;
  }
  if(e.target.closest('#desk-card-form'))updateStudioPreview();if(e.target.id!=='desk-customer-sort')return;deskCustomerSort=e.target.value;deskCustomerPage=1;const list=root.querySelector('#desk-members');if(list)list.innerHTML=deskRows(getDesk(),deskProgram());});
 document.addEventListener('reset',e=>{if(e.target.id==='desk-card-form'){studioLogoDraft=null;studioLogoRead++;studioPhotoDraft=null;studioPhotoRead++;requestAnimationFrame(()=>{updateStudioPreview();const msg=root.querySelector('#studio-save-status');if(msg)msg.textContent='Unsaved edits discarded.';});}});

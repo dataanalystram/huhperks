@@ -110,6 +110,51 @@ function hpShopTileIcon(kind){
  const d=kind==='tablet'?'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm4 15h2':'M16 19a6 6 0 0 0-12 0m10-11a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm6 1v6m-3-3h6';
  return '<span class="hp-shop-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+d+'"/></svg></span>';
 }
+let hpShopLastScreen=null;
+function hpShopEntry(page){
+ const screen=page&&page!=='overview'?page:'overview';
+ if(hpShopLastScreen===screen)return '';
+ hpShopLastScreen=screen;
+ return ' data-shop-enter';
+}
+const hpShopInitials=name=>String(name||'').trim().split(/\s+/).slice(0,2).map(x=>[...x][0]||'').join('').toUpperCase();
+function hpShopFriendBody(shop,conf){
+ const enabled=shop.referralsOn??!!conf.bonus,bonus=conf.bonus||0,limit=shop.referralLimit??5;
+ const summary=typeof huhReferralStats==='function'?huhReferralStats():{accepted:0,qualified:0,code:''};
+ const tile=(title,value,note,tone)=>'<article class="hp-people-metric" data-tone="'+tone+'"><h2>'+title+'</h2><strong>'+value+'</strong><p>'+note+'</p></article>';
+ const example=summary.code&&typeof hpPracticeInviteUrl==='function'?hpPracticeInviteUrl(summary.code):'';
+ return '<div class="hp-people-metrics">'+
+ tile('Took the invite',summary.accepted,'Practice joins','paper')+
+ tile('Came in',summary.qualified,'Qualified first purchases','lime')+
+ tile('Spent with you','—','Spend isn’t recorded in this rehearsal','navy')+
+ tile('Cost per referral',enabled&&bonus===1?'2 stamps':'Off',enabled&&bonus===1?'1 bonus stamp per person':'No bonus awarded','sage')+'</div>'+
+ '<div class="hp-people-grid"><div class="hp-people-stack"><section class="hp-people-card"><h2>What they get</h2><p>The friend’s first confirmed paid visit unlocks both bonuses. Joining alone earns nothing.</p>'+
+ hpShopForm('referrals','<label class="hp-people-switch"><input type="checkbox" name="enabled" '+(enabled?'checked':'')+'><span aria-hidden="true"></span>Enable practice referrals</label>'+
+ '<div class="hp-people-form-pair">'+hpShopOption('bonus','Extra stamps each',[[0,'None'],[1,'One stamp each']],bonus)+
+ hpShopInput('limit','Most rewards per referrer',limit,'type="number" min="1" max="30" required')+'</div>'+
+ (example?'<div class="hp-people-invite"><strong>Practice invite link</strong><code>'+esc(example)+'</code></div>':'<div class="hp-people-invite"><strong>What the invite looks like</strong><p>Create a practice invite below to see the link and QR.</p></div>'),'Save referral settings')+'</section></div>'+
+ '<div class="hp-people-stack"><section class="hp-people-card"><h2>Who brings the most</h2><p>Ranked by confirmed first paid visits, not links clicked.</p>'+
+ (summary.qualified?'<ol class="hp-people-list"><li><span class="hp-people-avatar">R</span><strong>Ram <small>Practice referrer</small></strong><span class="hp-people-tag">'+summary.qualified+' qualified</span></li></ol>':'<div class="hp-people-empty"><strong>No qualified referrals yet</strong><p>A referrer appears here once a friend completes a practice purchase.</p></div>')+'</section></div></div>'+
+ (typeof huhReferralRender==='function'?huhReferralRender(enabled,bonus,limit):'');
+}
+function hpShopTeamBody(d,shop,team){
+ const owner=shop.ownerName||'Workspace owner';
+ const now=typeof deskDay==='function'?deskDay():'',count=now&&typeof hpOpsReport==='function'?hpOpsReport(d,Number(now.slice(8)),now).stamps:null;
+ const permissionRows=[
+ ['Find customers and add stamps','Included','Included','Included'],
+ ['Redeem rewards and add bonuses','Included','Included','By permission'],
+ ['Card, messages and team','Included','Included','Not included'],
+ ['Shop settings','Included','Not included','Not included']
+ ];
+ return '<div class="hp-people-grid hp-people-team"><div class="hp-people-stack"><section class="hp-people-card"><h2>Members</h2><ul class="hp-people-list" aria-label="Practice team"><li><span class="hp-people-avatar" aria-hidden="true">'+esc(hpShopInitials(owner))+'</span><strong>'+esc(owner)+' <small>You · workspace owner</small></strong><span class="hp-people-tag hp-people-owner">Owner</span></li>'+
+ team.map(x=>'<li><span class="hp-people-avatar" aria-hidden="true">'+esc(hpShopInitials(x.name))+'</span><strong>'+esc(x.name)+'<small>'+(x.role==='manager'?'Manager':'Staff')+' · Practice profile</small></strong><button type="button" class="desk-btn desk-btn-alt" data-hp-shop-remove="team" data-id="'+esc(x.id)+'" aria-label="Remove '+esc(x.name)+'">Remove</button></li>').join('')+'</ul></section>'+
+ '<section class="hp-people-card"><h2>Add a practice member</h2><p>Rehearse your team setup without creating sign-ins or sending invitations.</p>'+
+ hpShopForm('team',hpShopInput('name','Name',undefined,'required maxlength="45" placeholder="e.g. Taylor"')+
+ '<fieldset class="hp-people-roles"><legend>Role</legend><label><input type="radio" name="role" value="staff" checked><span>Staff</span></label><label><input type="radio" name="role" value="manager"><span>Manager</span></label></fieldset>','Add practice member')+'</section></div>'+
+ '<div class="hp-people-stack"><section class="hp-people-card"><h2>Who can do what</h2><p>Proposed role permissions. The practice workspace doesn’t enforce them.</p><table class="hp-people-perms"><thead><tr><th scope="col">Permission</th><th scope="col">Owner</th><th scope="col">Manager</th><th scope="col">Staff</th></tr></thead><tbody>'+
+ permissionRows.map(([name,...values])=>'<tr><th scope="row">'+name+'</th>'+values.map(value=>'<td>'+(value==='Included'?'<span aria-hidden="true">✓</span><span class="sr-only">Included</span>':value==='Not included'?'<span aria-hidden="true">–</span><span class="sr-only">Not included</span>':value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>'+
+ '<section class="hp-people-card"><h2>Stamps this month</h2><div class="hp-people-count"><strong>'+(Number.isInteger(count)?count:'—')+'</strong><span>Practice stamps across the shop</span></div><p>Voided checkouts don’t count. This ledger doesn’t yet record which staff member gave each stamp.</p></section></div></div>';
+}
 function huhShopRender(d,p,tabPart=''){
  const conf=d.config||{},shop=hpShopData(d),team=hpShopGet(d,'team'),locs=hpShopGet(d,'locations');
  if(hpShopHosted()&&!hpShopServerView&&!hpShopLoad&&!hpShopSyncError)queueMicrotask(()=>hpShopPull());
@@ -131,7 +176,7 @@ function huhShopRender(d,p,tabPart=''){
   const utility=[['account','Your account',shop.ownerName||'Workspace profile'],['billing','Plan & billing','Private practice · No charges'],['guides','How-to guides','Step-by-step walkthroughs'],['videos','How-to videos','Interactive demos']];
   const link=([key,title,tone,content])=>'<a data-shop-tile="'+key+'" data-tone="'+tone+'" href="'+hpShopPath(key)+'"><span class="hp-shop-title">'+title+'</span>'+content+'</a>';
   const installHidden=d.config?.shopInstallHidden;
-  return '<section class="hp-shop-hub hp-shop-overview"><h1 class="hp-shop-sr" tabindex="-1">Your shop</h1><nav class="hp-shop-tiles" aria-label="Shop settings">'+primary.map(link).join('')+
+  return '<section class="hp-shop-hub hp-shop-overview"'+hpShopEntry(page)+'><h1 class="hp-shop-sr" tabindex="-1">Your shop</h1><nav class="hp-shop-tiles" aria-label="Shop settings">'+primary.map(link).join('')+
    utility.map(([key,title,desc])=>'<a class="hp-shop-utility" data-shop-tile="'+key+'" data-tone="paper" href="'+hpShopPath(key)+'"><strong>'+title+'</strong><small>'+esc(desc)+'</small></a>').join('')+'</nav>'+
    (installHidden?'<button type="button" class="hp-shop-text-button" data-shop-install>Show phone setup</button>':'<div class="hp-shop-install"><span class="hp-shop-app-icon" aria-hidden="true">✦</span><div><h2>Put HuhPerks on your phone</h2><p>Open the private workspace on your phone, then add it to your home screen.</p><a href="'+hpShopPath('details/phone')+'">Show setup steps</a> <button type="button" class="hp-shop-text-button" data-shop-install>Hide this</button></div><img src="assets/shop-workspace-qr.svg" width="108" height="108" alt="QR code to open the private HuhPerks Shop"></div>')+
    '<footer class="hp-shop-footer"><span>Private workspace · No live invites, billing or messages.</span>'+hpShopLinks(hpShopPath('account'),'Your account')+'</footer>'+hpShopSyncBanner()+'</section>';
@@ -139,6 +184,7 @@ function huhShopRender(d,p,tabPart=''){
  }
  const current=hpShopNav.find(x=>x[0]===page);
  if(page!=='details'&&!current)return huhShopRender(d,p);
+ const people=page==='referrals'||page==='team';
  const data={
   details:['Shop details','Manage the details for your shop and card.',hpShopForm('details',
    '<section class="hp-shop-field-card"><h2>Your shop</h2><div class="hp-shop-form-grid">'+
@@ -169,16 +215,8 @@ function huhShopRender(d,p,tabPart=''){
    hpShopForm('tablet',hpShopInput('name','Tablet name',shop.tabletName||'Main till','required maxlength="45"')+
    hpShopToggle('rotate','Rotate practice code every 20 seconds',shop.tabletRotate!==false),'Save tablet settings')+
    '<div class="hp-shop-callout"><span class="desk-eyebrow">SIMULATION · NOT SCANNABLE</span><strong id="hp-shop-tablet-code" aria-label="Practice display code">••••••</strong><button type="button" class="desk-btn desk-btn-alt" data-hp-shop-code>Start practice display</button>'+hpShopLinks(deskHref('counter'),'Open staff counter')+'</div>'],
-  referrals:['Bring a friend','Decide whether a verified first purchase earns a referral bonus.',hpShopForm('referrals',
-   hpShopToggle('enabled','Bring a friend',shop.referralsOn??!!conf.bonus)+hpShopOption('bonus','Referral bonus',[[0,'Off'],[1,'One stamp each']],conf.bonus||0)+
-   hpShopInput('limit','Maximum referrals rewarded per member',shop.referralLimit??5,'type="number" min="1" max="30" required')+
-   '<p class="desk-quiet">Saving applies to the private workspace. No real invitations are sent or stamps awarded.</p>')+
-   (typeof huhReferralRender==='function'?huhReferralRender(shop.referralsOn??!!conf.bonus,conf.bonus||0,shop.referralLimit??5):'')],
-  team:['Team','Set up names and roles in the private workspace. No sign-in or invitation is created.',
-   '<ul class="hp-shop-list" aria-label="Practice staff">'+(team.map(x=>hpShopRow(x,'team')).join('')||'<li>No practice staff yet.</li>')+'</ul>'+
-   hpShopForm('team',hpShopInput('name','Practice team member',undefined,'required maxlength="45"')+
-   hpShopOption('role','Role',[['staff','Staff · stamps'],['manager','Manager · card and messages']],'staff')+
-   '<p class="desk-quiet">These are practice labels; they do not grant any real access.</p>','Add practice member')],
+  referrals:['Bring a friend','Customers invite friends. Both get something extra after the friend’s first paid visit.',page==='referrals'?hpShopFriendBody(shop,conf):''],
+  team:['Team','Set up your practice team and see how owner, manager and staff roles differ.',page==='team'?hpShopTeamBody(d,shop,team):''],
   locations:['Locations','Keep a practice list of shop addresses and nearby reminder wording.',
    '<ul class="hp-shop-list" aria-label="Practice locations">'+(locs.map(x=>hpShopRow(x,'locations')).join('')||'<li>No practice locations yet.</li>')+'</ul>'+
    hpShopForm('locations',hpShopInput('name','Location name',undefined,'required maxlength="45"')+
@@ -200,7 +238,7 @@ function huhShopRender(d,p,tabPart=''){
    '<div class="hp-shop-callout"><strong>Play the reward moment</strong><p>Watch the final stamp land, then swipe and see the receipt.</p>'+hpShopLinks(deskHref('card/full'),'Play celebration')+'</div><div class="hp-shop-callout"><strong>Walk through checkout</strong><p>Run a timed-by-you practice visit from join to reward.</p>'+hpShopLinks(deskHref('rehearsal'),'Open interactive walkthrough')+'</div><p class="desk-quiet">Recorded HuhPerks videos are not available in this preview.</p>']
  }[page];
  if(!data)return huhShopRender(d,p);
- return '<section class="hp-shop-hub hp-shop-detail" data-shop-page="'+page+'"><header class="hp-shop-hero"><a href="'+hpShopPath()+'" aria-label="Back to Your shop">‹ Shop</a><h1 tabindex="-1">'+data[0]+'</h1><p>'+data[1]+'</p>'+hpShopMark(p)+'</header><article class="hp-shop-panel">'+data[2]+'</article>'+hpShopSyncBanner()+'</section>';
+ return '<section class="hp-shop-hub hp-shop-detail" data-shop-page="'+page+'"'+hpShopEntry(page)+'><header class="hp-shop-hero"><a href="'+hpShopPath()+'" aria-label="Back to Your shop">‹ Shop</a><h1 tabindex="-1">'+data[0]+'</h1><p>'+data[1]+'</p>'+hpShopMark(p)+'</header><article class="hp-shop-panel'+(people?' hp-people-panel':'')+'">'+data[2]+'</article>'+hpShopSyncBanner()+'</section>';
 }
 let hpShopTimer=0;
 function hpShopPersist(d,shop){d.config??={};d.config.shopSettings=shop;putDesk();}
@@ -302,7 +340,7 @@ document.addEventListener('click',e=>{
   start.setAttribute('aria-pressed','true');start.textContent='Stop practice display';
  }
 });
-window.addEventListener('hashchange',()=>{clearInterval(hpShopTimer);hpShopTimer=0;});
+window.addEventListener('hashchange',()=>{clearInterval(hpShopTimer);hpShopTimer=0;if(!/^#dashboard\/shop(?:\/|$)/.test(window.location?.hash||''))hpShopLastScreen=null;});
 
 function hpShopCsvValue(value){
  const str=String(value??''),guard=/^\s*[=+@-]|^[\t\r\n]/.test(str)?"'"+str:str;

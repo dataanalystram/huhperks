@@ -1,0 +1,1 @@
+HuhPerks vendors the unchanged jsQR 1.4.0 distribution (Apache-2.0) from https://github.com/cozmo/jsQR, as verified against the npm tarball integrity. QR frames are decoded on device. See JSQR-LICENSE.txt.
