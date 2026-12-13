@@ -15,40 +15,48 @@ with ns["sync_playwright"]() as pw:
         p.on("pageerror",lambda exc:errors.append(str(exc)))
         p.on("request",lambda req:requests.append(req.url) if req.method!="GET" or "/api/" in req.url else None)
         p.route(ns["ORIGIN"]+"**",ns["serve"])
-        ref=None
-        if width>=851:
-            p.goto(ns["ORIGIN"]+"#dashboard/card/design")
-            card_layout=p.locator(".studio-shared-layout")
-            card_rail=card_layout.locator(".studio-shared-preview")
-            e(card_rail).to_be_visible()
-            ref={
-                "width":card_rail.bounding_box()["width"],
-                "gap":card_layout.evaluate("el=>getComputedStyle(el).columnGap"),
-                "radius":card_rail.evaluate("el=>getComputedStyle(el).borderTopLeftRadius"),
-            }
-        if ref:
-            p.get_by_role("link",name="Rehearse a full visit").click()
-        else:
-            p.goto(ns["ORIGIN"]+"#dashboard/rehearsal")
+        # Load the actual Shared checkout route with a synthetic read-only ledger.
+        api=ns["ORIGIN"]+"api/pilot-checkout"
+        p.route(api,lambda r:r.fulfill(json={"view":{"phase":"active","balance":2,"goal":6,"revision":1,"checkoutId":None,"events":[]}}))
+        p.goto(ns["ORIGIN"]+"#dashboard/pilot")
+        e(p.locator("#pilot-status")).to_have_text("Shared balance is up to date.")
+        pilot=p.locator("[data-desk-page=pilot]")
+        def computed(el,prop):
+            return el.evaluate("(el,prop)=>getComputedStyle(el).getPropertyValue(prop)",prop)
+        pilot_panel=pilot.locator(".pilot-main")
+        pilot_rail=pilot.locator(".pilot-card")
+        ref={
+            "action_width":pilot_panel.bounding_box()["width"],
+            "rail_width":pilot_rail.bounding_box()["width"],
+            "gap":computed(pilot.locator(".pilot-grid"),"column-gap"),
+            "floor":computed(pilot,"background-color"),
+            "panel":computed(pilot_panel,"background-color"),
+            "radius":computed(pilot_panel,"border-top-left-radius"),
+            "title":computed(pilot.locator(".desk-heading h1"),"font-size"),
+        }
+        requests.clear()
+        pilot.get_by_role("link",name="Back to rehearsal").click()
         stage=p.locator(".hp-visit-rehearsal")
         e(stage.get_by_role("heading",name="Rehearse a visit")).to_be_visible()
         action=lambda k:stage.locator(f'[data-rehearse="{k}"]')
         receipt=stage.locator(".rehearsal-receipt")
         bar=stage.get_by_role("progressbar")
-        hero=stage.locator(".rehearsal-hero")
+        hero=stage.locator(".desk-heading")
         work=stage.locator(".rehearsal-main")
         rail=stage.locator(".rehearsal-view")
-        if ref:
-            a,b,c=hero.bounding_box(),work.bounding_box(),rail.bounding_box()
-            assert c["x"]+c["width"] < b["x"] and abs(a["y"]-c["y"]) <= 2
-            assert abs(a["x"]-b["x"]) <= 2 and abs(a["width"]-b["width"]) <= 2
-            assert abs(c["width"]-ref["width"])<12,(width,c["width"],ref)
-            e(stage).to_have_css("column-gap",ref["gap"])
-            e(rail).to_have_css("border-top-left-radius",ref["radius"])
+        if width>=721:
+            a,b,c,d=hero.bounding_box(),work.bounding_box(),rail.bounding_box(),stage.locator(".rehearsal-results").bounding_box()
+            assert b["x"]+b["width"] < c["x"] and abs(b["y"]-c["y"]) <= 2
+            assert abs(a["x"]-b["x"]) <= 2 and abs(b["x"]-d["x"]) <= 2
+            assert abs(c["width"]-ref["rail_width"])<2,(width,c["width"],ref)
+            assert abs(b["width"]-ref["action_width"])<2,(width,b["width"],ref)
+            e(stage.locator(".rehearsal-grid")).to_have_css("column-gap",ref["gap"])
         else:
             assert work.bounding_box()["y"] < rail.bounding_box()["y"] < receipt.bounding_box()["y"]
-        e(hero).to_have_css("background-color","rgb(23, 38, 61)")
-        e(work).to_have_css("background-color","rgb(251, 253, 249)")
+        e(p.locator("[data-desk-page=rehearsal]")).to_have_css("background-color",ref["floor"])
+        e(work).to_have_css("background-color",ref["panel"])
+        e(rail).to_have_css("border-top-left-radius",ref["radius"])
+        e(hero.locator("h1")).to_have_css("font-size",ref["title"])
         e(hero).to_contain_text("Learn the checkout on Ram’s sample card, from the first stamp to handing over a reward.")
 
         e(bar).to_have_attribute("value","0")
@@ -75,6 +83,7 @@ with ns["sync_playwright"]() as pw:
         e(receipt).to_contain_text("Redeemed once")
         e(action("redeem")).to_have_count(0)
         if width==1191:
+            p.evaluate("window.scrollTo({top:0,behavior:'instant'})")
             for loc in (rail,receipt):
                 box=loc.bounding_box()
                 assert box["y"]+box["height"]<=height,(box,height)

@@ -23,7 +23,7 @@ CHROMIUM_PATH=/path/to/chromium python tests/check_settings_ranges.py
 
 ## Card-type checkout
 
-Open **Your card → Sample checkout** after choosing a non-Stamp card type. Each simulator shows its own balance or progress, the next action, and a single latest result. Expand **Sample activity** to see grouped repeats and page through up to 20 successful browser-local actions. A blocked action does not change the balance or add a history item. Stamps continue to use **Rehearse a visit** for the full guided workflow. The rehearsal uses the same desktop preview column, gutters and corner radius as **Your card**, while keeping its own copy and palette. On narrow screens the next action stays ahead of the preview and receipt.
+Open **Your card → Sample checkout** after choosing a non-Stamp card type. Each simulator shows its own balance or progress, the next action, and a single latest result. Expand **Sample activity** to see grouped repeats and page through up to 20 successful browser-local actions. A blocked action does not change the balance or add a history item. Stamps continue to use **Rehearse a visit** for the full guided workflow. The rehearsal uses the same dark heading, panels, and desktop split as **Shared checkout**: actions and receipt on the left, live practice preview on the right. On mobile the action appears before the preview.
 
 ```sh
 CHROMIUM_PATH=/path/to/chromium python tests/check_programme_checkout.py
