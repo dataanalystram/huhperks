@@ -18,6 +18,18 @@ with ns["sync_playwright"]() as pw:
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(ns["ORIGIN"] + "#dashboard/card")
         page.locator('[data-hub-tile="join"]').click()
+        expect(page.get_by_role("heading", name="The page they join on")).to_be_visible()
+        expect(page.locator("iframe[title='Customer join page preview']")).to_be_visible()
+        default_html = page.locator("[data-join-snippet]").input_value()
+        assert "●●○○○✦" in default_html
+        for key in ("button", "outline", "banner", "corner"):
+            page.locator(f"[data-join-widget={key}]").click()
+            expect(page.locator(f"[data-join-widget={key}]")).to_have_attribute("aria-pressed", "true")
+            expect(page.locator(f"[data-join-widget-view={key}]")).to_be_visible()
+            assert page.locator("[data-join-snippet]").input_value() != default_html
+        with page.expect_popup() as opened:
+            page.get_by_role("link", name="Open", exact=True).click()
+        page = opened.value
         expect(page.get_by_role("heading", name="Get your stamp card")).to_be_visible()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         shell = page.locator(".join-preview-shell").bounding_box()

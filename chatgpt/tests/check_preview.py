@@ -309,6 +309,8 @@ with sync_playwright() as pw:
         expect(page.locator(".desk-metric").filter(has=page.get_by_text("Paid visits", exact=True)).locator("strong")).to_have_text("0")
         go(page, "card")
         page.get_by_role("link", name="The page they join on").click()
+        expect(page.get_by_role("heading", name="The page they join on")).to_be_visible()
+        page.goto(ORIGIN + "#join-preview")
         expect(page.locator("#join-heading")).to_have_text("Get your stamp card")
         expect(page.locator(".join-merchant")).to_have_text("Corner Cup")
         expect(page.locator(".join-hero")).to_contain_text("Coffee on us after 2 paid visits.")

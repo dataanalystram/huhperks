@@ -1,6 +1,6 @@
 # HuhPerks ChatGPT prototype
 
-This is the exported source of the private HuhPerks practice site, source revision `1eedaf3`, including Customer Join Preview. It is not a production loyalty service.
+This is the exported source of the private HuhPerks practice site, source revision `c3d5310`, including the merchant join page and customer preview. It is not a production loyalty service.
 
 ## Run locally
 

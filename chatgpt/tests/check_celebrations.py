@@ -17,7 +17,7 @@ with ns["sync_playwright"]() as pw:
         page.locator('a[href="#dashboard/card"]:visible').first.click()
         expect(page.locator(".card-hub h1")).to_have_text("Your card")
         expect(page.locator(".card-hub-actions a")).to_have_count(5)
-        for k,expected in [("design","#desk-card-form"),("earn",'fieldset[data-studio-panel=reward]'),("join",".join-preview-shell"),("print",".desk-qr-real")]:
+        for k,expected in [("design","#desk-card-form"),("earn",'fieldset[data-studio-panel=reward]'),("join",".join-manager"),("print",".desk-qr-real")]:
             page.locator(f'[data-hub-tile={k}]').click()
             expect(page.locator(expected).first).to_be_visible()
             ns["go"](page,"card")

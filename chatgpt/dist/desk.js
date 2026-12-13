@@ -101,13 +101,80 @@ function deskToday(d,p){
  '<div class="arcade-workbench-side"><a class="arcade-sales-note" href="#dashboard/numbers"><span>Paid visits today</span><strong>'+deskNum(countToday)+'</strong><span>See the numbers</span></a><article class="desk-panel arcade-card-shelf"><div><h2>Your card</h2>'+deskLink('Preview','card',true)+'</div>'+deskArt(p,chosen?.balance||0)+'</article></div></div>'+
  '<div class="desk-below-today"><article class="desk-panel desk-next"><h2>'+esc(next[0])+'</h2><p>'+esc(next[1])+'</p><p class="desk-record-note">'+m.members+' saved / '+m.repeats+' returned / '+m.rewards+' redeemed</p>'+deskLink(next[2],next[3],true)+'</article><article class="desk-panel desk-board-log"><h2>Recent activity</h2>'+deskActivity(d,4)+'</article></div>';
 }
+const hpJoinWidgetOptions=[
+ ['card','Your card','Get your stamp card'],
+ ['button','Button','Get my stamp card'],
+ ['outline','Outline','Get my stamp card'],
+ ['banner','Banner','Join the stamp card'],
+ ['corner','Corner','Get my stamp card']
+];
+const hpJoinWidgetStyles={
+ card:'display:block;max-width:320px;padding:1.2rem 1.4rem;background:#1a293f;color:#fff;border-radius:20px;text-decoration:none;font:700 1rem/1.35 system-ui;',
+ button:'display:inline-block;padding:.8rem 1.2rem;background:#b7ef20;color:#192840;border-radius:999px;text-decoration:none;font:700 1rem/1.35 system-ui;',
+ outline:'display:inline-block;padding:.75rem 1.15rem;border:2px solid #192840;color:#192840;background:#fff;border-radius:999px;text-decoration:none;font:700 1rem/1.35 system-ui;',
+ banner:'display:block;text-align:center;padding:1rem;background:#b7ef20;color:#192840;text-decoration:none;font:700 1rem/1.35 system-ui;',
+ corner:'position:fixed;right:1rem;bottom:1rem;z-index:10;display:inline-block;padding:.85rem 1.2rem;background:#1a293f;color:#fff;border:2px solid #b7ef20;border-radius:999px;text-decoration:none;font:700 1rem/1.35 system-ui;'
+};
+function hpJoinWidgetSlots(p){
+ return Array.from({length:6},(_,i)=>'<span class="join-widget-slot'+(i<2?' is-earned':'')+'">'+(i<2?hpMerchantBranding(p,'stamp'):i===5?'✦':i+1)+'</span>').join('');
+}
+function hpJoinWidgetCode(key,url,p){
+ const opt=hpJoinWidgetOptions.find(row=>row[0]===key)||hpJoinWidgetOptions[0];
+ const content=opt[0]==='card'?'<strong>'+esc(p.name)+'</strong><span aria-hidden="true" style="display:block;margin:.35rem 0;color:#b7ef20;letter-spacing:.3em">●●○○○✦</span>'+opt[2]:opt[2];
+ return '<a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" style="'+hpJoinWidgetStyles[opt[0]]+'">'+content+'</a>';
+}
+function hpJoinWidgetPreview(key,p){
+ const opt=hpJoinWidgetOptions.find(row=>row[0]===key)||hpJoinWidgetOptions[0];
+ return '<div class="join-widget-demo" data-join-widget-view="'+opt[0]+'"><div class="join-widget-website" aria-hidden="true"><i></i><i></i><i></i></div>'+
+ '<a class="join-widget-link" href="#join-preview" target="_blank" rel="noopener">'+(opt[0]==='card'?'<span class="join-widget-stamp">'+hpMerchantBranding(p)+'</span><span class="join-widget-name">'+esc(p.name)+'</span><span class="join-widget-slots" aria-hidden="true">'+hpJoinWidgetSlots(p)+'</span>':'')+'<strong>'+opt[2]+'</strong></a></div>';
+}
+function deskJoinPage(_d,p){
+ const url=hpPracticeUrl('join');
+ return '<section class="join-manager" aria-labelledby="join-manager-title"><header class="join-manager-hero"><div>'+
+ '<a href="#dashboard/card" class="join-manager-back">‹ Your card</a><h1 id="join-manager-title" tabindex="-1">The page they join on</h1>'+
+ '<p>See what customers see when they scan your code or open your link. Try the preview and pick a button for your website.</p></div>'+
+ '<div class="join-manager-seal" aria-hidden="true">'+hpMerchantBranding(p,'stamp')+'</div></header>'+
+ '<div class="join-manager-grid"><div class="join-manager-tools">'+
+ '<section class="join-manager-panel" aria-labelledby="join-link-title"><h2 id="join-link-title">Your join link</h2><p>Copy this link to review the private practice page.</p>'+
+ '<input class="join-manager-url" aria-label="Private join preview URL" value="'+esc(url)+'" readonly spellcheck="false">'+
+ '<div class="join-manager-actions"><button type="button" class="join-manager-primary" data-join-copy="link">Copy link</button><a class="join-manager-secondary" href="#join-preview" target="_blank" rel="noopener">Open</a></div>'+
+ '<small>This link requires access to your private Site. It is not a public customer sign-up link.</small><p class="join-manager-feedback" role="status" data-join-feedback="link"></p></section>'+
+ '<section class="join-manager-panel" aria-labelledby="join-widgets-title"><h2 id="join-widgets-title">Buttons for your website</h2><p>Choose how your link could look on a website.</p>'+
+ '<div class="join-widget-options" aria-label="Website button style">'+hpJoinWidgetOptions.map(([key,label],i)=>'<button type="button" data-join-widget="'+key+'" aria-pressed="'+(i===0)+'">'+label+'</button>').join('')+'</div>'+
+ '<div data-join-widget-preview>'+hpJoinWidgetPreview('card',p)+'</div>'+
+ '<label class="join-widget-code">Practice HTML<textarea data-join-snippet readonly rows="3" spellcheck="false">'+esc(hpJoinWidgetCode('card',url,p))+'</textarea></label>'+
+ '<div class="join-manager-actions"><button type="button" class="join-manager-secondary" data-join-copy="snippet">Copy HTML</button></div>'+
+ '<small>For rehearsal only. This HTML points to the same private page and will not enrol customers.</small><p class="join-manager-feedback" role="status" data-join-feedback="snippet"></p></section></div>'+
+ '<section class="join-manager-phone-column" aria-labelledby="join-phone-title"><h2 id="join-phone-title">Customer preview</h2>'+
+ '<div class="join-manager-phone"><div class="join-manager-notch" aria-hidden="true"></div>'+
+ '<iframe title="Customer join page preview" src="./?join-frame=1#join-preview" tabindex="-1"></iframe></div>'+
+ '<a class="join-phone-open" href="#join-preview" target="_blank" rel="noopener">Try the full join preview</a></section></div></section>';
+}
+document.addEventListener('click',async e=>{
+ const widget=e.target.closest('[data-join-widget]');
+ if(widget){
+  const area=widget.closest('.join-manager'),key=widget.dataset.joinWidget;
+  area.querySelectorAll('[data-join-widget]').forEach(b=>b.setAttribute('aria-pressed',String(b===widget)));
+  area.querySelector('[data-join-widget-preview]').innerHTML=hpJoinWidgetPreview(key,deskProgram());
+  area.querySelector('[data-join-snippet]').value=hpJoinWidgetCode(key,hpPracticeUrl('join'),deskProgram());
+  area.querySelector('[data-join-feedback="snippet"]').textContent='';
+ }
+ const copy=e.target.closest('[data-join-copy]');if(!copy)return;
+ const kind=copy.dataset.joinCopy,area=copy.closest('.join-manager'),field=area.querySelector(kind==='link'?'.join-manager-url':'[data-join-snippet]');
+ const status=area.querySelector('[data-join-feedback="'+kind+'"]');
+ try{
+  await navigator.clipboard.writeText(field.value);status.textContent=kind==='link'?'Private join link copied.':'Practice HTML copied.';
+ }catch{
+  field.focus();field.select();status.textContent='Selected for copying. Use your device’s Copy command.';
+ }
+});
 let joinPreviewSaved=false,joinPreviewFirstName='';
 const hpJoinMonths=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1))));
 function hpJoinOptions(count,labels){
  return Array.from({length:count},(_,i)=>'<option value="'+(i+1)+'">'+(labels?.[i]||i+1)+'</option>').join('');
 }
 function renderJoinPreview(){
- const p=deskProgram(),shop=getDesk().config?.shopSettings||{},address=shop.address||p.location,hours=shop.hours;
+ const p=deskProgram(),shop=getDesk().config?.shopSettings||{},address=shop.address||p.location,hours=shop.hours,embedded=new URLSearchParams(location.search).get('join-frame')==='1';
  const visit=hours||address?'<aside class="join-visit" aria-labelledby="join-visit-title"><h2 id="join-visit-title">Visit us</h2><dl>'+
   (hours?'<div><dt>Opening hours</dt><dd>'+esc(hours)+'</dd></div>':'')+
   (address?'<div><dt>Address</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(address)+'" target="_blank" rel="noopener noreferrer">'+esc(address)+'</a></dd></div>':'')+
@@ -121,7 +188,7 @@ function renderJoinPreview(){
   '<details class="join-privacy"><summary>Preview privacy</summary><p>Use a sample name. The details entered here are not sent or saved. The merchant demo records only the fixed sample card, with no stamp.</p></details>'+
   '<button class="join-primary" type="submit" id="join-preview-save">Get my card</button>'+
   '<p class="join-wallet-note">No extra app needed. Wallet saving is simulated in this preview.</p></form>';
- root.innerHTML='<section class="join-preview-page hp-customer-join" aria-labelledby="join-heading"><div class="join-preview-stack">'+
+ root.innerHTML='<section class="join-preview-page hp-customer-join'+(embedded?' hp-join-embedded':'')+'" aria-labelledby="join-heading"><div class="join-preview-stack">'+
  '<header class="join-hero"><div class="join-merchant-mark">'+hpMerchantBranding(p)+'</div><p class="join-merchant">'+esc(p.name)+'</p>'+
  '<h1 id="join-heading">'+(joinPreviewSaved?'Your sample card is ready':'Get your stamp card')+'</h1>'+
  '<p>'+esc(p.reward)+' after '+p.count+' paid visits.</p></header>'+
@@ -144,6 +211,7 @@ document.addEventListener('submit',e=>{
  if(Boolean(month.value)!==Boolean(day.value)){
   const field=month.value?day:month;field.setCustomValidity('Choose both a month and a day, or leave both blank.');field.reportValidity();return;
  }
+ if(new URLSearchParams(location.search).get('join-frame')==='1')return;
  joinPreviewFirstName=name.value.trim();hpEnsureRam(getDesk(),true);joinPreviewSaved=true;renderJoinPreview();
  root.querySelector('.join-saved [role=status]')?.focus();window.scrollTo(0,0);
 });
@@ -559,7 +627,7 @@ function deskCardHome(d,p){
  tile('Change your card',p.name,deskHref('card/design'),'design','<span class="hub-seal" aria-hidden="true">'+hpMerchantBranding(p)+'</span>')+
  tile('What they earn',p.count+' stamps · '+p.reward,deskHref('card/design/reward'),'earn')+
  tile('When it’s full',bonus.name,deskHref('card/full'),'full','<span class="hub-art" aria-hidden="true">'+bonus.mark+'</span>')+
- tile('The page they join on','Customer join preview','#join-preview','join','<span class="hub-art" aria-hidden="true">✷</span>')+
+ tile('The page they join on','Join link, website buttons and customer preview',deskHref('card/join'),'join','<span class="hub-art" aria-hidden="true">✷</span>')+
  tile('Print the code','Counter sign and poster',deskHref('poster'),'print','<span class="hub-qr" aria-hidden="true">'+hpPracticeQrImage('join','Private practice join code','class="hp-practice-qr"')+'</span>')+
  '</div></section>';
 }
@@ -582,7 +650,7 @@ function deskFullCard(p){
  '<div class="desk-actions"><button type="submit" class="desk-btn">Save reward moment</button><button type="button" class="desk-btn desk-btn-alt" data-celebration-replay>▷ Play the moment</button></div><p id="celebration-feedback" role="status">Swipe to try sample redemption. No real rewards are issued.</p></form>'+
  '<aside class="full-reference-device"><div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="'+(celebrationPlatform===id)+'">'+title+'</button>').join('')+'</div>'+
  '<figure aria-label="Preview on a customer’s phone"><div class="reward-phone" style="--reward-ink:'+p.color+'"><div class="reward-phone-notch" aria-hidden="true"></div><div class="reward-phone-card studio-workspace" id="full-wallet-frame">'+fullWalletContent(p)+'</div><div id="full-effect"></div></div><figcaption>Ram is a sample customer. The reveal plays in HuhPerks, not inside Wallet.</figcaption></figure></aside></div>'+
- '<footer class="full-studio-next">'+deskLink('Try in rehearsal','rehearsal',true)+'<a href="/reward" target="_blank" rel="noopener"><small>Wallet handoff</small>Open the browser reward page ↗</a><a href="#join-preview"><small>Next</small>The page they join on →</a></footer></div>';
+ '<footer class="full-studio-next">'+deskLink('Try in rehearsal','rehearsal',true)+'<a href="/reward" target="_blank" rel="noopener"><small>Wallet handoff</small>Open the browser reward page ↗</a><a href="#dashboard/card/join"><small>Next</small>The page they join on →</a></footer></div>';
 }
 let fullSwipe=null,fullReceiptAt=null,fullReceiptDetails=null;
 function arcadeFinale(p,motion){
@@ -703,7 +771,7 @@ function deskCard(d,p){
  const identity=panel('identity','Your name and logo',studioIdentityFields(p));
  return deskHeading('Card studio','Your card','Choose a tile to change one thing at a time.','<div class="desk-actions">'+deskLink('Back to Your card','card',true)+'<button class="desk-btn desk-btn-alt studio-jump" type="button" data-studio-jump="editor">Edit design</button></div>')+
  '<div class="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">'+deskStudio(p)+'<div class="studio-side"><form class="desk-panel studio-bento-form" id="desk-card-form" data-studio-view="overview" novalidate><h2 id="studio-bento-title" tabindex="-1">Change your card</h2><div id="studio-overview" class="studio-bento-grid" role="group" aria-label="Card settings">'+studioBentoCards(p)+'</div><div class="studio-focus-nav" hidden><button type="button" data-open-studio-panel="overview">‹ Back to your card</button><span id="studio-focus-position"></span></div>'+kind+count+reward+gift+colour+background+stamp+identity+
- '<div class="studio-focus-actions desk-actions" hidden><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="overview">Done</button><button type="button" class="desk-btn" data-studio-next></button></div><div class="desk-actions studio-save-actions"><button class="desk-btn" type="submit">Save practice card</button><button type="reset" class="desk-btn desk-btn-alt">Discard edits</button><button type="button" class="desk-btn desk-btn-alt studio-jump" data-studio-jump="preview">See preview</button></div><p id="studio-save-status" class="studio-note" role="status">Edits stay in the preview until you save them to this browser.</p></form><article class="desk-panel card-style-utility"><span>See it in use</span>'+deskLink('Counter sign','poster',true)+deskLink('Simulate a visit','counter',true)+deskLink('Rehearse a full visit','rehearsal')+'<a href="#join-preview" class="desk-btn desk-btn-alt">Join preview</a></article></div></div>';
+ '<div class="studio-focus-actions desk-actions" hidden><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="overview">Done</button><button type="button" class="desk-btn" data-studio-next></button></div><div class="desk-actions studio-save-actions"><button class="desk-btn" type="submit">Save practice card</button><button type="reset" class="desk-btn desk-btn-alt">Discard edits</button><button type="button" class="desk-btn desk-btn-alt studio-jump" data-studio-jump="preview">See preview</button></div><p id="studio-save-status" class="studio-note" role="status">Edits stay in the preview until you save them to this browser.</p></form><article class="desk-panel card-style-utility"><span>See it in use</span>'+deskLink('Counter sign','poster',true)+deskLink('Simulate a visit','counter',true)+deskLink('Rehearse a full visit','rehearsal')+'<a href="#dashboard/card/join" class="desk-btn desk-btn-alt">Join preview</a></article></div></div>';
 }
 /* The rehearsal uses the same checkout rules as the counter, but never its data. */
 let rehearsalRun=null;
@@ -849,6 +917,7 @@ function drawDesk(focus=false){
 
  const cardPart=tab==='card'?location.hash.split('/')[2]||'home':'';
  if(cardPart==='home')pages.card=deskCardHome;
+ if(cardPart==='join')pages.card=deskJoinPage;
  if(cardPart==='full'){celebrationDraft=fullStored(p);fullStage='card';pages.card=(_d,p)=>deskFullCard(p);}
  const quick=deskTabs.filter(t=>['today','counter','customers','card'].includes(t[0]));
  const more=deskTabs.filter(t=>['messages','numbers','shop'].includes(t[0]));
