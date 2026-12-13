@@ -6,7 +6,7 @@ const deskTabs=[['today','Today','◈'],['counter','Counter','▦'],['customers'
 let deskFilter='all',deskSearch='',deskNotice='',deskMemory;
 let deskCustomerPage=1,deskCustomerSort='recent',deskCustomerSamples=false;
 const deskPageSize=25;
-let deskCardView='android',deskPosterFormat='a4',deskPosterStyle='brand';
+let deskCardView='android';
 const deskReset=()=>({id:'maya',sequence:1,open:null,members:{},events:[],drafts:[],config:{},poster:false});
 function getDesk(){
  if(deskMemory)return deskMemory;
@@ -146,7 +146,7 @@ function hpJoinWidgetPreview(key,p){
  return '<div class="join-widget-demo" data-join-widget-view="'+key+'">'+
  '<div class="join-widget-toolbar" aria-hidden="true"><b>'+esc(p.name)+'</b><span><i></i><i></i><i></i></span></div>'+
  '<div class="join-widget-canvas">'+(key==='card'?'':'<div class="join-widget-placeholder" aria-hidden="true"><b>Good to see you.</b><i></i><i></i><i></i></div>')+
- '<div class="join-widget-insert">'+hpJoinWidgetCode(key,hpPracticeUrl('join'),p)+'</div></div></div>';
+ '<div class="join-widget-insert">'+hpJoinWidgetCode(key,hpPosterUrl('website'),p)+'</div></div></div>';
 }
 const hpJoinText=(value,limit)=>typeof value==='string'?value.trim().slice(0,limit):'';
 function hpJoinInstagram(value){
@@ -184,7 +184,7 @@ function deskJoinPage(d,p){
  '<div class="join-widget-options" role="group" aria-label="Website button style">'+hpJoinWidgetOptions.map(([key,label],i)=>'<button type="button" data-join-widget="'+key+'" aria-pressed="'+(i===0)+'">'+label+'</button>').join('')+'</div>'+
  '<div data-join-widget-preview>'+hpJoinWidgetPreview('card',p)+'</div><p class="join-widget-hint" data-join-variant-hint>'+hpJoinWidgetHints.card+'</p>'+
  '<div class="join-widget-export"><div><strong>Use this design</strong><small>The HTML opens your private preview. It won’t enrol customers.</small></div><button type="button" class="join-manager-primary" data-join-copy="snippet">Copy HTML</button></div>'+
- '<details class="join-widget-source"><summary>View HTML</summary><label class="join-widget-code"><span class="join-sr-only">Website button HTML</span><textarea data-join-snippet readonly rows="4" spellcheck="false">'+esc(hpJoinWidgetCode('card',url,p))+'</textarea></label></details>'+
+ '<details class="join-widget-source"><summary>View HTML</summary><label class="join-widget-code"><span class="join-sr-only">Website button HTML</span><textarea data-join-snippet readonly rows="4" spellcheck="false">'+esc(hpJoinWidgetCode('card',hpPosterUrl('website'),p))+'</textarea></label></details>'+
  '<p class="join-manager-feedback" role="status" data-join-feedback="snippet"></p></section>'+
  '<form class="join-manager-panel join-manager-settings" id="join-manager-settings" aria-labelledby="join-settings-title"><h2 id="join-settings-title">Join page settings</h2><p>Try changes on the phone first. The standalone practice page uses the last saved settings in this browser.</p>'+
  '<fieldset class="join-settings-group"><legend>Welcome</legend><label for="join-settings-headline">Headline</label><input id="join-settings-headline" name="headline" value="'+esc(settings.headline)+'" placeholder="Get your stamp card" maxlength="60">'+
@@ -209,7 +209,7 @@ document.addEventListener('click',async e=>{
   const area=widget.closest('.join-manager'),key=widget.dataset.joinWidget;
   area.querySelectorAll('[data-join-widget]').forEach(b=>b.setAttribute('aria-pressed',String(b===widget)));
   area.querySelector('[data-join-widget-preview]').innerHTML=hpJoinWidgetPreview(key,deskProgram());
-  area.querySelector('[data-join-snippet]').value=hpJoinWidgetCode(key,hpPracticeUrl('join'),deskProgram());
+  area.querySelector('[data-join-snippet]').value=hpJoinWidgetCode(key,hpPosterUrl('website'),deskProgram());
   area.querySelector('[data-join-variant-hint]').textContent=hpJoinWidgetHints[key];
   area.querySelector('[data-join-feedback="snippet"]').textContent='';
  }
@@ -274,6 +274,7 @@ function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',setting
  (phone?'':'<a class="join-back" href="#dashboard/card">Back to Your card</a>')+'</div></section>';
 }
 function renderJoinPreview(){
+ hpPosterRecordJoin(false);
  root.innerHTML=hpCustomerJoinMarkup(deskProgram(),{saved:joinPreviewSaved,firstName:joinPreviewFirstName,balance:joinPreviewBalance,bonus:joinPreviewBonus});
 }
 function hpRenderPhoneJoin(screen,firstName=''){
@@ -325,6 +326,7 @@ document.addEventListener('submit',e=>{
  }
  if(form.dataset.joinForm==='phone'){hpRenderPhoneJoin(form.closest('[data-join-phone]'),name.value.trim());return;}
  const d=getDesk(),settings=hpJoinPageSettings(d);
+ hpPosterRecordJoin(true);
  // A welcome bonus belongs to the new-card event, never to the paid-visit ledger.
  joinPreviewBonus=!deskMember(d,hpPracticeMember.id)&&settings.welcomeStamp;
  joinPreviewBalance=hpEnsureRam(d,true,{welcomeStamp:settings.welcomeStamp}).balance;
@@ -521,7 +523,7 @@ function studioStampFields(p,{linkBrand=false}={}){
  const showcase='<div id="studio-stamp-stage" class="studio-stamp-stage"><span class="studio-press-kicker">STAMP PREVIEW</span><div class="studio-press-light" aria-hidden="true"></div><div class="studio-press-angle" aria-hidden="true"><div class="studio-press-seal"><div class="studio-press-relief"></div></div></div><div class="studio-press-caption"><div><strong id="studio-press-label" aria-live="polite"></strong><small id="studio-press-mode"></small></div><span id="studio-press-index"></span></div></div>';
  const thumbnails=studioMarks.map(([k,t])=>'<button type="button" data-studio-symbol="'+k+'"><i aria-hidden="true">'+studioGlyph(stampSymbols[k==='custom'?p.t.id:k]||stampSymbols.custom)+'</i><span>'+t+'</span></button>').join('');
  const selectors='<div class="studio-symbol-controls"><div class="studio-template-heading"><span>Stamp templates</span><div><button type="button" data-studio-stamp-step="-1" aria-label="Previous stamp template">‹</button><button type="button" data-studio-stamp-step="1" aria-label="Next stamp template">›</button></div></div><div id="studio-symbol-grid" class="studio-symbol-grid studio-symbol-rail" role="group" aria-label="Stamp symbols">'+thumbnails+'</div><small>Swipe the templates or use the arrow keys to browse.</small></div>';
- return '<p>Try a design and see it on the Wallet preview.</p>'+(linkBrand?'<div class="studio-option-info"><span id="studio-art-link-status">Shop artwork can follow this stamp or use its own design.</span><button type="button" class="desk-btn desk-btn-alt" data-studio-art-follow hidden>Use this stamp as shop artwork</button></div>':'')+'<div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>';
+ return '<p>Try a design and see it on the Wallet preview.</p>'+(linkBrand?'<div class="studio-option-info"><span id="studio-art-link-status">Shop artwork can follow this stamp or use its own design.</span><button type="button" class="desk-btn desk-btn-alt" data-studio-art-follow hidden>Use this stamp as shop artwork</button></div>':'')+'<div class="studio-mode-switch" role="group" aria-label="Stamp style">'+badgeOptions.map(([k,t])=>'<button type="button" data-studio-badge="'+k+'">'+t+'</button>').join('')+'</div><select hidden data-native-select aria-label="Selected stamp style" name="designBadge">'+opts(badgeOptions,p.design.badge)+'</select><select hidden data-native-select aria-label="Selected stamp icon" name="mark">'+opts(studioMarks,p.mark)+'</select>'+showcase+selectors+'<div id="studio-press-logo-cta" class="studio-option-info" hidden><span>Add a logo to preview it on your stamp.</span><button type="button" class="desk-btn desk-btn-alt" data-open-studio-panel="identity">Add a logo</button></div><details class="studio-advanced"><summary>Original artwork style</summary><label>Artwork<select name="look" aria-label="Artwork">'+opts(studioLooks,p.look)+'</select></label></details>';
 }
 function studioIdentityFields(p){
  const choice=hpBrandChoice(p.logoMark),opts=[['business','Match card stamp'],['upload','My uploaded logo'],...Object.entries(hpBrandArtThemes).map(([v,x])=>[v,x[0]])];
@@ -1064,8 +1066,6 @@ function deskNumbers(d){
  '<div class="desk-columns number-bento"><article class="desk-panel"><h2>Paid visits by day</h2>'+deskVisitChart(d)+'</article><article class="desk-panel repeat-spot"><h2>Who came back?</h2><strong>'+(rate===null?'—':rate+'%')+'</strong><p>'+m.repeats+' of '+m.members+' saved cards have at least two confirmed visits. This doesn’t tell us what caused the return.</p><div class="desk-bar" role="presentation"><i style="width:'+(rate||0)+'%"></i></div></article></div><article class="desk-panel"><h2>Activity log</h2>'+deskActivity(d,12)+'</article>';
 }
 function deskShop(d,p){return huhShopRender(d,p,location.hash.split('/')[2]||'overview');}
-function deskPoster(d,p){return deskHeading('COUNTER KIT','Join sign','Preview a counter sign. Its QR opens a private practice page, not live customer signup.',deskLink('Back to card','card',true))+
- '<div class="desk-columns"><article class="desk-panel"><h2>Put it by the till.</h2><p>A future live poster would open your customer join page.</p><div class="desk-filter" aria-label="Poster format">'+[['a4','A4'],['a5','A5'],['tent','Table tent']].map(([k,v])=>'<button type="button" data-poster-format="'+k+'" aria-pressed="'+(k===deskPosterFormat)+'">'+v+'</button>').join('')+'</div><div class="desk-filter" aria-label="Poster theme">'+[['brand','Arcade'],['paper','Paper']].map(([k,v])=>'<button type="button" data-poster-style="'+k+'" aria-pressed="'+(k===deskPosterStyle)+'">'+v+'</button>').join('')+'</div><div class="desk-actions">'+deskButton('Print sample','print',{alt:true})+deskLink('Test the join flow','counter')+'</div></article><article class="desk-poster" data-size="'+deskPosterFormat+'" data-style="'+deskPosterStyle+'"><span>HuhPerks counter print</span><h2>'+esc(p.name)+'</h2>'+(deskPosterStyle==='brand'?'<span class="desk-poster-brand">'+shopArcadeArt(p)+'</span>':'')+hpPracticeQrImage('join','Private practice join code','class="desk-qr desk-qr-real hp-practice-qr"')+'<strong>OPEN THE PRIVATE JOIN DEMO</strong><p>'+esc(p.reward)+' after '+p.count+' stamps</p></article></div>';}
 const sameHuhPerksWordmark=(href)=>'<a class="word desk-wordmark" href="'+href+'" aria-label="HuhPerks home">Huh<span>Perks</span><i>✦</i></a>';
 function drawDemoLogin(){
  const p=deskProgram();
@@ -1076,7 +1076,7 @@ function deskNavLinks(tabs,tab,compact=false){
  return tabs.map(([key,name,ic])=>'<a href="'+deskHref(key)+'" '+(tab===key?'aria-current="page"':'')+'><span class="desk-nav-icon" aria-hidden="true">'+ic+'</span><span>'+(compact&&key==='card'?'Card':name)+'</span></a>').join('');
 }
 function drawDesk(focus=false){
- const route=(location.hash.split('/')[1]||'today'),d=getDesk(),p=deskProgram(),pages={program:programmePage,today:deskToday,counter:typeof huhOpsCounter==='function'?huhOpsCounter:deskCounter,customers:typeof huhOpsCustomers==='function'?huhOpsCustomers:deskCustomers,customer:deskCustomer,messages:deskMessages,card:deskCard,numbers:typeof huhOpsNumbers==='function'?huhOpsNumbers:deskNumbers,shop:deskShop,poster:deskPoster,rehearsal:deskRehearsal,pilot:pilotPage};
+ const route=(location.hash.split('/')[1]||'today'),d=getDesk(),p=deskProgram(),pages={program:programmePage,today:deskToday,counter:typeof huhOpsCounter==='function'?huhOpsCounter:deskCounter,customers:typeof huhOpsCustomers==='function'?huhOpsCustomers:deskCustomers,customer:deskCustomer,messages:deskMessages,card:deskCard,numbers:typeof huhOpsNumbers==='function'?huhOpsNumbers:deskNumbers,shop:deskShop,poster:hpPosterPage,rehearsal:deskRehearsal,pilot:pilotPage};
  const tab=deskHas(pages,route)?route:'today';
  if(tab!=='customers'&&typeof hpOpsCustomerRoute!=='undefined')hpOpsCustomerRoute='';
  if(!d.config?.hpRamInitialized&&['customers','counter'].includes(tab)){
@@ -1093,9 +1093,9 @@ function drawDesk(focus=false){
  if(cardPart==='full'){celebrationDraft=fullStored(p);fullStage='card';pages.card=(_d,p)=>deskFullCard(p);}
  const quick=deskTabs.filter(t=>['today','counter','customers','card'].includes(t[0]));
  const more=deskTabs.filter(t=>['messages','numbers','shop'].includes(t[0]));
- const navTab=tab==='customer'?'customers':['poster','program'].includes(tab)?'card':['rehearsal','pilot'].includes(tab)?'counter':tab;
+ const navTab=tab==='customer'?'customers':tab==='poster'?'shop':tab==='program'?'card':['rehearsal','pilot'].includes(tab)?'counter':tab;
  const shopName=esc(p.name);
- root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'||tab==='program'?' studio-editorial-page':tab==='shop'?' studio-editorial-page shop-reference-page':'')+'"><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></div><div class="arcade-deck-meta"><span class="dark-practice-label">Practice mode</span>'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
+ root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'||tab==='program'?' studio-editorial-page':['shop','poster'].includes(tab)?' studio-editorial-page shop-reference-page':'')+'"><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></div><div class="arcade-deck-meta"><span class="dark-practice-label">Practice mode</span>'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
 
  if(tab==='today')runQrSpray();
  if(tab==='shop'&&location.hash==='#dashboard/shop/details/phone')requestAnimationFrame(()=>document.getElementById('phone-setup')?.scrollIntoView({block:'center',behavior:'instant'}));
@@ -1229,7 +1229,6 @@ document.addEventListener('click',e=>{
  if(b.dataset.studioJump){const to=root.querySelector(b.dataset.studioJump==='editor'?'#desk-card-form h2':'#studio-frame');to?.scrollIntoView({block:'start'});to?.focus({preventScroll:true});return;}
  if(b.dataset.studioColor){const f=b.closest('#desk-card-form');if(f){f.elements.color.value=b.dataset.studioColor;updateStudioPreview();}return;}
  if(b.dataset.cardPreview){deskCardView=b.dataset.cardPreview;updateStudioPreview();return;}
- for(const [key,assign] of [['posterFormat',v=>deskPosterFormat=v],['posterStyle',v=>deskPosterStyle=v]]){if(b.dataset[key]){const v=b.dataset[key];assign(v);drawDesk();const attr=key.replace(/[A-Z]/g,m=>'-'+m.toLowerCase());root.querySelector('[data-'+attr+'="'+v+'"]')?.focus();return;}}
  if(b.dataset.deskPerson){if(d.id!==b.dataset.deskPerson&&d.open?.status==='ready'){deskNotice='Finish this checkout or switch back to it before opening another.';}else{deskNotice='';}d.id=b.dataset.deskPerson;putDesk();drawDesk();root.querySelector('[data-desk-person="'+d.id+'"]')?.focus();return;}
  if(b.dataset.deskOpenPerson){d.id=b.dataset.deskOpenPerson;putDesk();if(location.hash==='#dashboard/counter'){deskNotice='';drawDesk(true);}else location.hash='dashboard/counter';return;}
  if(b.dataset.deskFilter){deskFilter=b.dataset.deskFilter;deskCustomerPage=1;drawDesk();root.querySelector('[data-desk-filter="'+deskFilter+'"]')?.focus();return;}

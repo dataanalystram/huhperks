@@ -20,6 +20,7 @@ function hpPracticeUrl(kind){
 function hpPracticeQrSvg(kind){return hpPracticeQrForUrl(hpPracticeUrl(kind));}
 function hpPracticeQrForUrl(href){
  const allowed=Object.keys(hpPracticeRoutes).some(k=>hpPracticeUrl(k)===href)||
+  (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^\?src=(poster|story|website)#join-preview$/.test(href.slice(hpPracticeOrigin.length+1)))||
   (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#station\/check-in\/[0-9a-z]{1,9}$/.test(href.slice(hpPracticeOrigin.length+1)))||
   (typeof href==='string'&&href.startsWith(hpPracticeOrigin+'/')&&/^#dashboard\/shop\/referrals\/practice-[0-9a-f]{8}$/.test(href.slice(hpPracticeOrigin.length+1)));
  if(!allowed||typeof qrcode!=='function')return '';

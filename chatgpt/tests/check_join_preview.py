@@ -13,7 +13,7 @@ with ns["sync_playwright"]() as pw:
     browser = pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"), args=["--no-sandbox", "--disable-gpu"])
     for width in (320, 390, 1440):
         page = browser.new_page(viewport={"width": width, "height": 920}, is_mobile=width < 800, has_touch=width < 800)
-        page.route(ns["ORIGIN"] + "**", ns["serve"])
+        page.context.route(ns["ORIGIN"] + "**", ns["serve"])
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(ns["ORIGIN"] + "#dashboard/card")
@@ -24,6 +24,7 @@ with ns["sync_playwright"]() as pw:
         assert page.locator(".join-manager iframe").count() == 0
         default_html = page.locator("[data-join-snippet]").input_value()
         assert "Get your card" in default_html and "join-widget-slot" in default_html
+        assert "?src=website#join-preview" in default_html
         for key in ("card", "button", "outline", "banner", "corner"):
             page.locator(f"[data-join-widget={key}]").click()
             expect(page.locator(f"[data-join-widget={key}]")).to_have_attribute("aria-pressed", "true")
@@ -52,14 +53,14 @@ with ns["sync_playwright"]() as pw:
             page.get_by_role("link", name="Open", exact=True).click()
         expect(unsaved.value.get_by_role("heading", name="Get your stamp card")).to_be_visible()
         unsaved.value.close()
-        settings.get_by_role("checkbox").uncheck()
-        expect(phone.get_by_label("Birthday month")).to_have_count(0)
+        settings.get_by_role("checkbox", name="Ask for their birthday").uncheck()
+        expect(phone.get_by_label("Birthday month", exact=True)).to_have_count(0)
         settings.get_by_role("button", name="Save join page").click()
-        expect(settings.get_by_role("status")).to_contain_text("Saved to this browser")
+        expect(settings.locator("[data-join-settings-status]")).to_contain_text("Saved to this browser")
         with page.expect_popup() as saved:
             page.get_by_role("link", name="Open", exact=True).click()
         expect(saved.value.get_by_role("heading", name="Get your coffee card")).to_be_visible()
-        expect(saved.value.get_by_label("Birthday month")).to_have_count(0)
+        expect(saved.value.get_by_label("Birthday month", exact=True)).to_have_count(0)
         saved.value.close()
         settings.get_by_role("checkbox", name="Welcome stamp").check()
         settings.get_by_role("checkbox", name="Ask for their email").check()
@@ -80,7 +81,7 @@ with ns["sync_playwright"]() as pw:
         settings.get_by_role("button", name="Discard edits").click()
         expect(phone.get_by_role("heading", name="Get your coffee card")).to_be_visible()
         settings.get_by_label("Headline").fill("")
-        settings.get_by_role("checkbox").check()
+        settings.get_by_role("checkbox", name="Ask for their birthday").check()
         settings.get_by_role("button", name="Save join page").click()
         with page.expect_popup() as opened:
             page.get_by_role("link", name="Open", exact=True).click()
@@ -100,7 +101,7 @@ with ns["sync_playwright"]() as pw:
         submit.click()
         assert not consent.evaluate("(el) => el.validity.valid")
         consent.check()
-        month, day = page.get_by_label("Birthday month"), page.get_by_label("Birthday day")
+        month, day = page.get_by_label("Birthday month", exact=True), page.get_by_label("Birthday day", exact=True)
         month.select_option("2")
         expect(day.locator("option")).to_have_count(30)
         submit.click()
@@ -113,7 +114,7 @@ with ns["sync_playwright"]() as pw:
         expect(page.get_by_role("heading", name="You’re in, Test Casey!")).to_be_visible()
         expect(page.locator('[data-join-wallet-card] [data-device=apple]')).to_be_visible()
         expect(page.locator('[data-join-wallet-card] .wallet-apple-fields')).to_contain_text("Test Casey")
-        expect(page.locator('[data-join-wallet-card] [aria-label="1 of 6 stamps"]')).to_be_visible()
+        expect(page.locator('[data-join-wallet-card] .stamp-panel[aria-label="1 of 6 stamps"]')).to_be_visible()
         page.get_by_role("button", name="Preview in Google Wallet").click()
         expect(page.locator('[data-join-wallet-card] [data-device=android]')).to_be_visible()
         expect(page.locator('[data-join-wallet-card] .wallet-google-fields')).to_contain_text("Test Casey")
