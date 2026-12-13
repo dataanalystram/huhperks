@@ -7,12 +7,14 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const src = readFileSync('src/web/app/pass.tsx', 'utf8');
 const block = src.slice(src.indexOf('export const SYMBOLS'), src.indexOf('export const SYMBOL_LABEL'));
-const names = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt'];
+// every stamp symbol in SYMBOLS except the spin-wheel glyph (kept in step with STAMP_SYMBOLS by tests/unit/hero-gen.test.ts)
+const names = [...block.matchAll(/\n  ([a-z]+): /g)].map((m) => m[1]).filter((n) => n !== 'wheel');
+const only = process.env.ONLY?.split(',');
 const out = 'public/brand/wallet';
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const page = await browser.newPage({ viewport: { width: 660, height: 660 } });
-for (const n of names) {
+for (const n of names.filter((x) => !only || only.includes(x))) {
   const m = new RegExp(`\\n  ${n}: (<>.*?</>|<[a-z]+ .*?/>),`).exec(block);
   if (!m) throw new Error(`symbol ${n} not found`);
   const inner = m[1].replace(/^<>|<\/>$/g, '').replace(/([a-z])([A-Z])/g, '$1-$2');

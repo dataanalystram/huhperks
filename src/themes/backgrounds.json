@@ -1,5 +1,5 @@
 {
-  "$comment": "Designer backgrounds (data table), ported from the chatgpt/ prototype on main (card-design.js cardPatterns / cardPalettes / cardPhotos, desk.js studio options). patterns: line art drawn by src/shared/patterns.ts `generator` (same paths as cardPatternPaths); `fixed` = the pattern keeps its own colours (Original artwork). gallery: every image in the prototype (card-backgrounds 01-20, the four extra assets, the four background-pack collections); scripts/backgrounds.mjs re-encodes each `source` from main into public/brand/bg/<id>.webp (card), public/brand/bg/thumb/<id>.webp (lazy designer thumbnail) and public/brand/wallet/hero-<id>.jpg (Google Wallet hero), and refreshes `tone`. Never remove an id a saved card may use.",
+  "$comment": "Designer backgrounds (data table), ported from the chatgpt/ prototype on main (card-design.js cardPatterns / cardPalettes / cardPhotos, desk.js studio options). patterns: line art drawn by src/shared/patterns.ts `generator` (same paths as cardPatternPaths); `fixed` = the pattern keeps its own colours (Original artwork). gallery: every image in the prototype (card-backgrounds 01-20, the four extra assets, the four background-pack collections); scripts/backgrounds.mjs re-encodes each `source` from main into public/brand/bg/<id>.webp (card), public/brand/bg/thumb/<id>.webp (lazy designer thumbnail) and public/brand/wallet/hero-<id>.jpg (Google Wallet hero), and refreshes `tone`. Never remove an id a saved card may use. looks: the prototype's four artwork styles (desk.js studioLooks / app.js renderStampArt: Arcade, Paper, After Hours, Titanium) as one-tap presets; stamp null = keep the shop's stamp colour.",
   "patterns": [
     {
       "id": "legacy",
@@ -317,6 +317,44 @@
       "card": "#141D3D",
       "line": "#436BEA",
       "stamp": "#2EDAFF"
+    }
+  ],
+  "looks": [
+    {
+      "id": "arcade",
+      "label": "Arcade",
+      "card": "#142143",
+      "stamp": null,
+      "background": "pattern",
+      "pattern": "ribbon",
+      "lineOpacity": 27
+    },
+    {
+      "id": "clean",
+      "label": "Paper",
+      "card": "#F4F6FD",
+      "stamp": null,
+      "background": "pattern",
+      "pattern": "ribbon",
+      "lineOpacity": 18
+    },
+    {
+      "id": "mono",
+      "label": "After Hours",
+      "card": "#111726",
+      "stamp": "#F2F6FF",
+      "background": "pattern",
+      "pattern": "ribbon",
+      "lineOpacity": 27
+    },
+    {
+      "id": "titanium",
+      "label": "Titanium",
+      "card": "#E4E9F2",
+      "stamp": "#2556E8",
+      "background": "photo",
+      "photo": "titanium",
+      "lineOpacity": 27
     }
   ]
 }

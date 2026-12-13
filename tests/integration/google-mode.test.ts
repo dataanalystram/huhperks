@@ -143,8 +143,9 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(ref.provider).toBe('google');
     expect(ref.object_id).toBe(`3388000000022222222.huhperks_${tid}_${memberId}`);
     expect(ref.class_id).toBe(`3388000000022222222.huhperks_${tid}_${st.json.program.id}`);
-    expect(classBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v1/s-0f3b2e-b8f000-paw-6-0.png');
-    expect(objectBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v1/s-0f3b2e-b8f000-paw-6-1.png');
+    // v3.2 hero layering: the card's line pattern (default Arcade Rings, stamp-colour lines at the default intensity) is in the hero
+    expect(classBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v2/s-0f3b2e-b8f000-paw-6-0-rings-b8f000-32.png');
+    expect(objectBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v2/s-0f3b2e-b8f000-paw-6-1-rings-b8f000-32.png');
     expect(objectBody.loyaltyPoints.balance.string).toBe('1/6');
     const jwt = decodeJwt(new URL(save.json.saveUrl).pathname.split('/').pop()!) as any;
     expect(jwt.payload.payload.loyaltyObjects[0]).toEqual({ id: ref.object_id, classId: ref.class_id });

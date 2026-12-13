@@ -26,10 +26,13 @@ export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
   drop: <path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z" />,
   flower: <path d="M12 14c-6 2-9-4-4-6-2-5 5-7 6-2 5-3 8 3 3 5 1 4-4 5-5 3Zm0 0v8m0-4c-3-3-6-2-7-1 2 3 5 4 7 1Z" />,
   bolt: <path d="M13 2 4 14h7l-1 8 10-13h-7z" />,
+  bag: <path d="M5 7h14l2 14H3L5 7Zm4 2V5a3 3 0 1 1 6 0v4" />,
+  cloche: <path d="M3 16h18v2H3zM5 15a7 7 0 1 1 14 0M12 6V3" />,
+  car: <path d="M3 17v3m18-3v3M5 10l2-5h10l2 5M3 11h18v6H3zM6 14h2m8 0h2" />,
   gift: <path d="M4 10h16v11H4zM3 6h18v4H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z" />,
   wheel: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" /></>,
 };
-export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt' };
+export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt', bag: 'Shopping bag', gift: 'Gift', cloche: 'Cloche', car: 'Car' };
 
 export function Glyph({ s, size }: { s: keyof typeof SYMBOLS; size?: number }) {
   return (

@@ -15,6 +15,8 @@ export interface BackgroundTable {
   photo: { shadeLabel: string; shadeMin: number; shadeMax: number; shadeDefault: number; cropLabel: string; crops: [number, string][] };
   palettes: { id: string; label: string; card: string; line: string; stamp: string }[];
   photos: { id: string; label: string; tone: string; group: string }[];
+  /** Prototype artwork styles (Arcade, Paper, After Hours, Titanium); stamp null keeps the shop's stamp colour. */
+  looks: { id: string; label: string; card: string; stamp: string | null; background: 'pattern' | 'photo'; pattern?: string; photo?: string; lineOpacity: number }[];
 }
 export const BACKGROUNDS = backgroundTable as unknown as BackgroundTable;
 export const patternById = (id: string) => BACKGROUNDS.patterns.find((p) => p.id === id) ?? BACKGROUNDS.patterns[0]!;
@@ -26,7 +28,7 @@ export const PHOTO_LABELS: Record<string, string> = Object.fromEntries(BACKGROUN
 export const photoTone = (id: string): string | null => BACKGROUNDS.photos.find((p) => p.id === id)?.tone ?? null;
 export const photoUrl = (id: string) => `/brand/bg/${id}.webp`;
 export const photoHeroPath = (id: string) => `/brand/wallet/hero-${id}.jpg`;
-export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt'] as const;
+export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt', 'bag', 'gift', 'cloche', 'car'] as const; // last 4 ported from the chatgpt/ prototype (desk.js studioMarks: Shopping bag, Gift, Cloche, Car)
 export type StampSymbol = (typeof STAMP_SYMBOLS)[number];
 
 export const PRESETS = [

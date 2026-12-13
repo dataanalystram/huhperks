@@ -13,13 +13,24 @@
  * Drawing is span/bounding-box based with an indexed palette (no per-pixel work outside shapes) to stay cheap in a Worker.
  */
 import { MASKS, MASK_SIZE } from './hero-masks.generated';
+import { BACKGROUNDS, STAMP_SYMBOLS as SYMBOLS } from '../../shared/schemas/design';
+import { PATTERN_GENERATORS } from '../../shared/patterns';
 
 export const GEN_W = 1032;
 export const GEN_H = 812;
 export const GEN_VERSION = 'v1';
 export const GEN_ROOT = `/brand/wallet/gen/${GEN_VERSION}/`;
-const SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt'] as const;
+/**
+ * v2 (v3.2 hero layering, after chatgpt/wallet-layering on main): the hero also carries the designer's line pattern,
+ * line colour and intensity, layered under the stamps the way the prototype's renderStampArt does. v1 URLs (no pattern)
+ * stay valid and render exactly as before, so passes already saved never change picture.
+ */
+export const GEN_ROOT_V2 = '/brand/wallet/gen/v2/';
 const SPEC_RE = /^([sb])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})\.png$/;
+const SPEC_V2_RE = /^([sb])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})-([a-z]+)-([0-9a-f]{6})-(\d{1,2})\.png$/;
+/** Line-art generators the hero can draw (src/shared/patterns.ts PATTERN_GENERATORS). */
+export const HERO_PATTERNS = PATTERN_GENERATORS;
+const OP_MIN = BACKGROUNDS.line.min, OP_MAX = BACKGROUNDS.line.max;
 
 export interface GenSpec {
   /** s = stamp slots; b = one badge (non-stamp kinds) */
@@ -29,11 +40,15 @@ export interface GenSpec {
   symbol: string;
   total: number;
   filled: number;
+  /** v2 only: line pattern generator, line colour (6 hex) and intensity (BACKGROUNDS.line min..max). */
+  pattern?: string;
+  line?: string;
+  op?: number;
 }
 
 export const STAMP_LIKE = new Set(['stamps', 'spin']);
 
-export function genSpecFor(design: { kind?: string; cardColor: string; stampColor: string; symbol?: string }, total: number, filled: number): GenSpec | null {
+export function genSpecFor(design: { kind?: string; cardColor: string; stampColor: string; symbol?: string; pattern?: string; lineColor?: string; lineOpacity?: number }, total: number, filled: number): GenSpec | null {
   const hex = (c: string) => (/^#[0-9a-fA-F]{6}$/.test(c) ? c.slice(1).toLowerCase() : null);
   const card = hex(design.cardColor), stamp = hex(design.stampColor);
   const symbol = design.symbol && (SYMBOLS as readonly string[]).includes(design.symbol) ? design.symbol : 'star';
@@ -41,22 +56,29 @@ export function genSpecFor(design: { kind?: string; cardColor: string; stampColo
   const mode = STAMP_LIKE.has(design.kind ?? 'stamps') ? 's' : 'b';
   const N = mode === 's' ? Math.min(12, Math.max(4, Math.round(total))) : 1;
   const n = mode === 's' ? Math.min(N, Math.max(0, Math.round(filled))) : 0;
-  return { mode, card, stamp, symbol, total: N, filled: n };
+  const base: GenSpec = { mode, card, stamp, symbol, total: N, filled: n };
+  if (design.pattern === undefined) return base; // v1: no pattern info (photo backgrounds, older callers)
+  if (!(HERO_PATTERNS as readonly string[]).includes(design.pattern)) return base;
+  const line = hex(design.lineColor ?? design.stampColor) ?? stamp;
+  const op = Math.min(OP_MAX, Math.max(OP_MIN, Math.round(design.lineOpacity ?? BACKGROUNDS.line.default)));
+  return { ...base, pattern: design.pattern, line, op };
 }
 
-export const genFile = (s: GenSpec) => `${s.mode}-${s.card}-${s.stamp}-${s.symbol}-${s.total}-${s.filled}.png`;
-export const genUrl = (origin: string, s: GenSpec) => `${origin}${GEN_ROOT}${genFile(s)}`;
+const isV2 = (s: GenSpec) => s.pattern !== undefined;
+export const genFile = (s: GenSpec) => `${s.mode}-${s.card}-${s.stamp}-${s.symbol}-${s.total}-${s.filled}${isV2(s) ? `-${s.pattern}-${s.line}-${s.op}` : ''}.png`;
+export const genUrl = (origin: string, s: GenSpec) => `${origin}${isV2(s) ? GEN_ROOT_V2 : GEN_ROOT}${genFile(s)}`;
 
 /** Parse a generated-hero file name; null for anything that is not exactly a valid spec (404). */
-export function parseGenFile(file: string): GenSpec | null {
-  const m = SPEC_RE.exec(file);
+export function parseGenFile(file: string, version: 'v1' | 'v2' = 'v1'): GenSpec | null {
+  const m = (version === 'v2' ? SPEC_V2_RE : SPEC_RE).exec(file);
   if (!m) return null;
-  const [, mode, card, stamp, symbol, t, f] = m;
+  const [, mode, card, stamp, symbol, t, f, pattern, line, opS] = m;
+  if (version === 'v2' && (!(HERO_PATTERNS as readonly string[]).includes(pattern!) || Number(opS) < OP_MIN || Number(opS) > OP_MAX)) return null;
   const total = Number(t), filled = Number(f);
   if (!(SYMBOLS as readonly string[]).includes(symbol!)) return null;
   if (mode === 's' && (total < 4 || total > 12 || filled > total)) return null;
   if (mode === 'b' && (total !== 1 || filled !== 0)) return null;
-  const spec: GenSpec = { mode: mode as 's' | 'b', card: card!, stamp: stamp!, symbol: symbol!, total, filled };
+  const spec: GenSpec = { mode: mode as 's' | 'b', card: card!, stamp: stamp!, symbol: symbol!, total, filled, ...(version === 'v2' ? { pattern: pattern!, line: line!, op: Number(opS) } : {}) };
   return genFile(spec) === file ? spec : null; // canonical form only (no leading zeros etc.)
 }
 
@@ -209,8 +231,13 @@ export function drawHero(s: GenSpec): { pal: RGB[]; px: Uint8Array } {
   const bg = rgb(s.card), stamp = rgb(s.stamp), ink = inkFor(bg), stampInk = inkFor(stamp);
   const cv = new Canvas(bg);
   const L = genLayout(s.mode === 's' ? s.total : 4);
-  const ringC = mix(bg, ink, 0.16);
-  for (let i = 0; i < 19; i++) cv.ellipse(L.cx, L.cy, (13 + i * 19) * 2.15, (11 + i * 16) * 2.15, ringC);
+  if (s.pattern === undefined || s.pattern === 'rings') {
+    // v1 look (and v2 'rings'): the theme artwork's 19 rings, centred. v2 takes the designer's line colour + intensity.
+    const ringC = s.pattern === undefined ? mix(bg, ink, 0.16) : mix(bg, rgb(s.line!), s.op! / 100);
+    for (let i = 0; i < 19; i++) cv.ellipse(L.cx, L.cy, (13 + i * 19) * 2.15, (11 + i * 16) * 2.15, ringC);
+  } else if (s.pattern !== 'none') {
+    drawPattern(cv, s.pattern, rgb(s.line!), s.op! / 100);
+  }
   if (s.mode === 'b') {
     cv.ring(L.cx, L.cy, 0, 150, mix(bg, stamp, 0.22));
     cv.ring(L.cx, L.cy, 0, 118, stamp);
@@ -242,6 +269,110 @@ export function drawHero(s: GenSpec): { pal: RGB[]; px: Uint8Array } {
     }
   });
   return { pal: cv.pal, px: cv.px };
+}
+
+// ------------------------------------------------------------------------------------------------ line patterns (v2)
+
+/**
+ * The designer's line art (src/shared/patterns.ts, same paths as the prototype's cardPatternPaths) drawn into the hero.
+ * Pattern space is the 480x185 card strip; it is scaled to the hero width and repeated down the 812px height, so the
+ * hero reads as the same card the designer shows. Strokes are stamped into a coverage mask first and composited once,
+ * so crossing lines never darken and the line intensity is exact.
+ */
+const PS = GEN_W / 480; // pattern units -> hero px
+const STROKE = 1.25; // pattern units, as the web card draws it
+type Pt = [number, number];
+function cubic(p0: Pt, p1: Pt, p2: Pt, p3: Pt, n = 24): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    out.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]);
+  }
+  return out;
+}
+/** Polylines (and dots) for one 480x185 tile, ported 1:1 from patternSvg. */
+export function patternShapes(gen: string): { lines: Pt[][]; dots: [number, number, number][] } {
+  const lines: Pt[][] = [], dots: [number, number, number][] = [];
+  switch (gen) {
+    case 'contour':
+      for (let i = 0; i < 15; i++) {
+        const y = 12 * i - 65; // M-16 y C70 y+70 128 y-28 239 y+35 S411 y+112 503 y+21 (S mirrors 128,y-28 about 239,y+35)
+        lines.push([...cubic([-16, y], [70, y + 70], [128, y - 28], [239, y + 35]), ...cubic([239, y + 35], [350, y + 98], [411, y + 112], [503, y + 21]).slice(1)]);
+      }
+      break;
+    case 'maze':
+      for (let i = 0; i < 11; i++) {
+        const y = i * 19 - 17, a = 49 + (i % 3) * 15, b = a + 32 + 67 + 17, c = b + 63 + (i % 4) * 19;
+        lines.push([[-4, y], [a, y], [a + 32, y + 32], [a + 99, y + 32], [b, y + 15], [c, y + 15], [c + 32, y + 47], [508, y + 47]]);
+      }
+      break;
+    case 'ribbon':
+      for (let i = 0; i < 19; i++) { const y = 8 * i - 31; lines.push(cubic([-12, y + 94], [174, y + 125], [298, y - 75], [499, y + 10], 32)); }
+      break;
+    case 'pinstripe':
+      for (let i = 0; i < 32; i++) {
+        const x = i * 25 - 260;
+        lines.push([[x, 188], [x + 215, -12]]);
+        if (i % 4 === 0) lines.push([[x + 4, 188], [x + 219, -12]]);
+      }
+      break;
+    case 'grid':
+      for (let i = 0; i < 19; i++) lines.push([[i * 27, 0], [i * 27, 185]]);
+      for (let i = 0; i < 9; i++) lines.push([[0, i * 24], [480, i * 24]]);
+      break;
+    case 'dots':
+      for (let j = 0; j < 14; j++) for (let i = 0; i < 42; i++) dots.push([i * 12, j * 15, Math.round((0.5 + 3 * (i / 41) ** 1.7) * 10) / 10]);
+      break;
+  }
+  return { lines, dots };
+}
+function drawPattern(cv: Canvas, gen: string, line: RGB, alpha: number) {
+  const { lines, dots } = patternShapes(gen);
+  if (!lines.length && !dots.length) return;
+  const cov = new Uint8Array(GEN_W * GEN_H);
+  const dab = (cx: number, cy: number, r: number) => {
+    const x0 = Math.max(0, Math.floor(cx - r - 1)), x1 = Math.min(GEN_W - 1, Math.ceil(cx + r + 1));
+    const y0 = Math.max(0, Math.floor(cy - r - 1)), y1 = Math.min(GEN_H - 1, Math.ceil(cy + r + 1));
+    const lim = (r + 0.5) * (r + 0.5);
+    for (let y = y0; y <= y1; y++) {
+      const dy = y + 0.5 - cy, row = y * GEN_W;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - cx, d2 = dx * dx + dy * dy;
+        if (d2 >= lim) continue;
+        const a = r - Math.sqrt(d2) + 0.5;
+        const v = a >= 1 ? 255 : (a * 255) | 0, i = row + x;
+        if (v > cov[i]!) cov[i] = v;
+      }
+    }
+  };
+  const tileH = 185 * PS;
+  const reps = Math.ceil(GEN_H / tileH) + 2;
+  const top = (GEN_H - tileH * Math.round(GEN_H / tileH)) / 2; // centre the repeats
+  const r = (STROKE * PS) / 2;
+  for (let k = -1; k < reps - 1; k++) {
+    const oy = top + k * tileH;
+    if (oy > GEN_H || oy + tileH * 1.4 < 0) continue;
+    for (const pl of lines) for (let i = 1; i < pl.length; i++) {
+      const [ax, ay] = pl[i - 1]!, [bx, by] = pl[i]!;
+      const x0 = ax * PS, y0 = ay * PS + oy, x1 = bx * PS, y1 = by * PS + oy;
+      if (Math.max(y0, y1) < -r || Math.min(y0, y1) > GEN_H + r) continue;
+      const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+      for (let st = 0; st <= steps; st++) dab(x0 + ((x1 - x0) * st) / steps, y0 + ((y1 - y0) * st) / steps, r);
+    }
+    for (const [x, y, rr] of dots) { const cy = y * PS + oy; if (cy > -10 && cy < GEN_H + 10) dab(x * PS, cy, rr * PS); }
+  }
+  // composite: one palette lookup per (underlying colour, coverage) pair instead of per pixel
+  const memo = new Map<number, number>();
+  for (let i = 0; i < cov.length; i++) {
+    const c = cov[i]!;
+    if (!c) continue;
+    const q = Math.round((c / 255) * alpha * 16);
+    if (q === 0) continue;
+    const key = (cv.px[i]! << 5) | q;
+    let idx = memo.get(key);
+    if (idx === undefined) { idx = cv.color(mix(cv.pal[cv.px[i]!]!, line, q / 16)); memo.set(key, idx); }
+    cv.px[i] = idx;
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ PNG
@@ -300,8 +431,9 @@ export async function renderHeroPng(s: GenSpec): Promise<Uint8Array> {
 
 /** Worker route body for GET /brand/wallet/gen/v1/<file>; null = 404. */
 export async function genHeroResponse(pathname: string): Promise<Response | null> {
-  if (!pathname.startsWith(GEN_ROOT)) return null;
-  const spec = parseGenFile(pathname.slice(GEN_ROOT.length));
+  const version = pathname.startsWith(GEN_ROOT_V2) ? 'v2' : pathname.startsWith(GEN_ROOT) ? 'v1' : null;
+  if (!version) return null;
+  const spec = parseGenFile(pathname.slice((version === 'v2' ? GEN_ROOT_V2 : GEN_ROOT).length), version);
   if (!spec) return null;
   const png = await renderHeroPng(spec);
   return new Response(png as Uint8Array<ArrayBuffer>, {

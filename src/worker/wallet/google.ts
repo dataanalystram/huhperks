@@ -199,7 +199,8 @@ export class GoogleWalletProvider implements WalletProvider {
     // https for Google; plain http only for a localhost dev server (the simulated wallet shows the same picture)
     if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
     const d = p.wallet ?? { kind: 'stamps', cardColor: DEFAULT_DESIGN.cardColor, stampColor: /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : DEFAULT_DESIGN.stampColor };
-    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor }, p.stampsRequired, filled);
+    const hp = 'heroPattern' in d ? d.heroPattern : undefined;
+    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}) }, p.stampsRequired, filled);
     if (!spec) return null;
     const uri = genUrl(this.cfg.origin, spec);
     const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;

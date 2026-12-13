@@ -3,7 +3,8 @@
 // hero at all (Ram's pet-groomer pass looked bare next to the barber test card).
 import { describe, expect, it } from 'vitest';
 import { GoogleWalletProvider } from '../../src/worker/wallet/google';
-import { genHeroResponse, genSpecFor, genUrl, parseGenFile, renderHeroPng, drawHero, GEN_W, GEN_H, genLayout } from '../../src/worker/wallet/hero-gen';
+import { genHeroResponse, genSpecFor, genUrl, genFile, parseGenFile, renderHeroPng, drawHero, GEN_W, GEN_H, genLayout, HERO_PATTERNS } from '../../src/worker/wallet/hero-gen';
+import { patternById } from '../../src/shared/schemas/design';
 import { PRESETS, STAMP_SYMBOLS } from '../../src/shared/schemas/design';
 import { PROGRAM_KINDS } from '../../src/shared/schemas/programs';
 import { cardView } from '../../src/shared/rules';
@@ -21,6 +22,7 @@ const heroOk = (h: any) => {
   expect(u.protocol).toBe('https:');
   expect(u.search + u.hash + u.username).toBe('');
   if (u.pathname.startsWith('/brand/wallet/gen/v1/')) expect(parseGenFile(u.pathname.split('/').pop()!)).not.toBeNull();
+  else if (u.pathname.startsWith('/brand/wallet/gen/v2/')) expect(parseGenFile(u.pathname.split('/').pop()!, 'v2')).not.toBeNull();
   else expect(u.pathname).toMatch(/^\/brand\/wallet\/(themes\/[a-z0-9-]+\/huhperks-rings-\d\d\.png|hero-[a-z]+\.jpg)$/);
   expect(h.contentDescription.defaultValue.value.length).toBeGreaterThan(0);
 };
@@ -89,5 +91,57 @@ describe('generated Wallet hero', () => {
     expect(r.headers.get('content-type')).toBe('image/png');
     expect(r.headers.get('cache-control')).toContain('immutable');
     expect(r.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+  });
+});
+
+// v3.2 hero layering (chatgpt/wallet-layering on main): the chosen line pattern is drawn under the stamps.
+describe('generated Wallet hero v2: the designer pattern layered under the stamps', () => {
+  const base = { kind: 'stamps', cardColor: '#1B2A41', stampColor: '#E9B44C', symbol: 'car' };
+  it('every pattern generator and every stamp symbol (incl. bag, gift, cloche, car) gets a canonical v2 URL that serves a PNG', async () => {
+    for (const gen of HERO_PATTERNS) {
+      const s = genSpecFor({ ...base, pattern: gen, lineColor: '#E9B44C', lineOpacity: 30 }, 8, 3)!;
+      const url = genUrl('https://x.test', s);
+      expect(url).toBe(`https://x.test/brand/wallet/gen/v2/s-1b2a41-e9b44c-car-8-3-${gen}-e9b44c-30.png`);
+      const r = await genHeroResponse(new URL(url).pathname);
+      expect(r?.headers.get('content-type')).toBe('image/png');
+    }
+    for (const sym of STAMP_SYMBOLS) expect(parseGenFile(genFile(genSpecFor({ ...base, symbol: sym, pattern: 'grid' }, 6, 1)!), 'v2')?.symbol).toBe(sym);
+    expect(STAMP_SYMBOLS).toEqual(expect.arrayContaining(['bag', 'gift', 'cloche', 'car']));
+  });
+  it('v1 URLs (passes already saved) still render unchanged; no pattern info stays v1', async () => {
+    expect(genUrl('https://x.test', genSpecFor(base, 8, 3)!)).toContain('/gen/v1/');
+    expect(await genHeroResponse('/brand/wallet/gen/v1/s-0f3b2e-b8f000-paw-6-1.png')).not.toBeNull();
+  });
+  it('rejects unknown patterns, out-of-range intensity and non-canonical v2 names', () => {
+    for (const bad of ['s-1b2a41-e9b44c-car-8-3-waves-e9b44c-30.png', 's-1b2a41-e9b44c-car-8-3-grid-e9b44c-99.png', 's-1b2a41-e9b44c-car-8-3-grid-e9b44c-1.png', 's-1b2a41-e9b44c-car-8-3-grid-E9B44C-30.png', 's-1b2a41-e9b44c-car-8-3-grid-e9b44c-030.png'])
+      expect(parseGenFile(bad, 'v2'), bad).toBeNull();
+  });
+  it('the pattern really reaches the pixels: grid differs from none, and lines use the chosen colour at the chosen intensity', () => {
+    const none = drawHero(parseGenFile('s-1b2a41-e9b44c-car-8-3-none-e9b44c-30.png', 'v2')!);
+    const grid = drawHero(parseGenFile('s-1b2a41-e9b44c-car-8-3-grid-ff0000-80.png', 'v2')!);
+    let diff = 0, reddish = 0;
+    for (let i = 0; i < none.px.length; i += 7) {
+      const a = none.pal[none.px[i]!]!, b = grid.pal[grid.px[i]!]!;
+      if (a.join() !== b.join()) diff++;
+      if (b[0] > 150 && b[1] < 90) reddish++;
+    }
+    expect(diff).toBeGreaterThan(1000);
+    expect(reddish).toBeGreaterThan(500);
+  });
+  it('heroPatternOf follows the card: Original artwork keeps its own line colour, match-stamp uses the stamp colour', async () => {
+    const { heroPatternOf } = await import('../../src/worker/services/programs');
+    const { parseDesign } = await import('../../src/shared/schemas/design');
+    const d = (x: object) => { const r = parseDesign(x); if (!r.ok) throw new Error('bad design'); return r.value; };
+    expect(heroPatternOf(d({ pattern: 'legacy' })).line).toBe(patternById('legacy').fixed!.line);
+    expect(heroPatternOf(d({ pattern: 'maze', stampColor: '#2D6BFF', lineSame: true }))).toMatchObject({ generator: 'maze', line: '#2D6BFF' });
+    expect(heroPatternOf(d({ pattern: 'grid', lineSame: false, lineColor: '#FF5A1F', lineOpacity: 40 }))).toEqual({ generator: 'grid', line: '#FF5A1F', opacity: 40 });
+  });
+  it('prototype looks (Arcade, Paper, After Hours, Titanium) are data and every one is a valid design', async () => {
+    const { BACKGROUNDS, parseDesign } = await import('../../src/shared/schemas/design');
+    expect(BACKGROUNDS.looks.map((l) => l.label)).toEqual(['Arcade', 'Paper', 'After Hours', 'Titanium']);
+    for (const l of BACKGROUNDS.looks) {
+      const r = parseDesign({ cardColor: l.card, stampColor: l.stamp ?? '#B8F000', background: l.background, ...(l.pattern ? { pattern: l.pattern } : {}), ...(l.photo ? { photo: l.photo } : {}), lineOpacity: l.lineOpacity });
+      expect(r.ok, l.id).toBe(true);
+    }
   });
 });
