@@ -16,7 +16,7 @@
 
 | Competitor | What merchants can get |
 |---|---|
-| [the reference app](https://reference-app.example/pricing) | 100 free stamps, then $29/month. [Free card design](https://reference-app.example/design) is already offered. |
+| [the reference app](https://reference-app.example/pricing) | 100 free stamps. Advertised USD monthly price: $8 for the first year, then $29/month (checked 13 Dec 2026). [Free card design](https://reference-app.example/design) is already offered. |
 | [Passcard Ireland](https://usepasscard.com/ie) | First 30 customers free; €29/month excluding tax for Pro. A close price anchor. |
 | [Leal](https://www.getleal.com/pricing) | One free card with unlimited customers and stamps. “Free stamps” alone loses this comparison. |
 | [Square Ireland](https://squareup.com/ie/en/software/loyalty) | €39 + VAT per location for the lowest monthly loyalty-visit band. Strong if the shop already uses Square. |

@@ -14,7 +14,7 @@ with ns["sync_playwright"]() as pw:
         errors=[]
         page.on("pageerror",lambda e: errors.append(str(e)))
         page.goto(origin+"#dashboard/messages")
-        expect(page.get_by_role("heading",name="Say it on their lock screen",exact=True)).to_be_visible()
+        expect(page.get_by_role("heading",name="New message",exact=True)).to_be_visible()
         page.get_by_role("button",name="Welcome",exact=True).click()
         msg=page.locator("#hp-campaign-form")
         expect(msg.get_by_label("Title")).to_have_value("Glad you joined")
