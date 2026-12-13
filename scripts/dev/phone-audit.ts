@@ -20,7 +20,8 @@ await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: tok, turn
 
 const pub = ['/', '/create', '/create/kind', '/create/name', '/create/goal', '/create/stamps', '/create/reward', '/create/gift', '/create/look', '/create/where', '/create/message', '/create/save', '/signin', '/privacy', '/credits', `/j/${s.joinCode}`, `/card#${tok}`, '/station', '/nope'];
 const app = ['/app', '/app/stamp', '/app/customers', `/app/customers/${s.members[0]!.id}`, '/app/campaigns', '/app/card', '/app/card/design', ...['kind', 'stamps', 'reward', 'gift', 'colours', 'background', 'stamp', 'name'].map((x) => `/app/card/design?part=${x}`), '/app/programs', '/app/reward', '/app/join-page', '/app/poster', '/app/numbers', '/app/shop', '/app/settings', '/app/feedback', '/app/station', '/app/friends', '/app/team', '/app/locations', '/app/account', '/app/billing'];
-const routes = [...pub, ...app].filter((r) => !only || only.some((o) => (o === '/' ? r === '/' : r.startsWith(o))));
+// ONLY: comma-separated route prefixes; '=/app' matches that route exactly
+const routes = [...pub, ...app].filter((r) => !only || only.some((o) => (o === '/' ? r === '/' : o.startsWith('=') ? r === o.slice(1) : r.startsWith(o))));
 const slug = (r: string) => (r === '/' ? 'landing' : r.replace(/#.*/, '').replace('?part=', '-').replace(/^\//, '').replace(/[/]/g, '-').replace(/-(?=[A-Za-z0-9_]*[0-9A-Z])[A-Za-z0-9_]{10,}$/, '-x')) || 'root';
 
 const browser = await chromium.launch({ args: ['--no-proxy-server'] });
