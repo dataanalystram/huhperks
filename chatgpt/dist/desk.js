@@ -19,10 +19,15 @@ function deskProgram(){const t=state.tpl?tpl():templates[1], configured=!!(state
 const deskHref=(p)=>'#dashboard/'+p;
 const deskNum=(n)=>new Intl.NumberFormat('en-IE').format(n);
 function deskMember(d,id){return d.members[id]||null;}
-function hpEnsureRam(d,select=false){
- const id=hpPracticeMember.id;
- if(!deskMember(d,id)){d.members[id]={balance:0,visits:0,cycle:1,redeemed:false,practice:true};deskEvent(d,'join',id);putDesk();}
- if(select&&d.id!==id){d.id=id;putDesk();}
+function hpEnsureRam(d,select=false,{welcomeStamp=false}={}){
+ const id=hpPracticeMember.id;let changed=false;
+ if(!deskMember(d,id)){
+  const bonus=welcomeStamp===true?1:0;
+  d.members[id]={balance:bonus,visits:0,cycle:1,redeemed:false,practice:true};
+  deskEvent(d,'join',id,bonus?{welcomeStamp:1}:{});changed=true;
+ }
+ if(select&&d.id!==id){d.id=id;changed=true;}
+ if(changed)putDesk();
  return d.members[id];
 }
 function deskEvent(d,type,id,extra={}){d.events.unshift({type,id,time:new Date().toISOString(),...extra});}
@@ -37,7 +42,7 @@ function deskMetrics(d){const m=deskMetric(d);
 }
 function deskActivity(d,limit=6){
  const labels={join:'Saved a demo card',stamp:'Paid visit stamped',redeem:'Reward redeemed',void:'Stamp voided',cycle:'Started a new card cycle'};
- const rows=d.events.slice(0,limit).map(e=>{const p=demoPeople.find(x=>x.id===e.id);return '<li>'+deskAvatar(p)+'<div><strong>'+p.name+'</strong><span>'+labels[e.type]+(e.void?' · voided':'')+'</span></div><time datetime="'+esc(e.time)+'">'+esc(new Intl.DateTimeFormat('en-IE',{hour:'2-digit',minute:'2-digit',timeZone:deskRegion()[2]}).format(new Date(e.time)))+'</time></li>';}).join('');
+ const rows=d.events.slice(0,limit).map(e=>{const p=demoPeople.find(x=>x.id===e.id);return '<li>'+deskAvatar(p)+'<div><strong>'+p.name+'</strong><span>'+(e.type==='join'&&e.welcomeStamp===1?'Card saved · 1 welcome stamp':labels[e.type])+(e.void?' · voided':'')+'</span></div><time datetime="'+esc(e.time)+'">'+esc(new Intl.DateTimeFormat('en-IE',{hour:'2-digit',minute:'2-digit',timeZone:deskRegion()[2]}).format(new Date(e.time)))+'</time></li>';}).join('');
  return rows?'<ul class="desk-activity">'+rows+'</ul>':'<p class="desk-empty">Nothing at the till yet. Try a practice checkout and it will appear here.</p>';
 }
 function nextDeskMove(d){
@@ -143,9 +148,25 @@ function hpJoinWidgetPreview(key,p){
  '<div class="join-widget-canvas">'+(key==='card'?'':'<div class="join-widget-placeholder" aria-hidden="true"><b>Good to see you.</b><i></i><i></i><i></i></div>')+
  '<div class="join-widget-insert">'+hpJoinWidgetCode(key,hpPracticeUrl('join'),p)+'</div></div></div>';
 }
+const hpJoinText=(value,limit)=>typeof value==='string'?value.trim().slice(0,limit):'';
+function hpJoinInstagram(value){
+ const v=hpJoinText(value,120);
+ if(!v)return '';
+ const m=/^(?:@|https:\/\/(?:www\.)?instagram\.com\/)?([a-z0-9._]{1,30})\/?$/i.exec(v);
+ return m?m[1]:'';
+}
 function hpJoinPageSettings(d=getDesk()){
- const saved=d.config?.joinPage||{};
- return {headline:typeof saved.headline==='string'?saved.headline.slice(0,75):'',welcome:typeof saved.welcome==='string'?saved.welcome.slice(0,160):'',birthday:saved.birthday!==false};
+ const saved=d.config?.joinPage||{},shop=d.config?.shopSettings||{};
+ return {
+  headline:hpJoinText(saved.headline,60),welcome:hpJoinText(saved.welcome,200),
+  welcomeStamp:saved.welcomeStamp===true,birthday:saved.birthday!==false,email:saved.email===true,
+  hours:hpJoinText(typeof saved.hours==='string'?saved.hours:shop.hours,160),
+  instagram:hpJoinInstagram(typeof saved.instagram==='string'?saved.instagram:shop.instagram),
+  address:hpJoinText(typeof saved.address==='string'?saved.address:shop.address||deskProgram().location,160)
+ };
+}
+function hpJoinSwitch(name,title,help,on){
+ return '<label class="join-setting-switch"><span><strong>'+title+'</strong><small>'+help+'</small></span><input type="checkbox" name="'+name+'" aria-label="'+title+'" '+(on?'checked':'')+'></label>';
 }
 function deskJoinPage(d,p){
  const settings=hpJoinPageSettings(d);
@@ -165,11 +186,18 @@ function deskJoinPage(d,p){
  '<div class="join-widget-export"><div><strong>Use this design</strong><small>The HTML opens your private preview. It won’t enrol customers.</small></div><button type="button" class="join-manager-primary" data-join-copy="snippet">Copy HTML</button></div>'+
  '<details class="join-widget-source"><summary>View HTML</summary><label class="join-widget-code"><span class="join-sr-only">Website button HTML</span><textarea data-join-snippet readonly rows="4" spellcheck="false">'+esc(hpJoinWidgetCode('card',url,p))+'</textarea></label></details>'+
  '<p class="join-manager-feedback" role="status" data-join-feedback="snippet"></p></section>'+
- '<form class="join-manager-panel join-manager-settings" id="join-manager-settings" aria-labelledby="join-settings-title"><h2 id="join-settings-title">What customers see</h2><p>Change the copy and preview it before saving. Opening hours and address come from your <a href="#dashboard/shop">Shop settings</a>.</p>'+
- '<label for="join-settings-headline">Headline</label><input id="join-settings-headline" name="headline" value="'+esc(settings.headline)+'" placeholder="Get your stamp card" maxlength="75">'+
- '<label for="join-settings-welcome">Welcome text</label><textarea id="join-settings-welcome" name="welcome" rows="2" placeholder="Collect a stamp every paid visit." maxlength="160">'+esc(settings.welcome)+'</textarea>'+
- '<label class="join-settings-birthday"><input type="checkbox" name="birthday" '+(settings.birthday?'checked':'')+'> Show optional birthday field</label>'+
- '<div class="join-manager-actions"><button type="submit" class="join-manager-primary">Save join page</button><span class="join-manager-feedback" role="status" data-join-settings-status></span></div></form></div>'+
+ '<form class="join-manager-panel join-manager-settings" id="join-manager-settings" aria-labelledby="join-settings-title"><h2 id="join-settings-title">Join page settings</h2><p>Try changes on the phone first. The standalone practice page uses the last saved settings in this browser.</p>'+
+ '<fieldset class="join-settings-group"><legend>Welcome</legend><label for="join-settings-headline">Headline</label><input id="join-settings-headline" name="headline" value="'+esc(settings.headline)+'" placeholder="Get your stamp card" maxlength="60">'+
+ '<label for="join-settings-welcome">Welcome text</label><textarea id="join-settings-welcome" name="welcome" rows="3" placeholder="Collect a stamp every paid visit." maxlength="200" aria-describedby="join-welcome-count">'+esc(settings.welcome)+'</textarea><output id="join-welcome-count" for="join-settings-welcome">'+settings.welcome.length+'/200</output></fieldset>'+
+ '<fieldset class="join-settings-group"><legend>When they join</legend>'+
+ hpJoinSwitch('welcomeStamp','Welcome stamp','Give the first stamp once, when a new practice card is saved. It does not count as a paid visit.',settings.welcomeStamp)+
+ hpJoinSwitch('birthday','Ask for their birthday','Optional month and day. The practice form does not save birthdays.',settings.birthday)+
+ hpJoinSwitch('email','Ask for their email','Optional email for trying the form. Recovery emails are not sent in practice.',settings.email)+'</fieldset>'+
+ '<fieldset class="join-settings-group join-settings-contact"><legend>Find your shop</legend><div class="join-settings-pair"><div>'+
+ '<label for="join-settings-hours">Opening hours</label><input id="join-settings-hours" name="hours" value="'+esc(settings.hours)+'" placeholder="Mon–Fri, 9am–5pm" maxlength="160"></div><div>'+
+ '<label for="join-settings-instagram">Instagram</label><input id="join-settings-instagram" name="instagram" value="'+esc(settings.instagram)+'" placeholder="@yourshop or Instagram link" maxlength="120" spellcheck="false" autocomplete="off"></div></div>'+
+ '<label for="join-settings-address">Address</label><input id="join-settings-address" name="address" value="'+esc(settings.address)+'" placeholder="Street, town or city" maxlength="160"></fieldset>'+
+ '<div class="join-manager-actions"><button type="submit" class="join-manager-primary">Save join page</button><button type="button" class="join-manager-secondary" data-join-reset>Discard edits</button><span class="join-manager-feedback" role="status" data-join-settings-status></span></div></form></div>'+
  '<section class="join-manager-phone-column" aria-labelledby="join-phone-title"><h2 id="join-phone-title" class="join-sr-only">Customer preview</h2>'+
  '<div class="join-manager-phone"><div class="join-manager-notch" aria-hidden="true"></div>'+
  '<div class="join-phone-screen" data-join-phone role="region" aria-label="Interactive customer preview" tabindex="0">'+hpCustomerJoinMarkup(p,{surface:'phone'})+'</div></div>'+
@@ -195,22 +223,24 @@ document.addEventListener('click',async e=>{
   field.focus();field.select();status.textContent='Selected for copying. Use your device’s Copy command.';
  }
 });
-let joinPreviewSaved=false,joinPreviewFirstName='';
+let joinPreviewSaved=false,joinPreviewFirstName='',joinPreviewBalance=0,joinPreviewBonus=false;
 const hpJoinMonths=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('en',{month:'long',timeZone:'UTC'}).format(new Date(Date.UTC(2024,i,1))));
 function hpJoinOptions(count,labels){
  return Array.from({length:count},(_,i)=>'<option value="'+(i+1)+'">'+(labels?.[i]||i+1)+'</option>').join('');
 }
-function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',settings=hpJoinPageSettings()}={}){
- const phone=surface==='phone',prefix=phone?'phone-':'',shop=getDesk().config?.shopSettings||{},address=shop.address||p.location,hours=shop.hours;
- const visit=hours||address?'<aside class="join-visit" aria-labelledby="'+prefix+'join-visit-title"><h3 id="'+prefix+'join-visit-title">Visit us</h3><dl>'+
+function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',settings=hpJoinPageSettings(),balance=0,bonus=false}={}){
+ const phone=surface==='phone',prefix=phone?'phone-':'',{address,hours,instagram}=settings;
+ const visit=hours||address||instagram?'<aside class="join-visit" aria-labelledby="'+prefix+'join-visit-title"><h3 id="'+prefix+'join-visit-title">Visit us</h3><dl>'+
   (hours?'<div><dt>Opening hours</dt><dd>'+esc(hours)+'</dd></div>':'')+
   (address?'<div><dt>Address</dt><dd><a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(address)+'" target="_blank" rel="noopener noreferrer">'+esc(address)+'</a></dd></div>':'')+
+  (instagram?'<div><dt>Instagram</dt><dd><a href="https://www.instagram.com/'+encodeURIComponent(instagram)+'/" target="_blank" rel="noopener noreferrer">@'+esc(instagram)+'</a></dd></div>':'')+
   '</dl></aside>':'';
  const form='<form id="'+prefix+'join-preview-form" data-join-form="'+surface+'">'+
   '<div class="join-field"><label for="'+prefix+'join-first-name">First name</label><input id="'+prefix+'join-first-name" name="firstName" required maxlength="40" autocomplete="off" placeholder="Sample first name"></div>'+
   (settings.birthday?'<fieldset class="join-field join-birthday"><legend>Birthday <small>Optional</small></legend><div>'+
   '<select name="month" aria-label="Birthday month"><option value="">Month</option>'+hpJoinOptions(12,hpJoinMonths)+'</select>'+
   '<select name="day" aria-label="Birthday day"><option value="">Day</option>'+hpJoinOptions(31)+'</select></div></fieldset>':'')+
+  (settings.email?'<div class="join-field"><label for="'+prefix+'join-email">Email <small>Optional</small></label><input id="'+prefix+'join-email" name="customerEmail" type="email" placeholder="you@example.test" autocomplete="off" maxlength="254"></div>':'')+
   '<label class="join-consent"><input type="checkbox" name="consent" required><span>This is a practice card, not a real sign-up.</span></label>'+
   '<button class="join-primary" type="submit" id="'+prefix+'join-preview-save">Get my card</button>'+
   '<p class="join-wallet-note">No extra app needed. Wallet saving is simulated here.</p>'+
@@ -219,28 +249,33 @@ function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',setting
  return '<section class="join-preview-page hp-customer-join'+(phone?' hp-join-embedded':'')+'" aria-labelledby="'+prefix+'join-heading"><div class="join-preview-stack">'+
  '<header class="join-hero"><div class="join-merchant-mark">'+hpMerchantBranding(p)+'</div><p class="join-merchant">'+esc(p.name)+'</p>'+
  '<'+h+' id="'+prefix+'join-heading" class="join-screen-title">'+(saved?'Your sample card is ready':esc(settings.headline||'Get your stamp card'))+'</'+h+'>'+
- '<p>'+esc(settings.welcome||('Collect a stamp every paid visit. '+p.reward+' after '+p.count+(p.count===1?' stamp.':' stamps.')))+'</p></header>'+
- '<article class="join-preview-shell">'+(saved?'<div class="join-saved"><p role="status" tabindex="-1">You’re ready to practise, '+esc(firstName)+'. No real account, Wallet pass or stamp was created.</p>'+deskArt(p,0)+'<button class="join-primary" type="button" data-join-restart="'+surface+'">Try again</button></div>':form)+
+ '<p>'+esc(settings.welcome||('Collect a stamp every paid visit. '+p.reward+' after '+p.count+(p.count===1?' stamp.':' stamps.')))+'</p>'+
+ (!saved&&settings.welcomeStamp?'<span class="join-welcome-badge">✦ 1 welcome stamp on your first card</span>':'')+'</header>'+
+ '<article class="join-preview-shell">'+(saved?'<div class="join-saved"><p role="status" tabindex="-1">You’re ready to practise, '+esc(firstName)+'. '+(bonus?'One welcome stamp on your practice card. No paid visit was recorded. ':'')+'No real account, Wallet pass or stamp was created.</p>'+deskArt(p,balance)+'<button class="join-primary" type="button" data-join-restart="'+surface+'">Try again</button></div>':form)+
  visit+'<footer><span><b>HuhPerks</b> stamp card</span><span>Private practice preview</span></footer></article>'+
  (phone?'':'<a class="join-back" href="#dashboard/card">Back to Your card</a>')+'</div></section>';
 }
 function renderJoinPreview(){
- root.innerHTML=hpCustomerJoinMarkup(deskProgram(),{saved:joinPreviewSaved,firstName:joinPreviewFirstName});
+ root.innerHTML=hpCustomerJoinMarkup(deskProgram(),{saved:joinPreviewSaved,firstName:joinPreviewFirstName,balance:joinPreviewBalance,bonus:joinPreviewBonus});
 }
 function hpRenderPhoneJoin(screen,firstName=''){
  const managerForm=screen.closest('.join-manager')?.querySelector('#join-manager-settings');
- screen.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',saved:!!firstName,firstName,settings:managerForm?hpReadJoinManagerForm(managerForm):hpJoinPageSettings()});
+ const settings=managerForm?hpReadJoinManagerForm(managerForm):hpJoinPageSettings(),bonus=!!firstName&&settings.welcomeStamp;
+ screen.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',saved:!!firstName,firstName,settings,balance:bonus?1:0,bonus});
  screen.scrollTop=0;
  screen.querySelector(firstName?'[role=status]':'input[name=firstName]')?.focus({preventScroll:true});
 }
 function hpReadJoinManagerForm(form){
  const values=new FormData(form);
- return {headline:String(values.get('headline')||'').trim().slice(0,75),welcome:String(values.get('welcome')||'').trim().slice(0,160),birthday:values.has('birthday')};
+ return {headline:hpJoinText(values.get('headline'),60),welcome:hpJoinText(values.get('welcome'),200),welcomeStamp:values.has('welcomeStamp'),birthday:values.has('birthday'),email:values.has('email'),hours:hpJoinText(values.get('hours'),160),instagram:hpJoinInstagram(values.get('instagram')),address:hpJoinText(values.get('address'),160)};
 }
 document.addEventListener('input',e=>{
  const form=e.target.form;if(form?.id!=='join-manager-settings')return;
  const phone=form.closest('.join-manager').querySelector('[data-join-phone]');
- phone.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',settings:hpReadJoinManagerForm(form)});
+ if(e.target.name==='instagram')e.target.setCustomValidity('');
+ const settings=hpReadJoinManagerForm(form);
+ phone.innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',settings});
+ form.querySelector('#join-welcome-count').textContent=form.elements.namedItem('welcome').value.length+'/200';
  form.querySelector('[data-join-settings-status]').textContent='Not saved yet.';
 });
 document.addEventListener('change',e=>{
@@ -255,7 +290,10 @@ document.addEventListener('input',e=>{if(e.target.name==='firstName'&&e.target.f
 document.addEventListener('submit',e=>{
  const form=e.target;
  if(form.id==='join-manager-settings'){
-  e.preventDefault();const d=getDesk();d.config=d.config||{};d.config.joinPage=hpReadJoinManagerForm(form);putDesk();
+  e.preventDefault();const d=getDesk(),next=hpReadJoinManagerForm(form),instagram=form.elements.namedItem('instagram');
+  if(instagram.value.trim()&&!next.instagram){instagram.setCustomValidity('Enter an Instagram handle or a profile link on instagram.com.');instagram.reportValidity();return;}
+  d.config=d.config||{};d.config.joinPage=next;putDesk();
+  instagram.value=next.instagram;
   form.querySelector('[data-join-settings-status]').textContent='Saved to this browser.';
   return;
  }
@@ -266,13 +304,26 @@ document.addEventListener('submit',e=>{
   const field=month.value?day:month;field.setCustomValidity('Choose both a month and a day, or leave both blank.');field.reportValidity();return;
  }
  if(form.dataset.joinForm==='phone'){hpRenderPhoneJoin(form.closest('[data-join-phone]'),name.value.trim());return;}
- joinPreviewFirstName=name.value.trim();hpEnsureRam(getDesk(),true);joinPreviewSaved=true;renderJoinPreview();
+ const d=getDesk(),settings=hpJoinPageSettings(d);
+ // A welcome bonus belongs to the new-card event, never to the paid-visit ledger.
+ joinPreviewBonus=!deskMember(d,hpPracticeMember.id)&&settings.welcomeStamp;
+ joinPreviewBalance=hpEnsureRam(d,true,{welcomeStamp:settings.welcomeStamp}).balance;
+ joinPreviewFirstName=name.value.trim();joinPreviewSaved=true;renderJoinPreview();
  root.querySelector('.join-saved [role=status]')?.focus();window.scrollTo(0,0);
 });
 document.addEventListener('click',e=>{
+ const reset=e.target.closest('[data-join-reset]');
+ if(reset){
+  const form=reset.form,settings=hpJoinPageSettings();
+  Object.entries(settings).forEach(([key,value])=>{const el=form.elements.namedItem(key);if(!el)return;if(typeof value==='boolean')el.checked=value;else el.value=value;el.setCustomValidity('');});
+  form.querySelector('#join-welcome-count').textContent=settings.welcome.length+'/200';
+  form.closest('.join-manager').querySelector('[data-join-phone]').innerHTML=hpCustomerJoinMarkup(deskProgram(),{surface:'phone',settings});
+  form.querySelector('[data-join-settings-status]').textContent='Restored your saved settings.';
+  return;
+ }
  const restart=e.target.closest('[data-join-restart]');if(!restart)return;
  if(restart.dataset.joinRestart==='phone'){hpRenderPhoneJoin(restart.closest('[data-join-phone]'));return;}
- joinPreviewFirstName='';joinPreviewSaved=false;renderJoinPreview();root.querySelector('#join-first-name')?.focus();
+ joinPreviewFirstName='';joinPreviewSaved=false;joinPreviewBalance=0;joinPreviewBonus=false;renderJoinPreview();root.querySelector('#join-first-name')?.focus();
 });
 function deskCounter(d,p){
  const pick=demoPeople.find(x=>x.id===d.id)||demoPeople[0],member=deskMember(d,pick.id),open=d.open;

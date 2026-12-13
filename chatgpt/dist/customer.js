@@ -22,7 +22,7 @@ function profileEvents(d,id){return d.events.filter(e=>e.id===id);}
 function profileHistory(events,p){
  const rows=events.filter(e=>profileFilter==='all'||profileFilter==='visits'&&['stamp','void'].includes(e.type)||profileFilter==='rewards'&&['redeem','cycle'].includes(e.type)||profileFilter==='purchases'&&profilePurchase(e));
  const render=e=>{
-  const label={stamp:e.void?'Paid visit voided':'Paid visit',void:'Stamp correction',join:'Card saved',redeem:'Reward redeemed',cycle:'New reward cycle'}[e.type]||'Activity';
+  const label={stamp:e.void?'Paid visit voided':'Paid visit',void:'Stamp correction',join:e.welcomeStamp===1?'Card saved · 1 welcome stamp':'Card saved',redeem:'Reward redeemed',cycle:'New reward cycle'}[e.type]||'Activity';
   const desc=e.type==='stamp'?[Number.isInteger(e.balanceAfter)?e.balanceAfter+' of '+(e.goal||p.count)+' stamps':(e.quantity||1)+' stamp',profilePurchase(e)?profileCurrency(e.cents,e.currency):''].filter(Boolean).join(' · '):'';
   const kind=e.type==='redeem'||e.type==='cycle'?'rewards':e.type==='stamp'?(profileFilter==='purchases'?'purchases':'visits'):'other';
   const when=deskDay(e.time)===deskDay()?'Today':savedDate(e.time,true);

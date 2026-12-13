@@ -11,7 +11,7 @@ const hpOpsEventNames={join:'New card',stamp:'Paid visit',redeem:'Reward given',
 function hpOpsActivity(d,events){
  return events.length?'<ol class="hp-ops-events">'+events.map(e=>{
    const person=demoPeople.find(x=>x.id===e.id);
-   return '<li><span><strong>'+esc(person?.name||'Practice member')+'</strong><span>'+esc(e.type==='stamp'&&e.quantity>1?e.quantity+' stamps':hpOpsEventNames[e.type]||'Activity')+(e.void?' · voided':'')+'</span></span><time datetime="'+esc(e.time)+'">'+esc(hpOpsTime(e.time))+'</time></li>';
+   return '<li><span><strong>'+esc(person?.name||'Practice member')+'</strong><span>'+esc(e.type==='stamp'&&e.quantity>1?e.quantity+' stamps':e.type==='join'&&e.welcomeStamp===1?'New card · 1 welcome stamp':hpOpsEventNames[e.type]||'Activity')+(e.void?' · voided':'')+'</span></span><time datetime="'+esc(e.time)+'">'+esc(hpOpsTime(e.time))+'</time></li>';
  }).join('')+'</ol>':'<p class="hp-ops-caption" role="status">No practice activity recorded yet.</p>';
 }
 let hpOpsFind='';
