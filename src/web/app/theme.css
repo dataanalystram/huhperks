@@ -656,6 +656,10 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .hp-station-new h2 { margin: 0; }
 .hp-station-new .k-qrbox { background: #fff; padding: 10px; border-radius: 14px; line-height: 0; }
 .hp-station-off { align-self: center; background: none; border: 0; color: inherit; opacity: .7; text-decoration: underline; min-height: 44px; cursor: pointer; }
+.hp-station-confirm { align-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.hp-station-bar { display: block; width: min(300px, 70vw); height: 6px; border-radius: 3px; background: rgba(127, 127, 127, .3); overflow: hidden; }
+.hp-station-bar i { display: block; height: 100%; border-radius: inherit; transition: width .25s linear; }
+@media (prefers-reduced-motion: reduce) { .hp-station-bar i { transition: none; } }
 @media (max-width: 720px) { .hp-station-main { grid-template-columns: 1fr; } }
 .hp-stamped { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; padding: 48px 20px; }
 

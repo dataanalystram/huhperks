@@ -41,6 +41,17 @@ export function StationScreen() {
     void load();
     return () => { stop = true; window.clearTimeout(timer.current); };
   }, [tok]);
+  // The tablet stands by the till all day: keep its screen awake while the code shows (Screen Wake Lock, where the
+  // browser has it; the lock drops when the tab is hidden, so take it again when it comes back).
+  useEffect(() => {
+    if (!tok || !('wakeLock' in navigator)) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    const take = async () => { try { if (document.visibilityState === 'visible') lock = await (navigator as Navigator & { wakeLock: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock.request('screen'); } catch { /* not allowed: the screen may dim, the code still works */ } };
+    void take();
+    document.addEventListener('visibilitychange', take);
+    return () => { document.removeEventListener('visibilitychange', take); void lock?.release().catch(() => undefined); };
+  }, [tok]);
+  const [confirmOff, setConfirmOff] = useState(false);
   useEffect(() => {
     const t = window.setInterval(() => setLeft(d ? Math.max(0, Math.ceil((d.expiresAt - Date.now()) / 1000)) : 20), 250);
     return () => window.clearInterval(t);
@@ -71,6 +82,7 @@ export function StationScreen() {
             <span className="hp-station-qr" data-testid="station-qr" data-url={d.stampUrl}><MiniQr value={d.stampUrl} size={300} /></span>
           ) : d ? <p className="k-banner">The card is paused, so the tablet is not stamping right now.</p> : <p aria-busy="true">Loading…</p>}
           <p className="hp-station-note">The code changes every 20 seconds, so photos of it don&apos;t work. <span aria-live="off" data-testid="station-left">{left}s</span></p>
+          {d?.accepting && <span className="hp-station-bar" role="progressbar" aria-label="Time until the code changes" aria-valuemin={0} aria-valuemax={Math.round(d.windowMs / 1000)} aria-valuenow={left}><i style={{ width: `${Math.min(100, (left * 1000 * 100) / d.windowMs)}%`, background: accent }} /></span>}
         </div>
         {d?.joinUrl && (
           <aside className="hp-station-new" style={{ background: accent, color: inkOn(accent) }}>
@@ -81,7 +93,15 @@ export function StationScreen() {
           </aside>
         )}
       </section>
-      <button type="button" className="hp-station-off" onClick={() => { localStorage.removeItem(STATION_KEY); navigate('/app/station'); }}>Stop using this tablet</button>
+      {confirmOff ? (
+        <span className="hp-station-confirm" role="group" aria-label="Stop using this tablet?">
+          Stop showing the stamp code here?{' '}
+          <button type="button" className="k-btn k-btn--sm" data-testid="station-off-yes" onClick={() => { localStorage.removeItem(STATION_KEY); navigate('/app/station'); }}>Yes, stop</button>{' '}
+          <button type="button" className="k-btn k-btn--sm" onClick={() => setConfirmOff(false)}>Keep it</button>
+        </span>
+      ) : (
+        <button type="button" className="hp-station-off" onClick={() => setConfirmOff(true)}>Stop using this tablet</button>
+      )}
     </main>
   );
 }

@@ -12,6 +12,7 @@ import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDr
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
+import { dominantColours, logoPairs } from '../../../shared/logoColours';
 
 // ================================================================== hub
 export function CardHubPage() {
@@ -508,6 +509,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               </button>
             ))}
           </span>
+          {d.logoUrl && <LogoColours logoUrl={d.logoUrl} card={d.design.cardColor} stamp={d.design.stampColor} onPick={(p) => des((x) => { x.cardColor = p.card; x.stampColor = p.stamp; })} />}
           <span className="k-field">
             <span>Looks</span>
             <span className="k-palettes" role="group" aria-label="Artwork looks">
@@ -673,6 +675,46 @@ function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string |
         {err && <small className="k-err">{err}</small>}
       </span>
     </>
+  );
+}
+
+/** "From your logo": card + stamp pairs from the logo's dominant colours (drawn small in a canvas, read once). */
+function LogoColours({ logoUrl, card, stamp, onPick }: { logoUrl: string; card: string; stamp: string; onPick: (p: { card: string; stamp: string }) => void }) {
+  const [pairs, setPairs] = useState<{ card: string; stamp: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const n = 48;
+        const cv = document.createElement('canvas');
+        cv.width = n;
+        cv.height = n;
+        const g = cv.getContext('2d', { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(img, 0, 0, n, n);
+        if (live) setPairs(logoPairs(dominantColours(g.getImageData(0, 0, n, n).data)));
+      } catch {
+        if (live) setPairs([]); // a logo the browser will not let us read (other origin) just offers nothing
+      }
+    };
+    img.onerror = () => live && setPairs([]);
+    img.src = logoUrl;
+    return () => { live = false; };
+  }, [logoUrl]);
+  if (!pairs?.length) return null;
+  return (
+    <span className="k-field" data-testid="logo-colours">
+      <span>From your logo</span>
+      <span className="k-palettes" role="group" aria-label="Colours from your logo">
+        {pairs.map((p, i) => (
+          <button key={`${p.card}${p.stamp}`} type="button" className="k-btn k-btn--sm" aria-pressed={card === p.card && stamp === p.stamp} onClick={() => onPick(p)}>
+            <span className="k-palette-dots" aria-hidden="true"><i style={{ background: p.card }} /><i style={{ background: p.stamp }} /></span>Logo {i + 1}
+          </button>
+        ))}
+      </span>
+    </span>
   );
 }
 
