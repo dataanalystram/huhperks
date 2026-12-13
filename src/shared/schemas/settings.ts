@@ -67,7 +67,8 @@ export const friendsSection = z
   .object({ on: z.boolean().default(true), extraStamps: z.number().int().min(1).max(5).default(1), maxRewards: z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(10) })
   .prefault({});
 export const reviewsSection = z
-  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), googleLink: optHttps })
+  // happyFrom: the fewest stars that count as happy (only those customers are asked, once, for a Google review)
+  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), happyFrom: z.number().int().min(1).max(5).default(4), googleLink: optHttps })
   .prefault({});
 
 export const SETTINGS_SECTIONS = {

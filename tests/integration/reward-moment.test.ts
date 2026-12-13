@@ -155,4 +155,42 @@ describe('rate your visit (private to the shop)', () => {
     const rv = await o.c.get(`/api/t/${o.tid}/feedback`);
     expect(rv.json.reviews[0]).toMatchObject({ rating: 5, comment: 'Lovely groom', first_name: 'Rae' });
   });
+
+  it('G10: a happy regular is asked once for a Google review; unhappy, new or off shops are never asked', async () => {
+    const o = await groomer();
+    const link = 'https://g.page/r/synthetic-g10/review';
+    expect((await o.c.put(`/api/t/${o.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 2, happyFrom: 4, googleLink: link } })).status).toBe(200);
+    const back = async (memberId: string) => env.DB.prepare(`UPDATE feedback SET created_at = created_at - 13 * 3600000 WHERE member_id = ?`).bind(memberId).run();
+    const p = await join(o.joinCode, 'Gus');
+    const id = await memberId(o, p.code);
+    await stamp(o, id, 'g10-a');
+    // too new: 1 visit, 5 stars -> no ask
+    let r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5 });
+    expect(r.status).toBe(201);
+    expect(r.json.google).toBeUndefined();
+    await back(id);
+    await stamp(o, id, 'g10-b', { stampAgain: true });
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 3 });
+    expect(r.json.google).toBeUndefined();
+    await back(id);
+    // happy regular -> asked, with the shop's own https link
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 4, comment: 'Great' });
+    expect(r.status).toBe(201);
+    expect(r.json.google).toEqual({ url: link });
+    await back(id);
+    // only once per card
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5 });
+    expect(r.json.google).toBeUndefined();
+    const fb = await o.c.get(`/api/t/${o.tid}/feedback`);
+    expect(fb.json.askedGoogleThisMonth).toBe(1);
+    expect(fb.json.avgReplyMs).toBeNull();
+    // switched off -> never asked, even for a happy regular
+    const o2 = await groomer();
+    await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: false, afterVisits: 1, happyFrom: 1, googleLink: link } });
+    const p2 = await join(o2.joinCode);
+    await stamp(o2, await memberId(o2, p2.code), 'g10-off');
+    expect((await p2.cust.post('/api/public/card/feedback', { cardToken: p2.token, rating: 5 })).json.google).toBeUndefined();
+    // a link that is not https is refused by the settings schema
+    expect((await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 1, happyFrom: 4, googleLink: 'http://g.page/x' } })).status).toBe(400);
+  });
 });

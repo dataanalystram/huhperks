@@ -356,7 +356,11 @@ export const v2Routes = new Hono<AppEnv>()
       `SELECT f.id, f.rating, f.comment, f.reply_text, f.replied_at, f.created_at, f.member_id, cu.first_name FROM feedback f LEFT JOIN customers cu ON cu.id = f.customer_id AND cu.tenant_id = f.tenant_id
        WHERE f.tenant_id = ? AND f.hidden_at IS NULL ORDER BY f.created_at DESC LIMIT 100`,
     ).bind(actor(c).tenantId).all();
-    return c.json({ reviews: rows.results, reviewsSettings: (await loadSettings(c.env.DB, actor(c).tenantId)).reviews });
+    const monthStart = (() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); })();
+    const stats = await c.env.DB.prepare(
+      `SELECT SUM(google_prompted_at >= ?) AS asked, AVG(CASE WHEN replied_at IS NOT NULL THEN replied_at - created_at END) AS reply_ms FROM feedback WHERE tenant_id = ? AND hidden_at IS NULL`,
+    ).bind(monthStart, actor(c).tenantId).first<{ asked: number | null; reply_ms: number | null }>();
+    return c.json({ reviews: rows.results, reviewsSettings: (await loadSettings(c.env.DB, actor(c).tenantId)).reviews, askedGoogleThisMonth: stats?.asked ?? 0, avgReplyMs: stats?.reply_ms ?? null });
   })
   .post('/feedback/:id/reply', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);

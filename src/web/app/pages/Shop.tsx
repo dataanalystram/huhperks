@@ -148,7 +148,7 @@ export function SettingsPage() {
 // ================================================================== Reviews
 export function FeedbackPage() {
   const { tid, settings, setSettings } = useShop();
-  const { data } = useApi<{ reviews: { id: string; rating: number; comment: string | null; reply_text: string | null; created_at: number; first_name: string | null }[] }>(`/api/t/${tid}/feedback`);
+  const { data } = useApi<{ reviews: { id: string; rating: number; comment: string | null; reply_text: string | null; created_at: number; first_name: string | null }[]; askedGoogleThisMonth: number; avgReplyMs: number | null }>(`/api/t/${tid}/feedback`);
   const [filter, setFilter] = useState<'answer' | 'all'>('all');
   const [rv, setRv] = useState<Settings['reviews']>(() => ({ ...settings!.reviews }));
   const dirty = JSON.stringify(rv) !== JSON.stringify(settings!.reviews);
@@ -163,8 +163,8 @@ export function FeedbackPage() {
       <div className="k-bento">
         <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Out of five</h2><span className="k-num">{avg}</span><span className="k-tile-sub">{reviews.length ? `From ${plural(reviews.length, 'review')}` : 'No reviews yet'}</span></article>
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">To answer</h2><span className="k-num">{toAnswer.length}</span><span className="k-tile-sub">{toAnswer.length ? 'Waiting for you' : 'Nothing waiting'}</span></article>
-        <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">Asked for Google</h2><span className="k-num">0</span><span className="k-tile-sub">This month</span></article>
-        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">You answer in</h2><span className="k-num" style={{ fontSize: '2rem' }}>None yet</span><span className="k-tile-sub">Once you answer one</span></article>
+        <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">Asked for Google</h2><span className="k-num">{data?.askedGoogleThisMonth ?? 0}</span><span className="k-tile-sub">This month</span></article>
+        <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">You answer in</h2><span className="k-num" style={{ fontSize: '2rem' }}>{data?.avgReplyMs != null ? replyTime(data.avgReplyMs) : 'None yet'}</span><span className="k-tile-sub">{data?.avgReplyMs != null ? 'On average' : 'Once you answer one'}</span></article>
         <article className="k-tile k-span-7">
           <span className="k-chips" role="group" aria-label="Which reviews to show">
             <button type="button" className="k-chip" aria-pressed={filter === 'answer'} onClick={() => setFilter('answer')}>To answer<b>{toAnswer.length}</b></button>
@@ -183,6 +183,7 @@ export function FeedbackPage() {
           <h2 className="k-tile-label">Google reviews</h2>
           <p className="k-help">Happy customers are asked once for a Google review.</p>
           <Switch label="Ask happy customers for a Google review" checked={rv.askGoogle} onChange={(v) => setRv({ ...rv, askGoogle: v })} />
+          <Field label="Happy means" help="Only customers who give this many stars or more are asked."><Stepper label="Stars that count as happy" value={rv.happyFrom} min={1} max={5} unit={(n) => `${n}★+`} onChange={(v) => setRv({ ...rv, happyFrom: v })} /></Field>
           <Field label="After how many visits" help="Regulars review best."><Stepper label="After how many visits" value={rv.afterVisits} min={1} max={50} onChange={(v) => setRv({ ...rv, afterVisits: v })} /></Field>
           <Field label="Review link" help="In Google Business Profile, choose Ask for reviews and copy the link."><input className="k-input" placeholder="https://g.page/r/…" value={rv.googleLink} onChange={(e) => setRv({ ...rv, googleLink: e.target.value.trim() })} /></Field>
           <span className="k-actions">
@@ -193,6 +194,14 @@ export function FeedbackPage() {
       </div>
     </section>
   );
+}
+
+/** Average answer time, in the largest whole unit that reads naturally. */
+function replyTime(ms: number) {
+  const h = ms / 3600_000;
+  if (h < 1) return `${Math.max(1, Math.round(ms / 60_000))} min`;
+  if (h < 48) return `${Math.round(h)} h`;
+  return `${Math.round(h / 24)} days`;
 }
 
 // ================================================================== Counter tablet

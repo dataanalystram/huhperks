@@ -228,10 +228,18 @@ export const publicRoutes = new Hono<AppEnv>()
     if (!f.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Pick 1 to 5 stars');
     const recent = await c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first();
     if (recent) throw new ApiError(409, 'ALREADY_RATED', 'Thanks, you already rated this visit.');
-    const cu = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ?`).bind(m.id).first<{ customer_id: string | null }>();
-    await c.env.DB.prepare(`INSERT INTO feedback (id, tenant_id, customer_id, member_id, rating, comment, source, created_at) VALUES (?, ?, ?, ?, ?, ?, 'card', ?)`)
-      .bind(newId('fbk'), m.tenant_id, cu?.customer_id ?? null, m.id, f.data.rating, f.data.comment || null, Date.now()).run();
-    return c.json({ ok: true }, 201);
+    const [cu, settings, asked] = await Promise.all([
+      c.env.DB.prepare(`SELECT customer_id, visit_count FROM members WHERE id = ?`).bind(m.id).first<{ customer_id: string | null; visit_count: number }>(),
+      loadSettings(c.env.DB, m.tenant_id),
+      c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND google_prompted_at IS NOT NULL LIMIT 1`).bind(m.id, m.tenant_id).first(),
+    ]);
+    // G10 (FV parity): a happy regular is asked once, after the private rating, to say it on Google too.
+    const rv = settings.reviews;
+    const askGoogle = rv.askGoogle && !!rv.googleLink && !asked && f.data.rating >= rv.happyFrom && (cu?.visit_count ?? 0) >= rv.afterVisits;
+    const now = Date.now();
+    await c.env.DB.prepare(`INSERT INTO feedback (id, tenant_id, customer_id, member_id, rating, comment, source, google_prompted_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'card', ?, ?)`)
+      .bind(newId('fbk'), m.tenant_id, cu?.customer_id ?? null, m.id, f.data.rating, f.data.comment || null, askGoogle ? now : null, now).run();
+    return c.json({ ok: true, ...(askGoogle ? { google: { url: rv.googleLink } } : {}) }, 201);
   })
   .post('/card/booking', rateLimit(LIMITS.publicCard), async (c) => {
     const m = await needCard(c.env.DB, await readJson(c.req.raw));
