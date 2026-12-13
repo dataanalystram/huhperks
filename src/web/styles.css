@@ -1620,3 +1620,19 @@ button.astryx-button,
 .hp-humancheck {
   min-height: 0;
 }
+
+/* v3.2 phone pass: on touch screens every Astryx control and the wordmark link reach a 44px target. */
+@media (pointer: coarse), (max-width: 900px) {
+  button.astryx-button,
+  .astryx-segmented-control-item,
+  .hp-home-link {
+    min-height: 44px;
+  }
+  .hp-home-link {
+    align-items: center;
+  }
+  input.astryx-input,
+  .astryx-text-input input {
+    min-height: 44px;
+  }
+}

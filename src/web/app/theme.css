@@ -246,7 +246,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-seal { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--pass-stamp); color: var(--pass-stamp-ink); flex: none; overflow: hidden; }
 .k-seal img { width: 100%; height: 100%; object-fit: cover; }
 .k-seal svg { width: 62%; height: 62%; }
-.k-pass-strip { padding: 10px 16px 12px; }
+.k-pass-strip { display: block; padding: 10px 16px 12px; }
 .k-slots { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 8px; justify-items: center; }
 .k-slot { position: relative; width: 100%; max-width: 50px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; border: 2px dashed color-mix(in srgb, var(--pass-ink) 45%, transparent); color: color-mix(in srgb, var(--pass-ink) 70%, transparent); background: none; padding: 0; }
 .k-slot[data-filled='true'] { border: 0; background: var(--pass-stamp); color: var(--pass-stamp-ink); }
@@ -723,9 +723,31 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 }
 @media (max-width: 520px) {
   .k-wiz-main { padding: 14px 14px 96px; gap: 16px; }
+  /* keep the question and its input in the first screen: the live card shrinks on small phones */
+  .k-wiz-side .k-pass, .k-wiz-side .k-phone { width: min(100%, 220px); }
   .k-wiz h1 { font-size: 1.85rem; }
   .k-wiz-exit { padding: 0 10px; }
   .k-wiz-exit svg { display: none; }
   .k-wiz-main > .k-actions { position: sticky; bottom: 0; z-index: 5; background: var(--k-bg); padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin: 0; }
   .k-wiz-main > .k-actions .k-btn { width: 100%; justify-content: center; }
 }
+
+/* v3.2 phone pass (Ram's top complaint). Wide content never widens a column: every grid/flex child may shrink, long
+   slider scales collapse (see Slider), and touch targets reach 44px on touch screens. */
+.k-slider, .k-ticks, .k-studio > *, .k-part, .k-preview, .k-field > *, .k-thumbs { min-width: 0; }
+.k-ticks { overflow: hidden; }
+.k-ticks[data-compact] span { flex: none; }
+img, svg, video, canvas { max-width: 100%; }
+@media (pointer: coarse), (max-width: 900px) {
+  .k-shopname, .k-back, .k-link, .k-linkbtn, .k-chip, .k-seg button, .k-nav a, .k-btn--sm { min-height: 44px; display: inline-flex; align-items: center; }
+  .k-link, .k-linkbtn { padding-inline: 2px; }
+  /* the switch keeps its 52x30 look; its hit area grows to 52x44 */
+  .k-switch { height: 30px; margin-block: 7px; }
+  .k-switch::before { content: ''; position: absolute; inset: -7px 0; }
+  .k-slider input[type='range'] { height: 44px; }
+  .k-colorwell { min-height: 44px; min-width: 48px; }
+}
+/* Pattern thumbnails and the hub's Background tile: the art sat at z-index -1 behind the thumb's own fill, so every
+   pattern looked like a blank block. Give each frame its own stacking context. */
+.k-thumb-art, .k-tile-bg { isolation: isolate; }
+.k-thumb-art .k-pass-art, .k-tile-bg .k-pass-art { z-index: 0; }
