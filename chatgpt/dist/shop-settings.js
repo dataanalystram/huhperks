@@ -166,7 +166,7 @@ function huhShopRender(d,p,tabPart=''){
   const mark=hpShopMark(p);
   const primary=[
    ['details','Shop details','ink', '<div class="hp-identity"><strong>'+esc(p.name)+'</strong><span>'+[shop.address||p.location,shop.hours].filter(Boolean).map(esc).join(' · ')+'</span></div>'+mark],
-   ['reviews','Reviews','lime','<span class="hp-shop-big">—<small>No live reviews</small></span>'],
+   ['reviews','Reviews','lime',hpReviewOverview()],
    ['posters','Posters and stories','ink',(typeof hpPracticeQrImage==='function'?hpPracticeQrImage('join','Private practice join code','class="hp-shop-poster-qr"'):'<img class="hp-shop-poster-qr" width="216" height="216" src="assets/join-preview-qr.svg" alt="Private practice join code">')],
    ['tablet','Counter tablet','sage',hpShopTileIcon('tablet')+'<span class="hp-shop-feature"><b aria-hidden="true">Counter tablet</b><small>'+esc(shop.tabletName||'Set up a second screen')+'</small></span>'],
    ['referrals','Bring a friend','paper',hpShopTileIcon('referrals')+'<span class="hp-shop-feature"><b aria-hidden="true">Bring a friend</b><small>'+((shop.referralsOn??!!conf.bonus)&&conf.bonus?'On. Both earn a stamp after a first purchase.':'Off. No referral bonus.')+'</small></span>'],
@@ -174,7 +174,7 @@ function huhShopRender(d,p,tabPart=''){
    ['locations','Locations','paper','<span class="hp-shop-big">'+locs.length+'<small>'+esc(locs[0]?.name||'No locations added')+'</small></span>']
   ];
   const utility=[['account','Your account',shop.ownerName||'Workspace profile'],['billing','Plan & billing','Private practice · No charges'],['guides','How-to guides','Step-by-step walkthroughs'],['videos','How-to videos','Interactive demos']];
-  const link=([key,title,tone,content])=>'<a data-shop-tile="'+key+'" data-tone="'+tone+'" href="'+hpShopPath(key)+'"><span class="hp-shop-title">'+title+'</span>'+content+'</a>';
+  const link=([key,title,tone,content])=>'<a data-shop-tile="'+key+'" data-tone="'+tone+'" href="'+(key==='posters'?deskHref('poster'):hpShopPath(key))+'"><span class="hp-shop-title">'+title+'</span>'+content+'</a>';
   const installHidden=d.config?.shopInstallHidden;
   return '<section class="hp-shop-hub hp-shop-overview"'+hpShopEntry(page)+'><h1 class="hp-shop-sr" tabindex="-1">Your shop</h1><nav class="hp-shop-tiles" aria-label="Shop settings">'+primary.map(link).join('')+
    utility.map(([key,title,desc])=>'<a class="hp-shop-utility" data-shop-tile="'+key+'" data-tone="paper" href="'+hpShopPath(key)+'"><strong>'+title+'</strong><small>'+esc(desc)+'</small></a>').join('')+'</nav>'+
@@ -184,7 +184,7 @@ function huhShopRender(d,p,tabPart=''){
  }
  const current=hpShopNav.find(x=>x[0]===page);
  if(page!=='details'&&!current)return huhShopRender(d,p);
- const people=page==='referrals'||page==='team';
+ const people=['referrals','team','reviews','locations','tablet','account','billing','guides','videos'].includes(page);
  const data={
   details:['Shop details','Manage the details for your shop and card.',hpShopForm('details',
    '<section class="hp-shop-field-card"><h2>Your shop</h2><div class="hp-shop-form-grid">'+
@@ -204,13 +204,9 @@ function huhShopRender(d,p,tabPart=''){
    hpShopOption('cooldown','Repeat-stamp cooldown (practice preference)',[[0,'Off'],[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours']],shop.cooldown??240)+
    '</div><p class="desk-quiet">The cooldown is a saved preference. It does not issue or block stamps in this preview.</p></section>','Save settings')+
    '<section class="hp-shop-field-card"><h2>Your data</h2><p>Download practice customers or visit activity from this browser.</p><div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-shop-csv="members">Customers CSV</button><button type="button" class="desk-btn desk-btn-alt" data-shop-csv="visits">Visit report CSV</button></div></section><section class="hp-shop-field-card" id="phone-setup"><h2>Use it as an app</h2><ul><li>iPhone: in Safari, tap Share, then Add to Home Screen.</li><li>Android: open your browser menu and tap Add to Home screen if available.</li></ul></section>'],
-  reviews:['Reviews','Ask every eligible visitor for an honest review, never for a high rating.','<div class="hp-shop-minimetrics"><div><strong>—</strong><small>Average rating</small></div><div><strong>0</strong><small>Awaiting reply</small></div><div><strong>0</strong><small>Review prompts sent</small></div></div><p>No live feedback is connected.</p>'+hpShopForm('reviews',
-   hpShopToggle('on','Enable optional review prompt in practice',shop.reviewsOn)+
-   hpShopInput('after','Ask once after this many paid visits',conf.reviewAfter??3,'type="number" min="1" max="30" required')+
-   hpShopInput('url','Your Google review link',shop.reviewUrl,'type="url" maxlength="400" placeholder="https://g.page/…"')+
-   '<p class="desk-quiet">Saving does not send anything. Private feedback is separate and never changes who sees the review prompt.</p>')],
-  posters:['Posters and stories','Preview signs that help customers join at the till.',
-   hpShopCustomPoster(p,shop)+'<div class="hp-shop-callout"><strong>Customer join preview</strong><p>Open the private page customers would see when they scan.</p>'+hpShopLinks('#join-preview','Open join preview')+'</div><div class="hp-shop-callout hp-shop-story"><div><strong>Phone story</strong><p>Download a 1080 × 1920 image with the QR to your private practice join page. This will not post it anywhere.</p><button class="desk-btn desk-btn-alt" type="button" data-hp-shop-story data-shop-name="'+esc(p.name)+'">Download story PNG</button><p class="desk-quiet" id="hp-shop-story-status" role="status"></p></div><div class="hp-shop-story-mini" aria-hidden="true"><b>'+esc(p.name)+'</b><img src="assets/join-preview-qr.svg" alt=""><small>PRIVATE PRACTICE</small></div></div>'],
+  reviews:['Reviews','See what customers thought of their visit, and follow up privately.',page==='reviews'?hpReviewBody(d):''],
+  posters:['Posters and stories','Print a sign for your counter or share a story.',
+   '<div class="hp-review-card"><h2>Open Poster Studio</h2><p>Choose paper or arcade artwork, preview the exact print layout, and export your story from one editor.</p>'+hpShopLinks(deskHref('poster'),'Open Poster Studio')+'</div>'],
   tablet:['Counter tablet','Configure the second screen without issuing real stamps.',
    hpShopForm('tablet',hpShopInput('name','Tablet name',shop.tabletName||'Main till','required maxlength="45"')+
    hpShopToggle('rotate','Rotate practice code every 20 seconds',shop.tabletRotate!==false),'Save tablet settings')+
@@ -238,7 +234,7 @@ function huhShopRender(d,p,tabPart=''){
    '<div class="hp-shop-callout"><strong>Play the reward moment</strong><p>Watch the final stamp land, then swipe and see the receipt.</p>'+hpShopLinks(deskHref('card/full'),'Play celebration')+'</div><div class="hp-shop-callout"><strong>Walk through checkout</strong><p>Run a timed-by-you practice visit from join to reward.</p>'+hpShopLinks(deskHref('rehearsal'),'Open interactive walkthrough')+'</div><p class="desk-quiet">Recorded HuhPerks videos are not available in this preview.</p>']
  }[page];
  if(!data)return huhShopRender(d,p);
- return '<section class="hp-shop-hub hp-shop-detail" data-shop-page="'+page+'"'+hpShopEntry(page)+'><header class="hp-shop-hero"><a href="'+hpShopPath()+'" aria-label="Back to Your shop">‹ Shop</a><h1 tabindex="-1">'+data[0]+'</h1><p>'+data[1]+'</p>'+hpShopMark(p)+'</header><article class="hp-shop-panel'+(people?' hp-people-panel':'')+'">'+data[2]+'</article>'+hpShopSyncBanner()+'</section>';
+ return '<section class="hp-shop-hub hp-shop-detail" data-shop-page="'+page+'"'+hpShopEntry(page)+'><header class="hp-shop-hero"><a href="'+hpShopPath()+'" aria-label="Back to Your shop">‹ Shop</a><h1 tabindex="-1">'+data[0]+'</h1><p>'+data[1]+'</p>'+hpShopMark(p)+'</header><article class="hp-shop-panel'+(people?' hp-people-panel':'')+'">'+(['locations','tablet','account','billing','guides','videos'].includes(page)?'<div class="hp-review-card hp-shop-utility-panel">'+data[2]+'</div>':data[2])+'</article>'+hpShopSyncBanner()+'</section>';
 }
 let hpShopTimer=0;
 function hpShopPersist(d,shop){d.config??={};d.config.shopSettings=shop;putDesk();}
@@ -287,7 +283,7 @@ document.addEventListener('submit',e=>{
  if(region)c.region=region;if(reviewAfter)c.reviewAfter=reviewAfter;if(bonus!==undefined)c.bonus=bonus;
  if(shopName){state.shop=shopName;state.location=place;save();}
  hpShopPersist(d,{...shop,...opts});
- if(['details','team','locations','posters','referrals'].includes(k))hpShopRedraw('Saved in this browser.',k);
+ if(['details','team','locations','posters','referrals','reviews'].includes(k))hpShopRedraw('Saved in this browser.',k);
  else hpShopStatus(form,'Saved in this browser.');
 });
 async function hpShopStory(button){
@@ -376,4 +372,105 @@ document.addEventListener('click',e=>{
   navigator.geolocation.getCurrentPosition(({coords})=>{if(!f.isConnected)return;f.elements.latitude.value=coords.latitude.toFixed(5);f.elements.longitude.value=coords.longitude.toFixed(5);hpShopStatus(f,'Coordinates filled in. Save the location to keep them.');},
   ()=>{if(f.isConnected)hpShopStatus(f,'Location access was not available. You can enter coordinates instead.');},{timeout:8000,maximumAge:0});
  }
+});
+
+/* Private sample Review inbox. Public review eligibility never receives a rating. */
+const hpReviewKey='huhperks-local-reviews-v1';
+const hpReviewNames=['Jamie','Clara','Alex','Morgan','Sam','Taylor','Lee','Cameron'];
+let hpReviewFilter='all',hpReviewPage=0,hpReviewCustomer=hpReviewNames[0];
+function hpReviewRead(){
+ try{const x=JSON.parse(localStorage.getItem(hpReviewKey));if(Array.isArray(x?.items)&&Array.isArray(x?.asks))return x;}catch{}
+ return {items:[],asks:[]};
+}
+function hpReviewWrite(value){
+ try{localStorage.setItem(hpReviewKey,JSON.stringify(value));return true;}catch{return false;}
+}
+const hpReviewWaiting=r=>!r.reply&&(r.reopened||r.stars<=3||r.note);
+const hpReviewAverage=items=>items.length?(items.reduce((sum,r)=>sum+r.stars,0)/items.length).toFixed(1):'—';
+function hpReviewOverview(){
+ const items=hpReviewRead().items;
+ return '<span class="hp-shop-big">'+hpReviewAverage(items)+'<small>'+(items.length?'Practice ratings':'No practice ratings yet')+'</small></span>';
+}
+function hpReviewCustomerPreview(items,name){
+ const last=items.slice().reverse().find(r=>r.name===name&&r.reply);
+ return '<strong>'+esc(name)+'’s reply preview</strong><p>'+esc(last?.reply||'No practice reply on this card yet.')+'</p>';
+}
+function hpReviewBody(d){
+ const {items,asks}=hpReviewRead(), shop=hpShopData(d), due=items.filter(hpReviewWaiting).length;
+ const now=new Date(), monthly=asks.filter(r=>{const x=new Date(r.at);return x.getFullYear()===now.getFullYear()&&x.getMonth()===now.getMonth();}).length;
+ const answered=items.filter(r=>r.firstReplyAt);
+ const elapsed=answered.length?answered.reduce((sum,r)=>sum+Math.max(0,r.firstReplyAt-r.at),0)/answered.length/60000:null;
+ const delay=elapsed===null?'—':elapsed<1?'<1 min':elapsed<60?Math.round(elapsed)+' min':Math.round(elapsed/60)+' h';
+ const metrics=[['Out of five',hpReviewAverage(items),items.length+' private sample '+(items.length===1?'rating':'ratings'),'lime','★'],['To answer',due,due?'Waiting for a reply':'Inbox clear','navy','↳'],['Asked for Google',monthly,'Practice prompts this month','paper','↗'],['You answer in',delay,answered.length?'Average first reply':'No replies yet','sage','◷']];
+ const rows=(hpReviewFilter==='due'?items.filter(hpReviewWaiting):items).slice().reverse();
+ const pages=Math.max(1,Math.ceil(rows.length/5)); hpReviewPage=Math.min(hpReviewPage,pages-1);
+ const rating=r=>'<span class="hp-review-stars" role="img" aria-label="'+r.stars+' out of five stars">'+('★'.repeat(r.stars)+'☆'.repeat(5-r.stars))+'</span>';
+ const date=at=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'}).format(at);
+ const row=r=>'<article class="hp-review-entry"><div class="hp-review-entry-head"><strong>'+esc(r.name)+'</strong>'+rating(r)+'<span class="hp-review-badge">'+(r.reply?'Answered':hpReviewWaiting(r)?'To answer':'Rating only')+'</span></div><small>'+esc(date(r.at))+' · Sample customer</small><p>'+esc(r.note||'No comment left.')+'</p>'+
+ (r.reply?'<div class="hp-review-answer"><strong>Your practice reply</strong><p>'+esc(r.reply)+'</p></div>':'')+
+ '<div class="hp-review-entry-actions"><details><summary>'+ (r.reply?'Edit reply':'Answer')+'</summary><form data-review-reply-form="'+esc(r.id)+'"><label for="hp-review-reply-'+esc(r.id)+'">Reply to '+esc(r.name)+'</label><textarea id="hp-review-reply-'+esc(r.id)+'" name="reply" rows="3" maxlength="400" required>'+esc(r.reply||'')+'</textarea><button class="desk-btn" type="submit">Save practice reply</button></form></details>'+
+ (r.reply?'<button class="desk-btn desk-btn-alt" type="button" data-review-reopen="'+esc(r.id)+'">Put back</button>':'')+'</div></article>';
+ return '<div class="hp-people-metrics hp-review-metrics" aria-label="Review metrics">'+metrics.map(([label,value,description,tone,icon])=>'<article class="hp-people-metric" data-tone="'+tone+'"><h2><span aria-hidden="true">'+icon+'</span>'+label+'</h2><strong>'+esc(value)+'</strong><p>'+description+'</p></article>').join('')+'</div>'+
+ '<div class="hp-review-grid"><section class="hp-review-card hp-review-inbox"><header><div><h2>Private feedback</h2><p>Ratings and replies stay in this browser.</p></div><span class="hp-review-badge">Practice</span></header>'+
+ '<div class="hp-review-filters" aria-label="Show private reviews">'+[['due','To answer',due],['all','All',items.length]].map(([key,label,count])=>'<button type="button" data-review-filter="'+key+'" class="desk-btn desk-btn-alt" aria-pressed="'+(hpReviewFilter===key)+'">'+label+' <b>'+count+'</b></button>').join('')+'</div>'+
+ (rows.length?rows.slice(hpReviewPage*5,hpReviewPage*5+5).map(row).join(''):'<div class="hp-review-empty"><span aria-hidden="true">☆</span><strong>'+(hpReviewFilter==='due'?'Nothing to answer':'No practice feedback yet')+'</strong><p>'+(hpReviewFilter==='due'?'Ratings of three stars or less, and any comment, land here.':'Try a customer rating to see how the inbox works.')+'</p></div>')+
+ (pages>1?'<nav class="hp-review-filters" aria-label="Review pages"><button class="desk-btn desk-btn-alt" type="button" data-review-page="-1" '+(hpReviewPage===0?'disabled':'')+'>Previous</button><span>Page '+(hpReviewPage+1)+' of '+pages+'</span><button class="desk-btn desk-btn-alt" type="button" data-review-page="1" '+(hpReviewPage===pages-1?'disabled':'')+'>Next</button></nav>':'')+
+ '<p class="hp-review-notice" id="hp-review-notice" role="status"></p></section>'+
+ '<aside class="hp-review-stack"><section class="hp-review-card"><h2>Google reviews</h2><p>Give every eligible visitor the same invitation to leave an honest review.</p>'+
+ hpShopForm('reviews',hpShopToggle('on','Ask once for a Google review',shop.reviewsOn)+
+ hpShopInput('after','After how many paid visits',d.config?.reviewAfter??3,'type="number" min="1" max="30" required')+
+ hpShopInput('url','Your Google review link',shop.reviewUrl,'type="url" maxlength="400" placeholder="https://g.page/…"')+
+ '<p class="desk-quiet">Saving does not send anything. Private feedback does not affect eligibility.</p>','Save review settings')+'</section>'+
+ '<section class="hp-review-card hp-review-rehearse"><h2>Try it as a customer</h2><p>Simulate the visit count and private feedback. Nothing is sent to Google or Wallet.</p><form data-review-rehearse>'+
+ hpShopOption('customer','Sample customer',hpReviewNames.map(n=>[n,n]),hpReviewCustomer)+
+ hpShopInput('visits','Paid visits',0,'type="number" min="0" max="999" required')+
+ hpShopOption('stars','Private rating',[[0,'Skip feedback'],[1,'1 star'],[2,'2 stars'],[3,'3 stars'],[4,'4 stars'],[5,'5 stars']],0)+
+ '<label>Private comment <small>Optional</small><textarea name="note" rows="2" maxlength="400"></textarea></label>'+
+ '<button class="desk-btn" type="submit">Run practice visit</button></form><p id="hp-review-result" role="status"></p><div class="hp-review-answer" data-review-customer-preview aria-live="polite">'+hpReviewCustomerPreview(items,hpReviewCustomer)+'</div></section></aside></div>';
+}
+document.addEventListener('submit',e=>{
+ const form=e.target,replyId=form.dataset?.reviewReplyForm,rehearse=Object.hasOwn(form.dataset||{},'reviewRehearse');
+ if(!replyId&&!rehearse)return;
+ e.preventDefault();
+ const data=hpReviewRead(),fd=new FormData(form), status=msg=>{const out=document.querySelector(rehearse?'#hp-review-result':'#hp-review-notice');if(out)out.textContent=msg;};
+ if(replyId){
+  const review=data.items.find(r=>r.id===replyId),reply=String(fd.get('reply')||'').trim().slice(0,400);
+  if(!review||!reply){status('Write a reply first.');return;}
+  review.reply=reply;review.reopened=false;review.firstReplyAt??=Date.now();
+  if(!hpReviewWrite(data)){status('Could not save practice feedback in this browser.');return;}
+  drawDesk();status('Practice reply saved. Nothing was sent.');return;
+ }
+ const name=String(fd.get('customer')||''),visits=Number(fd.get('visits')),stars=Number(fd.get('stars')),note=String(fd.get('note')||'').trim().slice(0,400);
+ const d=getDesk(), shop=hpShopData(d);
+ if(!hpReviewNames.includes(name)||!Number.isInteger(visits)||visits<0||visits>999||!Number.isInteger(stars)||stars<0||stars>5){status('Check the customer, paid visits and rating.');return;}
+ if(note&&!stars){status('Choose a private rating to save a comment.');return;}
+ hpReviewCustomer=name;
+ const already=data.asks.some(r=>r.name===name);
+ const eligible=shop.reviewsOn&&hpShopReviewUrl(shop.reviewUrl)&&visits>=(d.config?.reviewAfter??3);
+ if(eligible&&!already)data.asks.push({name,at:Date.now()});
+ if(stars)data.items.push({id:crypto.randomUUID?.()||Date.now()+'-'+data.items.length,name,at:Date.now(),stars,note});
+ if(!hpReviewWrite(data)){status('Could not save practice feedback in this browser.');return;}
+ if(stars){hpReviewFilter='all';hpReviewPage=0;}
+ drawDesk();status((stars?'Private rating saved. ':'')+(eligible&&!already?'One Google prompt simulated, regardless of rating.':!shop.reviewsOn?'Google prompt is off.':already?'A prompt was already simulated for this customer.':'Not yet eligible for a Google prompt.'));
+});
+document.addEventListener('click',e=>{
+ const button=e.target.closest?.('[data-review-filter],[data-review-page],[data-review-reopen]');
+ if(!button)return;
+ const {reviewFilter,reviewPage,reviewReopen}=button.dataset;
+ if(reviewFilter){hpReviewFilter=reviewFilter;hpReviewPage=0;drawDesk();document.querySelector('[data-review-filter="'+reviewFilter+'"]')?.focus();return;}
+ if(reviewPage){hpReviewPage+=Number(reviewPage);drawDesk();document.querySelector('[data-review-page="'+reviewPage+'"]:not(:disabled),[data-review-page]:not(:disabled)')?.focus();return;}
+ const data=hpReviewRead(),item=data.items.find(r=>r.id===reviewReopen);
+ if(!item||!item.reply)return;
+ item.reopened=true;item.reply='';
+ const ok=hpReviewWrite(data);
+ if(ok)drawDesk();
+ const out=document.querySelector('#hp-review-notice');if(out)out.textContent=ok?'Review returned to To answer.':'Could not save this change.';
+});
+
+document.addEventListener('change',e=>{
+ const field=e.target;
+ if(field.name!=='customer'||!field.closest?.('[data-review-rehearse]')||!hpReviewNames.includes(field.value))return;
+ hpReviewCustomer=field.value;
+ const out=document.querySelector('[data-review-customer-preview]');
+ if(out)out.innerHTML=hpReviewCustomerPreview(hpReviewRead().items,hpReviewCustomer);
 });

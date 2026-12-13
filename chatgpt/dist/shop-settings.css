@@ -181,3 +181,42 @@
 @media(max-width:850px) {.hp-people-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px) {.hp-people-grid,.hp-people-team{grid-template-columns:1fr}}
 @media(max-width:430px) {.hp-people-form-pair{grid-template-columns:1fr}.hp-people-metrics{gap:8px}.hp-people-metric{min-height:122px;padding:12px}.hp-people-perms{font-size:.77rem}}
+
+/* Reviews and utility details use the same bento spacing as Your card. */
+.hp-review-grid{display:grid;grid-template-columns:minmax(0,1.58fr) minmax(0,1fr);gap:clamp(12px,1.45vw,22px);align-items:start}
+.hp-review-stack{display:grid;gap:clamp(12px,1.45vw,22px);min-width:0}
+.hp-review-card{min-width:0;background:#f8faf8;border:1px solid #d5ded6;border-radius:clamp(18px,2.25vw,30px);padding:clamp(15px,2.2vw,30px);box-shadow:0 2px 0 #17263d09;color:#17263d;overflow-wrap:anywhere}
+.hp-review-card h2{color:#17263d;margin:0;font-size:clamp(1.2rem,2.25vw,1.9rem);line-height:1.04;letter-spacing:-.043em}
+.hp-review-card p{color:#455765;line-height:1.42;margin:.5rem 0 1rem}
+.hp-review-card form{margin:0;gap:12px}
+.hp-review-card header,.hp-review-entry-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hp-review-metrics .hp-people-metric{gap:7px;min-height:clamp(110px,13vw,164px)}
+.hp-review-metrics h2{display:flex;gap:.45em;align-items:center}
+.hp-review-metrics h2 span{font-size:.9em}
+.hp-review-badge{align-self:start;font-size:.73rem;font-weight:800;border-radius:99px;background:#dce9d5;color:#233f36;padding:5px 9px;width:max-content}
+.hp-review-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:.65rem 0 .85rem}
+.dark-desk [data-desk-page=shop] .hp-review-filters button[aria-pressed=true]{background:#17263d;color:white;border-color:#17263d}
+.hp-review-filters b{font-variant-numeric:tabular-nums;margin-left:4px}
+.hp-review-empty{display:grid;place-items:center;gap:.45rem;text-align:center;padding:clamp(16px,5vw,62px) 10px;background:#edf2eb;border-radius:16px;border:1px dashed #c3d1c6}
+.hp-review-empty>span{display:grid;place-items:center;width:52px;aspect-ratio:1;border-radius:50%;background:#dfefbc;color:#263d31;font-size:27px}
+.hp-review-empty>p,.hp-review-card :is(.hp-review-notice,#hp-review-result){margin:0}
+.hp-review-card :is(.hp-review-notice,#hp-review-result):not(:empty){border-radius:11px;background:#edf3e3;color:#283d34;padding:10px 12px;margin-top:12px}
+.hp-review-entry{padding:1rem 0;border-top:1px solid #dae2dc}
+.hp-review-entry:last-of-type{padding-bottom:0}
+.hp-review-entry-head strong{font-size:1.05rem}
+.hp-review-stars{letter-spacing:.11em;color:#485e27;font-size:1.12rem}
+.hp-review-entry small{color:#475861}
+.hp-review-entry p{margin:.5rem 0}
+.hp-review-answer{background:#e8efe5;border-radius:12px;padding:12px;margin-block:.6rem}
+.hp-review-answer p{margin-bottom:0}
+.hp-review-entry-actions{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start}
+.hp-review-entry-actions summary{min-height:44px;display:list-item;padding:12px 0;font-weight:750;cursor:pointer}
+.hp-review-entry-actions details[open] form{margin-bottom:.75rem}
+.hp-review-rehearse{background:#edf2e8}
+.hp-review-card .hp-shop-feedback:empty{display:none}
+.hp-shop-utility-panel .hp-shop-callout,.hp-shop-utility-panel .hp-shop-list li{background:#edf2eb;border-color:#d5ded6}
+.hp-shop-utility-panel :is(input,textarea){min-width:0;width:100%}
+.hp-shop-utility-panel form input[type=checkbox]{width:auto}
+.hp-review-card :is(button,input,summary,textarea):focus-visible{outline:2px solid #3151e5;outline-offset:3px}
+@media(max-width:740px){.hp-review-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:490px){.hp-review-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.hp-review-metrics .hp-people-metric{padding:12px;border-radius:16px}.hp-review-metrics h2{font-size:.89rem}.hp-review-metrics p{font-size:.75rem}.hp-review-entry-actions{grid-template-columns:minmax(0,1fr)}.hp-review-entry-actions>button{justify-self:start}}

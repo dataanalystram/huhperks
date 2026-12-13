@@ -18,7 +18,7 @@ assert.match(render(),/shop-workspace-qr\.svg/);
 assert.match(render('details'),/Your shop[\s\S]+Money and time[\s\S]+Your data[\s\S]+Use it as an app/);
 
 for(const key of ['reviews','posters','tablet','referrals','team','locations','account','billing','guides','videos']){
- assert.match(render(),new RegExp('href="#dashboard/shop/'+key+'"'));
+ assert.match(render(),new RegExp('href="#dashboard/'+(key==='posters'?'poster':'shop/'+key)+'"'));
  assert.match(render(key),/Back to Your shop/);
 }
 assert.match(render('constructor'),/Shop settings/);
@@ -35,7 +35,7 @@ submit('referrals',{limit:'7',bonus:'1'});assert.equal(d.config.bonus,1);assert.
 submit('team',{name:'Taylor',role:'manager'});assert.match(render('team'),/Taylor/);assert.match(render('team'),/Manager/);
 submit('team',{name:'taylor',role:'staff'});assert.match(status,/already on the list/);assert.equal(d.config.shopSettings.team.length,1);
 submit('locations',{name:'Main shop',address:'10 Example Road'});assert.match(render('locations'),/10 Example Road/);
-submit('posters',{format:'a5',theme:'bold',headline:'Reward time',subline:'Scan for a private practice card'});assert.match(render('posters'),/Reward time/);
+submit('posters',{format:'a5',theme:'bold',headline:'Reward time',subline:'Scan for a private practice card'});assert.equal(d.config.shopSettings.posterHeadline,'Reward time');
 submit('nearby',{message:'Back for coffee?'});assert.equal(d.config.shopSettings.nearbyMessage,'Back for coffee?');
 submit('tablet',{name:'Front counter',rotate:'on'});assert.match(render(),/Front counter/);
 submit('account',{name:'Demo owner'});assert.match(render('account'),/Demo owner/);
@@ -43,8 +43,8 @@ const id=d.config.shopSettings.team[0].id;
 listeners.click.forEach(fn=>fn({target:{closest:(s)=>s.includes('remove')?{dataset:{hpShopRemove:'team',id}}:null}}));
 assert.equal(d.config.shopSettings.team.length,0);
 console.log('PASS: all Shop routes, details, rejected review host, review/referral settings, team/location, tablet, account and removal.');
-assert.match(render('posters'),/Download story PNG/);
-assert.match(render('posters'),/private practice join page/);
+assert.match(render('posters'),/Open Poster Studio/);
+assert.match(render('posters'),/href="#dashboard\/poster"/);
 const storyStat={};const body={append(){}},drawn=[];let canvas,download,downloaded=false;
 ctx.URL={createObjectURL:()=> 'blob:demo',revokeObjectURL(){}};
 ctx.Image=class {async decode(){assert.equal(this.src,'assets/join-preview-qr.svg');}};

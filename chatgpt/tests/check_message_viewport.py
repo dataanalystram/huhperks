@@ -67,7 +67,7 @@ with ns["sync_playwright"]() as pw:
         birthday.get_by_role("button",name="Load in composer").click()
         e(page.locator("#hp-campaign-text")).to_have_text("A birthday coffee for you, Ram.")
         msg.get_by_role("button",name="Queue test only").click()
-        e(page.locator(".hp-campaign-history")).to_contain_text("Simulation only")
+        e(page.locator(".hp-campaign-history")).to_contain_text("A birthday coffee for you, Ram.")
         assert not errors,errors
         assert not nondoc,nondoc
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

@@ -13,7 +13,7 @@ def serve(route):
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),args=["--no-sandbox","--disable-gpu"])
-    for width in (320,390,430,1440):
+    for width in (320,390,430,768,1191,1440):
         phone=width<760
         ctx=browser.new_context(viewport={"width":width,"height":920},is_mobile=phone,has_touch=phone,reduced_motion="reduce")
         if not phone: ctx.grant_permissions(["clipboard-read","clipboard-write"])
@@ -31,6 +31,14 @@ with sync_playwright() as pw:
             expect(page.get_by_role("button",name="Copied",exact=True)).to_be_visible()
             assert page.evaluate("navigator.clipboard.readText()")=="HP-0248"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator(".hp-ops-profile").bounding_box()["width"] >= width * 0.90
+        tiles=[tile.bounding_box() for tile in page.locator("[data-profile-kpi]").all()]
+        assert len(tiles)==3 and len({round(tile["y"]) for tile in tiles})==1
+        pass_box=page.locator(".profile-pass").bounding_box()
+        details_box=page.locator(".profile-details").bounding_box()
+        assert pass_box["width"] >= (width * .80 if phone else width * .32)
+        assert (details_box["y"] > pass_box["y"] if phone else details_box["x"] > pass_box["x"])
+        assert page.locator(".profile-history .desk-filter").evaluate("(el) => el.scrollWidth <= el.clientWidth")
         page.locator("[data-profile-kpi][data-profile-filter=visits]").click()
         expect(page.locator("#profile-activity li")).to_have_count(2)
         expect(page.get_by_role("group",name="Filter customer activity").get_by_role("button",name="Visits")).to_have_attribute("aria-pressed","true")
@@ -58,11 +66,11 @@ with sync_playwright() as pw:
         # Undo from the original counter must reverse the entire bonus and purchase.
         page.get_by_role("link",name="Open counter",exact=True).click()
         page.get_by_role("button",name="Undo last stamp").click()
-        expect(page.locator(".counter-controls h3")).to_have_text("2 / 6 stamps")
+        expect(page.get_by_role("heading",name="2 / 6 stamps",exact=True)).to_be_visible()
         page.goto(ORIGIN+"#dashboard/customer/maya")
         expect(page.locator(".profile-kpis")).to_contain_text("€9.00")
         expect(page.locator("#profile-activity")).to_contain_text("Stamp correction")
-        if os.environ.get("HP_QA_DIR") and width in (390,1440):
+        if os.environ.get("HP_QA_DIR") and width in (390,1191,1440):
             page.screenshot(path=f"{os.environ['HP_QA_DIR']}/customer-{width}.png",full_page=True)
         for n in (3,1):
             page.get_by_role("button",name="Review "+str(n)+(" stamp" if n==1 else " stamps")).click()

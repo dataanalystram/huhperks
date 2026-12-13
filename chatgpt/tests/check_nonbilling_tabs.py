@@ -27,18 +27,23 @@ with ns["sync_playwright"]() as pw:
         page.reload()
         expect(msg.get_by_role("textbox",name="Message",exact=True)).to_have_value("New Friday treats")
         msg.get_by_role("button",name="Queue test only").click()
-        expect(page.locator(".hp-campaign-history")).to_contain_text("Simulation only")
-        expect(page.locator(".hp-campaign-history")).to_contain_text("No push")
+        expect(page.locator(".hp-campaign-history")).to_contain_text("SIMULATION ONLY")
+        expect(page.locator(".hp-campaign-history")).to_contain_text("No native Wallet message or push is sent")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.goto(origin+"#dashboard/shop")
         for slug in ("details","reviews","posters","tablet","referrals","team","locations","account","guides","videos"):
             page.locator(f'[data-shop-tile="{slug}"]').click()
+            if slug=="posters":
+                expect(page.locator('.hp-poster-studio')).to_be_visible()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                page.locator('.hp-poster-studio').get_by_role('link',name='‹ Shop').click()
+                continue
             panel=page.locator(f'[data-shop-page="{slug}"]')
             expect(panel).to_be_visible()
             if slug=="referrals":
-                panel.get_by_role("checkbox",name="Bring a friend").check()
-                panel.get_by_label("Referral bonus").select_option("1")
-                panel.get_by_role("button",name="Save practice settings").click()
+                panel.get_by_role("checkbox",name="Enable practice referrals").press("Space")
+                panel.locator("select[name=bonus]").select_option("1")
+                panel.get_by_role("button",name="Save referral settings").click()
                 panel.get_by_role("button",name="Create practice invite").click()
                 panel.get_by_role("button",name="Join as sample friend").click()
                 expect(panel.locator("#hp-ref-feedback")).to_contain_text("No bonus")

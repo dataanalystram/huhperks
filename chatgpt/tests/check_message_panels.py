@@ -5,6 +5,7 @@ src=Path(__file__).with_name("check_preview.py").resolve()
 ns={"__file__":str(src)}
 exec(compile(src.read_text().split("with sync_playwright() as pw:",1)[0],str(src),"exec"),ns)
 e=ns["expect"]
+ns["ORIGIN"]="https://huhperks.test/"
 artifacts=os.environ.get("HUHPERKS_QA_ARTIFACTS")
 if artifacts: Path(artifacts).mkdir(parents=True,exist_ok=True)
 with ns["sync_playwright"]() as pw:
@@ -33,7 +34,7 @@ with ns["sync_playwright"]() as pw:
         msg.get_by_role("button",name="Add an offer").click()
         msg.get_by_role("button",name="Send it later").click()
         e(msg.get_by_label("Scheduled time")).to_be_visible()
-        e(msg.get_by_label("Simulate delivery")).to_have_value("later")
+        e(msg.locator("select[name=delivery]")).to_have_value("later")
         msg.get_by_role("button",name="Send it later").click()
         birthday.get_by_role("checkbox").check()
         birthday.get_by_label("Message").fill("A birthday coffee for you, Ram.")
@@ -41,7 +42,8 @@ with ns["sync_playwright"]() as pw:
         birthday.get_by_role("button",name="Save automation draft").click()
         e(birthday.get_by_role("status")).to_contain_text("No message is scheduled")
         limits.get_by_label("Quiet from").fill("20:00")
-        limits.get_by_label("Messages per week").select_option("2")
+        limits.get_by_role("button",name="Messages per week: 1").click()
+        page.get_by_role("option",name="2",exact=True).click()
         limits.get_by_role("button",name="Save limits").click()
         e(limits.get_by_role("status")).to_contain_text("Limits saved for practice")
         page.reload()
@@ -49,11 +51,13 @@ with ns["sync_playwright"]() as pw:
         e(birthday.get_by_label("Bonus stamps")).to_have_value("2")
         e(birthday.get_by_label("Message")).to_have_value("A birthday coffee for you, Ram.")
         e(limits.get_by_label("Quiet from")).to_have_value("20:00")
-        e(limits.get_by_label("Messages per week")).to_have_value("2")
+        e(limits.locator("select[name=weekly]")).to_have_value("2")
         birthday.get_by_role("button",name="Load in composer").click()
         e(page.locator("#hp-campaign-text")).to_have_text("A birthday coffee for you, Ram.")
         msg.get_by_role("button",name="Queue test only").click()
-        e(page.locator(".hp-campaign-history")).to_contain_text("Simulation only")
+        assert not errors,errors
+        e(page.locator("#hp-campaign-feedback")).to_contain_text("Queued a simulation")
+        e(page.locator(".hp-campaign-history")).to_contain_text("A birthday coffee for you, Ram.")
         assert not errors,errors
         assert not nondoc,nondoc
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
