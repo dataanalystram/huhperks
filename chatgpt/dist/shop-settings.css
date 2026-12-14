@@ -280,3 +280,30 @@
 @media(max-width:740px){.hp-review-rehearse-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:500px){.hp-review-card.hp-review-rehearse form{grid-template-columns:minmax(0,1fr)}}
 @media(min-width:1000px){.hp-review-card.hp-review-rehearse form{grid-template-columns:minmax(0,1.15fr) minmax(0,.8fr) minmax(0,1fr)}}
+
+/* Keep the stamp artwork in a separate grid track, regardless of the shop name. */
+.hp-shop-overview .hp-shop-tiles>a[data-shop-tile=details]{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(54px,34%);grid-template-rows:auto minmax(0,1fr);
+ gap:clamp(10px,2vw,24px);align-items:start;container-type:inline-size
+}
+.hp-shop-overview [data-shop-tile=details]>.hp-shop-title{grid-column:1;grid-row:1}
+.hp-shop-overview [data-shop-tile=details]>.hp-identity{grid-column:1;grid-row:2;align-self:end;width:auto;min-width:0;gap:8px}
+.hp-shop-overview [data-shop-tile=details] .hp-identity strong{
+ font-size:clamp(1.55rem,9.5cqi,4.35rem);line-height:1.04;letter-spacing:-.06em;overflow-wrap:anywhere
+}
+.hp-shop-overview [data-shop-tile=details] .hp-identity span:empty{display:none}
+.hp-shop-overview [data-shop-tile=details]>.hp-shop-brand-mark{
+ grid-column:2;grid-row:1/3;position:relative;inset:auto;z-index:auto;align-self:center;justify-self:center;
+ width:min(90%,224px);rotate:0deg;border-radius:50%
+}
+@media(prefers-reduced-motion:no-preference){
+ .hp-shop-overview[data-shop-enter] [data-shop-tile=details] .hp-shop-brand-mark{animation:hp-shop-tile-stamp-in 220ms ease-out both}
+ @keyframes hp-shop-tile-stamp-in{from{scale:.88;opacity:.65}to{scale:1;opacity:1}}
+}
+
+/* The Shop canvas continues behind the rail; only its silhouette has a tinted fill. */
+@media screen and (min-width:801px){
+
+ .dark-desk .desk-sidebar-layout:has(>[data-desk-page=shop]),
+ .dark-desk .desk-sidebar-layout>[data-desk-page=shop]{background:transparent}
+}

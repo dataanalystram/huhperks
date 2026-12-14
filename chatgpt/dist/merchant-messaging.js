@@ -1,4 +1,4 @@
-/* Private practice only: no network, notification APIs, or member writes. */
+/* Private rehearsal: no network, notification APIs, or member writes. */
 (() => {
  const prefsKey='hp:wallet-update-preferences:v1';
  const DAY=864e5, keepDays=['1','3','7'], cleanupKey='hp:message-cleanup-default:v1';
@@ -17,6 +17,24 @@
  const defaults={audience:'all',title:'',text:'',delivery:'now',when:'',offerUntil:'',offerKind:'',offerValue:'',offerItem:'',keepDays:'',quietFrom:'21:00',quietTo:'08:00',weekly:'1'};
  const templates={welcome:['Glad you joined','Your loyalty card is ready for your next visit.'],reward:['You’re nearly there','Your next visit could unlock your reward.'],return:['See you soon?','We’d love to see you again when you’re nearby.']};
  const offerKinds={percent:['Percent off','20'],amount:['Amount off','5'],free:['Something free',''],bonus:['Bonus stamps','1']};
+ function previewClockParts(now=new Date(),locale,options={}){
+  const date=new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',...options}).format(now);
+  const fields=new Intl.DateTimeFormat(locale,{hour:'numeric',minute:'2-digit',...options}).formatToParts(now);
+  const start=fields.findIndex(x=>x.type==='hour'),end=fields.findIndex(x=>x.type==='minute');
+  return {date,face:fields.slice(Math.min(start,end),Math.max(start,end)+1).map(x=>x.value).join(''),period:fields.find(x=>x.type==='dayPeriod')?.value||''};
+ }
+ let previewClockTimer;
+ function refreshPreviewClock(){
+  clearTimeout(previewClockTimer);
+  const clock=document.querySelector('[data-hp-preview-clock]');
+  if(!clock)return;
+  const now=new Date(),current=previewClockParts(now);
+  clock.querySelector('[data-clock-date]').textContent=current.date;
+  clock.querySelector('[data-clock-face]').textContent=current.face;
+  const period=clock.querySelector('[data-clock-period]');period.textContent=current.period;period.hidden=!current.period;
+  clock.querySelector('time').dateTime=now.toISOString();
+  previewClockTimer=setTimeout(refreshPreviewClock,60000-now.getTime()%60000+25);
+ }
  const cap=s=>String(s||'').trim(); const referralEmpty=()=>({code:'',joined:false,awarded:false,purchase:''});
  function qualify(state,event,enabled,bonus,limit,claimed=0){
   if(!enabled||bonus!==1)return {state,error:'Turn on Bring a friend and save a one-stamp bonus first.'};
@@ -203,6 +221,8 @@
  }
  globalThis.huhMerchantMessages=(_d,p)=>{
   if(typeof document!=='undefined')queueMicrotask(checkBirthdayDemo);
+  const clock=previewClockParts();
+  if(typeof document!=='undefined')queueMicrotask(refreshPreviewClock);
   const box=read(key,{}),shopDays=shopKeepDays(),v={...defaults,...box.draft,defaultKeepDays:shopDays};
   const field=(name,title,type,attr='')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" '+attr+' value="'+safe(v[name])+'"></label>';
   const rows=walletHistory(box),now=Date.now(),paused=read(prefsKey,{});
@@ -216,7 +236,7 @@
   const history='<article id="message-history" tabindex="-1" class="desk-panel hp-campaign-history"><div class="hp-wallet-history-head"><div><h2>Message history</h2><p>Messages queued from this composer. Live campaigns are not enabled.</p></div><a class="desk-btn desk-btn-alt" href="#wallet-updates">Open customer view <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg></a></div>'+
    '<dl class="hp-archive-numbers">'+[['Logged',rows.length],['Current',states.filter(x=>x==='Current').length],['Scheduled',states.filter(x=>x==='Scheduled').length]].map(([label,n])=>'<div><dt>'+label+'</dt><dd>'+n+'</dd></div>').join('')+'</dl><p data-hp-history-status role="status"></p>'+
    (queue?'<ul class="hp-archive-rows" aria-label="Practice message log">'+queue+'</ul>':'<div class="hp-archive-empty"><span class="hp-archive-glyph">'+historyIcon+'</span><div><h3>No messages queued yet</h3><p>Messages queued from the composer will appear here, including expired and withdrawn ones.</p></div><a href="#hp-campaign-form" data-hp-compose>Back to composer <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></a></div>')+
-   '<details class="hp-wallet-policy"><summary>How Wallet updates work</summary><ul><li>Stamp changes update the balance, not the message log.</li><li>Redeeming clears the ready notice; the checkout stays in activity.</li><li>Only the latest eligible promotion appears. It hides at the earlier of the chosen expiry and the offer’s last day. Older promotions do not return.</li><li>Customers can pause promotions without losing rewards. Withdrawn promotions stay in this log.</li><li>Practice only. No native Wallet message or push is sent.</li></ul></details></article>';
+   '<details class="hp-wallet-policy"><summary>How Wallet updates work</summary><ul><li>Stamp changes update the balance, not the message log.</li><li>Redeeming clears the ready notice; the checkout stays in activity.</li><li>Only the latest eligible promotion appears. It hides at the earlier of the chosen expiry and the offer’s last day. Older promotions do not return.</li><li>Customers can pause promotions without losing rewards. Withdrawn promotions stay in this log.</li><li>No native Wallet message or push is sent.</li></ul></details></article>';
   const auto=read(autoKey,{});
   const autoTile=(id,title,copy,trigger)=>{
    const a=auto[id]||{}, enabled=Boolean(a.enabled);
@@ -226,8 +246,20 @@
   const showOffer=Boolean(v.offerUntil||Object.hasOwn(offerKinds,v.offerKind)),offerData=offerSummary(v),readyCopy=deliveryHint(v,box,paused);
   const audienceBtn=([k,n])=>'<button type="button" data-hp-audience="'+k+'" aria-pressed="'+(v.audience===k)+'">'+n+' <span aria-hidden="true">'+match(k).filter(x=>!paused[x.name]).length+'</span></button>';
   const toolIcon=(path)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
+  // This is a sample pass-update banner, not an operating-system notification.
+  const previewColor=(x,fallback)=>/^#[\da-f]{6}$/i.test(x||'')?x:fallback;
+  const passTint=previewColor(p.design?.mode==='legacy'?p.color:p.design?.base,'#282440');
+  const iconTint=previewColor(p.design?.fill||p.color,'#d8fa3e');
+  const mark=p.mark==='custom'?p.t?.id:p.mark;
+  const markPath=typeof stampSymbols!=='undefined'&&Object.hasOwn(stampSymbols,mark)?stampSymbols[mark]:'';
+  const initials=String(p.name||'').trim().split(/\s+/).slice(0,2).map(w=>Array.from(w)[0]).join('').toUpperCase()||'HP';
+  const passMark=typeof studioLogoSafe==='function'&&studioLogoSafe(p.branding)
+   ?'<img src="'+safe(p.branding)+'" alt="">'
+   :markPath?toolIcon(markPath):safe(initials);
+  const eventTime=(v.delivery==='later'?'Sample lock screen · Scheduled':'Sample lock screen');
+  const miniPass='<span class="hp-device-mini-pass" aria-hidden="true"><i></i><span>'+safe(p.name)+'</span><b>● ● ○</b><em></em></span>';
   return '<section class="hp-campaign"><div class="hp-campaign-grid">'+
-   '<form id="hp-campaign-form" class="desk-panel"><div class="hp-campaign-title"><h1>New message</h1><span class="hp-compose-practice"><span></span>Practice only</span></div>'+
+   '<form id="hp-campaign-form" class="desk-panel"><div class="hp-campaign-title"><h1>New message</h1><div class="hp-compose-title-side"><button type="button" class="hp-compose-jump" data-hp-compose-jump="preview" aria-controls="hp-campaign-phone">Preview</button></div></div>'+
    '<div class="hp-campaign-composer"><input type="hidden" name="audience" value="'+safe(v.audience)+'"><input type="hidden" name="delivery" value="'+(v.delivery==='later'?'later':'now')+'">'+
    '<div class="hp-compose-audience-top"><span>Audience</span><span id="hp-compose-recipients">'+memberCount+' '+(memberCount===1?'recipient':'recipients')+'</span></div>'+
    '<div class="hp-choose-audience"><div class="hp-campaign-audiences" role="group" aria-label="Choose an audience">'+audiences.slice(0,3).map(audienceBtn).join('')+'<button type="button" data-hp-more aria-expanded="'+audiences.slice(3).some(([k])=>k===v.audience)+'" aria-controls="hp-more-audiences">More <span aria-hidden="true">⌄</span></button></div><div class="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" '+(audiences.slice(3).some(([k])=>k===v.audience)?'':'hidden')+'>'+audiences.slice(3).map(audienceBtn).join('')+'</div></div>'+
@@ -235,11 +267,11 @@
    '<div class="hp-compose-writing"><div id="hp-compose-title-field" hidden>'+field('title','Title','text','maxlength="55" placeholder="Optional"')+'</div>'+
    '<label><span class="hp-compose-sr">Message</span><textarea name="text" maxlength="180" rows="3" placeholder="Write something worth coming back for">'+safe(v.text)+'</textarea></label><span id="hp-compose-length" aria-hidden="true">'+String(v.text||'').length+' / 180</span></div>'+
    '<div class="hp-compose-tools"><div class="hp-campaign-buttons hp-campaign-presets" aria-label="Message templates"><button type="button" data-hp-campaign-template="welcome">Welcome</button><button type="button" data-hp-campaign-template="reward">Almost there</button><button type="button" data-hp-campaign-template="return">Come back</button></div><button type="button" data-hp-toggle="title" class="hp-compose-title-toggle" aria-controls="hp-compose-title-field" aria-expanded="false">'+(v.title?'Edit title':'Add title')+'</button></div>'+
-   '<div class="hp-compose-extras"><div id="hp-campaign-offer" '+(showOffer?'':'hidden')+'><div class="hp-compose-panel-head"><h2>The offer</h2><button type="button" class="hp-remove-offer" data-hp-remove-offer>Remove offer</button></div><fieldset class="hp-offer-kinds"><legend>Offer type</legend>'+Object.entries(offerKinds).map(([k,[n]])=>'<label><input type="radio" name="offerKind" value="'+k+'" '+(v.offerKind===k?'checked':'')+'><span>'+n+'</span></label>').join('')+'</fieldset><div class="hp-offer-detail-grid"><label id="hp-offer-value-row" '+(v.offerKind==='free'?'hidden':'')+'><span id="hp-offer-value-label">'+safe(({percent:'Discount (%)',amount:'Amount in euros',bonus:'Number of bonus stamps'})[v.offerKind]||'Discount (%)')+'</span><input name="offerValue" type="text" inputmode="decimal" maxlength="9" value="'+safe(v.offerValue)+'"></label><label id="hp-offer-item-row" '+(v.offerKind==='bonus'?'hidden':'')+'><span id="hp-offer-item-label">'+(v.offerKind==='free'?'What is free?':'Applies to (optional)')+'</span><input name="offerItem" maxlength="55" placeholder="e.g. any pastry" value="'+safe(v.offerItem)+'"></label><div class="hp-offer-expiry"><label for="hp-offer-date">Last day of offer</label><div class="hp-offer-date-field"><input id="hp-offer-date" name="offerUntil" type="date" value="'+safe(v.offerUntil)+'"><button type="button" class="hp-date-trigger" aria-label="Choose offer expiry" aria-haspopup="dialog" aria-expanded="false">'+toolIcon('<rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 11h16"/>')+'</button></div></div></div><p id="hp-offer-summary" '+(offerData?'':'hidden')+'>'+safe(offerData?offerData+' · Practice only':'')+'</p></div>'+
+   '<div class="hp-compose-extras"><div id="hp-campaign-offer" '+(showOffer?'':'hidden')+'><div class="hp-compose-panel-head"><h2>The offer</h2><button type="button" class="hp-remove-offer" data-hp-remove-offer>Remove offer</button></div><fieldset class="hp-offer-kinds"><legend>Offer type</legend>'+Object.entries(offerKinds).map(([k,[n]])=>'<label><input type="radio" name="offerKind" value="'+k+'" '+(v.offerKind===k?'checked':'')+'><span>'+n+'</span></label>').join('')+'</fieldset><div class="hp-offer-detail-grid"><label id="hp-offer-value-row" '+(v.offerKind==='free'?'hidden':'')+'><span id="hp-offer-value-label">'+safe(({percent:'Discount (%)',amount:'Amount in euros',bonus:'Number of bonus stamps'})[v.offerKind]||'Discount (%)')+'</span><input name="offerValue" type="text" inputmode="decimal" maxlength="9" value="'+safe(v.offerValue)+'"></label><label id="hp-offer-item-row" '+(v.offerKind==='bonus'?'hidden':'')+'><span id="hp-offer-item-label">'+(v.offerKind==='free'?'What is free?':'Applies to (optional)')+'</span><input name="offerItem" maxlength="55" placeholder="e.g. any pastry" value="'+safe(v.offerItem)+'"></label><div class="hp-offer-expiry"><label for="hp-offer-date">Last day of offer</label><div class="hp-offer-date-field"><input id="hp-offer-date" name="offerUntil" type="date" value="'+safe(v.offerUntil)+'"><button type="button" class="hp-date-trigger" aria-label="Choose offer expiry" aria-haspopup="dialog" aria-expanded="false">'+toolIcon('<rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 11h16"/>')+'</button></div></div></div><p id="hp-offer-summary" '+(offerData?'':'hidden')+'>'+safe(offerData)+'</p></div>'+
    '<div id="hp-campaign-timing" '+(v.delivery==='later'?'':'hidden')+'><div class="hp-compose-panel-head"><h2>When it goes out</h2><span>This device’s time zone</span></div>'+field('when','<span class="hp-compose-sr">Scheduled time</span>','datetime-local')+'</div></div>'+
-   '<div class="hp-cleanup-panel"><label for="hp-keep-days">Hide this message after</label><select id="hp-keep-days" name="keepDays">'+expiryOptions(v.keepDays,shopDays)+'</select><input name="defaultKeepDays" type="hidden" value="'+shopDays+'"><p id="hp-cleanup-summary" aria-live="polite">'+safe(cleanupSummary(v))+'</p><small>It stays in your history. You can hide it sooner or cancel a scheduled test there.</small></div>'+
+   '<div class="hp-cleanup-panel"><label for="hp-keep-days">Hide after</label><select id="hp-keep-days" name="keepDays">'+expiryOptions(v.keepDays,shopDays)+'</select><input name="defaultKeepDays" type="hidden" value="'+shopDays+'"><details class="hp-cleanup-info"><summary><span aria-hidden="true">i</span><span class="hp-compose-sr">About message expiry</span></summary><div class="hp-cleanup-help"><p id="hp-cleanup-summary" aria-live="polite">'+safe(cleanupSummary(v))+'</p><p>It stays in Message history. You can hide it sooner or cancel a scheduled test there.</p></div></details></div>'+
    '<div class="hp-campaign-buttons hp-campaign-actions""><button type="submit" class="desk-btn" value="test">'+(v.delivery==='later'?'Queue scheduled test':'Queue test only')+'</button><button type="button" class="hp-compose-inline" data-hp-toggle="offer" aria-controls="hp-campaign-offer" aria-expanded="'+showOffer+'" '+(showOffer?'hidden':'')+'>Add an offer</button><button type="button" class="hp-compose-inline" data-hp-toggle="timing" aria-label="Schedule" aria-controls="hp-campaign-timing" aria-expanded="'+(v.delivery==='later')+'">'+(v.delivery==='later'?'Test now instead':'Schedule')+'</button><button type="submit" class="desk-btn desk-btn-alt" value="draft">Save draft</button></div><p id="hp-compose-preflight" '+(readyCopy?'':'hidden')+'>'+safe(readyCopy)+'</p><p id="hp-campaign-feedback" role="status"></p></div></form>'+
-   '<aside class="desk-panel hp-campaign-phone"><div class="desk-lock"><div class="hp-campaign-clock"><span>MONDAY, 14 DECEMBER</span><strong>9:41</strong></div><section><div class="hp-campaign-sender"><span aria-hidden="true">✦</span><b>'+safe(p.name)+'</b><small id="hp-compose-preview-time">'+(v.delivery==='later'?'Scheduled':'now')+'</small></div><p id="hp-campaign-title">'+safe(v.title||'')+'</p><p id="hp-campaign-text">'+safe(v.text||'Your message appears here.')+'</p><p id="hp-compose-offer-preview" '+(offerData?'':'hidden')+'>'+safe(offerData)+'</p></section><span class="hp-phone-caption">Sample lock screen</span></div></aside></div><section class="hp-message-autos"><h2>Automatic messages</h2><p>Save practice drafts. Nothing sends or awards stamps.</p><div>'+autoTile('lapsed','When someone slips away','It’s been a while. We’d love to see you again.','A small nudge for a regular who’s late coming back.')+autoTile('birthday','On their birthday','Happy birthday from your favourite shop!','A note for their birthday, with an optional extra.')+'<section class="hp-message-auto hp-message-limits"><h3>Never too much</h3><p>Respect quiet hours and keep messages occasional.</p><div class="hp-campaign-pair">'+field('quietFrom','Quiet from','time','form="hp-campaign-form"')+field('quietTo','Quiet until','time','form="hp-campaign-form"')+'</div><label>Messages per week<select name="weekly" form="hp-campaign-form">'+[1,2,3].map(n=>'<option'+(String(n)===v.weekly?' selected':'')+'>'+n+'</option>').join('')+'</select></label><button type="button" class="desk-btn desk-btn-alt" data-hp-save-limits>Save limits</button><p role="status"></p><div class="hp-cleanup-setting"><label>Default message lifetime<select data-hp-cleanup-default>'+expiryOptions(shopDays,null)+'</select></label><button type="button" class="desk-btn desk-btn-alt" data-hp-save-cleanup>Save expiry default</button><p role="status"></p></div></section></div></section>'+history+'</section>';
+   '<aside id="hp-campaign-phone" class="desk-panel hp-campaign-phone" aria-label="Sample lock screen" tabindex="-1"><button type="button" class="hp-compose-jump" data-hp-compose-jump="message">Back to message</button><div class="desk-lock"><div class="hp-device-status" aria-hidden="true">'+toolIcon('<path d="M3 19v-3m5 3v-6m5 6V9m5 10V5"/>')+toolIcon('<path d="M3 9c5-5 13-5 18 0M6 13c4-3 8-3 12 0m-9 4c2-2 4-2 6 0m-3 4h.01"/>')+toolIcon('<rect x="2" y="6" width="18" height="12" rx="3"/><path d="M22 10v4"/><path fill="currentColor" stroke="none" d="M5 9h12v6H5z"/>')+'</div><div class="hp-device-padlock" aria-hidden="true">'+toolIcon('<rect x="6" y="10" width="12" height="10" rx="2" fill="currentColor" stroke="none"/><path d="M9 10V7a3 3 0 0 1 6 0v3"/>')+'</div><div class="hp-campaign-clock" data-hp-preview-clock><span data-clock-date>'+safe(clock.date)+'</span><time><strong data-clock-face>'+safe(clock.face)+'</strong><small data-clock-period '+(clock.period?'':'hidden')+'>'+safe(clock.period)+'</small></time></div><section class="hp-device-notification" aria-label="Sample Wallet notification" style="--pass-mini:'+passTint+';--pass-icon:'+iconTint+';--pass-icon-ink:'+(typeof cardTextInk==='function'?cardTextInk(iconTint):'#171912')+'"><span class="hp-device-pass-icon" aria-hidden="true">'+passMark+'</span><div class="hp-device-notification-copy"><b class="hp-device-pass-name">'+safe(p.name)+'</b><p id="hp-campaign-title">'+safe(v.title||'')+'</p><p id="hp-campaign-text">'+safe(v.text||'Your message appears here.')+'</p><p id="hp-compose-offer-preview" '+(offerData?'':'hidden')+'>'+safe(offerData)+'</p></div>'+miniPass+'</section><div class="hp-device-shortcuts" aria-hidden="true"><span>'+toolIcon('<path d="M9 3h6m-7 3h8l-1 5-1 2v7a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-7l-1-2zm4 7v2"/>')+'</span><span>'+toolIcon('<path d="M4 7h4l2-2h4l2 2h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3"/>')+'</span></div></div><span class="hp-phone-caption" id="hp-compose-preview-time">'+eventTime+'</span></aside></div><section class="hp-message-autos"><h2>Automatic messages</h2><p>Save practice drafts. Nothing sends or awards stamps.</p><div>'+autoTile('lapsed','When someone slips away','It’s been a while. We’d love to see you again.','A small nudge for a regular who’s late coming back.')+autoTile('birthday','On their birthday','Happy birthday from your favourite shop!','A note for their birthday, with an optional extra.')+'<section class="hp-message-auto hp-message-limits"><h3>Never too much</h3><p>Respect quiet hours and keep messages occasional.</p><div class="hp-campaign-pair">'+field('quietFrom','Quiet from','time','form="hp-campaign-form"')+field('quietTo','Quiet until','time','form="hp-campaign-form"')+'</div><label>Messages per week<select name="weekly" form="hp-campaign-form">'+[1,2,3].map(n=>'<option'+(String(n)===v.weekly?' selected':'')+'>'+n+'</option>').join('')+'</select></label><button type="button" class="desk-btn desk-btn-alt" data-hp-save-limits>Save limits</button><p role="status"></p><div class="hp-cleanup-setting"><label>Default message lifetime<select data-hp-cleanup-default>'+expiryOptions(shopDays,null)+'</select></label><button type="button" class="desk-btn desk-btn-alt" data-hp-save-cleanup>Save expiry default</button><p role="status"></p></div></section></div></section>'+history+'</section>';
 
  };
  // Non-modal calendar; the original date input remains the form value.
@@ -365,11 +397,11 @@
   document.querySelector('#hp-campaign-aud').textContent=opted+' opted-in fictional members'+(all>opted?' · '+(all-opted)+' opted-out excluded':'');
   document.querySelector('#hp-compose-recipients').textContent=opted+' '+(opted===1?'recipient':'recipients');
   document.querySelector('#hp-compose-length').textContent=form.elements.text.value.length+' / 180';
-  document.querySelector('#hp-compose-preview-time').textContent=form.elements.delivery.value==='later'?'Scheduled':'now';
+  document.querySelector('#hp-compose-preview-time').textContent=form.elements.delivery.value==='later'?'Sample lock screen · Scheduled':'Sample lock screen';
   const kind=form.elements.offerKind.value;
   const desc=offerSummary({offerKind:kind,offerValue:form.elements.offerValue.value,offerItem:form.elements.offerItem.value,offerUntil:form.elements.offerUntil.value});
   for(const id of ['#hp-offer-summary','#hp-compose-offer-preview']){
-   const node=document.querySelector(id);node.textContent=desc+(desc&&id==='#hp-offer-summary'?' · Practice only':'');node.hidden=!desc;
+   const node=document.querySelector(id);node.textContent=desc;node.hidden=!desc;
   }
   form.querySelector('#hp-offer-value-row').hidden=kind==='free';
   form.querySelector('#hp-offer-item-row').hidden=kind==='bonus';
@@ -391,8 +423,10 @@
 
  }
  if(typeof document==='undefined'){
-  globalThis.huhMerchantPracticeRules={match,campaign,messageTimes,profileMessagePage,profileMessageState,qualify,referralAccepted,walletHistory,walletPromotion,walletHistoryState,underWalletLimit};return;
+  globalThis.huhMerchantPracticeRules={match,campaign,messageTimes,previewClockParts,profileMessagePage,profileMessageState,qualify,referralAccepted,walletHistory,walletPromotion,walletHistoryState,underWalletLimit};return;
  }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshPreviewClock();});
+ window.addEventListener('pageshow',refreshPreviewClock);
  document.addEventListener('click',e=>{
   const trigger=e.target.closest?.('.hp-date-trigger');if(trigger)openOfferCalendar(trigger);
  });
@@ -434,6 +468,12 @@
    e.preventDefault();location.hash='#dashboard/messages';
    const go=()=>{const h=document.getElementById('message-history');if(h){h.focus({preventScroll:true});h.scrollIntoView({block:'start'});}};
    requestAnimationFrame(()=>requestAnimationFrame(go));
+   return;
+  }
+  const jump=e.target.closest?.('[data-hp-compose-jump]');
+  if(jump){
+   const target=document.querySelector(jump.dataset.hpComposeJump==='preview'?'#hp-campaign-phone':'#hp-campaign-form textarea[name=text]');
+   if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'start'});}
    return;
   }
   if(e.target.closest?.('[data-hp-compose]')){e.preventDefault();document.querySelector('#hp-campaign-form textarea[name=text]')?.focus();return;}

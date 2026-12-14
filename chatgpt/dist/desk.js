@@ -162,15 +162,33 @@ function shopGreeting(){
  const hour=Number(new Intl.DateTimeFormat('en-IE',{timeZone:deskRegion()[2],hour:'numeric',hourCycle:'h23'}).format(new Date()));
  return hour<12?'Good morning.':hour<18?'Good afternoon.':'Good evening.';
 }
+document.addEventListener('click',e=>{
+ const button=e.target.closest('[data-hp-starter-dismiss]');
+ if(!button)return;
+ const meter=button.closest('.hp-starter-today');
+ if(!meter)return;
+ hpStarterDismiss(deskDay());
+ const heading=meter.closest('.desk-content')?.querySelector('h1');
+ meter.remove();
+ if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+});
+function deskTodayCard(d,p){
+ const id=deskMember(d,d.id)?d.id:Object.keys(d.members)[0];
+ const member=deskMember(d,id),person=demoPeople.find(person=>person.id===id);
+ const balance=Math.max(0,Math.min(p.count,member?.balance||0));
+ const face=studioFrame(p,{platform:'apple',editor:true,interactive:false,rewardEmbedded:true,
+  illustrativeQr:true,memberCode:'HP-SAMPLE',memberName:person?.name||'Sample member',
+  balance,redeemed:!!member?.redeemed});
+ return '<a class="arcade-card-shelf" href="#dashboard/card" aria-label="Open Your card">'+face+'</a>';
+}
 function deskToday(d,p){
  const m=deskMetric(d);
- const chosen=deskMember(d,d.id)||Object.values(d.members)[0];
  const day=deskDay();
  const countToday=d.events.filter(e=>e.type==='stamp'&&!e.void&&deskDay(e.time)===day).length;
  return hpStarterMeter(d,{link:true})+deskHeading('Today at '+esc(p.name),shopGreeting(),'Here’s what’s happening at your counter.',deskLink('Stamp a card','counter'))+
  (m.members===0?'<section class="desk-panel rehearsal-invite"><div><span class="desk-eyebrow">FIRST SHIFT</span><h2>Try it before your first customer.</h2><p>Save a card, confirm a paid visit and see the reward unlock with practice data.</p></div>'+deskLink('Start a rehearsal','rehearsal')+'</section>':'')+
  '<div class="arcade-workbench"><section class="arcade-ticket" aria-labelledby="counter-ticket-title"><div class="arcade-cover"><span>HuhPerks counter print</span>'+todayArcadeArt(p)+'<div class="arcade-checks" aria-hidden="true"></div></div><div class="arcade-ticket-scan"><span class="arcade-shop-name">'+esc(p.name)+'</span>'+qrSprayStage()+'<h2 id="counter-ticket-title">Join the rewards club.</h2><p>'+esc(p.reward)+' after '+p.count+' stamps.</p><div class="desk-actions"><a class="desk-btn" href="#join-preview">Try the join page</a>'+deskLink('Printable sign','poster',true)+'</div><div class="spray-caption"><small>Private practice QR</small><button type="button" class="spray-replay" data-spray-replay>Replay paint</button></div></div></section>'+
- '<div class="arcade-workbench-side"><a class="arcade-sales-note" href="#dashboard/numbers"><span>Paid visits today</span><strong>'+deskNum(countToday)+'</strong><span>See the numbers</span></a><article class="desk-panel arcade-card-shelf"><div><h2>Your card</h2>'+deskLink('Preview','card',true)+'</div>'+deskArt(p,chosen?.balance||0)+'</article></div></div>'+
+ '<div class="arcade-workbench-side"><a class="arcade-sales-note" href="#dashboard/numbers"><span>Paid visits today</span><strong>'+deskNum(countToday)+'</strong><span>See the numbers</span></a>'+deskTodayCard(d,p)+'</div></div>'+
  '<div class="desk-below-today">'+deskTodaySnapshot(d,m)+'<article class="desk-panel desk-board-log"><h2>Recent activity</h2>'+deskActivity(d,4)+'</article></div>';
 }
 const hpJoinWidgetOptions=[
@@ -301,16 +319,18 @@ function hpJoinWalletCard(p,{firstName,balance,platform='apple'}){
 }
 function hpJoinSuccessMarkup(p,{surface,firstName,balance,bonus}){
  const phone=surface==='phone',heading=phone?'h3':'h1',id=phone?'phone-join-heading':'join-heading';
- const choice=(key,name)=>'<button type="button" class="hp-join-wallet-button" data-join-wallet="'+key+'" aria-pressed="'+(key==='apple')+'"><i class="hp-join-wallet-symbol" aria-hidden="true"></i><span><small>Preview in</small><strong>'+name+' Wallet</strong></span></button>';
- return '<section class="hp-join-success'+(phone?' hp-join-success-phone':'')+'" aria-labelledby="'+id+'"><div class="hp-join-success-inner"><header class="hp-join-success-head"><span class="hp-join-success-tag">Practice card</span>'+
- '<'+heading+' id="'+id+'">You’re in, '+esc(firstName)+'!</'+heading+'><p>Here’s how your card would look in your phone’s Wallet.</p></header>'+
- '<div class="join-preview-shell join-saved hp-join-success-card"><div class="studio-workspace hp-join-card-face" data-join-wallet-card>'+hpJoinWalletCard(p,{firstName,balance})+'</div>'+
- '<div class="hp-join-wallet-actions" role="group" aria-label="Choose a Wallet preview">'+choice('apple','Apple')+choice('android','Google')+'</div>'+
- '<p class="hp-join-wallet-feedback" aria-live="polite">Showing Apple Wallet preview</p>'+
- '<p class="hp-join-success-status" role="status" tabindex="-1">Sample card ready for '+esc(firstName)+'. '+(bonus?'One welcome stamp on your practice card. No paid visit was recorded. ':'')+'No real account, Wallet pass or stamp was created.</p>'+
- '<p class="hp-join-success-instructions">In a real programme, customers show their card at the counter. This sample code isn’t scannable.</p>'+
- '<div class="hp-join-success-links"><button type="button" data-join-restart="'+surface+'">Try again</button>'+(phone?'':'<a href="#dashboard/card">Back to Your card</a>')+'</div>'+
- '<p class="hp-join-success-brand">Stamp card preview by <strong>HuhPerks</strong></p></div></div></section>';
+ const n=Math.max(0,Math.min(p.count,Number(balance)||0)),remaining=Math.max(0,p.count-n);
+ const rewardInfo=remaining===0?'Reward ready in this preview':remaining+' '+(remaining===1?'stamp':'stamps')+' to go';
+ const choice=(key,name)=>'<button type="button" class="hp-join-wallet-button" data-join-wallet="'+key+'" aria-label="Preview in '+name+' Wallet" aria-pressed="'+(key==='apple')+'"><i class="hp-join-wallet-symbol" aria-hidden="true"></i><strong>'+name+' Wallet</strong></button>';
+ return '<section class="hp-join-success'+(phone?' hp-join-success-phone':'')+'" aria-labelledby="'+id+'"><div class="hp-join-success-inner join-preview-shell join-saved">'+
+ '<header class="hp-join-success-head"><div class="hp-join-success-eyebrow"><span class="hp-join-success-tag">Practice card</span><span class="hp-join-success-merchant">'+esc(p.name)+'</span></div>'+
+ '<'+heading+' id="'+id+'">You’re in, '+esc(firstName)+'!</'+heading+'><p>Here’s your stamp card preview.</p></header>'+
+ '<div class="hp-join-card-stage" role="region" aria-label="Wallet card preview"><div class="studio-workspace hp-join-card-face" data-join-wallet-card>'+hpJoinWalletCard(p,{firstName,balance})+'</div></div>'+
+ '<div class="hp-join-platform-tile"><div class="hp-join-tile-kicker">Wallet preview</div><div class="hp-join-wallet-actions" role="group" aria-label="Choose a Wallet preview">'+choice('apple','Apple')+choice('android','Google')+'</div>'+
+ '<p class="hp-join-wallet-feedback sr-only" aria-live="polite">Showing Apple Wallet preview</p></div>'+
+ '<div class="hp-join-reward-tile"><div class="hp-join-tile-kicker">Your reward</div><strong>'+esc(p.reward)+'</strong><span>'+esc(rewardInfo)+'</span></div>'+
+ '<div class="hp-join-success-bottom"><p class="hp-join-success-status" role="status" tabindex="-1"><span class="sr-only">Sample card ready for '+esc(firstName)+'. </span>No real account, Wallet pass or stamp was created.'+(bonus?'<span class="sr-only"> One welcome stamp is shown on your sample. No paid visit was recorded.</span>':'')+'</p>'+
+ '<div class="hp-join-success-links"><button type="button" data-join-restart="'+surface+'">Try again</button>'+(phone?'':'<a href="#dashboard/card">Back to Your card</a>')+'</div></div></div></section>';
 }
 function hpCustomerJoinMarkup(p,{surface='page',saved=false,firstName='',settings=hpJoinPageSettings(),balance=0,bonus=false}={}){
  if(saved)return hpJoinSuccessMarkup(p,{surface,firstName,balance,bonus});
@@ -661,7 +681,7 @@ function studioFrame(p,options={}){
   const sampleOnly=options.illustrativeQr===true;
   const qrArt=sampleOnly?studioSampleQR:hpPracticeQrImage('counter','Scan to find Ram at the practice counter','class="hp-practice-qr"');
   const qrLabel=sampleOnly?'Illustrative QR, not scannable':'Private practice counter QR';
-  const qrNote=sampleOnly?'PREVIEW · NOT SCANNABLE':'PRACTICE ONLY';
+  const qrNote=sampleOnly?'PREVIEW · NOT SCANNABLE':'DEMO CARD';
   const qr='<div class="studio-scan" aria-label="'+qrLabel+'"><div class="studio-scan-paper">'+qrArt+(apple?'<span>'+code+'</span>':'')+'</div>'+(!apple?'<span>'+code+'</span>':'')+'<small>'+qrNote+'</small></div>';
   const badge='<div class="studio-logo">'+logoHTML+'</div>';
   const score='<div class="studio-balance"><span>Stamps</span><b class="studio-score" aria-label="'+nLabel+'">'+n+'<span> / '+p.count+'</span></b></div>';
@@ -1166,6 +1186,62 @@ function drawDemoLogin(){
 function deskNavLinks(tabs,tab,compact=false){
  return tabs.map(([key,name,ic])=>'<a href="'+deskHref(key)+'" '+(tab===key?'aria-current="page"':'')+'><span class="desk-nav-icon" aria-hidden="true">'+ic+'</span><span>'+(compact&&key==='card'?'Card':name)+'</span></a>').join('');
 }
+const deskRailIcons={
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+ today:'<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/>',
+ customers:'<path d="M15.5 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-3.9M16 3.2a4 4 0 0 1 0 7.6"/><circle cx="9.3" cy="7" r="4"/>',
+ messages:'<path d="M20 5H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3v3l4-3h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z"/><path d="M7 11h10"/>',
+ card:'<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>',
+ numbers:'<path d="M3 21h18M6 17v-6m6 6V7m6 10V3"/>',
+ shop:'<path d="M4 11v9h16v-9M9 20v-6h6v6M3 10l2-6h14l2 6a2.3 2.3 0 0 1-4.6 0 2.2 2.2 0 0 1-4.4 0 2.2 2.2 0 0 1-4.4 0A2.3 2.3 0 0 1 3 10Z"/>',
+ counter:'<path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10"/>',
+ exit:'<path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6m-2-8h12m-5-5 5 5-5 5"/>'
+};
+const deskRailTabs=deskTabs.filter(t=>t[0]!=='counter');
+const deskRailKey='huhperks.sidebar.expanded';
+let deskRailExpanded=false, deskRailPrevious=null, deskRailObserver;
+try{deskRailExpanded=localStorage.getItem(deskRailKey)==='1';}catch{}
+const deskRailIcon=k=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+deskRailIcons[k]+'</svg>';
+function deskRailMarkup(active){
+ const item=(key,label,href,kind='')=>'<a class="desk-rail-item '+kind+'" href="'+href+'" aria-label="'+label+'"'+(active===key?' aria-current="page"':'')+'>'+deskRailIcon(key)+'<span class="desk-rail-label">'+label+'</span></a>';
+ return '<aside class="desk-rail-column"><svg class="desk-rail-shape" aria-hidden="true"><path fill="#15141b" stroke="#474451"/></svg><button class="desk-rail-toggle" type="button" aria-controls="desk-rail-nav" aria-expanded="'+deskRailExpanded+'" aria-label="'+(deskRailExpanded?'Collapse sidebar':'Expand sidebar')+'">'+deskRailIcon('menu')+'<span class="desk-rail-label">Collapse sidebar</span></button><nav id="desk-rail-nav" class="desk-rail-nav" aria-label="Merchant workspace"><span class="desk-rail-selection" aria-hidden="true">'+(active==='counter'?'':deskRailIcon(active))+'</span>'+deskRailTabs.map(([key,label])=>item(key,label,deskHref(key))).join('')+'<div class="desk-rail-actions">'+item('counter','Open counter',deskHref('counter'),'desk-rail-counter')+item('exit','Exit demo','#login','desk-rail-exit')+'</div></nav></aside>';
+}
+function deskRailBind(active){
+ const shell=root.querySelector('.desk-shell'),rail=shell.querySelector('.desk-rail-column'),toggle=rail.querySelector('.desk-rail-toggle'),nav=rail.querySelector('#desk-rail-nav');
+ const index=deskRailTabs.findIndex(([key])=>key===active),previous=deskRailPrevious;
+ deskRailPrevious=index;
+ const path=rail.querySelector('.desk-rail-shape path');
+ let offset=46*(previous===null||previous<0||index<0?Math.max(index,0):previous);
+ function paint(){
+  const w=rail.clientWidth-1,h=rail.clientHeight-1;
+  if(w<1||h<1)return;
+  const y=nav.offsetTop+offset+23,r=21;
+  const edge=index<0?[]:['V',y-37,'C',w,y-20,w-37,y-21,w-37,y,'C',w-37,y+21,w,y+20,w,y+37];
+  path.setAttribute('d',['M',r,.5,'H',w-r,'Q',w,.5,w,r,...edge,'V',h-r,'Q',w,h,w-r,h,'H',r,'Q',.5,h,.5,h-r,'V',r,'Q',.5,.5,r,.5,'Z'].join(' '));
+  nav.style.setProperty('--rail-offset',offset+'px');
+ }
+ nav.toggleAttribute('data-selected',index>=0);
+ deskRailObserver?.disconnect();
+ if(typeof ResizeObserver==='function'){deskRailObserver=new ResizeObserver(paint);deskRailObserver.observe(rail);}
+ paint();
+ if(index>=0&&previous!==null&&previous>=0&&previous!==index&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+  const from=offset,start=performance.now();
+  function slide(now){
+   if(!rail.isConnected)return;
+   const t=Math.max(0,Math.min(1,(now-start)/245));offset=from+(index*46-from)*(1-(1-t)**3);
+   paint();if(t<1)requestAnimationFrame(slide);
+  }
+  requestAnimationFrame(slide);
+ }else{offset=Math.max(index,0)*46;paint();}
+ toggle.addEventListener('click',()=>{
+  deskRailExpanded=!deskRailExpanded;
+  shell.toggleAttribute('data-rail-expanded',deskRailExpanded);
+  toggle.setAttribute('aria-expanded',String(deskRailExpanded));
+  toggle.setAttribute('aria-label',deskRailExpanded?'Collapse sidebar':'Expand sidebar');
+  try{localStorage.setItem(deskRailKey,deskRailExpanded?'1':'0');}catch{}
+ });
+}
+
 function drawDesk(focus=false){
  const route=(location.hash.split('/')[1]||'today'),d=getDesk(),p=deskProgram(),pages={program:programmePage,today:deskToday,counter:typeof huhOpsCounter==='function'?huhOpsCounter:deskCounter,customers:typeof huhOpsCustomers==='function'?huhOpsCustomers:deskCustomers,customer:deskCustomer,messages:deskMessages,card:deskCard,numbers:typeof huhOpsNumbers==='function'?huhOpsNumbers:deskNumbers,shop:deskShop,poster:hpPosterPage,rehearsal:deskRehearsal,pilot:pilotPage};
  const tab=deskHas(pages,route)?route:'today';
@@ -1186,8 +1262,9 @@ function drawDesk(focus=false){
  const more=deskTabs.filter(t=>['messages','numbers','shop'].includes(t[0]));
  const navTab=tab==='customer'?'customers':tab==='poster'?'shop':tab==='program'?'card':['rehearsal','pilot'].includes(tab)?'counter':tab;
  const shopName=esc(p.name);
- root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'||tab==='program'?' studio-editorial-page':['shop','poster'].includes(tab)?' studio-editorial-page shop-reference-page':'')+'"><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></div><div class="arcade-deck-meta"><span class="dark-practice-label">Practice mode</span>'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
+ root.innerHTML='<div class="desk-shell dark-desk'+(tab==='card'||tab==='program'?' studio-editorial-page':['shop','poster'].includes(tab)?' studio-editorial-page shop-reference-page':'')+'"'+(deskRailExpanded?' data-rail-expanded':'')+'><div class="dark-main"><header class="arcade-deck"><div class="arcade-deck-inner"><div class="arcade-deck-mast"><div class="arcade-deck-brand">'+sameHuhPerksWordmark('#dashboard/today')+'<span class="arcade-deck-identity"><span class="arcade-deck-shop-mark" aria-hidden="true">'+hpMerchantBranding(p)+'</span><span class="arcade-deck-shop" title="'+shopName+'">'+shopName+'</span></span></div><div class="arcade-deck-meta">'+deskLink('Open counter','counter')+'</div></div><nav class="arcade-deck-nav" aria-label="Merchant workspace">'+deskNavLinks(deskTabs,navTab)+'</nav><nav class="arcade-deck-mobile" aria-label="Merchant workspace">'+deskNavLinks(quick,navTab,true)+'<details class="dark-more"><summary '+(more.some(t=>t[0]===navTab)?'data-active':'')+'><span class="desk-nav-icon" aria-hidden="true">···</span><span>More</span></summary><div>'+deskNavLinks(more,navTab)+'</div></details></nav></div></header><div class="desk-sidebar-layout">'+deskRailMarkup(navTab)+'<div class="desk-workarea" data-desk-page="'+tab+'"><div class="desk-content"><div class="desk-notice" '+(deskNotice?'':'hidden')+' role="status">'+esc(deskNotice)+'</div>'+pages[tab](d,p)+'</div></div></div><footer class="desk-foot"><a href="#home">Back to the HuhPerks site</a><span>Private practice workspace</span></footer></div></div>';
 
+ deskRailBind(navTab);
  if(tab==='today'){runQrSpray();setupTodayBrandMotion();}
  if(tab==='shop'&&location.hash==='#dashboard/shop/details/phone')requestAnimationFrame(()=>document.getElementById('phone-setup')?.scrollIntoView({block:'center',behavior:'instant'}));
  if(tab==='card'){
@@ -1378,7 +1455,7 @@ document.addEventListener('submit',e=>{const f=e.target;
    if(el.tagName==='SELECT')for(const o of el.options)o.defaultSelected=o.value===v;
   }
   for(const [k,v] of Object.entries({designLink:next.design.same,designFillOn:!!next.design.fill,designWatermark:next.design.watermark})){f.elements[k].checked=v;f.elements[k].defaultChecked=v;}
-  updateStudioPreview();const label=root.querySelector('.arcade-deck-shop');if(label){label.textContent=next.name;label.title=next.name;}root.querySelector('#studio-save-status').textContent=didSave?'Saved for this browser’s practice workspace.':'Could not save this design to browser storage. Nothing was published.';return;
+  updateStudioPreview();const label=root.querySelector('.arcade-deck-shop');if(label){label.textContent=next.name;label.title=next.name;const mark=root.querySelector('.arcade-deck-shop-mark');if(mark)mark.innerHTML=hpMerchantBranding(next);}root.querySelector('#studio-save-status').textContent=didSave?'Saved for this browser’s practice workspace.':'Could not save this design to browser storage. Nothing was published.';return;
  }
 if(!['desk-message-form','desk-shop-form','desk-options-form'].includes(f.id))return;e.preventDefault();const fd=new FormData(f), d=getDesk();
  if(f.id==='desk-message-form'){const message=String(fd.get('text')||'').trim();if(!message)return;d.drafts=[{text:message.slice(0,180),audience:String(fd.get('audience')||'all')}];putDesk();deskNotice='Draft saved in this browser. Nothing was sent.';}

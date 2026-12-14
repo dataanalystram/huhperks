@@ -444,3 +444,276 @@
 .hp-birthday-wallet-demo{display:grid;min-width:0;gap:6px;border:1px solid #9cb49d;border-radius:12px;padding:12px;background:#eef5e5}
 .hp-birthday-wallet-demo button{justify-self:start}
 .hp-birthday-wallet-demo [role=status]:empty{display:none}
+
+/* Night palette, limited to manual composition and its sample lock screen. */
+.dark-desk .hp-campaign-grid{
+ --compose-ink:#111016;--compose-panel:#1c1924;--compose-field:#211e2a;
+ --compose-line:#777085;--compose-muted:#c6bdd4;--compose-lavender:#dcc5ff;
+ --compose-lime:#d8fa3e;--compose-text:#faf7ff;
+}
+.dark-desk .hp-campaign #hp-campaign-form,
+.dark-desk .hp-campaign .hp-campaign-phone{
+ background:var(--compose-ink);color:var(--compose-text);border:1px solid #302b3b;
+}
+.hp-campaign .hp-campaign-title{flex-wrap:wrap}
+.hp-campaign .hp-compose-practice{background:var(--compose-panel);color:var(--compose-lavender);border-color:#5b506b}
+.hp-campaign .hp-compose-audience-top>span:last-child,
+.hp-campaign #hp-compose-length,.hp-campaign #hp-campaign-form #hp-compose-preflight{color:var(--compose-muted)}
+.hp-campaign .hp-campaign-audiences button,
+.hp-campaign .hp-campaign-audiences button span{color:var(--compose-muted)}
+.hp-campaign .hp-campaign-audiences button[aria-pressed=true],
+.hp-campaign .hp-campaign-audiences button:hover:not([aria-pressed=true]){
+ background:#33283f;color:var(--compose-lavender);
+}
+.hp-campaign .hp-campaign-audiences button[aria-pressed=true] span{color:inherit}
+.hp-campaign .hp-compose-writing{background:var(--compose-field);border:1px solid var(--compose-line)}
+.hp-campaign .hp-compose-writing:focus-within{border-color:var(--compose-lavender)}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-writing :is(input,textarea)::placeholder{color:var(--compose-muted)}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-writing input{border-bottom-color:var(--compose-line)}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-writing :is(input,textarea):focus-visible{outline:2px solid var(--compose-lavender);outline-offset:3px}
+.hp-campaign #hp-campaign-form :is(.hp-campaign-presets button,.hp-compose-title-toggle,.hp-remove-offer,.hp-campaign-actions .hp-compose-inline,.hp-campaign-actions .desk-btn-alt){color:var(--compose-lavender)}
+.hp-campaign #hp-campaign-form :is(button,select):focus-visible,.hp-campaign .hp-offer-kinds input:focus-visible+span{
+ outline:2px solid var(--compose-lavender);outline-offset:2px;
+}
+.dark-desk .hp-campaign #hp-campaign-form .desk-btn:not(.desk-btn-alt){background:var(--compose-lime);color:#171912}
+.hp-campaign .hp-compose-extras :is(#hp-campaign-offer,#hp-campaign-timing),
+.hp-campaign #hp-campaign-form .hp-cleanup-panel,
+.hp-campaign #hp-campaign-form #hp-campaign-feedback:not(:empty){
+ background:var(--compose-panel);color:var(--compose-text);border:1px solid #50495d;
+}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-extras :is(p,label,h2,legend){color:var(--compose-text)}
+.hp-campaign .hp-compose-panel-head>span,.hp-campaign .hp-cleanup-panel small{color:var(--compose-muted)}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-extras input:not([type=radio]),
+.dark-desk .hp-campaign #hp-campaign-form #hp-keep-days{
+ background:var(--compose-field);color:var(--compose-text);color-scheme:dark;border:1px solid var(--compose-line);
+}
+.hp-campaign #hp-campaign-form .hp-cleanup-panel .hp-select-trigger{background:var(--compose-field);color:var(--compose-text);border-color:var(--compose-line)}
+.hp-campaign #hp-campaign-form .hp-cleanup-panel .hp-select-trigger[data-placeholder] .hp-select-value{color:var(--compose-muted)}
+.hp-campaign .hp-offer-kinds label span{background:#302a3b;color:var(--compose-muted)}
+.hp-campaign .hp-offer-kinds input:checked+span{background:var(--compose-lavender);color:#231831}
+.hp-campaign .hp-offer-date-field .hp-date-trigger{color:var(--compose-lavender)}
+.hp-campaign .hp-offer-date-field .hp-date-trigger:hover{background:#342a42;color:var(--compose-text)}
+#hp-date-popover{background:#211c2b;border-color:#85769a;box-shadow:0 12px 30px #100b18a8}
+#hp-date-popover :is(.hp-date-head,.hp-date-foot){border-color:#61566f}
+#hp-date-popover :is(.hp-date-head,.hp-date-month) button{background:#342a42}
+#hp-date-popover button:is(:hover,:focus-visible):not(:disabled){background:#4b3b5f}
+#hp-date-popover .hp-date-week [aria-selected=true] button{background:#d8fa3e;color:#171912}
+
+.dark-desk .hp-campaign .hp-campaign-phone{
+ justify-content:center;align-items:flex-start;align-self:start;height:auto;min-height:0;
+ padding:clamp(10px,2.1vw,28px);
+}
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock{
+ flex:0 1 338px;position:relative;min-width:0;min-height:clamp(390px,calc(var(--hp-compose-height, 500px) - 48px),525px);
+ padding:clamp(10px,1.35vw,19px);border:4px solid #3e3948;border-radius:clamp(25px,3.8vw,48px);
+ box-shadow:0 0 0 1px #8e829b,0 16px 27px #000a,inset 0 0 0 1px #b5a4ce38;
+ background:
+  radial-gradient(ellipse at 87% 3%,#100e1a 4%,#120c20d9 24%,transparent 55%),
+  radial-gradient(ellipse at 112% 83%,#afdf68 0%,#8caa5e86 23%,transparent 52%),
+  radial-gradient(ellipse at 3% 35%,#9f6bff 2%,#6848bd 30%,transparent 63%),
+  linear-gradient(147deg,#130e23 10%,#a28bd2 49%,#29213d 72%,#15121e 92%);
+}
+.hp-campaign .hp-campaign-phone .desk-lock::before{
+ content:"";width:34px;height:7px;border-radius:10px;background:#100e16;border:1px solid #625174;
+}
+.hp-campaign .hp-campaign-phone .desk-lock::after{
+ content:"";width:35%;height:4px;border-radius:5px;background:#fff9;margin:6px auto 0;
+}
+.hp-campaign .hp-campaign-phone .hp-campaign-clock{margin:8px 0 24px;text-shadow:0 2px 9px #0e072dbf}
+.hp-campaign .hp-campaign-phone .hp-campaign-clock strong{font-size:clamp(3.35rem,6.1vw,6.2rem)}
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock>section{
+ background:#17121fe8;border-color:#d6c6e47d;box-shadow:0 8px 26px #100b195e;
+}
+.hp-campaign .hp-campaign-sender{color:#f5edff}
+.hp-campaign .hp-campaign-sender>span{display:grid;flex:0 0 22px;background:var(--compose-lime);color:#171912}
+.hp-campaign .hp-campaign-sender b{min-width:0;overflow-wrap:anywhere}
+.hp-campaign .hp-campaign-sender small{flex:none}
+.hp-campaign .hp-phone-caption{color:#fff;text-shadow:0 1px 5px #0c0812,0 0 6px #0c0812}
+@media(max-width:760px){
+ .dark-desk .hp-campaign .hp-campaign-grid{grid-template-columns:minmax(0,1fr)}
+ .dark-desk .hp-campaign .hp-campaign-phone .desk-lock{min-height:420px}
+}
+
+.hp-campaign .hp-compose-title-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hp-campaign-grid .hp-compose-jump{display:none}
+@media(max-width:760px){
+ .hp-campaign-grid .hp-compose-jump{
+  display:inline-flex;align-items:center;justify-content:center;min-height:44px;
+  padding:0 12px;border:1px solid #6c5a85;border-radius:10px;background:#282135;
+  color:var(--compose-lavender);font:inherit;font-size:.81rem;font-weight:700;cursor:pointer;
+ }
+ .dark-desk .hp-campaign .hp-campaign-phone{flex-direction:column;align-items:center;gap:14px;padding-block:12px 16px}
+ .hp-campaign .hp-campaign-phone>.hp-compose-jump{align-self:flex-end}
+ .dark-desk .hp-campaign .hp-campaign-phone .desk-lock{flex:none;width:min(100%,338px)}
+ .hp-campaign .hp-campaign-phone,.hp-campaign #hp-campaign-form textarea{scroll-margin-top:115px}
+}
+
+/* A compact expiry control: the exact date and history help are a disclosure. */
+.hp-campaign #hp-campaign-form .hp-cleanup-panel{
+ position:relative;grid-template-columns:minmax(0,1fr) minmax(0,max-content) 44px;
+ gap:0 10px;margin:6px 0;padding:7px 8px 7px 14px;border-color:#393342;
+}
+.hp-campaign .hp-cleanup-panel>label{white-space:nowrap;font-size:.86rem}
+.hp-campaign .hp-cleanup-panel>.hp-select-host{min-width:0}
+.hp-campaign #hp-campaign-form .hp-cleanup-info{
+ grid-column:1/-1;border:0;padding:0;margin:0;
+}
+.hp-campaign .hp-cleanup-info>summary{
+ position:absolute;display:grid;place-items:center;top:7px;right:8px;
+ width:44px;height:44px;list-style:none;border-radius:10px;color:var(--compose-lavender);
+}
+.hp-campaign .hp-cleanup-info>summary::-webkit-details-marker{display:none}
+.hp-campaign .hp-cleanup-info>summary span[aria-hidden]{
+ display:grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;
+ font:650 .73rem/1 system-ui,sans-serif;
+}
+.hp-campaign .hp-cleanup-info>summary:hover,.hp-campaign .hp-cleanup-info[open]>summary{background:#33283f}
+.hp-campaign .hp-cleanup-info>summary:focus-visible{
+ outline:2px solid var(--compose-lavender);outline-offset:-2px;
+}
+.hp-campaign .hp-cleanup-info[open] .hp-cleanup-help{
+ display:grid;gap:4px;padding:10px 0 3px;margin-top:8px;border-top:1px solid #494055;
+}
+.hp-campaign #hp-campaign-form .hp-cleanup-help p{
+ color:var(--compose-muted);font-size:.81rem;line-height:1.45;
+}
+.hp-campaign #hp-campaign-form .hp-cleanup-help #hp-cleanup-summary{color:var(--compose-text)}
+@media(max-width:420px){
+ .hp-campaign #hp-campaign-form .hp-cleanup-panel{padding-inline-start:10px;column-gap:5px}
+ .hp-campaign #hp-campaign-form .hp-cleanup-panel .hp-select-trigger{padding-inline:7px;font-size:.8rem}
+ .hp-campaign .hp-cleanup-panel>label{font-size:.8rem}
+}
+
+/* Sample iPhone-style lock screen: hardware, wallpaper and notification are distinct layers. */
+.dark-desk .hp-campaign .hp-campaign-phone{
+ flex-direction:column;align-items:center;justify-content:center;gap:10px;
+ padding:clamp(12px,1.9vw,26px);
+}
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock{
+ flex:none;box-sizing:border-box;position:relative;isolation:isolate;
+ width:min(100%,290px);height:clamp(438px,calc(100svh - 172px),590px);min-height:0;
+ padding:10px 9px 13px;
+ border:5px solid #171619;border-radius:clamp(30px,3.8vw,48px);
+ box-shadow:0 0 0 1px #8e898b,0 0 0 2px #4e484d,0 12px 23px #000b,
+            inset 0 0 0 1px #ffffff25;
+ background:
+ url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20280%20580%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22r%22%20x1%3D%220%25%22%20y1%3D%220%25%22%20x2%3D%22100%25%22%20y2%3D%22100%25%22%20gradientUnits%3D%22objectBoundingBox%22%3E%3Cstop%20offset%3D%22.08%22%20stop-color%3D%22%238341f1%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.4%22%20stop-color%3D%22%23b58aef%22%20stop-opacity%3D%22.67%22%2F%3E%3Cstop%20offset%3D%22.66%22%20stop-color%3D%22%23c1aedf%22%20stop-opacity%3D%22.8%22%2F%3E%3Cstop%20offset%3D%22.92%22%20stop-color%3D%22%23b7e96b%22%20stop-opacity%3D%22.22%22%2F%3E%3C%2FlinearGradient%3E%3Cfilter%20id%3D%22s%22%20x%3D%22-18%25%22%20y%3D%22-18%25%22%20width%3D%22136%25%22%20height%3D%22136%25%22%3E%3CfeGaussianBlur%20stdDeviation%3D%2211%22%2F%3E%3C%2Ffilter%3E%3C%2Fdefs%3E%3Cpath%20d%3D%22M-25%2079C25%20111%2042%20195%20113%20242C188%20292%20252%20300%20303%20344L301%20482C266%20394%20201%20345%20136%20302C55%20249%20-3%20222%20-25%20175Z%22%20fill%3D%22url%28%23r%29%22%20filter%3D%22url%28%23s%29%22%2F%3E%3C%2Fsvg%3E") center/100% 100% no-repeat,
+ radial-gradient(ellipse at 86% 6%,#0a0913 1%,#120c23e8 28%,transparent 60%),
+ radial-gradient(ellipse at 103% 88%,#c2ed73 0%,#9cca55b8 19%,transparent 48%),
+ radial-gradient(ellipse at -1% 35%,#9f68ff 7%,#7843e2d4 27%,transparent 63%),
+ linear-gradient(136deg,#2c1f56 9%,#8154ca 40%,#bc9ee6 54%,#2d2248 72%,#15101c 89%);
+}
+.hp-campaign .hp-campaign-phone .desk-lock::before{
+ content:"";position:absolute;top:9px;left:50%;transform:translateX(-50%);
+ width:21%;height:13px;border:1px solid #332a40;background:#0a090f;
+}
+.hp-campaign .hp-campaign-phone .desk-lock::after{
+ content:"";flex:none;width:36%;height:4px;margin:7px auto 0;background:#fff;
+}
+.hp-device-status{
+ position:absolute;top:13px;right:12px;display:flex;align-items:center;gap:2px;color:#fff;
+}
+.hp-device-status svg{width:12px;height:11px}
+.hp-device-padlock{display:grid;place-items:center;margin-top:22px;color:#fff}
+.hp-device-padlock svg{width:17px;height:17px}
+.hp-campaign .hp-campaign-phone .hp-campaign-clock{
+ margin:7px 0 18px;gap:3px;text-shadow:0 2px 6px #0e072dbf;
+}
+.dark-desk .hp-campaign .hp-campaign-phone .hp-campaign-clock strong{
+ font:540 clamp(3.1rem,5.25vw,5.45rem)/.98 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ letter-spacing:-.085em;font-variant-numeric:tabular-nums;padding-inline-end:.06em;
+}
+.hp-campaign .hp-campaign-phone .hp-campaign-clock span{font-size:.63rem;letter-spacing:.065em;color:#fff}
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock>section{
+ z-index:1;max-height:46%;border-radius:16px;padding:9px 10px 10px;
+ background:rgb(24 22 32 / .71);border-color:#f8eaff4d;
+ backdrop-filter:blur(16px) saturate(.85);box-shadow:0 2px 10px #0c081455;
+}
+.hp-campaign .hp-campaign-phone .hp-campaign-sender{gap:6px;margin-bottom:3px}
+.hp-campaign .hp-campaign-phone .hp-campaign-sender>b{font-size:.74rem;line-height:1.2}
+.hp-campaign .hp-campaign-phone .hp-campaign-sender>span{
+ flex-basis:18px;width:18px;height:18px;border-radius:5px;background:#d8fa3e;font-size:.68rem;
+}
+.hp-campaign .hp-campaign-phone .hp-campaign-sender>small{font-size:.65rem;color:#efe6f3}
+.hp-campaign .hp-campaign-phone #hp-campaign-title{font-size:.81rem;font-weight:720;margin:3px 0 1px}
+.hp-campaign .hp-campaign-phone #hp-campaign-text{
+ font-size:clamp(.78rem,1.1vw,.92rem);line-height:1.32;margin:0;
+}
+.hp-device-shortcuts{
+ display:flex;justify-content:space-between;width:100%;margin-top:11px;padding:0 10px;
+}
+.hp-device-shortcuts>span{
+ width:32px;height:32px;display:grid;place-items:center;border-radius:50%;
+ color:#fff;background:#15101eca;box-shadow:inset 0 0 0 1px #ffffff15;
+}
+.hp-device-shortcuts svg{width:15px;height:15px}
+.hp-campaign .hp-campaign-phone .hp-phone-caption{margin:0;color:#d9cde6;font-size:.7rem;text-shadow:none}
+@media(min-width:851px) and (min-height:680px){
+ .dark-desk .hp-campaign .hp-campaign-phone{top:86px}
+}
+@media(max-width:760px){
+ .dark-desk .hp-campaign .hp-campaign-phone .desk-lock{width:min(100%,254px);height:460px}
+}
+
+/* Apple Wallet pass-update layout: a pass icon and thumbnail flank the copy. */
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock>.hp-device-notification{
+ display:grid;grid-template-columns:30px minmax(0,1fr) 28px;align-items:center;gap:8px;
+ margin-top:auto;padding:9px 8px;max-height:none;overflow:visible;
+ border:1px solid rgb(255 255 255 / .25);border-radius:17px;
+ background:rgb(24 23 33 / .46);
+ backdrop-filter:blur(22px) saturate(.72);-webkit-backdrop-filter:blur(22px) saturate(.72);
+ box-shadow:inset 0 1px 0 rgb(255 255 255 / .17),inset 0 -1px 0 rgb(255 255 255 / .07),0 4px 9px rgb(5 4 11 / .25);
+ color:#fff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+}
+.hp-device-notification-copy{min-width:0}
+.hp-device-pass-icon{
+ display:grid;place-items:center;width:30px;height:30px;border-radius:8px;overflow:hidden;
+ color:var(--pass-icon-ink);background:var(--pass-icon);box-shadow:inset 0 0 0 1px #ffffff38;
+ font-size:.65rem;font-weight:770;
+}
+.hp-device-pass-icon svg{width:18px;height:18px}
+.hp-device-pass-icon img{width:100%;height:100%;object-fit:cover}
+.hp-device-pass-name{
+ display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.012em;
+ font-size:.77rem;line-height:1.23;font-weight:740;
+}
+.hp-campaign .hp-campaign-phone .hp-device-notification #hp-campaign-title{
+ font-size:.74rem;line-height:1.23;letter-spacing:-.012em;font-weight:660;margin:1px 0;
+ overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.hp-campaign .hp-campaign-phone .hp-device-notification #hp-campaign-text,
+.dark-desk .hp-campaign .hp-campaign-phone .hp-device-notification #hp-compose-offer-preview{
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+ font-size:.72rem;line-height:1.25;letter-spacing:-.012em;font-weight:450;margin:0;
+}
+.dark-desk .hp-campaign .hp-campaign-phone .hp-device-notification #hp-compose-offer-preview{
+ -webkit-line-clamp:2;border:0;padding:0;margin-top:3px;color:#eff4df;
+}
+.hp-device-mini-pass{
+ display:grid;grid-template-columns:1fr;align-content:space-between;justify-items:stretch;gap:2px;
+ width:28px;height:42px;padding:3px;border:1px solid #fff4;border-radius:3px;
+ background:var(--pass-mini);color:#fff;font-size:3px;line-height:1;
+ box-shadow:0 2px 6px #03030a77;overflow:hidden;
+}
+.hp-device-mini-pass>i{width:4px;height:4px;border-radius:50%;background:var(--pass-icon)}
+.hp-device-mini-pass>span{white-space:nowrap;overflow:hidden;opacity:.94;text-shadow:0 0 1px #000}
+.hp-device-mini-pass>b{color:var(--pass-icon);white-space:nowrap;letter-spacing:.06em;font-size:4px}
+.hp-device-mini-pass>em{
+ height:6px;border:1px solid white;
+ background:repeating-linear-gradient(90deg,#ece9e6 0 1px,#303039 1px 2px,#ece9e6 2px 4px,#303039 4px 4.5px);
+ opacity:.88;
+}
+@media(max-width:1020px) and (min-width:761px){
+ .dark-desk .hp-campaign .hp-campaign-phone .desk-lock>.hp-device-notification{grid-template-columns:24px minmax(0,1fr) 22px;gap:5px;padding-inline:5px}
+ .hp-device-pass-icon{width:24px;height:24px;border-radius:6px}
+ .hp-device-pass-icon svg{width:15px;height:15px}
+ .hp-device-mini-pass{width:22px;height:34px;padding:2px}
+}
+.hp-campaign .hp-campaign-phone [data-hp-preview-clock] time{
+ display:flex;align-items:baseline;justify-content:center;gap:4px;max-width:100%;
+}
+.hp-campaign .hp-campaign-phone [data-clock-date]{text-transform:uppercase;text-align:center}
+.hp-campaign .hp-campaign-phone [data-clock-period]{font-size:.64rem;letter-spacing:.025em;font-weight:650;color:#fff}
+@media (max-width:1020px) and (min-width:761px){
+ .dark-desk .hp-campaign .hp-campaign-phone [data-hp-preview-clock] strong{font-size:clamp(2.45rem,4.7vw,3.8rem)}
+}
