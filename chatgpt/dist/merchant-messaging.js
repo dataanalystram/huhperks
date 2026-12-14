@@ -110,10 +110,27 @@
   return (ready?'<article><small>READY TO USE</small><strong>'+safe(p.reward)+'</strong><p>Show your card at the counter to redeem.</p></article>':'')+
    (promo?'<article><small>SHOP UPDATE</small><strong>'+safe(promo.title)+'</strong><p>'+safe(promo.text)+'</p>'+(promo.offer?'<p class="hp-practice-offer-line">'+safe(promo.offer)+' · Practice offer</p>':'')+'<time datetime="'+new Date(promo.expiresAt).toISOString()+'">Until '+safe(dt(promo.expiresAt))+'</time></article>':'');
  }
- globalThis.huhProfileMessageHistory=(person)=>{
-  const rows=walletHistory(read(key,{})),now=Date.now(),prefs=read(prefsKey,{}),forPerson=rows.filter(x=>x.people?.includes(person)).slice(0,20);
-  return '<section class="desk-panel hp-member-message-history"><div><h2>Messages to '+safe(person)+'</h2><p>Composer history in this browser.</p></div><a class="desk-btn desk-btn-alt" href="#message-history" data-hp-open-history>Open Message history</a>'+
-   (forPerson.length?'<ul class="hp-member-message-rows">'+forPerson.map(x=>'<li data-hp-history-row="'+safe(x.id)+'"><div><strong>'+safe(x.title)+'</strong><p>'+safe(x.text)+'</p><small>'+safe(dt(x.stamp))+' · Hidden after '+safe(dt(x.expiresAt))+'</small></div><b class="hp-wallet-history-state" data-state="'+safe(walletHistoryState(x,rows,now,prefs))+'">'+safe(walletHistoryState(x,rows,now,prefs))+'</b></li>').join('')+'</ul>':'<p>No composer messages for this customer yet.</p>')+'</section>';
+ const memberPages=new Map(), profilePageSize=5;
+ function profileMessagePage(rows,person,requested=1){
+  const list=rows.filter(x=>x.people?.includes(person)).sort((a,b)=>(b.stamp??b.eligibleAt)-(a.stamp??a.eligibleAt)||String(b.id).localeCompare(String(a.id)));
+  const total=list.length,pages=Math.max(1,Math.ceil(total/profilePageSize));
+  const page=Math.min(pages,Math.max(1,Number.isSafeInteger(requested)?requested:1));
+  const start=(page-1)*profilePageSize;
+  return {page,pages,total,first:total?start+1:0,last:Math.min(start+profilePageSize,total),entries:list.slice(start,start+profilePageSize)};
+ }
+ const profileMessageState=(x,rows,now,prefs,person)=>walletHistoryState({...x,people:[person]},rows,now,prefs);
+ globalThis.huhProfileMessageHistory=(person,requested=memberPages.get(person)||1)=>{
+  const rows=walletHistory(read(key,{})),now=Date.now(),prefs=read(prefsKey,{}),p=profileMessagePage(rows,person,requested);
+  const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg>';
+  const list=p.entries.map(x=>{
+   const state=profileMessageState(x,rows,now,prefs,person);
+   return '<li data-hp-history-row="'+safe(x.id)+'"><span class="hp-member-message-icon" aria-hidden="true">'+icon+'</span><div class="hp-member-message-copy"><strong>'+safe(x.title)+'</strong><p>'+safe(x.text)+'</p><small>Logged '+safe(dt(x.stamp))+' <span aria-hidden="true">·</span> Hidden after '+safe(dt(x.expiresAt))+'</small></div><b class="hp-wallet-history-state hp-member-message-status" data-state="'+safe(state)+'">'+safe(state)+'</b></li>';
+  }).join('');
+  const count=p.total?'Showing '+p.first+'–'+p.last+' of '+p.total:'';
+  const controls=p.total?'<footer class="hp-member-message-footer"><span role="status" tabindex="-1" data-hp-member-page-range>'+count+'</span>'+
+   (p.pages>1?'<nav aria-label="Message history pages"><button type="button" class="desk-btn desk-btn-alt" data-hp-member-page="'+(p.page-1)+'" data-hp-page-dir="newer" '+(p.page<=1?'disabled':'')+'>‹ Newer</button><button type="button" class="desk-btn desk-btn-alt" data-hp-member-page="'+(p.page+1)+'" data-hp-page-dir="older" '+(p.page>=p.pages?'disabled':'')+'>Older ›</button></nav>':'')+'</footer>':'';
+  return '<section class="desk-panel hp-member-message-history" data-hp-member-history="'+safe(person)+'" aria-labelledby="hp-member-message-title"><header class="hp-member-message-head"><div><h2 id="hp-member-message-title">Messages to '+safe(person)+'</h2><p>Composer history in this browser.</p></div><a class="desk-btn desk-btn-alt" href="#message-history" data-hp-open-history>Open Message history</a></header>'+
+   (p.total?'<ul class="hp-member-message-rows" aria-label="Messages to '+safe(person)+'">'+list+'</ul>'+controls:'<div class="hp-member-message-empty"><span class="hp-member-message-icon" aria-hidden="true">'+icon+'</span><div><strong>No messages for '+safe(person)+' yet</strong><p>Messages addressed to this customer will appear here.</p></div></div>')+'</section>';
  };
  if(typeof document!=='undefined')setInterval(refreshCampaignHistory,1000);
  globalThis.huhWalletUpdates=(p,options)=>{
@@ -148,7 +165,7 @@
   const rows=walletHistory(read(key,{})),now=Date.now(),prefs=read(prefsKey,{}),byId=new Map(rows.map(x=>[x.id,x]));
   for(const el of nodes){
    const x=byId.get(el.dataset.hpHistoryRow);if(!x)continue;
-   const state=walletHistoryState(x,rows,now,prefs),pill=el.querySelector('.hp-wallet-history-state');
+   const person=el.closest('[data-hp-member-history]')?.dataset.hpMemberHistory, state=person?profileMessageState(x,rows,now,prefs,person):walletHistoryState(x,rows,now,prefs),pill=el.querySelector('.hp-wallet-history-state');
    if(!pill||pill.dataset.state===state)continue;
    pill.dataset.state=state;pill.textContent=state;
    const action=el.querySelector('[data-hp-withdraw]');
@@ -358,7 +375,7 @@
 
  }
  if(typeof document==='undefined'){
-  globalThis.huhMerchantPracticeRules={match,campaign,messageTimes,qualify,referralAccepted,walletHistory,walletPromotion,walletHistoryState,underWalletLimit};return;
+  globalThis.huhMerchantPracticeRules={match,campaign,messageTimes,profileMessagePage,profileMessageState,qualify,referralAccepted,walletHistory,walletPromotion,walletHistoryState,underWalletLimit};return;
  }
  document.addEventListener('click',e=>{
   const trigger=e.target.closest?.('.hp-date-trigger');if(trigger)openOfferCalendar(trigger);
@@ -405,6 +422,22 @@
   }
   if(e.target.closest?.('[data-hp-compose]')){e.preventDefault();document.querySelector('#hp-campaign-form textarea[name=text]')?.focus();return;}
   const b=e.target.closest?.('button');if(!b)return;
+  if(b.hasAttribute('data-hp-member-page')){
+   if(b.disabled)return;
+   const panel=b.closest('[data-hp-member-history]'),person=panel?.dataset.hpMemberHistory;
+   if(!person)return;
+   const {page}=profileMessagePage(walletHistory(read(key,{})),person,Number(b.dataset.hpMemberPage));
+   memberPages.set(person,page);
+   const replacement=document.createElement('template');replacement.innerHTML=globalThis.huhProfileMessageHistory(person,page);
+   const next=replacement.content.firstElementChild;
+   if(!next)return;
+   panel.replaceWith(next);
+   const focus=next.querySelector('[data-hp-page-dir="'+b.dataset.hpPageDir+'"]:not([disabled])')||next.querySelector('[data-hp-member-page-range]');
+   focus?.focus({preventScroll:true});
+   const box=next.querySelector('.hp-member-message-rows')?.getBoundingClientRect();
+   if(box&&(box.top<150||box.top>innerHeight-100))next.scrollIntoView({block:'start'});
+   return;
+  }
   if(b.dataset.hpWithdraw){
    const box=read(key,{}),rows=walletHistory(box),id=b.dataset.hpWithdraw;
    if(!rows.some(x=>x.id===id&&!Number.isFinite(x.withdrawnAt)))return;

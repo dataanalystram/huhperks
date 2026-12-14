@@ -395,12 +395,29 @@
 @media(min-width:851px) and (min-height:680px){
  .dark-desk .hp-campaign .hp-campaign-phone{position:sticky;top:132px;align-self:start}
 }
-.hp-member-message-history{min-width:0;padding:clamp(16px,2.4vw,27px)}
-.hp-member-message-history h2{margin:0 0 6px}
-.hp-member-message-history ul{padding:0;margin:8px 0 0;list-style:none}
-.hp-member-message-history li{padding:12px 0;border-top:1px solid #8390a344;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px}
-.hp-member-message-history li p{margin:4px 0}
-.hp-member-message-history li small{display:block;font-size:.8rem;margin-top:3px}
+.hp-ops-profile .hp-member-message-history{color:#17263a;background:#fcfdfc;min-width:0;padding:clamp(16px,2.4vw,27px);scroll-margin-top:145px}
+.hp-member-message-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.hp-ops-profile .hp-member-message-history h2{margin:0 0 6px}
+.hp-ops-profile .hp-member-message-history p,.hp-ops-profile .hp-member-message-history small{color:#46576a}
+.hp-member-message-head p{margin:0}
+.hp-ops-profile .hp-member-message-history .desk-btn{min-height:44px}
+.hp-member-message-rows{padding:0;margin:16px 0 0;list-style:none}
+.hp-member-message-rows li{padding:13px 0;border-top:1px solid #dce5e7;display:grid;grid-template-columns:36px minmax(0,1fr) max-content;align-items:start;gap:11px}
+.hp-member-message-copy{min-width:0;overflow-wrap:anywhere}
+.hp-member-message-rows li p{margin:4px 0}
+.hp-member-message-rows li small{display:block;font-size:.81rem;margin-top:3px}
+.hp-member-message-icon{width:36px;height:36px;display:grid;place-items:center;flex:none;border-radius:10px;background:#e8eef3;color:#263c56}
+.hp-member-message-icon svg{width:19px;height:19px}
+.hp-member-message-status{font-size:.77rem;padding:4px 8px;border-radius:20px;background:#e8edf2;color:#253a50}
+.hp-member-message-status[data-state="Current"]{background:#e5efce;color:#2d4925}
+.hp-member-message-status[data-state="Scheduled"]{background:#e7edf8;color:#284775}
+.hp-member-message-status[data-state="Withdrawn"]{background:#f4e3df;color:#633630}
+.hp-member-message-empty{margin-top:16px;display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #dbe5e8;border-radius:14px;background:#f2f6f7}
+.hp-member-message-empty p{margin:4px 0 0}
+.hp-member-message-footer{border-top:1px solid #dce5e7;padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#46576a;font-size:.87rem}
+.hp-member-message-footer nav{display:flex;gap:8px;flex-wrap:wrap}
+.hp-member-message-footer [role=status]:focus-visible{outline:2px solid #244773;outline-offset:3px}
+@media(max-width:480px){.hp-member-message-rows li{grid-template-columns:36px minmax(0,1fr)}.hp-member-message-status{grid-column:2;justify-self:start}.hp-member-message-footer nav{width:100%}.hp-member-message-footer nav button{flex:1}}
 #message-history{scroll-margin-top:145px}
 .hp-cleanup-panel{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;align-items:center;margin:14px 0;padding:12px 14px;border:1px solid #536278;border-radius:14px;background:#233249;color:#f5f7fb}
 .hp-cleanup-panel>label{font-weight:700}
