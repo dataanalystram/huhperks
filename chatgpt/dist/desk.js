@@ -850,8 +850,23 @@ function deskCardHome(d,p){
  tile('Print the code','Counter sign and poster',deskHref('poster'),'print','<span class="hub-qr" aria-hidden="true">'+hpPracticeQrImage('join','Private practice join code','class="hp-practice-qr"')+'</span>')+
  '</div></section>';
 }
+const rewardCoreEffects=['confetti','rain','fireworks','sparkle','burst'];
+const rewardExtraEffects=['finale','foil','arcade','quiet'];
+const rewardEffectIcons={
+ confetti:'<path d="m3 20 4-10 7 7-11 3Zm9-12 2-3m3 6 3-2m-3 6 3 1"/><circle cx="18" cy="5" r="1"/>',
+ rain:'<circle cx="8" cy="14" r="4"/><path d="M17 3v6m-2-2 2 2 2-2m-11-3v3m5 13h6m-3-7v4"/>',
+ fireworks:'<path d="M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/><circle cx="12" cy="12" r="1"/>',
+ sparkle:'<path d="M11 3c0 5-2 7-7 7 5 0 7 2 7 7 0-5 2-7 7-7-5 0-7-2-7-7Zm8 12v6m-3-3h6"/>',
+ burst:'<path d="m12 2 2.4 6.4L21 6l-3.1 6 4.1 5-6.7.1L12 22l-3.3-4.9L2 17l4.1-5L3 6l6.6 2.4L12 2Z"/>',
+ finale:'<circle cx="12" cy="11" r="8"/><path d="m8 18-2 4 6-2 6 2-2-4m-7-7 2 2 4-4"/>',
+ foil:'<path d="M8 16h8l2 3H6l2-3Zm1-3v-2l1-2V6a2 2 0 0 1 4 0v3l1 2v2m-9 9h12"/>',
+ arcade:'<path d="M12 3l7 7h-5v7h-4v-7H5l7-7ZM5 21h14"/>',
+ quiet:'<circle cx="12" cy="12" r="8"/><path d="m9 12 2 2 4-4"/>',
+ gift:'<rect x="4" y="10" width="16" height="11" rx="2"/><rect x="3" y="7" width="18" height="5" rx="1"/><path d="M12 7v14m0-14c-2-5-7-5-6-2 .4 1.4 2.3 2 6 2Zm0 0c2-5 7-5 6-2-.4 1.4-2.3 2-6 2Z"/>'
+};
+function rewardLineIcon(key){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+rewardEffectIcons[key]+'</svg>';}
 function fullEffectButtons(keys){
- return keys.map(key=>{const o=celebrationOptions[key];return '<button type="button" data-celebration-choice="'+key+'" aria-pressed="'+(key===celebrationDraft.effect)+'"><strong>'+o.name+'</strong><small>'+o.desc+'</small></button>';}).join('');
+ return keys.map(key=>{const o=celebrationOptions[key];return '<button type="button" data-celebration-choice="'+key+'" aria-pressed="'+(key===celebrationDraft.effect)+'"><span class="full-choice-icon">'+rewardLineIcon(key)+'</span><span><strong>'+o.name+'</strong></span></button>';}).join('');
 }
 function fullWalletContent(p){
  const name=celebrationPlatform==='apple'?'Apple':'Google',foil=celebrationDraft.effect==='foil';
@@ -860,16 +875,17 @@ function fullWalletContent(p){
 }
 function deskFullCard(p){
  p=studioAppearance(p);const m=celebrationDraft;
- return '<div class="full-studio full-reference"><header class="full-studio-head"><a href="'+deskHref('card')+'">‹ Card</a><h1 tabindex="-1">When it is full</h1><p>What customers see on their phone after the final stamp.</p></header>'+
- '<div class="full-reference-grid"><form id="full-card-form" class="full-choice-panel"><fieldset><legend>Effect</legend><p>Plays when the last stamp lands.</p><div class="full-reference-effects" role="group" aria-label="Celebration effects">'+fullEffectButtons(['finale','foil','confetti','rain','fireworks','sparkle','burst'])+'</div><details class="full-more" '+(['arcade','quiet'].includes(m.effect)?'open':'')+'><summary>More HuhPerks effects</summary><div class="full-reference-effects" role="group" aria-label="More HuhPerks effects">'+fullEffectButtons(['arcade','quiet'])+'</div></details></fieldset>'+
- '<label class="full-label" for="reward-headline">Headline</label><input id="reward-headline" name="headline" maxlength="80" placeholder="A short headline" value="'+esc(m.headline)+'">'+
- '<label class="full-label" for="reward-message">Message</label><textarea id="reward-message" name="message" maxlength="200" rows="4" aria-describedby="reward-length">'+esc(m.message)+'</textarea><output id="reward-length">'+m.message.length+'/200</output>'+
- '<div class="full-reference-tokens"><strong>Placeholders</strong><p>Tap to insert into the message.</p><div aria-label="Placeholders">'+Object.entries(rewardTokens).map(([id,label])=>'<button type="button" data-reward-token="'+id+'"><code>{'+id+'}</code> '+label+'</button>').join('')+'</div></div>'+
- '<div class="full-reference-bonus"><div><strong>Thank-you stamps</strong><p>Give them a head start on their next card after they redeem.</p></div><div role="group" aria-label="Thank-you stamps"><button type="button" data-reward-bonus="-1" aria-label="One fewer thank-you stamp">−</button><output id="reward-bonus" aria-live="polite">'+m.bonus+'</output><button type="button" data-reward-bonus="1" aria-label="One more thank-you stamp">+</button></div></div>'+
- '<div class="desk-actions"><button type="submit" class="desk-btn">Save reward moment</button></div><p id="celebration-feedback" role="status">Swipe to try sample redemption. No real rewards are issued.</p></form>'+
- '<aside class="full-reference-device"><div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="'+(celebrationPlatform===id)+'">'+title+'</button>').join('')+'</div><button type="button" class="full-play-moment" data-celebration-replay><span aria-hidden="true">▷</span> Play the moment</button>'+
- '<figure aria-label="Preview on a customer’s phone"><div class="reward-phone" style="--reward-ink:'+p.color+'"><div class="reward-phone-notch" aria-hidden="true"></div><div class="reward-phone-card studio-workspace" id="full-wallet-frame">'+fullWalletContent(p)+'</div><div id="full-effect"></div></div><figcaption>Ram is a sample customer. The reveal plays in HuhPerks, not inside Wallet.</figcaption></figure></aside></div>'+
- '<footer class="full-studio-next">'+deskLink('Try in rehearsal','rehearsal',true)+'<a href="/reward" target="_blank" rel="noopener"><small>Wallet handoff</small>Open the browser reward page ↗</a><a href="#dashboard/card/join"><small>Next</small>The page they join on →</a></footer></div>';
+ return '<div class="full-studio full-reference full-editorial"><div class="full-studio-head"><div class="full-hero-copy"><a href="'+deskHref('card')+'">‹ Your card</a><h1 tabindex="-1">When it is full</h1><p>What customers see after the final stamp.</p></div><div class="full-hero-stamp" aria-hidden="true"><span>'+hpMerchantBranding(p,'stamp')+'</span></div></div>'+
+ '<div class="full-reference-grid"><form id="full-card-form" class="full-choice-panel"><fieldset><legend>Effect</legend><div class="full-reference-effects" role="group" aria-label="Celebration effects">'+fullEffectButtons(rewardCoreEffects)+'</div><details class="full-more"><summary>More HuhPerks effects <span id="full-extra-selected">'+(rewardExtraEffects.includes(m.effect)?celebrationOptions[m.effect].name:'')+'</span></summary><div class="full-reference-effects full-extra-grid" role="group" aria-label="More HuhPerks effects">'+fullEffectButtons(rewardExtraEffects)+'</div></details></fieldset>'+
+ '<div class="full-copy-fields"><label class="full-label" for="reward-headline">Headline</label><input id="reward-headline" name="headline" maxlength="80" placeholder="A short headline" value="'+esc(m.headline)+'">'+
+ '<div class="full-message-label"><label class="full-label" for="reward-message">Message</label><output id="reward-length" for="reward-message">'+m.message.length+'/200</output></div><textarea id="reward-message" name="message" maxlength="200" rows="3" aria-describedby="reward-length">'+esc(m.message)+'</textarea>'+
+ '<details class="full-reference-tokens"><summary>Personalise the message</summary><div aria-label="Message placeholders">'+Object.entries(rewardTokens).map(([id,label])=>'<button type="button" data-reward-token="'+id+'">'+label+' <code>{'+id+'}</code></button>').join('')+'</div></details></div>'+
+ '<div class="full-reference-bonus"><div><strong>Thank-you stamps</strong><p>For their next card, after they redeem.</p></div><div role="group" aria-label="Thank-you stamps"><button type="button" data-reward-bonus="-1" aria-label="One fewer thank-you stamp">−</button><output id="reward-bonus" aria-live="polite">'+m.bonus+'</output><button type="button" data-reward-bonus="1" aria-label="One more thank-you stamp">+</button></div></div>'+
+ '<div class="desk-actions"><button type="submit" class="desk-btn">Save reward moment</button><button type="button" class="desk-btn desk-btn-alt full-mobile-replay" data-celebration-replay>See phone preview</button></div><p id="celebration-feedback" role="status"></p></form>'+
+ '<aside class="full-reference-device" aria-label="Phone preview"><div class="full-preview-bar"><strong>Phone preview</strong><button type="button" class="full-play-moment" data-celebration-replay><span aria-hidden="true">▷</span> Play the moment</button></div>'+
+ '<figure aria-label="Preview on a customer’s phone"><div class="reward-phone" style="--reward-ink:'+p.color+'"><div class="reward-phone-notch" aria-hidden="true"></div><div class="reward-phone-card studio-workspace" id="full-wallet-frame">'+fullWalletContent(p)+'</div><div id="full-effect"></div></div><figcaption>Sample reward. The celebration opens in HuhPerks, not inside Wallet.</figcaption></figure>'+
+ '<div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="false">'+title+'</button>').join('')+'</div></aside></div>'+
+ '<div class="full-studio-next">'+deskLink('Try in rehearsal','rehearsal',true)+'<a href="/reward" target="_blank" rel="noopener">Open browser reward page <span aria-hidden="true">↗</span></a><a href="#dashboard/card/join">The page they join on <span aria-hidden="true">→</span></a></div></div>';
 }
 let fullSwipe=null,fullReceiptAt=null,fullReceiptDetails=null;
 function arcadeFinale(p,motion){
@@ -905,12 +921,15 @@ function celebrationPaint(animate=false,focus=false){
   const fx=motion&&m.effect!=='quiet';
   underlying.setAttribute('aria-hidden','true');
   panel.innerHTML='<section class="reward-phone-moment full-moment reward-ticket-screen" data-celebration="'+m.effect+'" data-playing="'+fx+'" data-ticket-stage="'+fullStage+'" aria-label="'+(redeemed?'Sample redemption receipt':confirming?'Sample confirmation':'Sample reward reveal')+'">'+
-  fullTicketCard(p,fx&&!redeemed,m.effect==='foil')+
+  ((m.effect==='foil'||confirming)?fullTicketCard(p,fx&&!redeemed,m.effect==='foil'):'')+
   (confirming?'<div class="reward-confirm-underlay" aria-hidden="true"><div class="reward-confirm-ambient"></div></div><div class="reward-confirm-wrap"><div class="reward-confirm-pop" role="status"><span class="reward-confirm-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span><strong>Swipe confirmed</strong><small>Practice redemption</small></div></div>':redeemed?'<div class="reward-ticket-receipt" data-receipt-motion="'+!matchMedia('(prefers-reduced-motion: reduce)').matches+'"><span class="reward-ticket-kicker">✓ &nbsp; Practice receipt</span><h2 tabindex="-1">Redeemed</h2><strong class="reward-ticket-prize">'+esc(p.reward)+'</strong><div class="reward-receipt-rule"></div><dl><div><dt>Shop</dt><dd>'+esc(p.name)+'</dd></div><div><dt>Time</dt><dd>'+esc(new Intl.DateTimeFormat('en-IE',{hour:'numeric',minute:'2-digit'}).format(fullReceiptAt||new Date()))+'</dd></div></dl>'+(m.bonus?'<p class="reward-next-bonus">+'+m.bonus+' '+(m.bonus===1?'stamp':'stamps')+' on your next card</p>':'')+'</div><button type="button" class="reward-ticket-done" data-reward-dismiss>Done</button>':
-  '<div class="reward-ticket-reveal" data-reveal-motion="'+(fx&&!finale)+'">'+(finale?arcadeFinale(p,fx):'')+'<div class="full-moment-effects" aria-hidden="true">'+(fx?fullParticles(m.effect,p):'')+'</div><div class="reward-ticket-copy"><span class="reward-ticket-kicker">✦ &nbsp; Reward unlocked</span><h2 tabindex="-1">'+esc(fullCopy(m.headline||fullDefaults.headline,p))+'</h2><strong class="reward-ticket-prize">'+esc(p.reward)+'</strong><p>'+esc(fullCopy(m.message||fullDefaults.message,p))+'</p></div></div><div class="reward-swipe" data-dragging="false"><span aria-hidden="true">Swipe to redeem</span><input id="reward-swipe-input" type="range" min="0" max="100" value="0" aria-label="Swipe to redeem, or press Enter"></div><button type="button" data-reward-dismiss>Not now</button>')+'</section>';
+  '<div class="reward-ticket-reveal" data-reveal-motion="'+(fx&&!finale)+'">'+(finale?arcadeFinale(p,fx):m.effect==='foil'?'':'<span class="full-live-gift">'+rewardLineIcon('gift')+'</span>')+'<div class="full-moment-effects" aria-hidden="true">'+(fx?fullParticles(m.effect,p):'')+'</div><div class="reward-ticket-copy"><span class="reward-ticket-kicker">✦ &nbsp; Reward unlocked</span><h2 tabindex="-1">'+esc(fullCopy(m.headline||fullDefaults.headline,p))+'</h2><strong class="reward-ticket-prize">'+esc(p.reward)+'</strong><p>'+esc(fullCopy(m.message||fullDefaults.message,p))+'</p></div></div><div class="reward-swipe" data-dragging="false"><span aria-hidden="true">Swipe to redeem</span><input id="reward-swipe-input" type="range" min="0" max="100" value="0" aria-label="Swipe to redeem, or press Enter"></div><button type="button" data-reward-dismiss>Not now</button>')+'</section>';
   if(focus&&!(m.effect==='foil'&&fx))panel.querySelector(redeemed?'h2':'#reward-swipe-input')?.focus({preventScroll:true});
  }
  for(const b of root.querySelectorAll('[data-celebration-choice]'))b.setAttribute('aria-pressed',String(b.dataset.celebrationChoice===m.effect));
+ const extra=root.querySelector('#full-extra-selected');if(extra)extra.textContent=rewardExtraEffects.includes(m.effect)?celebrationOptions[m.effect].name:'';
+ for(const b of root.querySelectorAll('[data-celebration-wallet]'))b.setAttribute('aria-pressed',String(fullStage==='card'&&b.dataset.celebrationWallet===celebrationPlatform));
+
  const bonus=root.querySelector('#reward-bonus');if(bonus)bonus.textContent=m.bonus;
  for(const b of root.querySelectorAll('[data-reward-bonus]'))b.disabled=Number(b.dataset.rewardBonus)<0?m.bonus===0:m.bonus>=Math.min(3,p.count-1);
 }
@@ -1162,7 +1181,7 @@ function drawDesk(focus=false){
  const cardPart=tab==='card'?location.hash.split('/')[2]||'home':'';
  if(cardPart==='home')pages.card=deskCardHome;
  if(cardPart==='join')pages.card=deskJoinPage;
- if(cardPart==='full'){celebrationDraft=fullStored(p);fullStage='card';pages.card=(_d,p)=>deskFullCard(p);}
+ if(cardPart==='full'){celebrationDraft=fullStored(p);fullStage='reveal';pages.card=(_d,p)=>deskFullCard(p);}
  const quick=deskTabs.filter(t=>['today','counter','customers','card'].includes(t[0]));
  const more=deskTabs.filter(t=>['messages','numbers','shop'].includes(t[0]));
  const navTab=tab==='customer'?'customers':tab==='poster'?'shop':tab==='program'?'card':['rehearsal','pilot'].includes(tab)?'counter':tab;
@@ -1224,20 +1243,19 @@ document.addEventListener('click',e=>{
    celebrationPlatform=b.dataset.celebrationWallet;
    const p=studioAppearance(deskProgram());
    root.querySelector('#full-wallet-frame').innerHTML=fullWalletContent(p);
-   if(fullStage==='reveal'){fullStage='card';celebrationPaint();}
-   for(const c of root.querySelectorAll('[data-celebration-wallet]'))c.setAttribute('aria-pressed',String(c===b));return;
+   fullStage='card';celebrationPaint();return;
   }
   if(b.dataset.celebrationChoice&&deskHas(celebrationOptions,b.dataset.celebrationChoice)){
    celebrationDraft.effect=b.dataset.celebrationChoice;
    root.querySelector('#full-wallet-frame').innerHTML=fullWalletContent(studioAppearance(deskProgram()));
    fullStage='reveal';celebrationPaint(true);
-   feedback.textContent='Preview only. Save to use this effect in practice checkout.';return;
+   feedback.textContent='Unsaved effect.';return;
   }
   if(b.hasAttribute('data-celebration-replay')){
    fullStage='reveal';celebrationPaint(true,true);
    if(innerWidth<780)root.querySelector('.reward-phone').scrollIntoView({block:'start'});return;
   }
-  if(b.hasAttribute('data-reward-dismiss')){fullStage='card';celebrationPaint();root.querySelector('[data-celebration-replay]')?.focus();return;}
+  if(b.hasAttribute('data-reward-dismiss')){fullStage='card';celebrationPaint();root.querySelector('.full-play-moment')?.focus({preventScroll:true});return;}
   if(b.dataset.rewardBonus){
    celebrationDraft.bonus=Math.max(0,Math.min(deskProgram().count-1,3,celebrationDraft.bonus+Number(b.dataset.rewardBonus)));celebrationPaint();return;
   }

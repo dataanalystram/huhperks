@@ -8,7 +8,7 @@ expect=ns["expect"]
 key="huhperks-full-card-v1"
 with ns["sync_playwright"]() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"),args=["--no-sandbox","--disable-gpu"])
-    for width,motion in [(320,"reduce"),(390,"no-preference"),(1440,"no-preference")]:
+    for width,motion in [(320,"reduce"),(390,"no-preference"),(1191,"no-preference"),(1440,"no-preference")]:
         page=browser.new_page(viewport={"width":width,"height":920},reduced_motion=motion,is_mobile=width<800,has_touch=width<800)
         page.set_default_timeout(5000)
         page.route(ns["ORIGIN"]+"**",ns["serve"])
@@ -23,7 +23,12 @@ with ns["sync_playwright"]() as pw:
             ns["go"](page,"card")
         page.locator('[data-hub-tile=full]').click()
         expect(page.locator(".full-studio h1")).to_have_text("When it is full")
+        expect(page.locator("#full-effect .reward-ticket-screen")).to_have_attribute("data-ticket-stage","reveal")
+        expect(page.locator('.full-reference-effects [data-celebration-choice]:visible')).to_have_count(5)
+        expect(page.locator('.full-reference-effects button small')).to_have_count(0)
+        page.locator(".full-more summary").click()
         page.locator('[data-celebration-choice=foil]').click()
+        page.locator(".full-more summary").click()
         screen=page.locator(".reward-ticket-screen")
         expect(screen).to_have_attribute("data-ticket-stage","reveal")
         expect(screen.locator(".reward-art-after .stamp-panel")).to_have_attribute("aria-label","6 of 6 stamps")
@@ -73,6 +78,7 @@ with ns["sync_playwright"]() as pw:
         page.locator('[data-celebration-choice=arcade]').click()
         page.locator("#reward-headline").fill("{name}, nice work!")
         page.locator("#reward-message").fill("Claim ")
+        page.locator(".full-reference-tokens summary").click()
         page.locator('[data-reward-token=reward]').click()
         page.locator('#reward-headline').focus()
         expect(page.locator("#reward-message")).to_have_value("Claim {reward}")
@@ -108,6 +114,7 @@ with ns["sync_playwright"]() as pw:
         expect(page.locator("#full-wallet-frame .wallet-apple")).to_be_visible()
         assert frame.evaluate("(e)=>[e.offsetWidth,e.offsetHeight]")==apple_size
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.locator(".full-editorial").evaluate("(e)=>e.clientWidth >= document.documentElement.clientWidth - 60")
         page.get_by_role("link",name="Try in rehearsal").click()
         page.locator('[data-rehearse=join]').click()
         for stamp in range(6):
