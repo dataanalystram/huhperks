@@ -27,6 +27,9 @@ for (const p of files) {
   // titanium.png; the WebP copies are embedded) and card-backgrounds/01-20.webp (816 KiB; the same 20 artworks are
   // already embedded under /brand/bg/ for the card designer). See docs/OPEN-ISSUES.md (V4-A1).
   if (/^\/brand\/proto\/(brand-motion\/.+\.gif|card-backgrounds\/.+|[^/]+\.png)$/.test(rel) && process.env.EMBED_PROTO_ALL !== '1') continue;
+  // v4 round 3: two more files nothing at runtime references (titanium.webp is only named in backgrounds.json as the
+  // artwork's source; hero-templates.jpg is a design reference), left out to keep the embedded Worker under 3 MiB.
+  if ((rel === '/brand/proto/titanium.webp' || rel === '/brand/wallet/hero-templates.jpg') && process.env.EMBED_PROTO_ALL !== '1') continue;
   const type = TYPES[extname(p)];
   if (!type) continue;
   // Text (JS, CSS, HTML, SVG, JSON) is embedded as a plain string: base64 hides its redundancy from the upload's gzip
