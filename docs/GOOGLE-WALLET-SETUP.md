@@ -104,3 +104,16 @@ So it is **undocumented by Google and unverified by us**. HuhPerks never claims 
 **How it reaches a pass (reversible, staging only).** The Worker var `WALLET_HERO_MOTION_TENANTS` (comma-separated shop ids, ignored in production) makes a listed shop's FULL card use the GIF instead of the PNG. Ram's own test shop is not listed; a separate synthetic shop is. Remove the id (or the var) and redeploy to go back to the PNG; the next sync of that pass sets the PNG again.
 
 **If Ram confirms it animates:** set `HERO_MOTION_CONFIRMED_ON_DEVICE = true` (the previews then play the same GIF, with the PNG under `prefers-reduced-motion`), render `motionTest` for the other themes (watch the 3 MB Worker limit: GIFs barely compress), and decide whether every shop gets it. **If it does not animate** (still image, or first frame only): keep it off, delete the GIF and the var; nothing else changes.
+
+## 10. Status at v4 (14 Dec 2026, staging, demo issuer)
+
+Proven by Google API readback on staging (`scripts/staging-e2e-v3.mjs`, 17/17 steps on 14 Dec), **not on a device**:
+- Save link → object with the welcome note; stamp PATCHes the same object (hero for the new balance + `loyaltyPoints`); retries and double-taps add nothing; undo; full card (Rewards 1, reward-ready message); redeem → reset; location set, moved and cleared on the class.
+- **Messages go per pass, only to customers who ticked the consent box** (`ff93f73`): never as a class-wide message. Consent is checked again when a scheduled or queued send goes out. Google's limit of 3 lock-screen alerts per pass per 24 h is counted across the pass **and its class**, so on a day the class already alerted, campaigns arrive as plain text (seen on the E2E shop on 14 Dec, by design).
+- **Withdraw a sent message** removes it from each pass that got it (`provider.removeMessage`); the history keeps it as Withdrawn.
+- Hero pictures: designs that match a pre-rendered theme (`coffee-rings`, `barber-navy-8`) use those PNGs; every other design gets the Worker-generated hero (`src/worker/wallet/hero-gen.ts`, `/brand/wallet/gen/v2/…`). Which one to keep is Ram's decision (OPEN-ISSUES D1). `node scripts/check-theme-urls.mjs` after each deploy: 42/42 OK on 14 Dec.
+- Save JWT: RS256, one loyalty object, `origins` = this site, verifies against the issuer's published certificates; edited claims, a swapped object id, a wrong key and `alg=none` all fail (`docs/security/audit-2026-12-14.md`). The link has **no expiry** (open item).
+
+Ram's saved barber pass (card code ending …NAAZ) was only read on 14 Dec: card page 200, barcode unchanged, 1 stamp, hero 200 image/png.
+
+Still needs a phone (allow-listed account): a live stamp updating the saved pass, a campaign message and its withdraw, the counter-tablet self-stamp, and whether the full-card GIF animates (§9). Before real customers: Google publishing access (§7, OPEN-ISSUES D4).
