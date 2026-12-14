@@ -20,6 +20,7 @@ Ported from Ram's `chatgpt/` prototype (synced to `91fe8c2`), wired to real data
 - staging-e2e-v3: **17/17**
 - Live security suite against staging: **33/33 pass (run alone, 24 min with 429 waits, suite at `c69a953`)**; Wallet save JWT tampering (claims edit, wrong key, alg=none, another shop's object): **pass: genuine link verifies against the issuer certificates; 5 tampered forms refused (another shop's object id, origins edited, iat edited, wrong key, alg=none); body fields steering the link to shop B ignored**
 - check-theme-urls **42/42**; sloplint **0 FAIL**; tapaudit clean at 360 and 390
+- gitleaks **0 leaks** and Semgrep **0 findings** (both were red on the branch with reviewed false positives; allow-listed / rule-named `nosemgrep`, comment-only)
 - Ram's barber pass: unchanged (read-only check)
 - [ ] Nothing from v4 has been checked on a phone; Google Wallet results are API readback only (not verified on a device)
 

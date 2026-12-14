@@ -43,7 +43,9 @@ export function fillMoment(text: string, v: { name: string | null; visits: numbe
 
 // ------------------------------------------------------------------------------------------- particles
 interface P { x: number; y: number; vx: number; vy: number; r: number; rot: number; vr: number; c: string; shape: 'rect' | 'dot' | 'star' | 'seal' | 'spark'; life: number; age: number; delay: number; g: number; drag: number; tw: number; burstAt?: number }
-const rnd = (a: number, b: number) => a + Math.random() * (b - a); // decorative only (no security use)
+// nosemgrep: node_insecure_random_generator -- decorative particle motion only, no security use
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+// nosemgrep: node_insecure_random_generator -- decorative particle colour/shape only
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
 
 function spawn(effect: Effect, w: number, h: number, colours: string[]): P[] {
@@ -56,6 +58,7 @@ function spawn(effect: Effect, w: number, h: number, colours: string[]): P[] {
       const left = i % 2 === 0;
       const a = rnd(58, 78) * (Math.PI / 180);
       const v = h * rnd(1.35, 2.05);
+      // nosemgrep: node_insecure_random_generator -- decorative particle shape only
       out.push(base({ x: left ? -8 : w + 8, y: h * rnd(0.7, 0.92), vx: Math.cos(a) * v * (left ? 1 : -1) * rnd(0.5, 0.9), vy: -Math.sin(a) * v, r: rnd(5, 10), shape: Math.random() < 0.78 ? 'rect' : 'dot', delay: rnd(0, 0.3), life: rnd(2, 2.6), g: h * 1.15, drag: 1.25 }));
     }
   } else if (effect === 'stamp_rain') {

@@ -242,7 +242,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (uid === actor(c).userId) throw new ApiError(409, 'CONFLICT', 'You cannot remove yourself');
     // Managers remove staff; the owner removes staff and managers. Nobody removes the owner.
     const removable = actor(c).role === 'owner' ? `role IN ('staff','manager')` : `role = 'staff'`;
-    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND ${removable} AND revoked_at IS NULL`) // nosemgrep: constant SQL fragment
+    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND ${removable} AND revoked_at IS NULL`) // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       .bind(Date.now(), actor(c).tenantId, uid).run();
     if (r.meta.changes === 0) throw notFound('Staff member not found');
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'staff.revoked', subjectType: 'user', subjectId: uid });
