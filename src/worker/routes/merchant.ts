@@ -130,6 +130,13 @@ export const shopRoutes = new Hono<AppEnv>()
     return c.json({ tenantId, locationId, program: await programState(c, tenantId) }, 201);
   });
 
+/** 404 unless this card id belongs to the caller's shop (v4 audit HP-SEC-14). */
+async function ownMember(c: Context<AppEnv>, id: string): Promise<void> {
+  if (!/^mbr_[A-Za-z0-9_-]{22}$/.test(id)) throw notFound('Card not found');
+  const r = await c.env.DB.prepare(`SELECT 1 FROM members WHERE id = ? AND tenant_id = ?`).bind(id, actor(c).tenantId).first();
+  if (!r) throw notFound('Card not found');
+}
+
 export const tenantRoutes = new Hono<AppEnv>()
   // ------------------------------------------------------------ program (owner)
   .get('/program', requireRole('owner', 'staff'), async (c) => {
@@ -266,7 +273,11 @@ export const tenantRoutes = new Hono<AppEnv>()
     return c.json({ joinUrl: `${c.env.APP_ORIGIN}/j/${slug}`, slug });
   })
   // v3.2 tracked offers: open offers on a card; staff mark one used (once, before its last day)
-  .get('/members/:id/offers', requireRole('owner', 'staff'), async (c) => c.json({ offers: await openOffers(c.env.DB, actor(c).tenantId, c.req.param('id')) }))
+  .get('/members/:id/offers', requireRole('owner', 'staff'), async (c) => {
+    // v4 audit (HP-SEC-14): a card id from another shop answers 404, not an empty list, like every other member route.
+    await ownMember(c, c.req.param('id'));
+    return c.json({ offers: await openOffers(c.env.DB, actor(c).tenantId, c.req.param('id')) });
+  })
   .post('/members/:id/offers/:oid/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
     const id = c.req.param('id'), oid = c.req.param('oid');
     if (!/^cof_[A-Za-z0-9_-]{10,40}$/.test(oid) || !(await useOffer(c.env.DB, actor(c).tenantId, id, oid))) throw notFound('No open offer like that on this card');
@@ -276,7 +287,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   // v3.2 A gift on the way: the gift waiting on a card, and giving it at the counter (once)
   .get('/members/:id/gift', requireRole('owner', 'staff'), async (c) => {
     const id = c.req.param('id');
-    if (!/^mbr_[A-Za-z0-9_-]{22}$/.test(id)) throw notFound('Card not found');
+    await ownMember(c, id);
     return c.json({ gift: await openGift(c.env.DB, actor(c).tenantId, id) });
   })
   .post('/members/:id/gift/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
