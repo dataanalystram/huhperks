@@ -115,6 +115,10 @@ export function str(v: unknown, field: string, opts: { min?: number; max: number
   if (t.length < (opts.min ?? 1) || t.length > opts.max || (opts.pattern && !opts.pattern.test(t))) {
     throw new ApiError(400, 'VALIDATION_FAILED', `${field} is not valid`, [{ field, message: 'Not valid' }]);
   }
+  // v4 round 5 (HP-SEC-17): free text refuses angle brackets everywhere, as the card, settings and join schemas do.
+  // React escapes on render, but these values also reach Google Wallet (location names, lock-screen text), other
+  // team members (display names, labels) and exports, so markup is never stored.
+  if (/[<>]/.test(t)) throw new ApiError(400, 'VALIDATION_FAILED', `${field} cannot contain < or >`, [{ field, message: 'Angle brackets are not allowed' }]);
   return t;
 }
 

@@ -1,6 +1,6 @@
 # Open issues
 
-Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/credential/approval, **Sec** = security/docs track. Security ids refer to `docs/security/audit-2026-12-11.md`.
+Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/credential/approval, **Sec** = security/docs track. Security ids refer to `docs/security/audit-2026-12-11.md` (HP-SEC-01…14) and `docs/security/audit-2026-12-14.md` (HP-SEC-15…18).
 
 ## Blockers for real use
 | # | Issue | Owner |
@@ -84,3 +84,27 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | X6 | Pixel 7 / iPhone 14 e2e and the 360/390/412 screenshots are Chromium viewports, not devices (V12) | Ram |
 | X7 | Review ask, gift, offers, tablet and friend flows are proven on local D1 + staging APIs only; none checked on Ram's phone yet | Ram |
 
+## v4 (build/v4-chatgpt, 14 Dec 2026)
+
+### Ram's open decisions
+| # | Decision | What is built today |
+|---|---|---|
+| D1 | **Wallet renderer**: keep the Worker-generated hero (`src/worker/wallet/hero-gen.ts`, `/brand/wallet/gen/v2/…`, works for every design) or the pre-rendered themes from `chatgpt/wallet-layering` (byte-checked artwork, only for designs that match a theme: `coffee-rings`, `barber-navy-8`) | Both: a design with a pre-rendered theme uses it; every other design gets the generated hero |
+| D2 | **The 4-hour stamp cooldown default** for new stamp cards (V2): keep 4 h, or 0 | 4 h in the wizard; "Stamp again" lets staff override at the counter |
+| D3 | **Manager and birthday scope** | Managers can do everything an owner can except make managers, touch the owner or the owner's invites (HP-SEC-16), and owner-only routes. The birthday message goes once a year on the day, from 10:00 shop time, with optional bonus stamps, only to customers who gave a birthday and ticked consent |
+| D4 | **Google publishing access** (Pay & Wallet Console → "Request publishing access") | Not requested. The issuer is in demo mode: only allow-listed test accounts can save passes (`GOOGLE-WALLET-SETUP.md` §1, §7) |
+| D5 | **Storage for owners' own photo upload** (V6): private R2 or another store | Preset backgrounds and logo upload (D1, ≤256 KB) only; own-photo upload is not built |
+| D6 | **Apple developer account** (paid, so Ram's call) for Apple Wallet passes | Apple Wallet is a design preview only (`docs/APPLE-WALLET-PLAN.md`) |
+| D7 | **Did the GIF hero animate on Ram's phone?** (W11) | Unconfirmed; every preview shows still pictures (`HERO_MOTION_CONFIRMED_ON_DEVICE = false`) |
+| D8 | **A separate message to everyone** (for example a change to the card's terms) that is not marketing and so does not need the consent tick | **Not built.** Since `ff93f73` every campaign goes only to customers who ticked the consent box, per pass; there is no "service notice to every saved pass" type yet. Needs Ram's (and legal) view on what counts as a service message |
+
+### Other v4 items
+| # | Issue | Owner |
+|---|---|---|
+| Y1 | The Google save link (signed JWT) has no expiry: a forwarded link still adds that card (audit 14 Dec, open) | UI |
+| Y2 | Withdrawing a sent message calls Google once per saved pass with no cap; route it through the outbox with send-side limits (audit 14 Dec, open) | UI |
+| Y3 | Campaign alerts share Google's 3-per-24 h budget with class messages: a shop whose class already used its alerts that day sends campaigns as plain text (seen in the 14 Dec staging E2E: all four sends plain text, by design). Older class-wide messages from before `ff93f73` still sit on the E2E shop's class | info |
+| Y4 | Staging's per-IP limits (sign-in 10 / 15 min, sign-up 5 / h, join + save + feedback 20 / 10 min, plus an edge burst gate of 20 / min) are shared by everything run from one sandbox IP. Run `staging-e2e-v3` before the live security suite; the suite waits out join/save/feedback and sign-in 429s by their Retry-After header and signs in only 3 times in the browser (with the Turnstile widget double) for open redirects (all 7+ payloads are unit-tested against `SAFE_NEXT`) | info |
+| Y5 | The "not found" page for a signed-in owner (e.g. a mistyped `/j/<code>`) still uses the old top bar, whose links are under 44 px tall at 360/390 (seen by tapaudit; the 18 app routes are clean) | UI |
+| Y6 | Nothing from v4 (Messages per pass, withdraw, Counter tablet code, managers) has been checked on a phone; every Wallet result is Google API readback on staging | Ram |
+| Y7 | Sign-in/sign-up pressed before `/api/config` has loaded posts no Turnstile token (`getToken()` returns nothing while the site key is unknown), so the owner sees "Please complete the quick check" and must press again. UX only (the server still refuses); fix: let `getToken()` wait for the site key. Found by the live open-redirect test (14 Dec) | UI |

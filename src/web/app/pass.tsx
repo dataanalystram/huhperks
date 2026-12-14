@@ -12,6 +12,8 @@ import { passModel } from '../../shared/card-model';
 import { useQr } from '../components/cards';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
 import { heroFile, stripFile, themeFor } from '../../worker/wallet/artwork';
+import { genSpecFor, genUrl } from '../../worker/wallet/hero-gen';
+import { heroColorOf, heroPatternOf } from '../../shared/schemas/design';
 
 export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
   cup: <path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8ZM17 9h2a2 2 0 1 1 0 4h-2M8 3v2m4-2v2" />,
@@ -141,7 +143,13 @@ export function walletHero(kind: ProgramKind, design: CardDesign, total: number 
   if (design.background === 'photo') return { png: photoHeroPath(design.photo), gif: null, alt: '' };
   if (total == null || filled == null) return null;
   const theme = themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total);
-  if (!theme) return null;
+  if (!theme) {
+    // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2/…
+    const hp = heroPatternOf(design);
+    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity }, total, filled);
+    if (!spec) return null;
+    return { png: genUrl('', spec), gif: null, alt: spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : '' };
+  }
   const f = Math.max(0, Math.min(filled, total));
   const motion = HERO_MOTION_CONFIRMED_ON_DEVICE && heroFile(theme, f, true) !== stripFile(f);
   return { png: `${theme.path}/${stripFile(f)}`, gif: motion ? `${theme.path}/${heroFile(theme, f, true)}` : null, alt: `${f} of ${total} ${theme.unit}` };

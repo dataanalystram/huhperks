@@ -21,6 +21,15 @@ for (const p of files) {
   // uses. Leaving it out keeps the Worker under the Free plan's 3 MB limit now that the Wallet stamp artwork is
   // embedded. Set EMBED_CLERK=1 to include it.
   if (/^\/assets\/clerk-[^/]+\.js$/.test(rel) && process.env.EMBED_CLERK !== '1') continue;
+  // v4: Ram's prototype runtime assets live under /brand/proto/ (all 52 ship with a normal Static Assets deploy). The
+  // embedded sandbox deploy leaves out the heavy ones to stay under the Free plan's 3 MiB: the 22 brand-motion GIFs
+  // (928 KiB; Today's counter print skates as a vector, so nothing needs them), the two PNG masters (templates.png,
+  // titanium.png; the WebP copies are embedded) and card-backgrounds/01-20.webp (816 KiB; the same 20 artworks are
+  // already embedded under /brand/bg/ for the card designer). See docs/OPEN-ISSUES.md (V4-A1).
+  if (/^\/brand\/proto\/(brand-motion\/.+\.gif|card-backgrounds\/.+|[^/]+\.png)$/.test(rel) && process.env.EMBED_PROTO_ALL !== '1') continue;
+  // v4 round 3: two more files nothing at runtime references (titanium.webp is only named in backgrounds.json as the
+  // artwork's source; hero-templates.jpg is a design reference), left out to keep the embedded Worker under 3 MiB.
+  if ((rel === '/brand/proto/titanium.webp' || rel === '/brand/wallet/hero-templates.jpg') && process.env.EMBED_PROTO_ALL !== '1') continue;
   const type = TYPES[extname(p)];
   if (!type) continue;
   // Text (JS, CSS, HTML, SVG, JSON) is embedded as a plain string: base64 hides its redundancy from the upload's gzip

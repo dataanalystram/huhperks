@@ -14,7 +14,7 @@ test('template gallery: scroll, filter, tap a template; Save & exit keeps the dr
   await page.goto('/create');
   await page.evaluate(() => localStorage.removeItem('huhperks.wizard.v2'));
   await page.reload();
-  await expect(page.getByRole('heading', { name: /Made for your kind of shop/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /What kind of shop is it/ })).toBeVisible();
   await noSideScroll(page);
   if (shots) await page.screenshot({ path: `${shots}/${info.project.name}-wiz-templates.png`, fullPage: true });
   // the last template is reachable by scrolling the page (no fixed-height trap)

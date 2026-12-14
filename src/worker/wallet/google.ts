@@ -331,6 +331,21 @@ export class GoogleWalletProvider implements WalletProvider {
     });
   }
 
+  async removeMessage(target: { type: 'class' | 'object'; id: string }, messageId: string): Promise<ProviderResult> {
+    return this.guard(async () => {
+      const base = `/${target.type === 'class' ? 'loyaltyClass' : 'loyaltyObject'}/${encodeURIComponent(target.id)}`;
+      const cur = await this.call('GET', base);
+      if (cur.status === 404) return { ok: true, retryable: false, detail: `${target.type} not found; nothing to withdraw` };
+      if (!cur.ok) return classify(cur.status, `${target.type} read ${cur.status}`);
+      const all = ((await cur.json()) as { messages?: { id?: string }[] }).messages ?? [];
+      const kept = all.filter((x) => x.id !== messageId);
+      if (kept.length === all.length) return { ok: true, retryable: false, detail: 'message already gone' };
+      // Same PATCH shape as the trim in addMessage: a class PATCH must carry reviewStatus.
+      const res = await this.call('PATCH', base, { ...(target.type === 'class' ? { reviewStatus: 'UNDER_REVIEW' } : {}), messages: kept });
+      return res.ok ? { ok: true, retryable: false, detail: 'message withdrawn' } : classify(res.status, `message withdraw ${res.status}${await errText(res)}`);
+    });
+  }
+
   async readBack(target: { type: 'class' | 'object'; id: string }): Promise<Record<string, unknown> | null> {
     const res = await this.call('GET', `/${target.type === 'class' ? 'loyaltyClass' : 'loyaltyObject'}/${encodeURIComponent(target.id)}`);
     if (res.status === 404) return null;

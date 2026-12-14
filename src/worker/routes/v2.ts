@@ -12,7 +12,7 @@ import { requireRole } from '../http/session';
 import { readJson, str } from '../http/security';
 import { audit } from '../services/ledger';
 import { walletProvider } from '../wallet';
-import { sendCampaign } from '../services/wallet-messages';
+import { MESSAGE_CONSENT_SQL, sendCampaign } from '../services/wallet-messages';
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
 import { loadAutomations } from '../services/wallet-auto';
@@ -62,8 +62,9 @@ async function audienceCounts(db: D1Database, tenantId: string) {
   const out: Record<string, number> = {};
   for (const a of AUDIENCES) {
     const q = audienceSql(a);
+    // Only customers who may get messages (consent) are counted: the number the composer shows is who can receive it.
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
+    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${MESSAGE_CONSENT_SQL} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
   }
   return out;
 }
@@ -154,7 +155,13 @@ export const v2Routes = new Hono<AppEnv>()
        JOIN members m ON m.id = le.member_id AND m.tenant_id = le.tenant_id LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE le.tenant_id = ? AND le.created_at >= ? ORDER BY le.created_at DESC, le.rowid DESC LIMIT 15`,
     ).bind(t, day - 6 * DAY).all();
-    return c.json({ counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
+    // v4 Today snapshot (prototype deskTodaySnapshot): cards saved, repeat guests (2+ paid visits), rewards used.
+    const totals = await c.env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM members WHERE tenant_id = ?1 AND status = 'active') AS members,
+              (SELECT COUNT(*) FROM members WHERE tenant_id = ?1 AND status = 'active' AND visit_count >= 2) AS repeats,
+              (SELECT COUNT(*) FROM redemptions WHERE tenant_id = ?1 AND status = 'redeemed') AS rewards`,
+    ).bind(t).first<{ members: number; repeats: number; rewards: number }>();
+    return c.json({ totals: totals ?? { members: 0, repeats: 0, rewards: 0 }, counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
   })
   // ------------------------------------------------------------ Customers
   .get('/members', requireRole('owner', 'staff'), async (c) => {
@@ -167,7 +174,12 @@ export const v2Routes = new Hono<AppEnv>()
     const binds: unknown[] = [];
     if (status === 'today') { where = 'm.last_visit_at >= ?'; binds.push(day); }
     else if (status === 'regular') where = `m.visit_count >= ${REGULAR_AFTER}`;
-    else if (status !== 'everyone') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be everyone, today or regular');
+    // v4: the Numbers customer groups (same rules as segmentOf); cut-offs are bound values, never interpolated
+    else if (status === 'quiet') { where = 'm.last_visit_at IS NOT NULL AND m.last_visit_at < ?'; binds.push(now - 60 * DAY); }
+    else if (status === 'slipping') { where = 'm.visit_count >= 2 AND m.last_visit_at >= ? AND m.last_visit_at < ?'; binds.push(now - 60 * DAY, now - 21 * DAY); }
+    else if (status === 'coming_back') { where = `m.visit_count >= 2 AND m.visit_count < ${REGULAR_AFTER} AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)`; binds.push(now - 21 * DAY); }
+    else if (status === 'new') { where = 'm.visit_count < 2 AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)'; binds.push(now - 60 * DAY); }
+    else if (status !== 'everyone') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be everyone, today, regular, coming_back, new, slipping or quiet');
     if (q) {
       const code = q.toUpperCase().replace(/[\s-]/g, '');
       where += ` AND (cu.first_name LIKE ? ESCAPE '\\' OR m.member_code LIKE ?)`;
@@ -182,7 +194,13 @@ export const v2Routes = new Hono<AppEnv>()
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
     return c.json({
-      counts: { everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`) },
+      counts: {
+        everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`),
+        coming_back: await count(`m.visit_count >= 2 AND m.visit_count < ${REGULAR_AFTER} AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)`, now - 21 * DAY),
+        new: await count('m.visit_count < 2 AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)', now - 60 * DAY),
+        slipping: await count('m.visit_count >= 2 AND m.last_visit_at >= ? AND m.last_visit_at < ?', now - 60 * DAY, now - 21 * DAY),
+        quiet: await count('m.last_visit_at IS NOT NULL AND m.last_visit_at < ?', now - 60 * DAY),
+      },
       avgSpendCents: settings.money.avgSpendCents,
       members: rows.results.map((r) => ({
         id: r.id, name: r.first_name, code: r.member_code.slice(-6), visits: r.visit_count, lastVisitAt: r.last_visit_at, joinedAt: r.created_at,
@@ -261,18 +279,23 @@ export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ Messages (drafts only; nothing is sent in v2)
   .get('/campaigns', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
+    // v4: paginated history (Ram's composer): ?page=1.. of PAGE rows, newest first
+    const PAGE = 8;
+    const page = Math.min(1000, Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
+    const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM campaigns WHERE tenant_id = ?`).bind(t).first<{ n: number }>())?.n ?? 0;
     const rows = await c.env.DB.prepare(
-      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
+      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at, c.withdrawn_at,
               (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
               (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
-       FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC LIMIT 50`,
-    ).bind(t).all<Record<string, any>>();
+       FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
+    ).bind(t, PAGE, (page - 1) * PAGE).all<Record<string, any>>();
     const provider = walletProvider(c.env);
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered, offersUsed: r.offers_used })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),
+      history: { page, pageSize: PAGE, total, pages: Math.max(1, Math.ceil(total / PAGE)) },
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
       sending: provider
@@ -297,8 +320,8 @@ export const v2Routes = new Hono<AppEnv>()
     const id = newId('cmp');
     const now = Date.now();
     await c.env.DB.prepare(
-      `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.repeatRule, actor(c).userId, now, now).run();
+      `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
     if (!sendNow) return c.json({ id, status: 'draft' }, 201);
     const report = await sendNowOrSchedule(c, id);
@@ -319,6 +342,29 @@ export const v2Routes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE campaigns SET status = 'cancelled', updated_at = ? WHERE id = ? AND tenant_id = ? AND status = 'scheduled'`).bind(Date.now(), c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('No scheduled message to cancel');
     return c.json({ cancelled: true });
+  })
+  // v4 (Ram's prototype "Hide from customer view"): withdraw a sent message. The history row stays (status 'sent',
+  // withdrawn_at set); each pass or class that got it has that one message taken off, and any delivery still queued
+  // for quiet hours is skipped. Claim first (withdrawn_at IS NULL) so two presses never both run the provider calls.
+  .post('/campaigns/:id/withdraw', requireRole('owner'), async (c) => {
+    const t = actor(c).tenantId;
+    const id = c.req.param('id');
+    const now = Date.now();
+    const claim = await c.env.DB.prepare(`UPDATE campaigns SET withdrawn_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND status IN ('sent','sending') AND withdrawn_at IS NULL`).bind(now, now, id, t).run();
+    if (claim.meta.changes === 0) throw notFound('No sent message to withdraw');
+    await c.env.DB.prepare(`UPDATE campaign_deliveries SET status = 'skipped', error = 'withdrawn' WHERE campaign_id = ? AND tenant_id = ? AND status = 'queued'`).bind(id, t).run();
+    const provider = walletProvider(c.env);
+    const targets = await c.env.DB.prepare(`SELECT DISTINCT target_type, target_id, message_id FROM wallet_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'sent'`).bind(t, id).all<{ target_type: 'class' | 'object'; target_id: string; message_id: string }>();
+    let removed = 0;
+    const failures: string[] = [];
+    for (const r of targets.results) {
+      if (!provider) break;
+      const res = await provider.removeMessage({ type: r.target_type, id: r.target_id }, r.message_id);
+      if (res.ok) removed++;
+      else failures.push(res.detail.slice(0, 120));
+    }
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.withdrawn', subjectType: 'campaign', subjectId: id, detail: { removed, failed: failures.length } });
+    return c.json({ withdrawn: true, withdrawnAt: now, removed, failures });
   })
   // ------------------------------------------------------------ locations (edit)
   .put('/locations/:id', requireRole('owner'), async (c) => {

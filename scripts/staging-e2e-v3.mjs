@@ -132,31 +132,38 @@ must(!g.object.secondaryLoyaltyPoints && file(g.object.heroImage.sourceUri.uri) 
 step('redeem -> reset', `0/8, Rewards cleared, hero ${file(g.object.heroImage.sourceUri.uri)}`);
 
 // ---------------------------------------------------------------- messages
-const now1 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Late opening Friday till 9. See you then.', send: true });
-// notify depends on the class's alerts in the last 24 h (Google: 3 per pass), so a re-run the same day may get TEXT
-must(now1.status === 'sent' && now1.classMessages === 1 && now1.failures.length === 0, `send now (${JSON.stringify(now1)})`);
-const sched = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Scheduled test, cancelled before it goes.', sendAt: Date.now() + 3 * 3600_000, send: true });
+// A reused shop (REUSE_OWNER=1 + TID) keeps every earlier run's consenting card, each with a saved pass, so "everyone"
+// would reach them all (8 per send, the rest by the cron). The message checks target this run's card alone: it goes to
+// one stamp away (stamps - 1) and the messages go to the "one away" audience; earlier runs leave their cards full or reset.
+const STAMPS = cur.program.revision?.config?.stamps ?? 8;
+for (let i = 1; i < STAMPS; i++) await call('POST', `/api/t/${tid}/visits`, { memberId: m.id, checkoutRef: `e2e-near-${i}-${RUN}` }, { 'idempotency-key': `e2e-${rnd()}${rnd()}` });
+const AUD = 'one_away';
+const now1 = await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'Late opening Friday till 9. See you then.', send: true });
+// v4 round 5: campaigns go per pass, only to customers with consent (this one ticked it), never as a class message.
+// notify depends on the pass's alerts in the last 24 h (Google: 3 per pass), so a re-run the same day may get TEXT
+must(now1.status === 'sent' && now1.classMessages === 0 && now1.reachedPasses === 1 && now1.skippedNoConsent === 0 && now1.failures.length === 0, `send now (${JSON.stringify(now1)})`);
+const sched = await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'Scheduled test, cancelled before it goes.', sendAt: Date.now() + 3 * 3600_000, send: true });
 must(sched.status === 'scheduled', 'scheduled');
 await call('POST', `/api/t/${tid}/campaigns/${sched.id}/cancel`);
 step('messages: send now (alert) + scheduled then cancelled', `now: ${now1.status}/notify ${now1.notify}; later: ${sched.status} -> cancelled`);
 await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 23, maxPerWeek: 3 } });
 const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(new Date())) % 24;
-const quiet = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Quiet-hours test: added without an alert.', send: true });
+const quiet = await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'Quiet-hours test: added without an alert.', send: true });
 must(quiet.notify === (hour === 23), `quiet hours -> no alert (hour ${hour}, notify ${quiet.notify})`);
 await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } });
-const n2 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Limit test two.', send: true });
-const n3 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Limit test three.', send: true });
-const n4 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Limit test four, no alert.', send: true });
+const n2 = await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'Limit test two.', send: true });
+const n3 = await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'Limit test three.', send: true });
+const n4 = await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'Limit test four, no alert.', send: true });
 // Out-of-quiet-hours sends: once one goes out as plain text, every later one does too; never more than 3 alerts; the
-// 4th send in a row is always plain text. Every send must reach the class (no failures).
+// 4th send in a row is always plain text. Every send must reach the consenting pass (no failures).
 const seq = [now1, n2, n3, n4].map((x) => x.notify);
-must([now1, n2, n3, n4].every((x) => x.status === 'sent' && x.classMessages === 1 && x.failures.length === 0), `every send reached the class (${JSON.stringify([now1, n2, n3, n4].map((x) => x.failures))})`);
+must([now1, n2, n3, n4].every((x) => x.status === 'sent' && x.classMessages === 0 && x.reachedPasses === 1 && x.failures.length === 0), `every send reached the consenting pass (${JSON.stringify([now1, n2, n3, n4].map((x) => x.failures))})`);
 must(seq.filter(Boolean).length <= 3 && n4.notify === false && seq.every((v, i) => !(v && i > 0 && !seq[i - 1])), `3 alerts per 24 h then plain text (${seq})`);
 let tooLong = null;
-try { await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'x'.repeat(80), send: false }); } catch (e) { tooLong = String(e.message); }
+try { await call('POST', `/api/t/${tid}/campaigns`, { audience: AUD, message: 'x'.repeat(80), send: false }); } catch (e) { tooLong = String(e.message); }
 must(tooLong && / -> 400 /.test(tooLong) && /VALIDATION/.test(tooLong), `80-character message refused (${String(tooLong).replace(/^.* -> /, '').slice(0, 120)})`);
 g = await read();
-step('messages: quiet hours + Google limit + length', `quiet -> notify ${quiet.notify}; alerts in order ${seq.join(',')} (4th plain text); 80 chars refused; class keeps ${(g.class.messages ?? []).length} messages: ${(g.class.messages ?? []).map(mt).join(', ')}`);
+step('messages: quiet hours + Google limit + length', `quiet -> notify ${quiet.notify}; alerts in order ${seq.join(',')} (4th plain text); 80 chars refused; class messages ${(g.class.messages ?? []).length} (campaigns never go on the class); pass keeps ${(g.object.messages ?? []).length}: ${(g.object.messages ?? []).map(mt).join(', ')}`);
 
 // ---------------------------------------------------------------- settings / locations -> class
 await call('PUT', `/api/t/${tid}/locations/${locationId}`, { name: 'Main shop', address: "O'Connell Street, Limerick", mapPoint: '52.6640, -8.6270', lockMessage: 'Your HuhPerks test card is here' });
@@ -171,7 +178,7 @@ must(!g.class.merchantLocations?.length, `merchantLocations cleared (${JSON.stri
 step('location point cleared -> class merchantLocations gone', `readback ${'merchantLocations' in g.class ? JSON.stringify(g.class.merchantLocations) : '(absent)'}`);
 
 // ---------------------------------------------------------------- leave the card full
-for (let i = 1; i <= 8; i++) await call('POST', `/api/t/${tid}/visits`, { memberId: m.id, checkoutRef: `e2e-again-${i}-${RUN}` }, { 'idempotency-key': `e2e-${rnd()}${rnd()}` });
+for (let i = 1; i <= 8 - (STAMPS - 1); i++) await call('POST', `/api/t/${tid}/visits`, { memberId: m.id, checkoutRef: `e2e-again-${i}-${RUN}` }, { 'idempotency-key': `e2e-${rnd()}${rnd()}` });
 g = await waitFor('8/8');
 step('card left full', `8/8, hero ${file(g.object.heroImage.sourceUri.uri)}, messages on object: ${(g.object.messages ?? []).map((x) => x.id.split('_')[0]).join(',')}`);
 

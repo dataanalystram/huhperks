@@ -1,0 +1,19 @@
+# Test-pass artwork publishing
+The private Card Studio can save a local practice preview or export a nine-slot Google Wallet hero image with the selected balance. This prototype does not have the credential, permanent artwork hosting, or the real checkout connection needed to operate the Wallet from inside Sites. Your saved Wallet test pass is separate from the preview.
+
+The Mac-only operator utility below changes hero artwork on one pinned existing test object. It does not create passes, change points or the QR, edit the shared class, send notifications, or enable billing. Names, links, rewards, and entitlements are not changed by an artwork publish. A real checkout → same saved native pass flow is a separate integration.
+
+1. On the Mac, use the already approved local service-account file (owner read only). Configure `WALLET_CREDENTIALS_FILE`, `WALLET_OBJECT_ID` and `WALLET_TEST_CLASS_ID` in the operator shell. Never put their values in frontend code or Git.
+2. Run `node scripts/publish-wallet-art.mjs inspect` to read the current balance from Google without changing anything.
+3. In Card Studio choose **Publish changes → Google Wallet test pass**, select that balance, and download the artwork package. Review it and use only artwork the shop has approved for anonymous hosting. Do not include names of customers, account data, barcode payloads, or private images.
+4. Run `node scripts/publish-wallet-art.mjs stage path/to/export.json path/to/public/wallet`. Publish only the emitted, versioned PNG under a stable publicly accessible HTTPS asset directory. Keep old images on later releases.
+5. Set `WALLET_ART_BASE_URL` to the permanent directory URL. Run `node scripts/publish-wallet-art.mjs apply path/to/export.json path/to/public/wallet --confirm-test-pass`. The tool checks the live balance and signed-out PNG bytes, patches only the single object's hero, then checks the balance, QR and hero again.
+6. Reopen the existing pass on Android and check the new image. A successful Google API read-back is not physical-device verification.
+
+## Owner-only hosted Card Studio test bridge
+
+This addition is off unless configured with a pinned existing Demo Mode pass and an expiry. It runs only behind the owner's private Sites access gate; never enable public or multi-user access on this build. The previous key was approved for local testing only. Do not copy it to a hosted runtime without the owner's approval or entry via the project's secure secrets control. A short-lived, dedicated test credential is preferred; revoke the key after testing. No billing change is required or made.
+
+Set `HP_WALLET_TEST_GOOGLE_JSON` as a **server-side secret** containing the Google Wallet Demo issuer service-account JSON. Set `HP_WALLET_TEST_OBJECT_ID` and `HP_WALLET_TEST_CLASS_ID` to the exact already saved test pass and class, and `HP_WALLET_TEST_UNTIL` to an ISO UTC time within the next 24 hours. Changes take effect on redeploy. Optional `HP_WALLET_TEST_ART_BASE` is a signed-out HTTPS directory for pre-staged versioned PNGs; there is no public file upload endpoint. Google cannot see artwork behind private Sites sign-in. Only host approved, generic artwork. Use the export/stage process above to obtain `huhperks-<sha256 prefix>.png`.
+
+Card Studio → Publish changes → Check test pass verifies the existing object, exact class and current balance. Get Wallet link signs a link for that same object, does not create one, and does not change it. With an exact PNG available publicly, Publish artwork verifies its dimensions and digest and updates only the hero field; the original QR, balance, and class stay intact. The browser then reports Google's read-back, not an Android device test. This bridge does not award visits or write to the stamp ledger; never use its result as evidence of real checkout or production issuance.

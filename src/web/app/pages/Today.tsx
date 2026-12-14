@@ -1,113 +1,233 @@
-/** Today: greeting + latest event, the join QR, who is in today, the card, 7-day visits, Stamp a card. */
-import { useState } from 'react';
+/**
+ * Today, in the arcade style of Ram's prototype (chatgpt/dist desk.js `deskToday`, origin/main 91fe8c2), ported
+ * markup-for-markup so the prototype's own CSS (desk/proto.css, scoped under .hp-desk) draws it: greeting, the
+ * first-shift invite, the counter print (skating brand art + spray-painted join QR), paid visits today, your card,
+ * the numbers snapshot and recent activity. Every number and line comes from this shop's data (GET /today).
+ * Only the nav above it is the shared workspace nav (Ram, 14 Dec 2026).
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import '../desk/proto.css';
 import { A } from '../../lib/router';
 import { useShop, useShopZone } from '../shell';
-import { Coin, Icon, initials, plural, useApi } from '../ui';
-import { Pass, MiniQr } from '../pass';
+import { useApi } from '../ui';
+import { useQr } from '../../components/cards';
+import { ArcadeCard } from '../../components/arcadeCard';
+import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
+import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
+import type { StampSymbol } from '../../../shared/schemas/design';
 
+interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }
 interface TodayData {
+  totals?: { members: number; repeats: number; rewards: number };
+  counter: { visits: number; newCards: number; rewards: number };
+  feed: FeedRow[];
   inToday: number;
-  inTodayPeople: { id: string; name: string | null; tail: string }[];
-  last7: { day: number; visits: number }[];
   visits7: number;
-  latest: { kind: string; created_at: number; first_name: string | null; tail: string; meta_json: string } | null;
 }
 
-function greeting(tz: string, d = new Date()) {
-  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', hour12: false }).format(d)) % 24;
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+/** The prototype's greeting, in the shop's own time zone. */
+export function greeting(tz: string, d = new Date()): string {
+  const h = Number(new Intl.DateTimeFormat('en-IE', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(d)) % 24;
+  return h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.';
 }
 
-function latestLine(l: TodayData['latest'], reward: string): string {
-  if (!l) return 'Your first customer shows up here.';
-  const who = l.first_name ?? `Card …${l.tail}`;
-  switch (l.kind) {
-    case 'join': return l.first_name ? `${l.first_name} got your card.` : `A new customer got your card (…${l.tail}).`;
-    case 'stamp': return `${who} got a stamp.`;
-    case 'redeem': return `${who} got ${reward.charAt(0).toLowerCase() + reward.slice(1)}.`;
-    case 'prize': return `${who} won a prize.`;
-    default: return `${who} came in.`;
-  }
+const ACTIVITY: Record<string, string> = { join: 'Saved your card', stamp: 'Paid visit stamped', stamp_reversal: 'Stamp undone', redeem: 'Reward redeemed', redeem_reversal: 'Reward undone', prize: 'Won a prize', bonus: 'Bonus stamp' };
+
+/** Prototype qrSprayStage: the join QR gets spray-painted rails and speckles when it comes into view. */
+function SprayQr({ value }: { value: string }) {
+  const svg = useQr(value, 216);
+  const stage = useRef<HTMLDivElement>(null);
+  const play = () => {
+    const el = stage.current;
+    if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    el.classList.remove('is-spraying');
+    window.setTimeout(() => el.isConnected && el.classList.add('is-spraying'), 32);
+  };
+  useEffect(() => { if (svg) play(); }, [svg]);
+  const dots = useMemo(() => {
+    const rnd = (i: number) => { const x = Math.sin(81.72 + i * 78.23) * 43758.5453; return x - Math.floor(x); };
+    return Array.from({ length: 88 }, (_, i) => {
+      const side = i % 4, along = 13 + rnd(i * 3) * 214, across = 4 + rnd(i * 3 + 1) * 16;
+      const x = side === 0 ? along : side === 1 ? 238 - across : side === 2 ? along : across;
+      const y = side === 0 ? across : side === 1 ? along : side === 2 ? 238 - across : along;
+      return { x: x.toFixed(1), y: y.toFixed(1), r: (0.38 + rnd(i * 3 + 2) * 2.1).toFixed(1), alt: i % 4 === 0, delay: Math.round((i / 88) * 440) };
+    });
+  }, []);
+  return (
+    <>
+      <div className="qr-spray-stage" data-qr-spray ref={stage}>
+        {svg ? <img className="desk-qr desk-qr-real" width={216} height={216} alt="QR code customers scan to get your card" src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} /> : <span className="desk-qr desk-qr-real" style={{ display: 'block', aspectRatio: '1' }} />}
+        <svg className="qr-paint" viewBox="0 0 240 240" aria-hidden="true">
+          <defs><mask id="qr-paint-gutter"><rect width="240" height="240" fill="white" /><rect x="23" y="23" width="194" height="194" fill="black" /></mask></defs>
+          <g mask="url(#qr-paint-gutter)">
+            <path className="spray-rails" pathLength={1} d="M17 56V27q0-12 11-12h43m107 0h35q12 0 12 12v37m0 113v38q0 11-13 11h-39m-111 0H27q-11 0-11-11v-48" />
+            <g>{dots.map((d, i) => <circle key={i} className={`spray-dot${d.alt ? ' spray-dot-alt' : ''}`} cx={d.x} cy={d.y} r={d.r} style={{ ['--dot-delay' as string]: `${d.delay}ms` }} />)}</g>
+            <g className="spray-jet"><path d="M4 13 30 3m-21 17 26-9M4 23l24-4" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" /><circle cx="29" cy="3" r="2" /><circle cx="38" cy="9" r="1.6" /></g>
+          </g>
+        </svg>
+        <svg className="spray-hand" viewBox="0 0 59 59" aria-hidden="true">
+          <g fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round" transform="rotate(-24 27 33)">
+            <path className="spray-can-body" d="M12 19h23l4 24q1 7-5 7H13q-6 0-5-7z" /><path className="spray-can-top" d="M13 18v-5q0-4 4-4h14q4 0 4 4v5zm6-9V5h8v4" />
+            <path className="spray-grip" d="M44 48 36 42h-8q-5 0-5-4v-3q0-3 4-3h7l-4-4q-3-3-1-6 2-2 5 1l10 8q6 4 6 11l5 8-7 5z" /><path d="M14 30h7m-8 6h7M24 7h3" />
+          </g>
+        </svg>
+      </div>
+      <SprayCaption onReplay={play} />
+    </>
+  );
+}
+function SprayCaption({ onReplay }: { onReplay: () => void }) {
+  return <div className="spray-caption"><small>Your join QR</small><button type="button" className="spray-replay" data-spray-replay onClick={onReplay}>Replay paint</button></div>;
+}
+
+/** Prototype todayArcadeArt: the counter print's skating figure with Replay skate and Download HD GIF. */
+function CounterPrint({ kind }: { kind: string }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const cancel = useRef<() => void>(() => undefined);
+  const [canReplay, setCanReplay] = useState(false);
+  const [gif, setGif] = useState<{ busy: boolean; url?: string; error?: string }>({ busy: false });
+  const name = brandName(kind);
+  const html = useMemo(() => shopArcadeArt(kind), [kind]); // constants only (brandArt.ts)
+  useEffect(() => {
+    const el = frame.current;
+    if (!el) return;
+    setCanReplay(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const stop = skateWhenSeen(el, (c) => { cancel.current = c; });
+    const beforePrint = () => cancel.current();
+    addEventListener('beforeprint', beforePrint);
+    return () => { stop(); cancel.current(); removeEventListener('beforeprint', beforePrint); };
+  }, [html]);
+  useEffect(() => () => { if (gif.url) URL.revokeObjectURL(gif.url); }, [gif.url]);
+  const replay = () => { if (frame.current) { cancel.current(); cancel.current = playSkate(frame.current); } };
+  const download = async () => {
+    if (!frame.current || gif.busy) return;
+    setGif({ busy: true });
+    try {
+      const blob = await skateGif(frame.current, () => !!frame.current?.isConnected);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${kind}-skate-hd.gif`; a.click();
+      setGif({ busy: false, url });
+    } catch {
+      setGif({ busy: false, error: 'Couldn’t make the GIF. Try again.' });
+    }
+  };
+  return (
+    <>
+      <div className="hp-brand-motion-tools">
+        <button type="button" className="hp-brand-replay" hidden={!canReplay} onClick={replay} aria-label={`Replay ${name} skate`}>▶ <span>Replay skate</span></button>
+        <button type="button" onClick={download} aria-busy={gif.busy || undefined} aria-label={`Download ${name} HD GIF`}>↓ <span>{gif.busy ? 'Making HD GIF…' : 'Download HD GIF'}</span></button>
+        <span className="hp-brand-download-status" role="status">{gif.busy ? 'Rendering 1,280 px artwork…' : gif.error ?? (gif.url ? <a href={gif.url} download={`${kind}-skate-hd.gif`}>Save GIF</a> : '')}</span>
+      </div>
+      <div className="hp-brand-art-frame" data-skate-icon={kind} ref={frame} dangerouslySetInnerHTML={{ __html: html }} />
+    </>
+  );
 }
 
 export function TodayPage() {
   const { tid, program, role, shopName } = useShop();
   const tz = useShopZone();
   const { data } = useApi<TodayData>(`/api/t/${tid}/today`);
-  const [copied, setCopied] = useState(false);
   const rev = program!.revision!;
-  const joinUrl = program!.joinUrl;
-  const max = Math.max(1, ...(data?.last7.map((d) => d.visits) ?? [1]));
-  const share = async () => {
-    try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: shopName, url: joinUrl });
-      else await navigator.clipboard.writeText(joinUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2400);
-    } catch {
-      /* user cancelled share */
-    }
-  };
+  const design = rev.design;
+  const kind = brandKind(design.symbol, rev.placeType);
+  const total = Math.max(1, rev.stampsRequired || 1);
+  const totals = data?.totals ?? { members: 0, repeats: 0, rewards: 0 };
+  const staff = role === 'staff';
+  const time = (ms: number) => new Intl.DateTimeFormat('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(ms));
+  const next: [string, string] = totals.members === 0 ? ['Save your first card', '/app/stamp'] : totals.rewards === 0 ? ['Your first reward is next', '/app/customers'] : ['Keep them coming back', '/app/numbers'];
   return (
-    <section className="k-today" aria-labelledby="today-title">
-      <article className="k-tile k-tile--dark k-today-hero">
-        <h1 id="today-title" className="k-today-h">{greeting(tz)}, {shopName}</h1>
-        <p className="k-tile-sub">{latestLine(data?.latest ?? null, rev.rewardText)}</p>
-        <Coin symbol={<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8ZM17 9h2a2 2 0 1 1 0 4h-2" />} />
-      </article>
+    <div className="hp-desk hp-today-page">
+      <div className="desk-shell dark-desk"><div className="dark-main"><div className="desk-workarea" data-desk-page="today"><div className="desk-content">
+        <div className="desk-heading">
+          <div>
+            <span className="desk-eyebrow">Today at {shopName}</span>
+            <h1 tabIndex={-1}>{greeting(tz)}</h1>
+            <p>Here’s what’s happening at your counter.</p>
+          </div>
+          <A className="desk-btn" href="/app/stamp">Stamp a card</A>
+        </div>
 
-      <article className="k-tile k-tile--dark k-today-qr">
-        <button type="button" className="k-today-qrbtn" onClick={share} aria-label="The code customers scan to get your card. Share it, print it or open it">
-          <MiniQr value={joinUrl} size={200} />
-        </button>
-        <h2 className="k-today-qrh">Scan for our card</h2>
-        <span role="status" className="k-sr">{copied ? 'Join link copied' : ''}</span>
-        <span className="k-actions">
-          <button type="button" className="k-btn k-btn--lime" onClick={share}>
-            <Icon name="share" size={18} /> {copied ? 'Link copied' : 'Share it'}
-          </button>
-          <A className="k-btn k-btn--dark" style={{ background: 'var(--k-dark-2)' }} href="/app/poster">
-            <Icon name="print" size={18} /> Print it
-          </A>
-        </span>
-      </article>
+        {data && totals.members === 0 && (
+          <section className="desk-panel rehearsal-invite">
+            <div>
+              <span className="desk-eyebrow">FIRST SHIFT</span>
+              <h2>Try it before your first customer.</h2>
+              <p>{program!.status === 'test' ? 'Your card is in test mode. Join it on your own phone, stamp it at the counter and see the reward unlock.' : 'Join your own card on your phone, stamp it at the counter and see the reward unlock.'}</p>
+            </div>
+            <a className="desk-btn" href={program!.joinUrl} target="_blank" rel="noopener noreferrer">Join on your phone</a>
+          </section>
+        )}
 
-      <article className="k-tile k-tile--lime k-today-in">
-        <span className="k-tile-label">In today</span>
-        <span className="k-num">{data?.inToday ?? '–'}</span>
-        <span className="k-tile-foot k-actions">
-          {(data?.inTodayPeople ?? []).slice(0, 4).map((p) => (
-            <span key={p.id} className="k-avatar" style={{ background: 'var(--k-dark)', color: 'var(--k-lime)' }} title={p.name ?? `Card ${p.tail}`}>{initials(p.name ?? p.tail)}</span>
-          ))}
-          <A className="k-link" href="/app/customers?status=today" aria-label={`${data?.inToday ?? 0} in today. See who`}>See who</A>
-        </span>
-      </article>
+        <div className="arcade-workbench">
+          <section className="arcade-ticket" aria-labelledby="counter-ticket-title">
+            <div className="arcade-cover">
+              <span>HuhPerks counter print</span>
+              <CounterPrint kind={kind} />
+              <div className="arcade-checks" aria-hidden="true" />
+            </div>
+            <div className="arcade-ticket-scan">
+              <span className="arcade-shop-name">{shopName}</span>
+              <SprayQr value={program!.joinUrl} />
+              <h2 id="counter-ticket-title">Join the rewards club.</h2>
+              <p>{rev.rewardText} after {total} stamps.</p>
+              <div className="desk-actions">
+                <a className="desk-btn" href={program!.joinUrl} target="_blank" rel="noopener noreferrer">Try the join page</a>
+                {!staff && <A className="desk-btn desk-btn-alt" href="/app/poster">Printable sign</A>}
+              </div>
+            </div>
+          </section>
 
-      <A className="k-tile k-tile--dark k-today-card" href={role !== 'staff' ? '/app/card' : '/app/stamp'} aria-label="Your card">
-        <span className="k-today-mini">
-          <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." />
-        </span>
-      </A>
+          <div className="arcade-workbench-side">
+            <A className="arcade-sales-note" href={staff ? '/app/customers' : '/app/numbers'}>
+              <span>Paid visits today</span>
+              <strong>{data ? data.counter.visits : '–'}</strong>
+              <span>{staff ? 'See who came in' : 'See the numbers'}</span>
+            </A>
+            <article className="desk-panel arcade-card-shelf">
+              <div>
+                <h2>Your card</h2>
+                <A className="desk-btn desk-btn-alt" href={staff ? '/app/stamp' : '/app/card'}>Preview</A>
+              </div>
+              <ArcadeCard name={shopName} reward={rev.rewardText} color={design.stampColor} symbol={design.symbol as StampSymbol} n={0} count={Math.min(12, total)} note="Your card as customers first see it" />
+            </article>
+          </div>
+        </div>
 
-      <A className="k-tile k-today-week" href={role !== 'staff' ? '/app/numbers' : '/app/customers'} aria-label={`${plural(data?.visits7 ?? 0, 'visit')} in the last seven days. See all your numbers`}>
-        <span className="k-tile-label">7 days</span>
-        <span className="k-num">{data?.visits7 ?? '–'}</span>
-        <span className="k-weekbars k-tile-foot" aria-hidden="true">
-          {(data?.last7 ?? Array.from({ length: 7 }, (_, i) => ({ visits: 0, day: Date.now() - (6 - i) * 86400000 }))).map((d, i, all) => (
-            <span key={i} className="k-weekbar" data-zero={d.visits === 0} data-today={i === all.length - 1}>
-              <b>{d.visits || ''}</b>
-              <i style={{ height: `${d.visits ? Math.max(14, (d.visits / max) * 100) : 4}%` }} />
-              <small>{new Intl.DateTimeFormat('en-IE', { weekday: 'narrow', timeZone: tz }).format(new Date(d.day))}</small>
-            </span>
-          ))}
-        </span>
-        {data && data.visits7 === 0 && <span className="k-help">No visits in the last seven days yet.</span>}
-      </A>
-
-      <A className="k-tile k-tile--lime k-today-stamp" href="/app/stamp">
-        <span className="k-scanicon"><Icon name="scan" size={30} /></span>
-        <span className="k-tile-label k-tile-foot" style={{ fontSize: '1.4rem', fontWeight: 900 }}>Stamp a card</span>
-      </A>
-    </section>
+        <div className="desk-below-today">
+          <article className="desk-panel desk-today-snapshot" aria-labelledby="desk-today-snapshot">
+            <header>
+              <div><span className="desk-eyebrow">Your numbers</span><h2 id="desk-today-snapshot">{next[0]}</h2></div>
+              <div className="desk-snapshot-icon"><svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 49h40M17 43V33m10 10V28m10 15V31m10 12V20" /><path d="m16 26 11-8 10 4 11-10m-7 0h7v7" /></svg></div>
+            </header>
+            <dl>
+              {([['Cards saved', totals.members], ['Repeat guests', totals.repeats], ['Rewards used', totals.rewards]] as const).map(([label, n]) => (
+                <div key={label}><dt>{label}</dt><dd>{data ? n : '–'}</dd></div>
+              ))}
+            </dl>
+            <footer>
+              <A className="desk-btn" href={staff ? next[1].replace('/app/numbers', '/app/customers') : next[1]}>{totals.members === 0 ? 'Open the counter' : totals.rewards === 0 ? 'See your customers' : 'See the numbers'}</A>
+              {!staff && next[1] !== '/app/numbers' && <A className="desk-snapshot-details" href="/app/numbers">See the numbers</A>}
+            </footer>
+          </article>
+          <article className="desk-panel desk-board-log">
+            <h2>Recent activity</h2>
+            {data && data.feed.length > 0 ? (
+              <ul className="desk-activity">
+                {data.feed.slice(0, 4).map((e) => (
+                  <li key={e.id}>
+                    <span className="desk-avatar" aria-hidden="true">{(e.first_name ?? e.tail).slice(0, 1).toUpperCase()}</span>
+                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
+                    <time dateTime={new Date(e.created_at).toISOString()}>{time(e.created_at)}</time>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="desk-empty">Nothing at the till yet. Your first stamp will appear here.</p>
+            )}
+          </article>
+        </div>
+      </div></div></div></div>
+    </div>
   );
 }

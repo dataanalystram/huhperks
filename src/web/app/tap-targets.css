@@ -1,0 +1,20 @@
+/* v4 round 4: on phones every control the audit found under 44 px tall (Apple HIG / WCAG 2.5.5) gets a 44 px tap
+   area. Desktop keeps the prototype's sizes. Measured with work/tapaudit.mjs at 390 px on Today, Messages, Customers,
+   Numbers, the card designer, the reward editor, the landing page and onboarding. Visual size changes only where the control itself grows. The prototype CSS scopes its sizes under several classes
+   (.hp-desk .x …), so this floor uses !important rather than a specificity race. */
+@media (max-width: 760px) {
+  html body .hp-deck-brand .hp-word { display: inline-flex; align-items: center; min-height: 44px !important; }
+  html body .hp-deck-meta .hp-deck-cta { min-height: 44px !important; }
+  html body main :is(.desk-btn, .hp-brand-motion-tools button, .spray-replay, .hp-campaign-buttons > button, .hp-ops-directory-filters button, .hp-ops-period button, .hp-ops-download, .hp-num-jump, .desk-filter button, .full-play-moment) { min-height: 44px !important; }
+  html body main :is(.desk-btn, .hp-campaign-buttons > button, .spray-replay) { display: inline-flex !important; align-items: center; justify-content: center; }
+  html body main :is(.desk-snapshot-details, .full-studio-next a, .full-hero-copy > a) { display: inline-flex; align-items: center; min-height: 44px !important; }
+  html body main :is(.hp-num-quick-links > a, .hp-ops-segments li > a) { min-height: 44px !important; }
+  html body main .wallet-google-how > summary { display: flex; align-items: center; min-height: 44px !important; }
+  /* switches keep their 52 x 30 look; an invisible ring makes the tap area 60 x 44 (::after is the knob) */
+  html body main .k-switch::before { content: ''; position: absolute; inset: -7px -4px; }
+  /* landing (.arc) and the onboarding wizard */
+  html body .top a.word, html body .wizard-banner .wizard-home { display: inline-flex; align-items: center; min-height: 44px !important; }
+  html body .arc .swatches .swatch { min-width: 44px !important; }
+  html body .arc .faq summary { padding-block: 12px !important; }
+  html body main .preview-tabs .p-tab { min-height: 44px !important; }
+}
