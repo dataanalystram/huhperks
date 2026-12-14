@@ -1,0 +1,52 @@
+/* A normal select remains in the accessibility tree until JS successfully enhances it. */
+select[data-hp-select-enhanced]{
+ position:absolute!important;inline-size:1px!important;block-size:1px!important;min-inline-size:0!important;min-block-size:0!important;max-inline-size:1px!important;
+ margin:-1px!important;padding:0!important;border:0!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important
+}
+.hp-select-host{display:block;position:relative;inline-size:100%;min-inline-size:0;color:inherit;font:inherit}
+.hp-select-host>.hp-select-trigger{
+ appearance:none;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:.55rem;width:100%;min-width:0;min-height:44px;
+ padding:.54rem .72rem;border:1px solid #c9d2cd;border-radius:10px;background:#fff;color:#192840;font:inherit;font-size:max(14px,.9rem);line-height:1.35;
+ font-weight:650;text-align:start;cursor:pointer;box-shadow:0 1px 2px #17263d08
+}
+.hp-select-host>.hp-select-trigger:hover:not(:disabled){background:#f4f7f3;border-color:#95a698}
+.hp-select-host>.hp-select-trigger:focus-visible,.hp-select-host>.hp-select-trigger[aria-expanded=true]{outline:2px solid #334ee6;outline-offset:2px}
+.hp-select-host>.hp-select-trigger[aria-invalid=true]{border-color:#b42b3d;box-shadow:0 0 0 1px #b42b3d}
+.hp-select-host>.hp-select-trigger:disabled{opacity:.55;cursor:not-allowed}
+.hp-select-trigger[data-placeholder] .hp-select-value{color:#566373}
+.hp-select-value{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hp-select-chevron{width:.48rem;height:.48rem;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-.2rem .12rem 0 0}
+.hp-select-trigger[aria-expanded=true] .hp-select-chevron{transform:rotate(225deg);margin:.2rem .12rem 0 0}
+.hp-select-popup{
+ position:fixed;z-index:2147482000;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;min-width:0;
+ padding:6px;border:1px solid #bcc9c3;border-radius:13px;background:#fff;color:#192840;box-shadow:0 12px 32px #17263d31;
+ font:500 .9rem/1.35 system-ui,sans-serif;overscroll-behavior:contain;color-scheme:light
+}
+.hp-select-popup [hidden]{display:none!important}
+.hp-select-popup>.hp-select-search{
+ flex:none;box-sizing:border-box;min-width:0;width:100%;min-height:40px;padding:.42rem .65rem;background:#f3f6f1;color:#192840;border:1px solid #cbd6cb;
+ border-radius:8px;font:inherit;font-size:16px
+}
+.hp-select-popup>.hp-select-search:focus-visible{outline:2px solid #334ee6;outline-offset:1px}
+.hp-select-list{min-height:0;overflow:auto;overscroll-behavior:contain;outline:none}
+.hp-select-group{padding:.37rem .58rem .2rem;color:#566373;font-size:.78rem;font-weight:750}
+.hp-select-option{
+ box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:.5rem;min-height:42px;padding:.47rem .6rem;border-radius:7px;overflow-wrap:anywhere;cursor:pointer;color:#192840
+}
+.hp-select-option[aria-selected=true]{font-weight:750}
+.hp-select-option:not([aria-disabled=true]):is([data-hp-active],:hover){background:#e8f2d9;color:#152338}
+.hp-select-option[aria-disabled=true]{color:#687485;opacity:.72;cursor:not-allowed}
+.hp-select-check{font-weight:800;flex:none;color:#284514}
+.hp-select-empty{padding:.7rem .62rem;color:#566373}
+.hp-select-result-count{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (pointer:coarse){.hp-select-option{min-height:46px}}
+@media (forced-colors:active){
+ .hp-select-trigger,.hp-select-popup{border:1px solid ButtonText!important;background:Canvas!important;color:CanvasText!important}
+ .hp-select-option[data-hp-active]{outline:2px solid Highlight;outline-offset:-2px}
+}
+/* Give the two compact directory filters enough room for their default labels. */
+@media (min-width:701px){
+ .hp-ops-directory-tools .hp-ops-sort:has(#desk-customer-sort){min-inline-size:145px}
+ .hp-ops-directory-tools .hp-ops-sort.hp-customers-status,
+ .hp-ops-directory-tools .hp-ops-sort:has(.hp-customers-status){min-inline-size:190px}
+}
