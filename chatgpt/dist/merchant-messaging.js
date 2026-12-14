@@ -123,24 +123,28 @@
    '<label><span class="hp-compose-field-head"><span>Message</span><span id="hp-compose-length" aria-hidden="true">'+String(v.text||'').length+' / 180</span></span><textarea name="text" maxlength="180" rows="3" placeholder="Write what they’ll see on their phone">'+safe(v.text)+'</textarea></label></div>'+
    '<div class="hp-compose-toolbar"><div class="hp-campaign-buttons hp-campaign-presets" aria-label="Message templates"><button type="button" data-hp-campaign-template="welcome">Welcome</button><button type="button" data-hp-campaign-template="reward">Almost there</button><button type="button" data-hp-campaign-template="return">Come back</button></div>'+
    '<div class="hp-campaign-buttons hp-compose-options"><button type="button" data-hp-toggle="offer" aria-label="Add an offer" aria-controls="hp-campaign-offer" aria-expanded="'+Boolean(v.offerUntil)+'">'+toolIcon('<path d="M3 5h8l10 10-6 6L5 11V5z"/><path d="M8 8h.01"/>')+' Offer</button><button type="button" data-hp-toggle="timing" aria-label="Schedule" aria-controls="hp-campaign-timing" aria-expanded="'+(v.delivery==='later')+'">'+toolIcon('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>')+' Schedule</button></div></div>'+
-   '<div class="hp-compose-extras"><div id="hp-campaign-offer" '+(v.offerUntil?'':'hidden')+'>'+'<label for="hp-offer-date">Offer expiry (optional)</label><div class="hp-offer-date-field"><input id="hp-offer-date" name="offerUntil" type="date" value="'+safe(v.offerUntil)+'"><button type="button" class="hp-date-trigger" aria-label="Choose offer expiry" aria-haspopup="dialog">'+toolIcon('<rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 11h16"/>')+'</button></div>'+'</div><div id="hp-campaign-timing" '+(v.delivery==='later'?'':'hidden')+'>'+field('when','Scheduled time (this device’s time zone)','datetime-local')+'</div></div>'+
+   '<div class="hp-compose-extras"><div id="hp-campaign-offer" '+(v.offerUntil?'':'hidden')+'>'+'<label for="hp-offer-date">Offer expiry (optional)</label><div class="hp-offer-date-field"><input id="hp-offer-date" name="offerUntil" type="date" value="'+safe(v.offerUntil)+'"><button type="button" class="hp-date-trigger" aria-label="Choose offer expiry" aria-haspopup="dialog" aria-expanded="false">'+toolIcon('<rect x="4" y="6" width="16" height="14" rx="3"/><path d="M8 4v4m8-4v4M4 11h16"/>')+'</button></div>'+'</div><div id="hp-campaign-timing" '+(v.delivery==='later'?'':'hidden')+'>'+field('when','Scheduled time (this device’s time zone)','datetime-local')+'</div></div>'+
    '<div class="hp-campaign-buttons hp-campaign-actions"><button type="submit" class="desk-btn" value="test">Queue test only</button><button type="submit" class="desk-btn desk-btn-alt" value="draft">Save draft</button></div><p id="hp-campaign-feedback" role="status"></p></div></form>'+
    '<aside class="desk-panel hp-campaign-phone"><div class="desk-lock"><div class="hp-campaign-clock"><span>MONDAY, 14 DECEMBER</span><strong>9:41</strong></div><section><div class="hp-campaign-sender"><span aria-hidden="true">✦</span><b>'+safe(p.name)+'</b><small id="hp-compose-preview-time">'+(v.delivery==='later'?'Scheduled':'now')+'</small></div><p id="hp-campaign-title">'+safe(v.title||'Your title')+'</p><p id="hp-campaign-text">'+safe(v.text||'Your message appears here.')+'</p></section><span class="hp-phone-caption">Sample lock screen</span></div></aside></div><section class="hp-message-autos"><h2>Automatic messages</h2><p>Save practice drafts. Nothing sends or awards stamps.</p><div>'+autoTile('lapsed','When someone slips away','It’s been a while. We’d love to see you again.','A small nudge for a regular who’s late coming back.')+autoTile('birthday','On their birthday','Happy birthday from your favourite shop!','A note for their birthday, with an optional extra.')+'<section class="hp-message-auto hp-message-limits"><h3>Never too much</h3><p>Respect quiet hours and keep messages occasional.</p><div class="hp-campaign-pair">'+field('quietFrom','Quiet from','time','form="hp-campaign-form"')+field('quietTo','Quiet until','time','form="hp-campaign-form"')+'</div><label>Messages per week<select name="weekly" form="hp-campaign-form">'+[1,2,3].map(n=>'<option'+(String(n)===v.weekly?' selected':'')+'>'+n+'</option>').join('')+'</select></label><button type="button" class="desk-btn desk-btn-alt" data-hp-save-limits>Save limits</button><p role="status"></p></section></div></section>'+history+'</section>';
 
  };
- // Calendar interaction follows the WAI date picker dialog pattern; the original date input remains the form value.
+ // Non-modal calendar; the original date input remains the form value.
+ let dismissOfferCalendar=null;
  const offerDate=(year,month,day)=>{
   const d=new Date(2000,0,1,12);d.setFullYear(year,month,day);return d;
  };
  const isoDate=d=>[String(d.getFullYear()).padStart(4,'0'),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
  function openOfferCalendar(trigger){
-  const input=trigger.parentElement.querySelector('input'),selected=input.value,today=new Date();
+  if(trigger.getAttribute('aria-expanded')==='true'){dismissOfferCalendar?.(true);return;}
+  dismissOfferCalendar?.(false);
+  const field=trigger.parentElement,input=field.querySelector('input'),selected=input.value,today=new Date();
   const locale=document.documentElement.lang||undefined;
   const full=new Intl.DateTimeFormat(locale,{dateStyle:'full'}),monthName=new Intl.DateTimeFormat(locale,{month:'long',year:'numeric'}),wd=new Intl.DateTimeFormat(locale,{weekday:'short'});
   let active=selected?offerDate(...selected.split('-').map((n,i)=>Number(n)-(i===1?1:0))):today;
   if(active.getFullYear()<1||active.getFullYear()>9999)active=today;
-  const panel=document.createElement('dialog');panel.className='hp-date-dialog';panel.setAttribute('aria-labelledby','hp-date-title');
-  panel.innerHTML='<div class="hp-date-head"><div><p>MESSAGE OFFER</p><h2 id="hp-date-title">Choose expiry</h2></div><button type="button" data-cal="close" aria-label="Close calendar">×</button></div><div class="hp-date-month"><button type="button" data-cal="prev" aria-label="Previous month">‹</button><strong aria-live="polite"></strong><button type="button" data-cal="next" aria-label="Next month">›</button></div><div role="grid" aria-label="Dates" class="hp-date-grid"></div><div class="hp-date-foot"><button type="button" data-cal="clear">Clear date</button><button type="button" data-cal="today">Today</button></div>';
+  const panel=document.createElement('div');panel.className='hp-date-dialog';panel.id='hp-date-popover';panel.setAttribute('role','dialog');panel.setAttribute('aria-labelledby','hp-date-title');
+  if(typeof panel.showPopover==='function')panel.setAttribute('popover','manual');
+  panel.innerHTML='<div class="hp-date-head"><h2 id="hp-date-title">Offer expiry</h2><button type="button" data-cal="close" aria-label="Close calendar">×</button></div><div class="hp-date-month"><button type="button" data-cal="prev" aria-label="Previous month">‹</button><strong aria-live="polite"></strong><button type="button" data-cal="next" aria-label="Next month">›</button></div><div role="grid" aria-label="Dates" class="hp-date-grid"></div><div class="hp-date-foot"><button type="button" data-cal="clear">Clear date</button><button type="button" data-cal="today">Today</button></div>';
   document.body.append(panel);
   const grid=panel.querySelector('[role=grid]'),caption=panel.querySelector('.hp-date-month strong');
   const moveMonth=(n)=>{
@@ -169,12 +173,12 @@
   const set=value=>{
    input.value=value;
    for(const kind of ['input','change'])input.dispatchEvent(new Event(kind,{bubbles:true}));
-   panel.close();
+   dismiss(true);
   };
   panel.addEventListener('click',e=>{
    const b=e.target.closest('button');
    if(b?.dataset.day){set(b.dataset.day);return;}
-   if(e.target===panel||b?.dataset.cal==='close'){panel.close();return;}
+   if(b?.dataset.cal==='close'){dismiss(true);return;}
    if(b?.dataset.cal==='today'||b?.dataset.cal==='clear'){set(b.dataset.cal==='today'?isoDate(today):'');return;}
    if(b?.dataset.cal==='prev'||b?.dataset.cal==='next'){step(moveMonth(b.dataset.cal==='prev'?-1:1),false);if(b.disabled)grid.querySelector('[tabindex="0"]')?.focus();}
   });
@@ -185,8 +189,36 @@
    if(e.key==='PageUp'||e.key==='PageDown')next=moveMonth((e.key==='PageUp'?-1:1)*(e.shiftKey?12:1));
    if(next){e.preventDefault();step(next,true);}
   });
-  panel.addEventListener('close',()=>{panel.remove();trigger.focus({preventScroll:true});},{once:true});
-  paint();panel.showModal();grid.querySelector('[tabindex="0"]')?.focus({preventScroll:true});
+  const listeners=new AbortController(), options={signal:listeners.signal};
+  function dismiss(restore){
+   listeners.abort();panel.remove();trigger.setAttribute('aria-expanded','false');trigger.removeAttribute('aria-controls');
+   dismissOfferCalendar=null;if(restore&&trigger.isConnected)trigger.focus({preventScroll:true});
+  }
+  function place(){
+   if(!trigger.isConnected||!field.getClientRects().length){dismiss(false);return;}
+   const gap=8,anchor=field.getBoundingClientRect(),vp=window.visualViewport;
+   const vx=vp?.offsetLeft||0,vy=vp?.offsetTop||0,w=vp?.width||document.documentElement.clientWidth,h=vp?.height||window.innerHeight;
+   if(anchor.bottom<vy||anchor.top>vy+h){dismiss(false);return;}
+   panel.style.width=Math.max(0,Math.min(304,w-gap*2))+'px';
+   const width=panel.offsetWidth,natural=panel.scrollHeight+2;
+   const below=vy+h-anchor.bottom-gap*2,above=anchor.top-vy-gap*2;
+   const useBelow=below>=natural||below>=above,room=Math.max(0,useBelow?below:above);
+   panel.style.maxHeight=Math.min(natural,room)+'px';
+   panel.style.left=Math.max(vx+gap,Math.min(anchor.left,vx+w-width-gap))+'px';
+   panel.style.top=(useBelow?anchor.bottom+gap:anchor.top-gap-Math.min(natural,room))+'px';
+  }
+  dismissOfferCalendar=dismiss;
+  trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',panel.id);
+  document.addEventListener('pointerdown',e=>{if(!panel.contains(e.target)&&!trigger.contains(e.target))dismiss(false);},{...options,capture:true});
+  document.addEventListener('focusin',e=>{if(!panel.contains(e.target)&&!trigger.contains(e.target))dismiss(false);},options);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismiss(true);}},options);
+  window.addEventListener('scroll',place,{...options,capture:true,passive:true});
+  window.addEventListener('resize',place,options);
+  window.visualViewport?.addEventListener('resize',place,options);
+  window.visualViewport?.addEventListener('scroll',place,options);
+  window.addEventListener('hashchange',()=>dismiss(false),options);
+  paint();if(panel.hasAttribute('popover'))panel.showPopover();place();
+  grid.querySelector('[tabindex="0"]')?.focus({preventScroll:true});
  }
  document.addEventListener('click',e=>{
   const trigger=e.target.closest?.('.hp-date-trigger');if(trigger)openOfferCalendar(trigger);
