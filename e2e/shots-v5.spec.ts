@@ -17,11 +17,12 @@ test('v5 screens', async ({ page, context }, info) => {
   const shot = async (name: string, section?: string) => {
     await expect(page.locator('main#main')).not.toHaveAttribute('aria-busy', 'true');
     await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
-    if (section) await page.locator(`#${section}`).scrollIntoViewIfNeeded();
+    // scroll the section below the sticky workspace nav, so its heading is not hidden under it
+    if (section) await page.locator(`#${section}`).evaluate((el) => { el.scrollIntoView({ block: 'start' }); const h = document.querySelector('[data-testid="workspace-nav"]')?.getBoundingClientRect().height ?? 0; window.scrollBy(0, -(h + 16)); });
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${DIR}/${w}-${name}.png`, fullPage: !section });
   };
-  const s = await seedShop({ customers: [{ name: 'Aoife', visits: 3 }] });
+  const s = await seedShop({ customers: [{ name: 'Aoife', visits: 3 }, { name: 'Niamh', visits: 0 }] });
   await signIn(context, s.api);
   await page.goto('/app/settings/counter');
   await shot('settings-counter', 'counter');
@@ -35,12 +36,14 @@ test('v5 screens', async ({ page, context }, info) => {
   await shot('account');
   await page.goto('/app/messages');
   await shot('messages');
+  await page.locator('[data-hp-section="service-notice"] input[type=checkbox]').check();
+  await shot('messages-service-notice');
   await page.goto('/app/card/design/stamps');
   await shot('designer-stamps-part');
   // counter: cooldown notice and "Stamp again"
   await s.api.call('PUT', `/api/t/${s.tid}/settings/counter`, { value: { cooldownMinutes: 30 } });
   await page.goto('/app/stamp');
-  await page.getByRole('button', { name: /Aoife/ }).first().click();
+  await page.getByRole('button', { name: /Niamh/ }).first().click(); // no recent visit, so the first stamp counts
   await page.locator('[data-hp-id="counter.stamp.give"]').click();
   await expect(page.getByRole('status').filter({ hasText: /got a stamp/ })).toBeVisible();
   await page.locator('[data-hp-id="counter.stamp.give"]').click();
