@@ -18,7 +18,7 @@ Ported from Ram's `chatgpt/` prototype (synced to `91fe8c2`), wired to real data
 - Vitest (`--testTimeout=20000`): **315/315** (35 files)
 - Playwright on `966b7d1`: desktop **49 passed / 3 skipped**, Pixel 7 **48/4**, iPhone 14 **46/6**
 - staging-e2e-v3: **17/17**
-- Live security suite against staging: **@@LIVE@@**; Wallet save JWT tampering (claims edit, wrong key, alg=none, another shop's object): **@@JWT@@**
+- Live security suite against staging: **33/33 pass (run alone, 24 min with 429 waits, suite at `c69a953`)**; Wallet save JWT tampering (claims edit, wrong key, alg=none, another shop's object): **pass: genuine link verifies against the issuer certificates; 5 tampered forms refused (another shop's object id, origins edited, iat edited, wrong key, alg=none); body fields steering the link to shop B ignored**
 - check-theme-urls **42/42**; sloplint **0 FAIL**; tapaudit clean at 360 and 390
 - Ram's barber pass: unchanged (read-only check)
 - [ ] Nothing from v4 has been checked on a phone; Google Wallet results are API readback only (not verified on a device)
