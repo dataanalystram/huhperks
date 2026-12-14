@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import './theme.css';
 import '../pages/arcade.css';
 import './wizard-arcade.css';
+import './tap-targets.css';
 import landing from '../../themes/landing.json';
 import { A, navigate, useTitle } from '../lib/router';
 import { api, newKey } from '../lib/api';

@@ -8,6 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import '../app/theme.css';
 import './arcade.css';
+import '../app/tap-targets.css';
 import { A, navigate, useTitle } from '../lib/router';
 import { PLACES, placeById, KIND_META, KIND_ORDER } from '../../shared/card-model';
 import { PRESETS, parseDesign, type CardDesign, type StampSymbol } from '../../shared/schemas/design';
