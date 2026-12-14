@@ -1,4 +1,22 @@
-import { SELF } from 'cloudflare:test';
+import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
+import worker from '../../src/worker/index';
+import type { Env } from '../../src/worker/env';
+
+/**
+ * Calls the Worker's fetch handler in the test isolate, then waits for its waitUntil work (so isolated storage
+ * never sees a write after the test ends). Not SELF.fetch: in @cloudflare/vitest-pool-workers 0.10.x every SELF
+ * request constructs the entrypoint wrapper, which wraps the wrapper's prototype in one more Proxy
+ * (createProxyPrototypeClass in test-internal.mjs). With singleWorker the chain grows across the whole run, and
+ * after ~3,000 requests a property read recurses through every Proxy and workerd throws "Maximum call stack size
+ * exceeded" (the last three test files on CI once challenge.test.ts was added).
+ */
+export async function dispatch(url: string, init: RequestInit) {
+  const ctx = createExecutionContext();
+  const res = await worker.fetch(new Request(url, init), env as unknown as Env, ctx);
+  const text = await res.text();
+  await waitOnExecutionContext(ctx);
+  return { res, text };
+}
 import { TEMPLATES } from '../../src/shared/program';
 
 export const ORIGIN = 'https://perks.test';
@@ -24,14 +42,13 @@ export class Client {
       payload = JSON.stringify(body);
       h['content-type'] ??= 'application/json';
     }
-    const res = await SELF.fetch(`${ORIGIN}${path}`, { method, headers: h, body: payload, redirect: 'manual' });
+    const { res, text } = await dispatch(`${ORIGIN}${path}`, { method, headers: h, body: payload, redirect: 'manual' });
     const set = res.headers.get('set-cookie');
     if (set) {
       const m = /(__Host-hp_session|hp_session)=([^;]*)/.exec(set);
       if (m) this.cookie = m[2] ? `${m[1]}=${m[2]}` : '';
       if (/Max-Age=0/i.test(set)) this.cookie = '';
     }
-    const text = await res.text();
     let json: any = null;
     try { json = JSON.parse(text); } catch { /* not json */ }
     return { status: res.status, json, text, headers: res.headers };
