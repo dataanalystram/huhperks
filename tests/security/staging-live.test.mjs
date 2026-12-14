@@ -107,13 +107,24 @@ async function ownerWithShop(label) {
 }
 
 /**
- * Public join and save share a per-IP limit (RL_JOIN, 20 a minute). This suite joins many customers from one IP, so a
- * 429 here is the limit doing its job, not a finding: wait out the window and try again (at most twice).
+ * Public join, save and feedback share per-IP limits (edge RL_JOIN 20 a minute; D1 `join` bucket 20 per 10 minutes).
+ * This suite joins many customers from one IP, so a 429 here is the limit doing its job, not a finding: wait as long
+ * as the response's Retry-After header says (plus a small margin) and try again, at most three times.
  */
+const MAX_WAIT_S = 16 * 60;
+function retryAfterMs(r) {
+  const raw = r.headers?.get?.('retry-after');
+  let s = Number(raw);
+  if (!Number.isFinite(s) && raw) s = Math.ceil((Date.parse(raw) - Date.now()) / 1000);
+  if (!Number.isFinite(s) || s < 1) s = 60;
+  return (Math.min(s, MAX_WAIT_S) + 2) * 1000;
+}
 async function past429(send) {
   let r = await send();
-  for (let i = 0; i < 2 && r.status === 429; i++) {
-    await new Promise((ok) => setTimeout(ok, 65_000));
+  for (let i = 0; i < 3 && r.status === 429; i++) {
+    const ms = retryAfterMs(r);
+    console.log(`# 429, waiting ${Math.round(ms / 1000)} s (Retry-After)`);
+    await new Promise((ok) => setTimeout(ok, ms));
     r = await send();
   }
   return r;
@@ -464,7 +475,7 @@ async function v4Fixtures() {
   V4.stationTokenA = st.json.stationToken;
   const inv = await A.c.post(`/api/t/${A.tid}/invites`, { label: 'SECTEST pending' });
   V4.inviteA = inv.json.id;
-  const fb = await V4.custA2.cust.post('/api/public/card/feedback', { cardToken: V4.custA2.token, rating: 5, comment: 'SECTEST great' });
+  const fb = await past429(() => V4.custA2.cust.post('/api/public/card/feedback', { cardToken: V4.custA2.token, rating: 5, comment: 'SECTEST great' }));
   assert.equal(fb.status, 201, fb.text);
   V4.feedbackA = (await A.c.get(`/api/t/${A.tid}/feedback`)).json.reviews?.[0]?.id ?? (await A.c.get(`/api/t/${A.tid}/feedback`)).json.feedback?.[0]?.id;
   V4.programA = (await A.c.get(`/api/t/${A.tid}/program`)).json.program;
@@ -749,6 +760,7 @@ test('Wallet save JWT: right claims, verifies against the issuer key; altered cl
   assert.ok(!('loyaltyClasses' in claims.payload) && !('genericObjects' in claims.payload), 'JWT defines more than one object');
   // B's own link, for the swap
   const saveB = await past429(() => f.custB2.cust.post('/api/public/card/save', { cardToken: f.custB2.token }));
+  assert.equal(saveB.status, 200, `save B ${saveB.status}`);
   const claimsB = decodePart(saveB.json.saveUrl.split('/').pop().split('.')[1]);
   // the issuer's published certificates (public; the service account email is never printed)
   const certs = await (await fetch(`https://www.googleapis.com/service_accounts/v1/metadata/x509/${encodeURIComponent(claims.iss)}`)).json();
