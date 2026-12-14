@@ -260,7 +260,7 @@ function Templates() {
 function Features() {
   return (
     <section className="wrap section feature-index" id="features" aria-labelledby="features-title">
-      <div className="section-top"><div><span className="badge">PRODUCT DETAILS</span><h2 id="features-title">What works today.</h2></div><p>Open a row to see what is live and what comes later.</p></div>
+      <div className="section-top"><div><span className="badge">PRODUCT DETAILS</span><h2 id="features-title">What works today.</h2></div><p>Open a row for details.</p></div>
       <div className="feature-list">
         {landing.features.map((f) => <details key={f.title}><summary><span>{f.title}</span><small>{f.status}</small></summary><p>{f.body}</p></details>)}
       </div>
@@ -278,7 +278,7 @@ function Scoreboard() {
 function LiveNow() {
   return (
     <section className="wrap section demo-details" id="demo-details" aria-labelledby="live-title">
-      <div><span className="badge">CLEAR ABOUT WHAT’S LIVE</span><h2 id="live-title">Try it with a made-up shop.</h2><p>Build a card and stamp it before anything reaches a customer.</p></div>
+      <div><span className="badge">CLEAR ABOUT WHAT’S LIVE</span><h2 id="live-title">Try it with a made-up shop.</h2><p>Build and stamp a card before any customer sees it.</p></div>
       <div className="limits-list">
         <p><strong>Works now:</strong> {landing.live.works}</p>
         <p><strong>Not yet:</strong> {landing.live.notYet}</p>
@@ -330,9 +330,7 @@ export function Landing() {
           <span className="badge">BEHIND THE TILL</span>
           <h2 id="how-title">A flow staff learn in one visit.</h2>
           <div className="howgrid">
-            <article><b>SCAN</b><h3>One join code</h3><p>The customer scans your counter sign. Your page opens.</p></article>
-            <article><b>CONFIRM</b><h3>One paid checkout</h3><p>Staff confirm the paid visit. A scan alone adds nothing.</p></article>
-            <article><b>REDEEM</b><h3>One earned reward</h3><p>A full card unlocks it once. Mistakes can be undone.</p></article>
+            {(landing.how as [string, string, string][]).map(([k, h, b]) => <article key={k}><b>{k}</b><h3>{h}</h3><p>{b}</p></article>)}
           </div>
           <A className="btn lime" href="/create">Start your setup</A>
         </section>
