@@ -18,7 +18,7 @@ with ns["sync_playwright"]() as pw:
         page.route(ns["ORIGIN"]+"**",ns["serve"])
         page.goto(ns["ORIGIN"]+"#dashboard/messages")
         archive=page.locator(".hp-campaign-history")
-        e(archive.get_by_role("heading",name="No practice messages yet")).to_be_visible()
+        e(archive.get_by_role("heading",name="No messages queued yet")).to_be_visible()
         wallet=archive.locator(".hp-wallet-policy")
         assert not wallet.evaluate("(el)=>el.open")
         wallet.locator("summary").click()

@@ -31,8 +31,8 @@ The customer view checks expiry while open. Other preview surfaces redraw using 
 
 References: [Google Wallet loyalty notifications](https://developers.google.com/wallet/retail/loyalty-cards/use-cases/trigger-push-notifications) and [Google Wallet Message API](https://developers.google.com/wallet/reference/rest/v1/Message).
 
-## Ram’s two-minute test
+## Archived QA evidence
 
-Messages and Ram’s profile share one private test log. The owner can run a two-minute practice test without credentials. A separate pair of Google test controls is available only with a valid temporary server credential and the existing saved demo pass pin. This is not a campaign sender. Native messages use a fixed title and body, a two-minute Google display interval, and at most one alert request in a rolling 24-hour window for this app. Google acceptance and device delivery are different facts. A test remains in history after it expires; an already-shown phone notification is not recalled. Composer practice history is shown for Ram only when he was a recorded recipient, and remains local to the browser. Direct API tests from outside HuhPerks are not retroactively included.
+The two-minute operator test is not part of Messages or customer profiles, and its route is not mounted on the deployed site. The saved [Google Wallet test evidence](GOOGLE-WALLET-MESSAGING-EVIDENCE.md) and existing test data remain separate from normal composer history. No test receipts are inserted into the merchant’s message history. Ram’s profile shows only practice composer entries which included Ram as a recipient. Live campaigns are not enabled.
 
 In the practice composer, **Hide this message after** and the computed date are shown before queueing. Offers require a last day. The browser-local default is seven days; a merchant can save one, three or seven days under **Never too much** and override it for each message. Changing the default never rewrites an existing record. Use **Cancel scheduled test** before simulated delivery or **Hide from customer view** afterward; the audit entry is retained.

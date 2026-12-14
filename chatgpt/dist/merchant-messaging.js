@@ -110,65 +110,12 @@
   return (ready?'<article><small>READY TO USE</small><strong>'+safe(p.reward)+'</strong><p>Show your card at the counter to redeem.</p></article>':'')+
    (promo?'<article><small>SHOP UPDATE</small><strong>'+safe(promo.title)+'</strong><p>'+safe(promo.text)+'</p>'+(promo.offer?'<p class="hp-practice-offer-line">'+safe(promo.offer)+' · Practice offer</p>':'')+'<time datetime="'+new Date(promo.expiresAt).toISOString()+'">Until '+safe(dt(promo.expiresAt))+'</time></article>':'');
  }
- globalThis.huhMessageTestPanel=(profile=false)=>'<section class="desk-panel hp-wallet-test-panel" data-wallet-test-panel'+(profile?' data-profile-wallet-test':'')+'><div><h2>'+ (profile?'Messages to Ram':'Two-minute test · Ram')+'</h2><p>'+ (profile?'Messages addressed to Ram, with practice and Google Wallet tests labelled separately.':'Runs only on Ram’s demo. Test notices expire after two minutes; the history stays.')+'</p></div>'+
-  (profile?'<a class="desk-btn desk-btn-alt" href="#dashboard/messages">Open Messages</a>':'<div class="hp-wallet-test-actions"><button type="button" class="desk-btn desk-btn-alt" data-wallet-test="practice" disabled>Start practice test</button><button type="button" class="desk-btn desk-btn-alt" data-wallet-test="silent" disabled>Add to Google Wallet</button><button type="button" class="desk-btn desk-btn-alt" data-wallet-test="notify" disabled>Request Android alert</button></div>')+
-  '<p data-wallet-test-status role="status">Loading test history…</p><div data-wallet-test-rows></div>'+
-  (profile?'<div data-wallet-practice-profile></div>':'')+'</section>';
- function hpPracticeProfile(el,now){
-  const spot=el.querySelector('[data-wallet-practice-profile]');if(!spot)return;
-  const rows=walletHistory(read(key,{})),ram=rows.filter(x=>x.people?.includes('Ram')).slice(0,20);
-  spot.innerHTML=ram.length?'<h3>Composer practice messages</h3><ul class="hp-wallet-test-list">'+ram.map(x=>'<li><div><strong>'+safe(x.title)+'</strong><p>'+safe(x.text)+'</p><small>'+safe(dt(x.stamp))+'</small></div><b>'+safe(walletHistoryState(x,rows,now,read(prefsKey,{})))+'</b></li>').join('')+'</ul>':'<p>No composer practice messages for Ram in this browser.</p>';
- }
- let hpTestState=null,hpTestAt=0,hpTestActive=false,hpTestHash='',hpTestPanel=null,hpTestBusy=false,hpTestError='',hpLastTestCheck=null,hpTestFresh=false;
- const hpTesterPath='/api/wallet-message-test',hpTestClock=()=>hpTestState?hpTestState.serverNow+(Date.now()-hpTestAt):Date.now();
- function hpRenderTest(el){
-  const now=hpTestClock(),rows=hpTestState?.rows??[],recentNotify=rows.some(x=>x.mode==='notify'&&now-x.started_ms<86400000);
-  const recentActive=rows.some(x=>x.expires_ms>now);
-  const activeFor=mode=>rows.some(x=>x.mode===mode&&x.expires_ms>now);
-  for(const btn of el.querySelectorAll('[data-wallet-test]')){
-   const mode=btn.dataset.walletTest;
-   btn.disabled=!hpTestFresh||hpTestBusy||activeFor(mode)||mode!=='practice'&&!hpTestState.nativeAvailable||mode==='notify'&&recentNotify;
-  }
-  const status=el.querySelector('[data-wallet-test-status]');
-  const note=hpTestError||(hpTestFresh?hpTestState.nativeAvailable?'Google Wallet tests are enabled for the pinned demo pass.':'Google Wallet test connection is off. You can still run the two-minute practice test.':'Loading test history…');
-  if(status.textContent!==note)status.textContent=note;
-  const html=rows.length?'<ul class="hp-wallet-test-list">'+rows.map(x=>{
-   const live=x.expires_ms>now,sec=Math.max(0,Math.ceil((x.expires_ms-now)/1000));
-   const confirmed=x.result==='accepted'||x.result==='practice';
-   const label=x.result==='pending'?'Awaiting Google verification':x.result==='unverified'?'Google result unverified':x.result==='failed'?'Google rejected':!confirmed?'Unknown status':live?(x.result==='accepted'?'Google accepted':'Current · practice'):'Expired';
-   const mode=x.mode==='notify'?'Google Wallet · alert requested':x.mode==='silent'?'Google Wallet · card only':'Practice · nothing sent';
-   return '<li><div><strong>HuhPerks two-minute test</strong><p>'+mode+'</p><small>Logged '+safe(dt(x.started_ms))+' · Expires '+safe(new Date(x.expires_ms).toLocaleTimeString())+'</small></div><div><b>'+label+'</b>'+(live&&confirmed?'<small>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' left</small>':'')+'</div></li>';
-  }).join('')+'</ul>':'<p>No two-minute tests yet.</p>';
-  const list=el.querySelector('[data-wallet-test-rows]');if(list.dataset.view!==html){list.innerHTML=html;list.dataset.view=html;}
-  if(el.hasAttribute('data-profile-wallet-test'))hpPracticeProfile(el,now);
-  return recentActive;
- }
- async function hpSyncTest(el,mode){
-  if(hpTestBusy)return;
-  hpTestBusy=true;hpRenderTest(el);hpTestError='';
-  const names={native_not_configured:'Google Wallet test connection is off. Nothing was sent.',active_test:'Wait for the current test to expire. Only one Android alert can be requested every 24 hours.',test_pass_full:'The demo pass has no space for another message. Nothing was sent.',test_pass_mismatch:'The saved demo pass did not match. Nothing was sent.',storage_unavailable:'The test history is unavailable. Nothing was sent.'};
-  try{
-   const res=await fetch(hpTesterPath,mode?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({mode,id:crypto.randomUUID()}),cache:'no-store',signal:AbortSignal.timeout(25000)}:{cache:'no-store',signal:AbortSignal.timeout(12000)});
-   const data=await res.json();
-   if(!res.ok||data.status!=='history')throw Error(names[data.status]||(mode?'Test result unavailable. Check history before trying again.':'Could not load test history.'));
-   hpTestState=data;hpTestAt=Date.now();hpTestFresh=true;
-  }catch(e){hpTestError=e.message||'Could not verify this test.';if(!mode)hpTestFresh=false;}
-  finally{hpTestBusy=false;hpLastTestCheck=Date.now();if(el.isConnected)hpRenderTest(el);}
- }
- if(typeof document!=='undefined'){
-  setInterval(()=>{
-   refreshCampaignHistory();
-   const el=document.querySelector('[data-wallet-test-panel]');
-   if(!el){hpTestPanel=null;return;}
-   if(hpTestPanel!==el||hpTestHash!==location.hash){hpTestPanel=el;hpTestHash=location.hash;void hpSyncTest(el);return;}
-   hpTestActive=hpRenderTest(el);
-   if(Date.now()-(hpLastTestCheck??0)>(hpTestActive?5000:15000))void hpSyncTest(el);
-  },650);
-  document.addEventListener('click',e=>{
-   const b=e.target.closest('button[data-wallet-test]');if(!b||b.disabled)return;
-   void hpSyncTest(b.closest('[data-wallet-test-panel]'),b.dataset.walletTest);
-  });
- }
+ globalThis.huhProfileMessageHistory=(person)=>{
+  const rows=walletHistory(read(key,{})),now=Date.now(),prefs=read(prefsKey,{}),forPerson=rows.filter(x=>x.people?.includes(person)).slice(0,20);
+  return '<section class="desk-panel hp-member-message-history"><div><h2>Messages to '+safe(person)+'</h2><p>Composer history in this browser.</p></div><a class="desk-btn desk-btn-alt" href="#message-history" data-hp-open-history>Open Message history</a>'+
+   (forPerson.length?'<ul class="hp-member-message-rows">'+forPerson.map(x=>'<li data-hp-history-row="'+safe(x.id)+'"><div><strong>'+safe(x.title)+'</strong><p>'+safe(x.text)+'</p><small>'+safe(dt(x.stamp))+' · Hidden after '+safe(dt(x.expiresAt))+'</small></div><b class="hp-wallet-history-state" data-state="'+safe(walletHistoryState(x,rows,now,prefs))+'">'+safe(walletHistoryState(x,rows,now,prefs))+'</b></li>').join('')+'</ul>':'<p>No composer messages for this customer yet.</p>')+'</section>';
+ };
+ if(typeof document!=='undefined')setInterval(refreshCampaignHistory,1000);
  globalThis.huhWalletUpdates=(p,options)=>{
   const current=walletCurrent(p,options);
   if(!current)return '';
@@ -202,7 +149,7 @@
   for(const el of nodes){
    const x=byId.get(el.dataset.hpHistoryRow);if(!x)continue;
    const state=walletHistoryState(x,rows,now,prefs),pill=el.querySelector('.hp-wallet-history-state');
-   if(pill.dataset.state===state)continue;
+   if(!pill||pill.dataset.state===state)continue;
    pill.dataset.state=state;pill.textContent=state;
    const action=el.querySelector('[data-hp-withdraw]');
    if(action){if(['Current','Hidden by preference','Scheduled'].includes(state))action.textContent=state==='Scheduled'?'Cancel scheduled test':'Hide from customer view';else action.remove();}
@@ -233,9 +180,9 @@
    const state=states[i],active=['Scheduled','Current','Hidden by preference'].includes(state);
    return '<li data-hp-history-row="'+safe(x.id)+'"><span class="hp-archive-glyph">'+historyIcon+'</span><div class="hp-archive-copy"><strong>'+safe(x.title)+'</strong><p>'+safe(x.text)+'</p>'+(x.offer?'<p class="hp-practice-offer-line">'+safe(x.offer)+'</p>':'')+'<span>'+x.count+' fictional recipient'+(x.count===1?'':'s')+(x.quiet?' · Held for quiet hours':'')+'</span></div><div class="hp-archive-meta"><span class="hp-wallet-history-state" data-state="'+safe(state)+'">'+state+'</span><span>Logged '+date(x.stamp)+'</span><span>Simulated delivery '+date(x.eligibleAt)+'</span><span>Hidden after '+date(x.expiresAt)+'</span>'+(x.withdrawnAt?'<span>Withdrawn '+date(x.withdrawnAt)+'</span>':'')+(active?'<button type="button" class="desk-btn desk-btn-alt" data-hp-withdraw="'+safe(x.id)+'">'+(state==='Scheduled'?'Cancel scheduled test':'Hide from customer view')+'</button>':'')+'</div></li>';
   }).join('');
-  const history=globalThis.huhMessageTestPanel()+'<article class="desk-panel hp-campaign-history"><div class="hp-wallet-history-head"><div><span class="hp-archive-eyebrow">MESSAGE LOG · SIMULATION ONLY</span><h2>Message history</h2><p>Scheduled, current and past practice messages in this browser.</p></div><a class="desk-btn desk-btn-alt" href="#wallet-updates">Open customer view <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg></a></div>'+
+  const history='<article id="message-history" tabindex="-1" class="desk-panel hp-campaign-history"><div class="hp-wallet-history-head"><div><h2>Message history</h2><p>Messages queued from this composer. Live campaigns are not enabled.</p></div><a class="desk-btn desk-btn-alt" href="#wallet-updates">Open customer view <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 12 12 4M5 4h7v7"/></svg></a></div>'+
    '<dl class="hp-archive-numbers">'+[['Logged',rows.length],['Current',states.filter(x=>x==='Current').length],['Scheduled',states.filter(x=>x==='Scheduled').length]].map(([label,n])=>'<div><dt>'+label+'</dt><dd>'+n+'</dd></div>').join('')+'</dl><p data-hp-history-status role="status"></p>'+
-   (queue?'<ul class="hp-archive-rows" aria-label="Practice message log">'+queue+'</ul>':'<div class="hp-archive-empty"><span class="hp-archive-glyph">'+historyIcon+'</span><div><h3>No practice messages yet</h3><p>Queue a test in the composer to see it here. No live messages will be sent.</p></div><a href="#hp-campaign-form" data-hp-compose>Back to composer <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></a></div>')+
+   (queue?'<ul class="hp-archive-rows" aria-label="Practice message log">'+queue+'</ul>':'<div class="hp-archive-empty"><span class="hp-archive-glyph">'+historyIcon+'</span><div><h3>No messages queued yet</h3><p>Messages queued from the composer will appear here, including expired and withdrawn ones.</p></div><a href="#hp-campaign-form" data-hp-compose>Back to composer <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13V3M4 7l4-4 4 4"/></svg></a></div>')+
    '<details class="hp-wallet-policy"><summary>How Wallet updates work</summary><ul><li>Stamp changes update the balance, not the message log.</li><li>Redeeming clears the ready notice; the checkout stays in activity.</li><li>Only the latest eligible promotion appears. It hides at the earlier of the chosen expiry and the offer’s last day. Older promotions do not return.</li><li>Customers can pause promotions without losing rewards. Withdrawn promotions stay in this log.</li><li>Practice only. No native Wallet message or push is sent.</li></ul></details></article>';
   const auto=read(autoKey,{});
   const autoTile=(id,title,copy,trigger)=>{
@@ -450,6 +397,12 @@
   out.textContent=write(key,{draft,queue})?'Draft saved in this browser.':'This browser could not save the draft.';
  });
  document.addEventListener('click',async e=>{
+  if(e.target.closest?.('[data-hp-open-history]')){
+   e.preventDefault();location.hash='#dashboard/messages';
+   const go=()=>{const h=document.getElementById('message-history');if(h){h.focus({preventScroll:true});h.scrollIntoView({block:'start'});}};
+   requestAnimationFrame(()=>requestAnimationFrame(go));
+   return;
+  }
   if(e.target.closest?.('[data-hp-compose]')){e.preventDefault();document.querySelector('#hp-campaign-form textarea[name=text]')?.focus();return;}
   const b=e.target.closest?.('button');if(!b)return;
   if(b.dataset.hpWithdraw){
