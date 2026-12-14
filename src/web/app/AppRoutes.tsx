@@ -8,9 +8,10 @@ import { MessagesPage } from './pages/Messages';
 import { CardHubPage, DesignPage } from './pages/Card';
 import { ProgramsPage, RewardPage, JoinPageSettings, PosterPage } from './pages/CardPages';
 import { NumbersPage } from './pages/Numbers';
+import { AppNotFound } from './NotFoundApp';
 import { ShopHubPage, SettingsPage, FeedbackPage, StationPage, FriendsPage, TeamPage, LocationsPage, AccountPage, BillingPage } from './pages/Shop';
 
-const TITLES: Record<string, string> = { '': 'Today', stamp: 'Stamp a card', customers: 'Customers', campaigns: 'Messages', card: 'Your card', 'card/design': 'Change your card', programs: 'What they earn', reward: 'Reward moment', 'join-page': 'Join page', poster: 'Posters and stories', numbers: 'Your numbers', shop: 'Your shop', settings: 'Shop details', feedback: 'Reviews', station: 'Counter tablet', friends: 'Bring a friend', team: 'Team', locations: 'Locations', account: 'Your account', billing: 'Plan' };
+const TITLES: Record<string, string> = { '': 'Today', stamp: 'Stamp a card', customers: 'Customers', campaigns: 'Messages', messages: 'Messages', 'messages/history': 'Message history', card: 'Your card', 'card/design': 'Change your card', programs: 'What they earn', reward: 'Reward moment', 'join-page': 'Join page', poster: 'Posters and stories', numbers: 'Your numbers', shop: 'Your shop', settings: 'Shop details', feedback: 'Reviews', station: 'Counter tablet', friends: 'Bring a friend', team: 'Team', locations: 'Locations', account: 'Your account', billing: 'Plan' };
 
 export default function AppRoutes({ path }: { path: string }) {
   const sub = path.replace(/^\/app\/?/, '').replace(/\/$/, '');
@@ -28,13 +29,13 @@ export default function AppRoutes({ path }: { path: string }) {
     case /^customers\/[A-Za-z0-9_-]+$/.test(sub):
       page = <CustomerDetailPage id={sub.split('/')[1]!} />;
       break;
-    case sub === 'campaigns':
+    case sub === 'campaigns' || sub === 'messages' || sub === 'messages/history':
       page = <OwnerOnly><MessagesPage /></OwnerOnly>;
       break;
     case sub === 'card':
       page = <OwnerOnly><CardHubPage /></OwnerOnly>;
       break;
-    case sub === 'card/design':
+    case sub === 'card/design' || /^card\/design\/[a-z]+$/.test(sub):
       page = <OwnerOnly><DesignPage /></OwnerOnly>;
       break;
     case sub === 'programs':
@@ -55,7 +56,7 @@ export default function AppRoutes({ path }: { path: string }) {
     case sub === 'shop':
       page = <OwnerOnly><ShopHubPage /></OwnerOnly>;
       break;
-    case sub === 'settings':
+    case sub === 'settings' || /^settings\/(shop|money|counter|photos|data|close)$/.test(sub):
       page = <OwnerOnly><SettingsPage /></OwnerOnly>;
       break;
     case sub === 'feedback':
@@ -80,8 +81,10 @@ export default function AppRoutes({ path }: { path: string }) {
       page = <OwnerOnly><BillingPage /></OwnerOnly>;
       break;
     default:
-      page = <p>Not found. <a href="/app">Back to Today</a></p>;
+      page = <AppNotFound />;
   }
-  return <AppFrame title={TITLES[sub] ?? 'HuhPerks'}>{page}</AppFrame>;
+  // deep links (card/design/<part>, settings/<section>) take the title of their page
+  const title = TITLES[sub] ?? TITLES[sub.split('/').slice(0, -1).join('/')] ?? (/^customers\//.test(sub) ? 'Customer' : 'Page not found');
+  return <AppFrame title={title}>{page}</AppFrame>;
 }
 export { OwnerOnly };

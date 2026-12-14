@@ -15,6 +15,8 @@ import { useQr } from '../../components/cards';
 import '../desk/proto.css';
 import '../desk/studio.css';
 import type { Settings } from '../../../shared/schemas/settings';
+import { CloseShopPanel, CounterCooldownPanel, PhotosPanel, RecoveryAndDeletePanels } from './ShopV5';
+import { useLocation as useLoc5 } from '../../lib/router';
 
 // ================================================================== hub
 export function ShopHubPage() {
@@ -102,7 +104,13 @@ export function ShopHubPage() {
 
 // ================================================================== Shop details
 export function SettingsPage() {
-  const { tid, program, settings, setSettings } = useShop();
+  const { tid, program, settings, setSettings, role } = useShop();
+  // v5 deep links: /app/settings/<section> scrolls to that section (counter, photos, close, ...)
+  const { path } = useLoc5();
+  const section = path.match(/^\/app\/settings\/([a-z]+)$/)?.[1];
+  useEffect(() => { if (section) document.getElementById(section)?.scrollIntoView({ block: 'start' }); }, [section]);
+  const rc = program?.revision?.config as { earn?: { cooldownHours?: number } } | undefined;
+  const earnHours = rc?.earn?.cooldownHours ?? null;
   const [det, setDet] = useState<Settings['details']>(() => ({ ...settings!.details }));
   const [money, setMoney] = useState<Settings['money']>(() => ({ ...settings!.money }));
   const saver = useSaver();
@@ -116,7 +124,7 @@ export function SettingsPage() {
     <section aria-labelledby="set-title">
       <Hero title="Shop details" sub="Your shop's details, shown on the back of every card." back={['/app/shop', 'Shop']} navy />
       <div className="k-stack-col">
-        <article className="k-tile" aria-labelledby="set-title">
+        <article className="k-tile" id="shop" aria-labelledby="set-title">
           <h2 id="set-title" className="k-tile-label">Your shop</h2>
           <JoinLinkField />
           <span className="k-grid2">
@@ -126,7 +134,7 @@ export function SettingsPage() {
             <Field label="Website"><input className="k-input" placeholder="yourshop.ie" maxLength={120} value={det.website} onChange={(e) => setDet({ ...det, website: e.target.value })} /></Field>
           </span>
         </article>
-        <article className="k-tile">
+        <article className="k-tile" id="money">
           <h2 className="k-tile-label">Money and time</h2>
           <span className="k-grid2">
             <Field label="Average spend per visit" help="Used to estimate revenue.">
@@ -148,7 +156,7 @@ export function SettingsPage() {
           </span>
         </article>
         <span className="k-grid2">
-          <article className="k-tile">
+          <article className="k-tile" id="data">
             <h2 className="k-tile-label">Your data</h2>
             <p className="k-help">Download it as spreadsheets any time.</p>
             <span className="k-actions"><a className="k-link" href={`/api/t/${tid}/export?format=csv`} download>Visits CSV</a><a className="k-link" href={`/api/t/${tid}/export`} download>Everything (JSON)</a></span>
@@ -159,6 +167,9 @@ export function SettingsPage() {
             <p className="k-help">Android: in the browser menu, tap Install app.</p>
           </article>
         </span>
+        <CounterCooldownPanel earnHours={earnHours} />
+        <PhotosPanel />
+        {role === 'owner' && <CloseShopPanel />}
       </div>
     </section>
   );
@@ -539,6 +550,7 @@ export function AccountPage() {
           <span className="k-rowitem" style={{ cursor: 'default' }}><span className="k-grow"><strong>This device</strong><span className="k-muted">{navigator.userAgent.includes('Android') ? 'Android' : navigator.userAgent.includes('iPhone') ? 'iPhone' : 'Computer'}</span></span><span className="k-badge k-badge--lime">This device</span></span>
           <button type="button" className="k-btn k-btn--danger" style={{ alignSelf: 'flex-start' }} onClick={async () => { await api('POST', '/api/auth/logout'); setMe({ user: null, shops: [] }); navigate('/'); }}>Sign out</button>
         </article>
+        <RecoveryAndDeletePanels />
       </div>
     </section>
   );
