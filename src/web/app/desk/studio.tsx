@@ -88,7 +88,7 @@ export function StudioFrame(p: StudioFrameProps) {
           <div className="studio-pass-head">{badge}<strong>{p.shopName}</strong>{!p.body && score}</div>
           {art}
           {!p.body && <div className="wallet-apple-fields">{reward}<div><span>To go</span><b>{remaining}</b></div><div><span>Member</span><b>{p.member}</b></div></div>}
-          <StudioQr value={qrValue} code={p.code} note="Design preview · not a real card" />
+          <StudioQr value={qrValue} code={p.code} note="Sample · not scannable" />
         </article>
       </div>
     );
@@ -104,7 +104,7 @@ export function StudioFrame(p: StudioFrameProps) {
       )}
       <article className="studio-pass" aria-label={label}>
         <div className="studio-pass-head">{badge}<strong>{p.shopName}</strong><p>{p.title}</p></div>
-        <StudioQr value={qrValue} code={p.code} />
+        <StudioQr value={qrValue} code={p.code} note="Sample · not scannable" />
         {!p.body && score}
         {p.body ?? hero}
         {!p.body && (

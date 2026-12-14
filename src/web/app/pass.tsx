@@ -126,6 +126,8 @@ export interface PassProps {
   logoUrl?: string | null;
   member?: string;
   code?: string;
+  /** design-2: a design preview; the QR caption says it is a sample that cannot be scanned. */
+  sample?: boolean;
   filled?: number;
   wallet?: 'apple' | 'google';
   qrValue?: string;
@@ -209,7 +211,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
           {!p.hideCode && (
             <span className="k-gw-code">
               <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${p.code}`} size={104} />
-              <span>{p.code}</span>
+              <span>{p.sample ? 'Sample · not scannable' : p.code}</span>
             </span>
           )}
           <span className="k-gw-row">
