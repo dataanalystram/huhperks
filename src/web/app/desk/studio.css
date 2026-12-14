@@ -18,3 +18,7 @@
 .hp-desk .hp-pass-moment legend{font-weight:800;padding:0 6px}
 .hp-desk .full-reference-effects button,.hp-desk .full-reference-bonus button,.hp-desk .full-wallet-picker button,.hp-desk .full-play-moment,.hp-desk .full-reference-tokens button,.hp-desk .full-more summary,.hp-desk .full-reference-tokens summary{min-height:44px}
 .hp-desk .full-reference-bonus button{min-width:44px}
+.hp-desk .hp-archive-empty h3{color:#17233b}
+.hp-desk #hp-campaign-form .k-help{color:#d8deea}
+.hp-desk .hp-campaign-presets button,.hp-desk .hp-compose-inline,.hp-desk .hp-campaign-audiences button,.hp-desk .hp-auto-switch,.hp-desk .hp-ops-directory-filters button,.hp-desk .hp-ops-period button,.hp-desk .hp-shop-text-button,.hp-desk .hp-num-jump,.hp-desk .hp-remove-offer{min-height:44px}
+.hp-desk p.is-error{color:#b42318}

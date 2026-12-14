@@ -278,18 +278,23 @@ export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ Messages (drafts only; nothing is sent in v2)
   .get('/campaigns', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
+    // v4: paginated history (Ram's composer): ?page=1.. of PAGE rows, newest first
+    const PAGE = 8;
+    const page = Math.min(1000, Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
+    const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM campaigns WHERE tenant_id = ?`).bind(t).first<{ n: number }>())?.n ?? 0;
     const rows = await c.env.DB.prepare(
-      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
+      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
               (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
               (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
-       FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC LIMIT 50`,
-    ).bind(t).all<Record<string, any>>();
+       FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
+    ).bind(t, PAGE, (page - 1) * PAGE).all<Record<string, any>>();
     const provider = walletProvider(c.env);
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered, offersUsed: r.offers_used })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered, offersUsed: r.offers_used })),
+      history: { page, pageSize: PAGE, total, pages: Math.max(1, Math.ceil(total / PAGE)) },
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
       sending: provider
@@ -314,8 +319,8 @@ export const v2Routes = new Hono<AppEnv>()
     const id = newId('cmp');
     const now = Date.now();
     await c.env.DB.prepare(
-      `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.repeatRule, actor(c).userId, now, now).run();
+      `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
     if (!sendNow) return c.json({ id, status: 'draft' }, 201);
     const report = await sendNowOrSchedule(c, id);
