@@ -72,7 +72,9 @@ function runUpdate(db: D1Database, row: RunRow, r: ChallengeRun, now: number) {
 /** Bump the card so the Wallet pass re-syncs (outbox), and count the visit on the member row. */
 function touchMember(db: D1Database, tenantId: string, memberId: string, now: number, visit: boolean) {
   return [
-    db.prepare(`UPDATE members SET version = version + 1${visit ? ', visit_count = visit_count + 1, last_visit_at = ?' : ''} WHERE id = ? AND tenant_id = ?`).bind(...(visit ? [now] : []), memberId, tenantId),
+    visit
+      ? db.prepare(`UPDATE members SET version = version + 1, visit_count = visit_count + 1, last_visit_at = ? WHERE id = ? AND tenant_id = ?`).bind(now, memberId, tenantId)
+      : db.prepare(`UPDATE members SET version = version + 1 WHERE id = ? AND tenant_id = ?`).bind(memberId, tenantId),
     db.prepare(
       `INSERT INTO outbox (id, tenant_id, member_id, kind, target_version, status, attempts, next_attempt_at, created_at, updated_at)
        SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = ? AND tenant_id = ?`,

@@ -344,7 +344,7 @@ function Practice({ kind, d, tz, onShow }: { kind: ProgramKind; d: CardDraft; tz
       case 'spin': {
         const ch = prizeChances(c.prizes);
         acts = pick([{ label: 'Add a stamp', disabled: ready(c.stamps), run: () => { setN(n + 1); show(n + 1); setMsg(n + 1 >= c.stamps ? 'Full card: they can spin.' : `${c.stamps - n - 1} to go.`); } },
-          { label: 'Spin the wheel', disabled: !ready(c.stamps), run: () => { const w = c.prizes.map((p: { odds: keyof typeof ODDS_WEIGHT }) => ODDS_WEIGHT[p.odds]); let r = Math.random() * w.reduce((a: number, b: number) => a + b, 0); const i = w.findIndex((x: number) => (r -= x) < 0); setN(0); show(0); setMsg(`They won ${c.prizes[Math.max(0, i)].title} (${ch[Math.max(0, i)]}% chance). The card starts again.`); } }]);
+          { label: 'Spin the wheel', disabled: !ready(c.stamps), run: () => { const w = c.prizes.map((p: { odds: keyof typeof ODDS_WEIGHT }) => ODDS_WEIGHT[p.odds]); let r = (crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32) * w.reduce((a: number, b: number) => a + b, 0); const i = w.findIndex((x: number) => (r -= x) < 0); setN(0); show(0); setMsg(`They won ${c.prizes[Math.max(0, i)].title} (${ch[Math.max(0, i)]}% chance). The card starts again.`); } }]);
         line = `${n} of ${c.stamps} stamps`;
         break;
       }
