@@ -105,13 +105,14 @@ console.log('PASS: an active birthday promotion stays out of design previews wit
 const shop={name:'Open Shelf Books'};
 globalThis.localStorage={getItem:()=>null};
 try {
- for(const [audience,selection] of [['all',''],['regulars','Regulars'],['new','New members'],['ready','Reward waiting']]){
+ for(const audience of ['all','regulars','new','ready']){
   localStorage.getItem=k=>k==='hp:merchant-messages:v1'?JSON.stringify({draft:{audience,text:'My draft'}}):null;
   const html=globalThis.huhMerchantMessages({},shop);
   assert.match(html,/data-hp-more aria-expanded="false" aria-controls="hp-more-audiences"/);
   assert.match(html,/id="hp-more-audiences" role="group" aria-label="More audiences" hidden/);
   assert.ok(html.includes('name="audience" value="'+audience+'"'));
-  assert.ok(html.includes(selection?'data-hp-more-selection > · '+selection+'</span>':'data-hp-more-selection hidden></span>'));
+  assert.match(html,/>More<span class="hp-more-caret" aria-hidden="true">⌄<\/span><\/button>/);
+  assert.match(html,new RegExp('data-hp-audience="'+audience+'" aria-pressed="true"'));
  }
 } finally { delete globalThis.localStorage; }
-console.log('PASS: More starts collapsed without hiding the saved audience choice or changing recipients.');
+console.log('PASS: More is the only disclosure label, starts collapsed, and preserves the saved selection.');

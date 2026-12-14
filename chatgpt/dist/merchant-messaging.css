@@ -308,7 +308,6 @@
 .hp-campaign .hp-compose-inline:hover{color:#e0fa8e}
 .hp-campaign [data-hp-more] .hp-more-caret{display:inline-block}
 .hp-campaign [data-hp-more][aria-expanded=true] .hp-more-caret{transform:rotate(180deg)}
-.hp-campaign [data-hp-more] [data-hp-more-selection]{color:inherit;font-weight:700}
 .hp-more-audiences{border:0;margin-top:4px}
 .hp-campaign .hp-compose-writing{background:#2c3c54;padding:clamp(13px,1.5vw,20px);border:1px solid #56667b;border-radius:20px;gap:7px;min-width:0}
 .dark-desk .hp-campaign #hp-campaign-form .hp-compose-writing :is(input,textarea){background:transparent;border:0;border-radius:5px;padding:4px 2px;color:#fffefa}

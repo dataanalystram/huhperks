@@ -10,7 +10,6 @@
  const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const audiences=[['all','Everyone'],['close','Close to a reward'],['lapsed','Not seen in a month'],['regulars','Regulars'],['new','New members'],['ready','Reward waiting']];
  const extraAudiences=audiences.slice(3);
- const moreAudienceLabel=group=>extraAudiences.find(([key])=>key===group)?.[1]||'';
  const people=[
   {name:'Ram',regulars:true,close:true,opted:true},{name:'Theo',lapsed:true,opted:true,ready:true},
   {name:'Sam',regulars:true,lapsed:true,opted:false},{name:'Noor',close:true,opted:true,new:true}
@@ -246,7 +245,6 @@
   };
   const memberCount=match(v.audience).filter(x=>!paused[x.name]).length;
   const showOffer=Boolean(v.offerUntil||Object.hasOwn(offerKinds,v.offerKind)),offerData=offerSummary(v),readyCopy=deliveryHint(v,box,paused);
-  const moreLabel=moreAudienceLabel(v.audience);
   const audienceBtn=([k,n])=>'<button type="button" data-hp-audience="'+k+'" aria-pressed="'+(v.audience===k)+'">'+n+' <span aria-hidden="true">'+match(k).filter(x=>!paused[x.name]).length+'</span></button>';
   const toolIcon=(path)=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+path+'</svg>';
   // This is a sample pass-update banner, not an operating-system notification.
@@ -265,7 +263,7 @@
    '<form id="hp-campaign-form" class="desk-panel"><div class="hp-campaign-title"><h1>New message</h1><div class="hp-compose-title-side"><button type="button" class="hp-compose-jump" data-hp-compose-jump="preview" aria-controls="hp-campaign-phone">Preview</button></div></div>'+
    '<div class="hp-campaign-composer"><input type="hidden" name="audience" value="'+safe(v.audience)+'"><input type="hidden" name="delivery" value="'+(v.delivery==='later'?'later':'now')+'">'+
    '<div class="hp-compose-audience-top"><span>Audience</span><span id="hp-compose-recipients">'+memberCount+' '+(memberCount===1?'recipient':'recipients')+'</span></div>'+
-   '<div class="hp-choose-audience"><div class="hp-campaign-audiences" role="group" aria-label="Choose an audience">'+audiences.slice(0,3).map(audienceBtn).join('')+'<button type="button" data-hp-more aria-expanded="false" aria-controls="hp-more-audiences">More<span data-hp-more-selection '+(moreLabel?'':'hidden')+'>'+safe(moreLabel?' · '+moreLabel:'')+'</span><span class="hp-more-caret" aria-hidden="true">⌄</span></button></div><div class="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden>'+extraAudiences.map(audienceBtn).join('')+'</div></div>'+
+   '<div class="hp-choose-audience"><div class="hp-campaign-audiences" role="group" aria-label="Choose an audience">'+audiences.slice(0,3).map(audienceBtn).join('')+'<button type="button" data-hp-more aria-expanded="false" aria-controls="hp-more-audiences">More<span class="hp-more-caret" aria-hidden="true">⌄</span></button></div><div class="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden>'+extraAudiences.map(audienceBtn).join('')+'</div></div>'+
    '<p id="hp-campaign-aud" class="hp-campaign-audience-label" aria-live="polite" aria-atomic="true">'+memberCount+' opted-in fictional members</p>'+
    '<div class="hp-compose-writing"><div id="hp-compose-title-field" hidden>'+field('title','Title','text','maxlength="55" placeholder="Optional"')+'</div>'+
    '<label><span class="hp-compose-sr">Message</span><textarea name="text" maxlength="180" rows="3" placeholder="Write something worth coming back for">'+safe(v.text)+'</textarea></label><span id="hp-compose-length" aria-hidden="true">'+String(v.text||'').length+' / 180</span></div>'+
@@ -397,8 +395,6 @@
   document.querySelector('#hp-campaign-text').textContent=form.elements.text.value||'Your message appears here.';
   const group=form.elements.audience.value,all=match(group,false).length,paused=read(prefsKey,{}),opted=match(group).filter(x=>!paused[x.name]).length;
   form.querySelectorAll('[data-hp-audience]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hpAudience===group)));
-  const moreLabel=moreAudienceLabel(group),selection=form.querySelector('[data-hp-more-selection]');
-  if(selection){selection.textContent=moreLabel?' · '+moreLabel:'';selection.hidden=!moreLabel;}
   document.querySelector('#hp-campaign-aud').textContent=opted+' opted-in fictional members'+(all>opted?' · '+(all-opted)+' opted-out excluded':'');
   document.querySelector('#hp-compose-recipients').textContent=opted+' '+(opted===1?'recipient':'recipients');
   document.querySelector('#hp-compose-length').textContent=form.elements.text.value.length+' / 180';
