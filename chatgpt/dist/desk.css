@@ -2428,3 +2428,59 @@ body.desk-mode header.hp-join-success-head{background:transparent!important;posi
 .desk-today-snapshot footer{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
 .dark-desk .desk-today-snapshot .desk-snapshot-details{color:#f6f7ee;font-weight:650;font-size:.84rem;text-underline-offset:3px}
 .hp-brand-download-status{color:#fff;font-size:.78rem}
+
+/* Foil stamp: a restrained physical press, not another confetti preset. */
+.full-reference-device .full-play-moment{
+ display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;width:100%;margin:7px 0 10px;padding:8px;
+ border:1px solid #bbbdb0;border-radius:12px;background:#fcfaf2;color:#182538;font:inherit;font-weight:760;cursor:pointer
+}
+.full-reference-device .full-play-moment:hover{background:#e8f1c7}
+.full-reference-device .full-play-moment:focus-visible{outline:2px solid #263db4;outline-offset:3px}
+.hp-foil-target{position:absolute;left:var(--foil-x);top:var(--foil-y);width:var(--foil-size);aspect-ratio:1;transform:translate(-50%,-50%);pointer-events:none;z-index:2}
+.hp-foil-imprint,.hp-foil-die-face{position:absolute;inset:0;display:grid;place-items:center;border-radius:50%;overflow:hidden}
+.hp-foil-imprint{
+ color:#473017;border:1px solid #a87b41;
+ background:repeating-linear-gradient(108deg,#ffc67716 0 1px,#4426060f 1px 2px),linear-gradient(126deg,#9b6431 4%,#eac58c 26%,#fbdfa5 37%,#ae7840 60%,#efd09a 85%,#a97842);
+ box-shadow:inset 0 0 0 2px #f7dca399,inset 0 0 0 3px #663e3170,0 1px 3px #140b06b0
+}
+.hp-foil-imprint span,.hp-foil-die-face> :is(svg,img){width:53%;height:53%;display:grid;place-items:center;filter:drop-shadow(0 1px 0 #ffedba)}
+.hp-foil-imprint :is(svg,img){width:100%;height:100%;object-fit:contain}
+.hp-foil-die{
+ position:absolute;inset:-1px;border-radius:50%;transform-origin:50% 50%;
+ background:repeating-linear-gradient(105deg,#fbdca41c 0 1px,transparent 1px 3px),linear-gradient(105deg,#3c2417,#b37b44 23%,#f2d3a0 39%,#ac7542 62%,#694322 86%);
+ box-shadow:0 12px 10px #100a07b8,0 5px 0 #78512d,0 9px 0 #38271e;color:#50321a;
+ animation:hp-foil-die 740ms cubic-bezier(.36,.03,.24,1) both
+}
+.hp-foil-die-face{inset:1px;background:linear-gradient(142deg,#fce0a7,#b6824c 60%,#e6b778);border:1px solid #f4d39488}
+.hp-foil-die-face>img{object-fit:contain}
+.reward-ticket-card[data-foil=true] .reward-art-sheen{display:none}
+.reward-ticket-card[data-foil=true][data-press=true] .reward-art-after [data-slot]:last-child{animation:none}
+.reward-ticket-card[data-foil=true][data-press=true] :is(.reward-count-before,.reward-count-after,.reward-art-before){animation-duration:345ms}
+.reward-ticket-card[data-foil=true][data-press=true] .hp-foil-imprint{animation:hp-foil-appear 345ms step-end both}
+.reward-ticket-card[data-foil=true][data-press=true] .hp-foil-imprint i{
+ position:absolute;inset:0;background:linear-gradient(107deg,transparent 28%,#fff5cd9b 50%,transparent 73%);
+ mix-blend-mode:screen;animation:hp-foil-sweep 460ms 370ms ease-out both
+}
+.reward-ticket-screen[data-celebration=foil][data-ticket-stage=reveal]{
+ background:radial-gradient(ellipse at 42% 19%,#284258 0%,transparent 62%),repeating-linear-gradient(113deg,#ebd1a506 0 1px,transparent 1px 4px),#151d2b
+}
+.reward-ticket-screen[data-celebration=foil] .reward-ticket-reveal{
+ background:linear-gradient(148deg,#2c3c4c,#1b2635 74%);border-color:#d6b97665;
+ box-shadow:inset 0 1px #fff3d113,0 9px 16px #0f17226e
+}
+.reward-ticket-screen[data-celebration=foil][data-playing=true] :is(.reward-ticket-reveal,.reward-swipe,[data-reward-dismiss]){
+ animation:hp-foil-reward 275ms 650ms cubic-bezier(.2,.8,.25,1) both
+}
+@keyframes hp-foil-appear{from{opacity:0}to{opacity:1}}
+@keyframes hp-foil-die{
+ 0%{transform:translate(24%,-180%) rotate(-12deg) scale(1.46);opacity:0}
+ 24%{opacity:1}
+ 45%{transform:translate(0,0) rotate(0) scale(.99);opacity:1}
+ 56%{transform:translate(0,3%) scale(.96);opacity:1}
+ 100%{transform:translate(-13%,-172%) scale(1.17);opacity:0}
+}
+@keyframes hp-foil-reward{0%{visibility:hidden;opacity:0;transform:translateY(7px)}1%{visibility:visible}100%{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){
+ .hp-foil-target *,.reward-ticket-card[data-foil=true] *, .reward-ticket-screen[data-celebration=foil] *{animation:none!important}
+ .hp-foil-die,.reward-ticket-card[data-foil=true] .reward-art-before,.reward-ticket-card[data-foil=true] .reward-count-before{display:none}
+}

@@ -797,7 +797,7 @@ function studioShowPanel(f,k,focus=true){
 }
 const celebrationOptions={
  finale:{name:'Arcade Finale',mark:'✷',desc:'A gold prize medallion, a burst of foil and a proper victory reveal.'},
- foil:{name:'Foil stamp',mark:'✦',desc:'The final stamp presses into the card like a foil seal.'},
+ foil:{name:'Foil stamp',mark:'✦',desc:'A brass press leaves your mark in gold before the reward appears.'},
  confetti:{name:'Confetti',mark:'✦',desc:'Champagne and violet foil from both sides.'},
  rain:{name:'Stamp rain',mark:'↓',desc:'Your own stamp falls from the top.'},
  fireworks:{name:'Fireworks',mark:'✺',desc:'Icy-blue rockets burst over a dark sky.'},
@@ -833,7 +833,7 @@ function fullParticles(key,p){
 function celebrationMoment(p,key=celebrationSaved(),animate=false,person='Ram',visits=p.count){
  const v=celebrationOptions[key],fx=animate&&key!=='quiet'&&!matchMedia('(prefers-reduced-motion: reduce)').matches,setting=fullStored(p);
  if(key==='finale')return '<div class="full-moment full-moment-finale" data-celebration="finale" data-playing="'+fx+'">'+arcadeFinale(p,fx)+'<div><span>REWARD UNLOCKED</span><strong>'+esc(fullCopy(setting.headline||fullDefaults.headline,p,person,visits))+'</strong><p>'+esc(fullCopy(setting.message||fullDefaults.message,p,person,visits))+'</p></div></div>';
- if(key==='foil')return '<div class="full-moment full-moment-foil" data-celebration="foil" data-playing="'+fx+'">'+fullTicketCard(p,fx)+'<div><span>REWARD UNLOCKED</span><strong>'+esc(fullCopy(setting.headline||fullDefaults.headline,p,person,visits))+'</strong><p>'+esc(fullCopy(setting.message||fullDefaults.message,p,person,visits))+'</p></div></div>';
+ if(key==='foil')return '<div class="full-moment full-moment-foil" data-celebration="foil" data-playing="'+fx+'">'+fullTicketCard(p,fx,true)+'<div><span>REWARD UNLOCKED</span><strong>'+esc(fullCopy(setting.headline||fullDefaults.headline,p,person,visits))+'</strong><p>'+esc(fullCopy(setting.message||fullDefaults.message,p,person,visits))+'</p></div></div>';
  return '<div class="full-moment" data-celebration="'+key+'" data-playing="'+fx+'"><div class="full-moment-effects" aria-hidden="true">'+(fx?fullParticles(key,p):'')+'</div><span class="full-moment-icon" aria-hidden="true">'+v.mark+'</span><div><span>REWARD READY</span><strong>'+esc(fullCopy(setting.headline||fullDefaults.headline,p,person,visits))+'</strong><p>'+esc(fullCopy(setting.message||fullDefaults.message,p,person,visits))+'</p></div></div>';
 }
 function deskCardHome(d,p){
@@ -854,9 +854,9 @@ function fullEffectButtons(keys){
  return keys.map(key=>{const o=celebrationOptions[key];return '<button type="button" data-celebration-choice="'+key+'" aria-pressed="'+(key===celebrationDraft.effect)+'"><strong>'+o.name+'</strong><small>'+o.desc+'</small></button>';}).join('');
 }
 function fullWalletContent(p){
- const name=celebrationPlatform==='apple'?'Apple':'Google';
- return '<p class="full-wallet-status">Reward ready</p><div class="full-wallet-screen" role="region" aria-label="'+name+' Wallet preview, scroll for card details" tabindex="0">'+
- studioFrame(p,{platform:celebrationPlatform,balance:p.count,editor:true,interactive:false,rewardEmbedded:true})+'</div>';
+ const name=celebrationPlatform==='apple'?'Apple':'Google',foil=celebrationDraft.effect==='foil';
+ return '<p class="full-wallet-status">'+(foil?'One stamp to go':'Reward ready')+'</p><div class="full-wallet-screen" role="region" aria-label="'+name+' Wallet preview, scroll for card details" tabindex="0">'+
+ studioFrame(p,{platform:celebrationPlatform,balance:p.count-(foil?1:0),editor:true,interactive:false,rewardEmbedded:true})+'</div>';
 }
 function deskFullCard(p){
  p=studioAppearance(p);const m=celebrationDraft;
@@ -866,8 +866,8 @@ function deskFullCard(p){
  '<label class="full-label" for="reward-message">Message</label><textarea id="reward-message" name="message" maxlength="200" rows="4" aria-describedby="reward-length">'+esc(m.message)+'</textarea><output id="reward-length">'+m.message.length+'/200</output>'+
  '<div class="full-reference-tokens"><strong>Placeholders</strong><p>Tap to insert into the message.</p><div aria-label="Placeholders">'+Object.entries(rewardTokens).map(([id,label])=>'<button type="button" data-reward-token="'+id+'"><code>{'+id+'}</code> '+label+'</button>').join('')+'</div></div>'+
  '<div class="full-reference-bonus"><div><strong>Thank-you stamps</strong><p>Give them a head start on their next card after they redeem.</p></div><div role="group" aria-label="Thank-you stamps"><button type="button" data-reward-bonus="-1" aria-label="One fewer thank-you stamp">−</button><output id="reward-bonus" aria-live="polite">'+m.bonus+'</output><button type="button" data-reward-bonus="1" aria-label="One more thank-you stamp">+</button></div></div>'+
- '<div class="desk-actions"><button type="submit" class="desk-btn">Save reward moment</button><button type="button" class="desk-btn desk-btn-alt" data-celebration-replay>▷ Play the moment</button></div><p id="celebration-feedback" role="status">Swipe to try sample redemption. No real rewards are issued.</p></form>'+
- '<aside class="full-reference-device"><div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="'+(celebrationPlatform===id)+'">'+title+'</button>').join('')+'</div>'+
+ '<div class="desk-actions"><button type="submit" class="desk-btn">Save reward moment</button></div><p id="celebration-feedback" role="status">Swipe to try sample redemption. No real rewards are issued.</p></form>'+
+ '<aside class="full-reference-device"><div class="full-wallet-picker" role="group" aria-label="Full card Wallet preview">'+[['apple','Apple Wallet'],['android','Google Wallet']].map(([id,title])=>'<button type="button" data-celebration-wallet="'+id+'" aria-pressed="'+(celebrationPlatform===id)+'">'+title+'</button>').join('')+'</div><button type="button" class="full-play-moment" data-celebration-replay><span aria-hidden="true">▷</span> Play the moment</button>'+
  '<figure aria-label="Preview on a customer’s phone"><div class="reward-phone" style="--reward-ink:'+p.color+'"><div class="reward-phone-notch" aria-hidden="true"></div><div class="reward-phone-card studio-workspace" id="full-wallet-frame">'+fullWalletContent(p)+'</div><div id="full-effect"></div></div><figcaption>Ram is a sample customer. The reveal plays in HuhPerks, not inside Wallet.</figcaption></figure></aside></div>'+
  '<footer class="full-studio-next">'+deskLink('Try in rehearsal','rehearsal',true)+'<a href="/reward" target="_blank" rel="noopener"><small>Wallet handoff</small>Open the browser reward page ↗</a><a href="#dashboard/card/join"><small>Next</small>The page they join on →</a></footer></div>';
 }
@@ -881,11 +881,16 @@ function arcadeFinale(p,motion){
  }).join(''):'';
  return '<div class="arcade-finale" data-motion="'+motion+'" aria-hidden="true"><div class="finale-beams"></div><svg class="finale-orbits" viewBox="0 0 270 146" fill="none" xmlns="http://www.w3.org/2000/svg"><ellipse cx="135" cy="72" rx="104" ry="39" transform="rotate(-13 135 72)" stroke="#f6ce83" stroke-opacity=".44"/><ellipse cx="135" cy="72" rx="112" ry="43" transform="rotate(13 135 72)" stroke="#a99aff" stroke-opacity=".32" stroke-dasharray="2 5"/><path d="M37 39v14m-7-7h14m197 42v14m-7-7h14M198 24v10m-5-5h10M65 107v10m-5-5h10" stroke="#f8dfa3" stroke-linecap="round"/><circle cx="36" cy="98" r="2" fill="#b5a6ff"/><circle cx="233" cy="42" r="2" fill="#b5a6ff"/></svg><div class="finale-ring"></div><div class="finale-medal"><div class="finale-medal-face">'+studioGlyph(symbol)+'</div></div><div class="finale-foil">'+foil+'</div></div>';
 }
-function fullTicketCard(p,animate){
+function fullTicketCard(p,animate,foil=false){
  const t={...p.t,mark:p.mark==='custom'?undefined:p.mark};
  const art=(n)=>renderStampArt(t,p.color,p.look,n,p.count,false,undefined,p.design,p.name,p.branding??logo,false,true);
  const emblem=p.branding?'<img alt="" src="'+esc(p.branding)+'">':studioGlyph(stampSymbols[t.mark||t.id]||stampSymbols.custom);
- return '<article class="reward-ticket-card" data-press="'+animate+'"><header><span class="reward-ticket-brand">'+emblem+'</span><strong>'+esc(p.name)+'</strong><b aria-label="'+p.count+' of '+p.count+' stamps"><span aria-hidden="true">'+(animate?'<i class="reward-count-before">'+(p.count-1)+'</i>':'')+'<i class="reward-count-after">'+p.count+'</i> / '+p.count+'</span></b></header><div class="reward-ticket-art"><div class="reward-art-after">'+art(p.count)+'</div>'+(animate?'<div class="reward-art-before" aria-hidden="true">'+art(p.count-1)+'</div><i class="reward-art-sheen" aria-hidden="true"></i>':'')+'</div></article>';
+ // Match the exact last-slot geometry used by renderStampArt (480 × 185).
+ const cols=Math.ceil(p.count/2),gap=Math.min(122,Math.floor(432/cols)),r=Math.min(28,Math.round(gap*.34));
+ const x=240+((p.count-cols-1)/2)*gap,y=p.count>1?127:57;
+ const mark=p.branding?emblem:hpMerchantBranding(p,'stamp');
+ const seal=foil?'<div class="hp-foil-target" aria-hidden="true" style="--foil-x:'+x/4.8+'%;--foil-y:'+y/1.85+'%;--foil-size:'+r/2.4+'%"><div class="hp-foil-imprint"><span>'+mark+'</span><i></i></div>'+(animate?'<div class="hp-foil-die"><div class="hp-foil-die-face">'+mark+'</div></div>':'')+'</div>':'';
+ return '<article class="reward-ticket-card" data-foil="'+foil+'" data-press="'+animate+'"><header><span class="reward-ticket-brand">'+emblem+'</span><strong>'+esc(p.name)+'</strong><b aria-label="'+p.count+' of '+p.count+' stamps"><span aria-hidden="true">'+(animate?'<i class="reward-count-before">'+(p.count-1)+'</i>':'')+'<i class="reward-count-after">'+p.count+'</i> / '+p.count+'</span></b></header><div class="reward-ticket-art"><div class="reward-art-after">'+art(p.count)+'</div>'+(animate?'<div class="reward-art-before" aria-hidden="true">'+art(p.count-1)+'</div><i class="reward-art-sheen" aria-hidden="true"></i>':'')+seal+'</div></article>';
 }
 function celebrationPaint(animate=false,focus=false){
  const panel=root.querySelector('#full-effect');if(!panel)return;
@@ -900,10 +905,10 @@ function celebrationPaint(animate=false,focus=false){
   const fx=motion&&m.effect!=='quiet';
   underlying.setAttribute('aria-hidden','true');
   panel.innerHTML='<section class="reward-phone-moment full-moment reward-ticket-screen" data-celebration="'+m.effect+'" data-playing="'+fx+'" data-ticket-stage="'+fullStage+'" aria-label="'+(redeemed?'Sample redemption receipt':confirming?'Sample confirmation':'Sample reward reveal')+'">'+
-  fullTicketCard(p,fx&&!redeemed)+
+  fullTicketCard(p,fx&&!redeemed,m.effect==='foil')+
   (confirming?'<div class="reward-confirm-underlay" aria-hidden="true"><div class="reward-confirm-ambient"></div></div><div class="reward-confirm-wrap"><div class="reward-confirm-pop" role="status"><span class="reward-confirm-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span><strong>Swipe confirmed</strong><small>Practice redemption</small></div></div>':redeemed?'<div class="reward-ticket-receipt" data-receipt-motion="'+!matchMedia('(prefers-reduced-motion: reduce)').matches+'"><span class="reward-ticket-kicker">✓ &nbsp; Practice receipt</span><h2 tabindex="-1">Redeemed</h2><strong class="reward-ticket-prize">'+esc(p.reward)+'</strong><div class="reward-receipt-rule"></div><dl><div><dt>Shop</dt><dd>'+esc(p.name)+'</dd></div><div><dt>Time</dt><dd>'+esc(new Intl.DateTimeFormat('en-IE',{hour:'numeric',minute:'2-digit'}).format(fullReceiptAt||new Date()))+'</dd></div></dl>'+(m.bonus?'<p class="reward-next-bonus">+'+m.bonus+' '+(m.bonus===1?'stamp':'stamps')+' on your next card</p>':'')+'</div><button type="button" class="reward-ticket-done" data-reward-dismiss>Done</button>':
   '<div class="reward-ticket-reveal" data-reveal-motion="'+(fx&&!finale)+'">'+(finale?arcadeFinale(p,fx):'')+'<div class="full-moment-effects" aria-hidden="true">'+(fx?fullParticles(m.effect,p):'')+'</div><div class="reward-ticket-copy"><span class="reward-ticket-kicker">✦ &nbsp; Reward unlocked</span><h2 tabindex="-1">'+esc(fullCopy(m.headline||fullDefaults.headline,p))+'</h2><strong class="reward-ticket-prize">'+esc(p.reward)+'</strong><p>'+esc(fullCopy(m.message||fullDefaults.message,p))+'</p></div></div><div class="reward-swipe" data-dragging="false"><span aria-hidden="true">Swipe to redeem</span><input id="reward-swipe-input" type="range" min="0" max="100" value="0" aria-label="Swipe to redeem, or press Enter"></div><button type="button" data-reward-dismiss>Not now</button>')+'</section>';
-  if(focus)panel.querySelector(redeemed?'h2':'#reward-swipe-input')?.focus({preventScroll:true});
+  if(focus&&!(m.effect==='foil'&&fx))panel.querySelector(redeemed?'h2':'#reward-swipe-input')?.focus({preventScroll:true});
  }
  for(const b of root.querySelectorAll('[data-celebration-choice]'))b.setAttribute('aria-pressed',String(b.dataset.celebrationChoice===m.effect));
  const bonus=root.querySelector('#reward-bonus');if(bonus)bonus.textContent=m.bonus;
@@ -1223,7 +1228,9 @@ document.addEventListener('click',e=>{
    for(const c of root.querySelectorAll('[data-celebration-wallet]'))c.setAttribute('aria-pressed',String(c===b));return;
   }
   if(b.dataset.celebrationChoice&&deskHas(celebrationOptions,b.dataset.celebrationChoice)){
-   celebrationDraft.effect=b.dataset.celebrationChoice;fullStage='reveal';celebrationPaint(true);
+   celebrationDraft.effect=b.dataset.celebrationChoice;
+   root.querySelector('#full-wallet-frame').innerHTML=fullWalletContent(studioAppearance(deskProgram()));
+   fullStage='reveal';celebrationPaint(true);
    feedback.textContent='Preview only. Save to use this effect in practice checkout.';return;
   }
   if(b.hasAttribute('data-celebration-replay')){

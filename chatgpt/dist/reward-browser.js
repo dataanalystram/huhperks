@@ -18,7 +18,7 @@ const hpBrowserRewardPage=(()=> {
  const arrow='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
  function ornament(effect,p,motion){
   if(effect==='finale'&&typeof arcadeFinale==='function')return arcadeFinale(p,motion);
-  if(effect==='foil'&&typeof fullTicketCard==='function')return fullTicketCard(p,motion);
+  if(effect==='foil'&&typeof fullTicketCard==='function')return fullTicketCard(p,motion,true);
   return '<span class="hp-red-medal" aria-hidden="true">'+spark+'</span><div class="full-moment-effects" aria-hidden="true">'+(motion&&typeof fullParticles==='function'?fullParticles(effect,p):'')+'</div>';
  }
  function cardMeter(value){
