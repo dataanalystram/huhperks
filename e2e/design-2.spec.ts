@@ -24,6 +24,12 @@ test('P7: the Challenge stepper walks its steps by URL, keeps choices in the pre
   // an unknown step falls back to the first one
   await page.goto('/app/card/setup/challenge/nope');
   await expect(page).toHaveURL(/\/app\/card\/setup\/challenge\/length$/);
+  // a numbered step opens the named step at that position
+  await page.goto('/app/card/setup/challenge/1');
+  await expect(page).toHaveURL(/\/app\/card\/setup\/challenge\/length$/);
+  await expect(kicker).toHaveText(`Step 1 of ${total}`);
+  await page.goto('/app/card/setup/challenge/2');
+  await expect(page).toHaveURL(/\/app\/card\/setup\/challenge\/reward$/);
   // the layout step: picking a layout is pressed, and the review lists it before publishing
   await page.goto('/app/card/setup/challenge/layout');
   const second = page.locator('[data-hp-id="card.setup.control-layout-layout-2"]');

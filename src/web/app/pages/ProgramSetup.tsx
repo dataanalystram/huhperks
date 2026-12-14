@@ -16,7 +16,7 @@ import { Pass } from '../pass';
 import { PartEditor } from './Card';
 import { CardScene } from '../../components/CardScene';
 import { draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
-import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
+import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupStepFromUrl, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
 import { CHALLENGE, ODDS_WEIGHT, PROGRAM_KINDS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
 import {
@@ -40,10 +40,10 @@ export default function ProgramSetupPage() {
   const rev = program!.revision!;
   const tz = useShopZone();
   const { path } = useLocation();
-  const m = path.match(/^\/app\/card\/setup\/([a-z_]+)(?:\/([a-z]+))?$/);
+  const m = path.match(/^\/app\/card\/setup\/([a-z_]+)(?:\/([a-z]+|[0-9]+))?$/);
   const kind = (PROGRAM_KINDS as readonly string[]).includes(m?.[1] ?? '') && m![1] !== 'stamps' ? (m![1] as ProgramKind) : 'challenge';
   const steps = setupSteps(kind);
-  const step: SetupStep = (steps as string[]).includes(m?.[2] ?? '') ? (m![2] as SetupStep) : steps[0]!;
+  const step: SetupStep = setupStepFromUrl(kind, m?.[2]);
   const idx = steps.indexOf(step);
   const [d, setD] = useState<CardDraft>(() => startDraft(tid, draftFrom(rev), kind));
   const [wallet, setWallet] = useState<'apple' | 'google'>('google');

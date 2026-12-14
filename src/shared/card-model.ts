@@ -93,6 +93,12 @@ export const delayLabel = (m: number) => (m === 0 ? 'At the scan' : m === 60 ? '
 export type SetupStep = Exclude<PartId, 'kind'> | 'review';
 export const SETUP_KINDS = KIND_ORDER.filter((k) => k !== 'stamps');
 export const setupSteps = (kind: ProgramKind): SetupStep[] => [...PARTS[kind].filter((p): p is Exclude<PartId, 'kind'> => p !== 'kind'), 'review'];
+/** The step a setup URL segment names: a step name, or its 1-based number (/1 is the first step). Anything else is the first step. */
+export function setupStepFromUrl(kind: ProgramKind, seg: string | undefined): SetupStep {
+  const steps = setupSteps(kind);
+  if (seg && /^[1-9][0-9]?$/.test(seg)) return steps[Number(seg) - 1] ?? steps[0]!;
+  return (steps as string[]).includes(seg ?? '') ? (seg as SetupStep) : steps[0]!;
+}
 
 export const euro = (cents: number) => `€${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
 const fmtDay = (ms: number) => new Intl.DateTimeFormat('en-IE', { day: 'numeric', month: 'short' }).format(new Date(ms));
