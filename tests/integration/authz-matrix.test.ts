@@ -9,6 +9,7 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { env } from 'cloudflare:test';
 import { Client, ORIGIN, cardToken, idem, joinedCustomer, ownerWithShop } from './client';
+import { toPublicId } from '../../src/shared/ids';
 
 type Owner = Awaited<ReturnType<typeof ownerWithShop>>;
 let n = 0;
@@ -33,6 +34,7 @@ interface World {
   bMember: { id: string; code: string; token: string; cust: Client };
   aMember: { id: string; code: string };
   bVisitId: string; bRedemptionId: string; bCampaignId: string; bFeedbackId: string; bStationId: string; bInviteId: string; bLocationId: string;
+  bWebhookId: string; bMediaId: string;
 }
 let W: World;
 
@@ -53,6 +55,9 @@ async function snapshotB(): Promise<string> {
     await q(`SELECT section, json FROM shop_settings WHERE tenant_id = ? ORDER BY section`).catch(() => ''),
     await q(`SELECT id, status, join_code FROM programs WHERE tenant_id = ? ORDER BY id`),
     await q(`SELECT slug FROM join_slugs WHERE tenant_id = ? ORDER BY slug`),
+    await q(`SELECT id, status, key_version, secret_hash FROM webhook_endpoints WHERE tenant_id = ? ORDER BY id`),
+    await q(`SELECT id, deleted_at FROM media WHERE tenant_id = ? ORDER BY id`),
+    await q(`SELECT deleted_at FROM tenants WHERE id = ?`),
   ].join('|');
 }
 
@@ -76,17 +81,26 @@ beforeAll(async () => {
   const st = await B.c.post(`/api/t/${B.tid}/stations`, { label: 'B till' });
   expect(st.status).toBe(201);
   const inv = await B.c.post(`/api/t/${B.tid}/invites`, { label: 'B pending' });
+  // v5: a webhook and a photo of B's
+  const wh = await B.c.post(`/api/t/${B.tid}/webhooks`, { url: 'https://hooks.b-cafe.ie/in', events: ['*'] });
+  expect(wh.status).toBe(201);
+  const png = new Uint8Array(64);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(png.buffer).setUint32(16, 300); new DataView(png.buffer).setUint32(20, 200);
+  const med = await B.c.req('POST', `/api/t/${B.tid}/media`, png, { 'content-type': 'image/png' });
+  expect(med.status).toBe(201);
   W = {
     A, B, aStaff, aMgr, bStaff, bMgr,
     bMember: { id: bl.json.member.id, code: bj.code, token: bj.token, cust: bj.cust },
     aMember: { id: al.json.member.id, code: aj.code },
     bVisitId: v.json.visit.id, bRedemptionId: red.json.redemption.id, bCampaignId: camp.json.id, bFeedbackId: fb!.id,
     bStationId: st.json.id, bInviteId: inv.json.id, bLocationId: B.locationId,
+    bWebhookId: wh.json.endpoint.id, bMediaId: med.json.media.id,
   };
-});
+}, 120_000); // heavy two-shop world; the integration hookTimeout in vitest.config is not applied by the workers pool
 
 /** Every tenant-scoped route with a body that passes validation, so the ownership check is what answers. */
-function routes(tid: string, ids: { member: string; code: string; visit: string; redemption: string; campaign: string; feedback: string; station: string; invite: string; location: string; user: string }) {
+function routes(tid: string, ids: { member: string; code: string; visit: string; redemption: string; campaign: string; feedback: string; station: string; invite: string; location: string; user: string; webhook: string; media: string }) {
   const t = `/api/t/${tid}`;
   return [
     ['GET', `${t}/program`], ['PUT', `${t}/program`, { shopName: 'Pwned', stampsRequired: 5, rewardText: 'x', rewardTerms: 'y', accent: '#000000', stampIcon: 'scissors', template: 'barber', bookingUrl: null }],
@@ -111,9 +125,19 @@ function routes(tid: string, ids: { member: string; code: string; visit: string;
     ['GET', `${t}/growth`], ['GET', `${t}/team`],
     ['POST', `${t}/stations`, { label: 'pwned' }], ['GET', `${t}/stations`], ['POST', `${t}/stations/${ids.station}/revoke`],
     ['POST', `${t}/dev/mock-wallet-faults`, { remaining: 3 }], ['GET', `${t}/dev/wallet/${ids.member}`],
+    // v5: outbox reads, webhooks, integrations, media, shop close, service notices, counter cooldown setting
+    ['GET', `${t}/events`], ['GET', `${t}/events?after=0&limit=200`],
+    ['GET', `${t}/webhooks`], ['POST', `${t}/webhooks`, { url: 'https://hooks.pwned.ie/x' }],
+    ['POST', `${t}/webhooks/${ids.webhook}/rotate`], ['POST', `${t}/webhooks/${ids.webhook}/disable`], ['GET', `${t}/webhooks/${ids.webhook}/deliveries`],
+    ['GET', `${t}/integrations`], ['GET', `${t}/media`], ['GET', `${t}/media/${ids.media}`], ['POST', `${t}/media/${ids.media}/delete`],
+    ['GET', `${t}/shop/close`], ['POST', `${t}/shop/close`, { confirmName: 'Shop B Cafe' }],
+    ['POST', `${t}/campaigns`, { kind: 'service', audience: 'everyone', message: 'pwned notice', offer: null }],
+    ['PUT', `${t}/settings/counter`, { value: { cooldownMinutes: 0 } }],
   ].map(([m, p, b, k]) => [m, p, b ?? (m === 'GET' ? undefined : {}), k]) as [string, string, unknown?, boolean?][];
 }
-const bIds = () => ({ member: W.bMember.id, code: W.bMember.code, visit: W.bVisitId, redemption: W.bRedemptionId, campaign: W.bCampaignId, feedback: W.bFeedbackId, station: W.bStationId, invite: W.bInviteId, location: W.bLocationId, user: W.bStaff.userId });
+const bIds = () => ({ member: W.bMember.id, code: W.bMember.code, visit: W.bVisitId, redemption: W.bRedemptionId, campaign: W.bCampaignId, feedback: W.bFeedbackId, station: W.bStationId, invite: W.bInviteId, location: W.bLocationId, user: W.bStaff.userId, webhook: W.bWebhookId, media: W.bMediaId });
+/** v5: the same ids in their PUBLIC form (shop_, crd_, stf_ ...): the router accepts both, isolation must hold for both. */
+const bPublicIds = () => Object.fromEntries(Object.entries(bIds()).map(([k, v]) => [k, toPublicId(v)])) as ReturnType<typeof bIds>;
 
 describe('authorization matrix (two synthetic shops)', () => {
   it("A's owner, manager and staff get 404 on every route of B's tenant id, and B is unchanged", async () => {
@@ -128,11 +152,27 @@ describe('authorization matrix (two synthetic shops)', () => {
     expect(await snapshotB()).toBe(before);
   });
 
+  it("v5: B's PUBLIC ids (shop_, crd_, stf_ ...) in A's requests are 404 too, and B is unchanged", async () => {
+    const before = await snapshotB();
+    for (const who of [W.A.c, W.aMgr.c, W.aStaff.c]) {
+      for (const [m, p, body, needsKey] of routes(toPublicId(W.B.tid), bPublicIds())) {
+        const r = await who.req(m, p, body, needsKey ? idem() : {});
+        expect(r.status, `${m} ${p}`).toBe(404);
+      }
+    }
+    for (const [m, p, body, needsKey] of routes(toPublicId(W.A.tid), bPublicIds())) {
+      if (!/(members|visits|redemptions|campaigns|feedback|stations|invites|locations|staff|dev\/wallet|webhooks|media)\/[A-Za-z0-9_-]{8,}/.test(p)) continue;
+      const r = await W.A.c.req(m, p, body, needsKey ? idem() : {});
+      expect([400, 403, 404], `${m} ${p} -> ${r.status}`).toContain(r.status);
+    }
+    expect(await snapshotB()).toBe(before);
+  });
+
   it("A's owner on A's own tenant id with B's object ids gets 4xx everywhere, and B is unchanged", async () => {
     const before = await snapshotB();
     for (const [m, p, body, needsKey] of routes(W.A.tid, bIds())) {
       // Routes without a foreign id act on A's own data; only the ones that name a B object matter here.
-      if (!/(members|visits|redemptions|campaigns|feedback|stations|invites|locations|staff|dev\/wallet)\/[A-Za-z0-9_-]{8,}/.test(p) && !(m === 'POST' && /\/(visits|redemptions|lookup)$/.test(p))) continue;
+      if (!/(members|visits|redemptions|campaigns|feedback|stations|invites|locations|staff|dev\/wallet|webhooks|media)\/[A-Za-z0-9_-]{8,}/.test(p) && !(m === 'POST' && /\/(visits|redemptions|lookup)$/.test(p))) continue;
       const r = await W.A.c.req(m, p, body, needsKey ? idem() : {});
       expect([400, 403, 404], `${m} ${p} -> ${r.status} ${r.text.slice(0, 120)}`).toContain(r.status);
       expect(r.text).not.toContain('B shop private draft');
@@ -169,6 +209,8 @@ describe('authorization matrix (two synthetic shops)', () => {
       ['PUT', `${t}/staff/${W.aStaff.userId}/permissions`, { redeem: true, bonus: true, sell: true, reports: true }],
       ['POST', `${t}/stations`, {}], ['PUT', `${t}/join-link`, { slug: 'staff-made-this' }], ['POST', `${t}/wallet/process`, {}],
       ['POST', `${t}/redemptions/red_abcdefghijklmnopqrstuv/reverse`, { reason: 'x' }],
+      ['GET', `${t}/events`], ['GET', `${t}/webhooks`], ['POST', `${t}/webhooks`, { url: 'https://hooks.x.ie/a' }], ['GET', `${t}/integrations`],
+      ['GET', `${t}/media`], ['GET', `${t}/shop/close`], ['POST', `${t}/shop/close`, { confirmName: 'Shop A Barbers' }], ['PUT', `${t}/settings/counter`, { value: { cooldownMinutes: 0 } }],
     ];
     for (const [m, p, body] of ownerOnly) expect((await W.aStaff.c.req(m, p, body)).status, `${m} ${p}`).toBe(403);
   });
@@ -191,6 +233,10 @@ describe('authorization matrix (two synthetic shops)', () => {
     expect((await W.aMgr.c.put(`${t}/staff/${W.aMgr.userId}/permissions`, { redeem: true, bonus: true, sell: true, reports: true })).status).toBe(404);
     expect((await W.aMgr.c.put(`${t}/staff/${ownerId}/permissions`, { redeem: false })).status).toBe(404);
     expect((await W.aMgr.c.post(`${t}/dev/mock-wallet-faults`, { remaining: 1 })).status).toBe(403);
+    // v5 (D3): managers cannot add webhooks (data leaves the shop) or close the shop
+    expect((await W.aMgr.c.get(`${t}/webhooks`)).status).toBe(403);
+    expect((await W.aMgr.c.post(`${t}/webhooks`, { url: 'https://hooks.mgr.ie/x' })).status).toBe(403);
+    expect((await W.aMgr.c.post(`${t}/shop/close`, { confirmName: 'Shop A Barbers' })).status).toBe(403);
     const roles = await env.DB.prepare(`SELECT user_id, role FROM tenant_users WHERE tenant_id = ? AND revoked_at IS NULL`).bind(W.A.tid).all<{ user_id: string; role: string }>();
     expect(roles.results.find((r) => r.user_id === ownerId)!.role).toBe('owner');
     expect(roles.results.find((r) => r.user_id === W.aMgr.userId)!.role).toBe('manager');

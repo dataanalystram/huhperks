@@ -1,3 +1,4 @@
+import { CONTRACTS, jsonSchemaOf } from './contracts';
 /**
  * OpenAPI 3.1 description of the HuhPerks API. Hand-written and kept in parity with the router by
  * tests/integration/openapi.test.ts (every registered /api route must appear here and vice versa).
@@ -93,6 +94,32 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/wallet/retry': { post: { tag: 'dashboard', summary: 'Re-queue failed wallet updates', auth: 'owner' } },
   '/api/t/{tid}/wallet/process': { post: { tag: 'dashboard', summary: 'Process pending wallet updates now', auth: 'owner', errors: ['WALLET_UNAVAILABLE'] } },
   '/api/t/{tid}/dev/mock-wallet-faults': { post: { tag: 'dev', summary: 'Non-production: make the next N mock wallet calls fail', auth: 'owner' } },
+  // ---------------------------------------------------------------- v5
+  '/api/auth/invite/describe': { post: { tag: 'auth', summary: 'Describe a staff invite; the token is in the JSON body (HP-SEC-06)', auth: 'none', errors: ['INVITE_INVALID'] } },
+  '/api/auth/invite/accept': { post: { tag: 'auth', summary: 'Accept a staff invite; the token is in the JSON body (HP-SEC-06)', auth: 'none', errors: ['INVITE_INVALID', 'CONFLICT'] } },
+  '/api/auth/recovery-codes': { post: { tag: 'auth', summary: 'Make 8 one-time recovery codes (shown once; old ones void). Needs the current password', auth: 'session', errors: ['FORBIDDEN'] } },
+  '/api/auth/reset': { post: { tag: 'auth', summary: 'Reset a forgotten password with email + one recovery code; ends every session', auth: 'none', errors: ['UNAUTHENTICATED', 'RATE_LIMITED', 'VALIDATION_FAILED'] } },
+  '/api/auth/account/delete': { post: { tag: 'auth', summary: 'Delete my account (owners close their shop first)', auth: 'session', errors: ['FORBIDDEN', 'CONFLICT'] } },
+  '/api/public/card/apple': { post: { tag: 'customer', summary: 'Apple Wallet .pkpass for this card (OFF unless enabled; simulated until Apple certificates exist)', auth: 'card-token', body: ref('CardToken'), errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/events': { get: { tag: 'integrations', summary: 'Domain events (append-only log, public ids), ?after=<cursor>&limit<=200', auth: 'owner' } },
+  '/api/t/{tid}/webhooks': {
+    get: { tag: 'integrations', summary: 'Webhook endpoints and event types', auth: 'owner' },
+    post: { tag: 'integrations', summary: 'Add a webhook (https). The signing secret is shown once', auth: 'owner', errors: ['VALIDATION_FAILED', 'CONFLICT', 'FEATURE_UNAVAILABLE'] },
+  },
+  '/api/t/{tid}/webhooks/{id}/rotate': { post: { tag: 'integrations', summary: 'Rotate the signing secret (new key version)', auth: 'owner', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/webhooks/{id}/disable': { post: { tag: 'integrations', summary: 'Switch a webhook off', auth: 'owner', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/webhooks/{id}/deliveries': { get: { tag: 'integrations', summary: 'Last 50 deliveries with attempts and status', auth: 'owner', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/integrations': { get: { tag: 'integrations', summary: 'Connected providers (Google Wallet, Apple Wallet, webhooks)', auth: 'owner' } },
+  '/api/t/{tid}/media': {
+    get: { tag: 'shop', summary: 'Own photos (EU D1)', auth: 'owner' },
+    post: { tag: 'shop', summary: 'Upload a photo: PNG/JPEG/WebP, <= 200 KB, 16-2048 px. Body is the raw image', auth: 'owner', errors: ['UNSUPPORTED_MEDIA', 'PAYLOAD_TOO_LARGE', 'VALIDATION_FAILED'] },
+  },
+  '/api/t/{tid}/media/{id}': { get: { tag: 'shop', summary: 'A photo (tenant-scoped, private cache)', auth: 'owner|staff', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/media/{id}/delete': { post: { tag: 'shop', summary: 'Delete a photo', auth: 'owner', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/shop/close': {
+    get: { tag: 'shop', summary: 'Whether a fresh export exists (needed before closing)', auth: 'owner' },
+    post: { tag: 'shop', summary: 'Close the shop (export in the last 24 h + type the shop name). Personal data purged after 30 days', auth: 'owner', errors: ['VALIDATION_FAILED', 'CONFLICT'] },
+  },
 };
 
 export function openapi(origin: string) {
@@ -108,9 +135,22 @@ export function openapi(origin: string) {
         'x-auth': op.auth,
         security: op.auth === 'none' || op.auth === 'card-token' ? [] : [{ session: [] }],
         parameters: params,
-        ...(op.body ? { requestBody: { required: true, content: { 'application/json': { schema: op.body } } } } : {}),
+        ...(() => {
+          // v5: request/response schemas come from the route contracts (src/worker/contracts.ts), the same zod
+          // schemas the contract test validates against; hand-written component refs stay for older clients.
+          const k = `${m.toUpperCase()} ${p}`;
+          const ct = CONTRACTS[k];
+          const req = ct ? jsonSchemaOf(ct.request) : null;
+          const body = op.body ?? req;
+          return body ? { requestBody: { required: true, content: { 'application/json': { schema: body } } } } : {};
+        })(),
+        'x-contract': CONTRACTS[`${m.toUpperCase()} ${p}`]?.strict ? 'strict' : 'legacy',
         responses: {
-          '200': { description: 'OK' },
+          '200': (() => {
+            const ct = CONTRACTS[`${m.toUpperCase()} ${p}`];
+            const sch = ct ? jsonSchemaOf(ct.response) : null;
+            return sch ? { description: 'OK', content: { 'application/json': { schema: sch } } } : { description: 'OK' };
+          })(),
           default: { description: `Error. Possible codes: ${(op.errors ?? ['BAD_REQUEST']).join(', ')}`, content: { 'application/json': { schema: ref('Error') } } },
         },
       };

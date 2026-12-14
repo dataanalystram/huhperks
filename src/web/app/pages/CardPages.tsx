@@ -36,11 +36,18 @@ function NextLink({ href, label }: { href: string; label: string }) {
 // ================================================================== What they earn
 export function ProgramsPage() {
   const { code, symbol: cur } = useCurrency();
-  const { tid, program, setProgram } = useShop();
+  const { tid, program, setProgram, settings, setSettings } = useShop();
   const rev = program!.revision!;
   const stampKind = isStampKind(rev.kind);
   const cfg = rev.config as StampCfg;
-  const [e, setE] = useState<EarnRules>(() => structuredClone(stampKind ? cfg.earn : ({} as EarnRules)));
+  // D2: the wait between stamps is the SHOP's counter setting (Shop details > Counter); this stepper edits the same
+  // value in whole hours. A custom minutes value set in Shop details shows rounded here.
+  const shopWait = settings?.counter?.cooldownMinutes;
+  const [e, setE] = useState<EarnRules>(() => {
+    const x = structuredClone(stampKind ? cfg.earn : ({} as EarnRules));
+    if (stampKind && shopWait !== null && shopWait !== undefined) x.cooldownHours = Math.min(72, Math.round(shopWait / 60));
+    return x;
+  });
   const saver = useSaver();
   if (!stampKind) {
     return (
@@ -64,6 +71,11 @@ export function ProgramsPage() {
       (d.config as StampCfg).earn = e;
       const p = await publish(tid, program!, d);
       setProgram(p);
+      const keepMinutes = shopWait !== null && shopWait !== undefined && Math.round(shopWait / 60) === e.cooldownHours;
+      if (!keepMinutes) {
+        const r = await api<{ value: { cooldownMinutes: number | null } }>('PUT', `/api/t/${tid}/settings/counter`, { value: { cooldownMinutes: e.cooldownHours * 60 } });
+        if (settings) setSettings({ ...settings, counter: r.value });
+      }
     }, 'Saved. Wallet cards update in a minute.');
   const set = (fn: (x: EarnRules) => void) => setE((x) => { const y = structuredClone(x); fn(y); return y; });
   return (

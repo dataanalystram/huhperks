@@ -24,3 +24,8 @@ html body .hp-desk .hp-message-auto :is(textarea, select, input:not([type=checkb
 html body .hp-desk .hp-ops-directory-panel :is(input:not([type=checkbox]):not([type=radio]), select) { border-color: #66746a !important; }
 html body .hp-desk .full-choice-panel :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea) { border-color: #66746a !important; }
 html body .k-phone input { border: 1px solid #66746a !important; }
+
+/* v5 D7: the service-notice toggle in the Messages composer (new in v5, no prototype style): checkbox beside its text, 24 px target */
+html body .hp-desk .hp-campaign .hp-service-toggle { display: flex; align-items: flex-start; gap: 10px; text-align: left; color: #fffefa; font-size: .84rem; line-height: 1.4; cursor: pointer; }
+html body .hp-desk .hp-campaign #hp-campaign-form .hp-service-toggle input[type=checkbox] { flex: none; width: 22px !important; height: 22px; min-height: 22px !important; padding: 0 !important; margin: 1px 0 0; border-radius: 4px; accent-color: #d8fa3e; }
+html body .hp-desk .hp-campaign .hp-service-toggle strong { font-weight: 800; }

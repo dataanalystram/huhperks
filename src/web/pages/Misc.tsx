@@ -10,6 +10,7 @@ import { api, type Me } from '../lib/api';
 import { navigate, useLocation, useTitle } from '../lib/router';
 import { useSession } from '../lib/session';
 import { privacyMessageBullets } from '../../shared/messaging-policy';
+import { useTurnstile } from '../lib/turnstile';
 
 const SAFE_NEXT = /^\/(create(\/[a-z_]+)?|app(\/[a-z-]+)*)$/;
 const hasWizardDraft = () => { try { return Boolean(localStorage.getItem('huhperks.wizard.v2')); } catch { return false; } };
@@ -30,6 +31,50 @@ export function SignInPage() {
       <Heading level={1}>Sign in</Heading>
       {draft && <Banner status="info" title="Your card draft is safe" description="It is saved on this device. We'll bring you back to it." />}
       <AuthPanel initialMode="signin" onDone={go} />
+      <Text as="p"><a className="k-link" href="/reset" onClick={(e) => { e.preventDefault(); navigate('/reset'); }}>Forgot your password? Use a recovery code</a></Text>
+    </Page>
+  );
+}
+
+/** v5: reset a forgotten password with one of the recovery codes made on Your account (no email needed). */
+export function ResetPage() {
+  useTitle('Reset your password');
+  const { refresh } = useSession();
+  const [config, setConfig] = useState<{ turnstileSiteKey: string | null } | null>(null);
+  useEffect(() => { api<{ turnstileSiteKey: string | null }>('GET', '/api/config').then(setConfig, () => setConfig({ turnstileSiteKey: null })); }, []);
+  const human = useTurnstile(config?.turnstileSiteKey, 'login');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const turnstileToken = await human.getToken();
+      await api('POST', '/api/auth/reset', { email, code, password, turnstileToken });
+      await refresh();
+      navigate('/app', { replace: true });
+    } catch (e) {
+      setError((e as Error).message);
+      human.reset();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Page narrow>
+      <Heading level={1}>Reset your password</Heading>
+      <Text as="p">Use one of the recovery codes you saved from Your account. Each code works once. Lost them all? Ask HuhPerks support to check it is you.</Text>
+      <form className="hp-auth" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+        <TextInput label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />
+        <TextInput label="Recovery code" placeholder="ABCD-EFGH-JKMN" autoComplete="one-time-code" value={code} onChange={setCode} />
+        <TextInput label="New password" type="password" autoComplete="new-password" value={password} onChange={setPassword} />
+        <div ref={human.ref} className="hp-humancheck" />
+        <ErrorNote error={error} />
+        <Button label={busy ? 'Saving…' : 'Set the new password'} type="submit" isDisabled={busy || !email || !code || password.length < 10} />
+      </form>
     </Page>
   );
 }
@@ -43,12 +88,13 @@ export function InvitePage({ token }: { token: string }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   useEffect(() => {
-    api<{ shopName: string; expiresAt: number }>('GET', `/api/auth/invite/${encodeURIComponent(token)}`).then(setInfo, (e) => setError((e as Error).message));
+    // HP-SEC-06 (v5): the invite token goes in the JSON body, never in a URL path
+    api<{ shopName: string; expiresAt: number }>('POST', '/api/auth/invite/describe', { token }).then(setInfo, (e) => setError((e as Error).message));
   }, [token]);
   const accept = async (body?: object) => {
     setError(null);
     try {
-      const r = await api<{ shops: Me['shops'] }>('POST', `/api/auth/invite/${encodeURIComponent(token)}/accept`, body ?? {});
+      const r = await api<{ shops: Me['shops'] }>('POST', '/api/auth/invite/accept', { ...(body ?? {}), token });
       await refresh();
       void r;
       history.replaceState(null, '', '/invite');

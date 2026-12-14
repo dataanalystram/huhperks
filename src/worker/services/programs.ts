@@ -288,6 +288,25 @@ export function httpsLink(raw: string | null | undefined): string | null {
   }
 }
 
+/**
+ * The design part of the Wallet snapshot (pure). The card designer's preview (src/web/app/pass.tsx walletHero) and the
+ * Wallet pass (google.ts objectBody/genHero) both read the hero from these same inputs; tests/unit/hero-parity.test.ts
+ * proves the two pictures are the same file for every design.
+ */
+export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: string) {
+  return {
+    kind,
+    cardName: d.cardName || null,
+    cardColor: d.cardColor,
+    stampColor: d.stampColor,
+    symbol: d.symbol,
+    fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
+    heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
+    heroColor: heroColorOf(d),
+    heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
+  };
+}
+
 /** Shop settings, design and locations that the Wallet class shows (Shop settings -> class modules). */
 export async function loadWalletExtras(db: D1Database, tenantId: string, v2: RevisionV2, origin: string): Promise<WalletExtras> {
   const sections = await db
@@ -305,17 +324,8 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     .prepare(`SELECT lat, lng, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 10`)
     .bind(tenantId)
     .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
-  const d = v2.design;
   return {
-    kind: v2.kind,
-    cardName: d.cardName || null,
-    cardColor: d.cardColor,
-    stampColor: d.stampColor,
-    symbol: d.symbol,
-    fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
-    heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
-    heroColor: heroColorOf(d),
-    heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
+    ...walletDesignFields(v2.kind, v2.design, origin),
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
     address: details.address || locs.results[0]?.address || null,
@@ -344,7 +354,7 @@ export interface JoinResult {
 export async function joinProgram(db: D1Database, a: { joinCode: string; cardToken: string; now?: number }): Promise<JoinResult> {
   if (!LINK_TOKEN_RE.test(a.cardToken)) throw new ApiError(400, 'BAD_REQUEST', 'Invalid card token');
   const program = await db
-    .prepare(`SELECT id, tenant_id, status FROM programs WHERE join_code = ?`)
+    .prepare(`SELECT p.id, p.tenant_id, p.status FROM programs p JOIN tenants t ON t.id = p.tenant_id WHERE p.join_code = ? AND t.deleted_at IS NULL`)
     .bind(a.joinCode)
     .first<{ id: string; tenant_id: string; status: ProgramRow['status'] }>();
   if (!program) throw notFound('This join link is not valid.');
@@ -413,7 +423,7 @@ export async function memberByCode(db: D1Database, tenantId: string, code: strin
 }
 
 /** Customer deletes their card: scrub link + code, keep pseudonymous ledger rows for the shop's records. */
-export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner' | 'manager'; actorUserId: string | null; now?: number }) {
+export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner' | 'manager' | 'system'; actorUserId: string | null; now?: number }) {
   const now = a.now ?? Date.now();
   const scrub = `deleted-${newId('x')}`;
   const res = await db.batch([

@@ -13,6 +13,10 @@ const PY = [
   "    c.execute('DELETE FROM rate_limits'); c.execute('UPDATE mock_wallet_faults SET remaining = 0'); c.commit()",
   'except sqlite3.OperationalError:',
   '    pass',
+  'try:',
+  "    c.execute('DELETE FROM mock_wallet_faults_t'); c.commit()",
+  'except sqlite3.OperationalError:',
+  '    pass',
 ].join('\n');
 
 export function resetLocal() {

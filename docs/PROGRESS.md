@@ -1,3 +1,28 @@
+# v5 foundations (branch build/v5-foundations) — 14 Dec 2026
+
+PR `build/v5-foundations` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com`, DNS and `main` untouched.
+
+Scope (details in `docs/OPEN-ISSUES.md` DECIDED D1–D7, `docs/data-model-v5.md`, `docs/data-residency.md`, `docs/RAM-ACTIONS.md`):
+- [x] D2 stamp cooldown owner-controlled: Off, or a custom wait (minutes/hours, up to 7 days), 4 h default for new shops only; owner/manager "Stamp again" audited as `visit.cooldown_override`; idempotent retries
+- [x] D5 own photos in EU D1 (`media` + chunks, ≤ 200 KB, magic bytes), no R2/KV
+- [x] Public ids, events/outbox/webhooks, integrations, schema_version; data-hp-id registry; deep-link URLs with real 404 page
+- [x] Shop close (export first), account deletion, recovery codes, retention cron; Apple Wallet built behind missing keys (routes off on staging)
+
+## v5 verification (14 Dec 2026, final gates 12:00–13:15 GMT)
+- Staging: version `8f93d395`, deployed from `ddc1d69`, **3048.15 KiB gzip** (under 3 MiB). Earlier v5 deploy `18b6df30` (3048.16 KiB)
+- Vitest **361/361**
+- Playwright: desktop **56 passed / 4 skipped** and Pixel 7 **55/5** on `13776ec` (the only later app change is one CSS border colour; CI Playwright desktop + phone re-ran on the final head), iPhone 14 **53/7, 0 fail** on `ddc1d69` (one test hit a local workerd OOM-kill mid-run — sandbox memory, not the app — and passed on rerun after a dev-server restart)
+- Live security suite against staging, run alone: **43/43 pass** on `18b6df30`; rerun alone on `8f93d395`: **43/43 pass**
+- check-theme-urls **42/42** after the redeploy; staging-e2e-v3 **17/17**
+- sloplint **0 FAIL** over 24 URLs (landing, customer, staff, 19 owner pages incl. `/app/settings/counter|photos|close`). Fixed on the way: the join-link affix field edge was 1.88:1 (F40); now uses the field edge colour
+- tapaudit clean at **360 and 390** over 22 app routes (audit now treats a file input inside a ≥ 44 px label button like a checkbox inside its label)
+- Live cooldown/photo checks on staging (`work/v5-live-checks.json`, no secrets):
+  - Test shop (UI, owner): Off → two stamps both counted (1/8, 2/8); 30 min → refused with the "Stamp again anyway? …" message; owner Stamp again → 3/8; photo 5.7 KB saved and listed; cooldown set back to **4 hours** (it was Off before the check)
+  - Synthetic staging shop (API): Off 201/201; 30 min 409 `COOLDOWN`; override 201 and audited (`visit.cooldown_override`); same idempotency key + checkout sent twice → one stamp (4 recorded visits from 5 successful calls); 5.7 KB photo 201, 210 KB 413
+- Ram's barber pass HP8F6RARNAAZ: unchanged after the redeploy (read-only: 1 stamp, hero 200 PNG)
+- [ ] Open: the override is audited server-side, but the owner UI shows it as a plain stamp although the counter copy says "It will be noted in your activity log" (customer timeline only badges double days). Not changed in this pass (no new features)
+- [ ] Nothing from v5 checked on a phone; Apple Wallet needs Ram's Apple keys
+
 # v4 chatgpt/ port (branch build/v4-chatgpt) — 14 Dec 2026
 
 PR `build/v4-chatgpt` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com` and DNS untouched. Never merged to `main`.

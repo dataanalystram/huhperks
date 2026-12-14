@@ -10,8 +10,9 @@ const AppRoutes = lazy(() => import('./app/AppRoutes'));
 const Landing = lazy(() => import('./pages/Landing').then((m) => ({ default: m.Landing })));
 const Wizard = lazy(() => import('./app/Wizard').then((m) => ({ default: m.Wizard })));
 import { SessionProvider } from './lib/session';
+import { startHpIds } from './lib/hp-ids';
 import { CardPage, JoinPage, MockWalletPage } from './pages/Customer';
-import { CreditsPage, InvitePage, NotFound, PrivacyPage, SignInPage } from './pages/Misc';
+import { CreditsPage, InvitePage, NotFound, PrivacyPage, ResetPage, SignInPage } from './pages/Misc';
 
 function Offline() {
   const [off, setOff] = useState(!navigator.onLine);
@@ -54,11 +55,15 @@ function Routes() {
   if (path === '/app' || path.startsWith('/app/')) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><AppRoutes path={path} /></Suspense>;
   if (path === '/dashboard' || path.startsWith('/dashboard/')) return <Redirect to="/app" />;
   if (path === '/signin') return <SignInPage />;
+  if (path === '/reset') return <ResetPage />;
   if (path === '/invite') return <InvitePage token={hash} />;
   if (path === '/privacy') return <PrivacyPage />;
   if (path === '/credits') return <CreditsPage />;
   return <NotFound />;
 }
+
+// v5: stable data-hp-id on every interactive element + first-party analytics events with the same ids
+queueMicrotask(startHpIds);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

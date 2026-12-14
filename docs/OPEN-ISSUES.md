@@ -19,7 +19,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | HP-SEC-02 | Make mock fault injector per-tenant or local-only | UI |
 | HP-SEC-06 | Move invite token out of API URL path | UI |
 | HP-SEC-07/08 | Stronger password KDF or Clerk for owners; per-account login limit | UI + Ram |
-| HP-SEC-09 | Upgrade test toolchain to vitest 4 + `@cloudflare/vitest-plugin` before osv ignores expire 2027-01-31 | UI |
+| HP-SEC-09 | Dev/test-only advisories. Upgrade the test toolchain to vitest 4 + `@cloudflare/vitest-plugin` **before the osv-scanner ignores expire on 2027-01-31** (CI fails again on that date by design) | UI |
 | HP-SEC-12 | Pepper the IP hash with a secret | UI |
 | HP-SEC-13/14 | Clerk `azp` required; CSP in `_headers` for Clerk | UI (only if Clerk is enabled) |
 | S1 | Owner member delete exists in API but not in the dashboard (CTA inventory) | UI |
@@ -86,25 +86,34 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 
 ## v4 (build/v4-chatgpt, 14 Dec 2026)
 
-### Ram's open decisions
-| # | Decision | What is built today |
-|---|---|---|
-| D1 | **Wallet renderer**: keep the Worker-generated hero (`src/worker/wallet/hero-gen.ts`, `/brand/wallet/gen/v2/…`, works for every design) or the pre-rendered themes from `chatgpt/wallet-layering` (byte-checked artwork, only for designs that match a theme: `coffee-rings`, `barber-navy-8`) | Both: a design with a pre-rendered theme uses it; every other design gets the generated hero |
-| D2 | **The 4-hour stamp cooldown default** for new stamp cards (V2): keep 4 h, or 0 | 4 h in the wizard; "Stamp again" lets staff override at the counter |
-| D3 | **Manager and birthday scope** | Managers can do everything an owner can except make managers, touch the owner or the owner's invites (HP-SEC-16), and owner-only routes. The birthday message goes once a year on the day, from 10:00 shop time, with optional bonus stamps, only to customers who gave a birthday and ticked consent |
-| D4 | **Google publishing access** (Pay & Wallet Console → "Request publishing access") | Not requested. The issuer is in demo mode: only allow-listed test accounts can save passes (`GOOGLE-WALLET-SETUP.md` §1, §7) |
-| D5 | **Storage for owners' own photo upload** (V6): private R2 or another store | Preset backgrounds and logo upload (D1, ≤256 KB) only; own-photo upload is not built |
-| D6 | **Apple developer account** (paid, so Ram's call) for Apple Wallet passes | Apple Wallet is a design preview only (`docs/APPLE-WALLET-PLAN.md`) |
-| D7 | **Did the GIF hero animate on Ram's phone?** (W11) | Unconfirmed; every preview shows still pictures (`HERO_MOTION_CONFIRMED_ON_DEVICE = false`) |
-| D8 | **A separate message to everyone** (for example a change to the card's terms) that is not marketing and so does not need the consent tick | **Not built.** Since `ff93f73` every campaign goes only to customers who ticked the consent box, per pass; there is no "service notice to every saved pass" type yet. Needs Ram's (and legal) view on what counts as a service message |
+### Ram's decisions — DECIDED (2026-12-14)
+| # | Decision | DECIDED | Where it is built |
+|---|---|---|---|
+| D1 | Wallet renderer | **DECIDED: Worker hero-gen.** Every design gets the Worker-generated hero (`src/worker/wallet/hero-gen.ts`); a design that matches a pre-rendered theme keeps that byte-checked artwork. The designer preview shows the same file as the pass (`tests/unit/hero-parity.test.ts`) | v3.2–v5 |
+| D2 | Stamp cooldown | **DECIDED: owner-controlled.** 4 h default for **new** shops only; Shop details → Counter: **Off** or a **custom** wait from 0 to 7 days (minutes or hours); owner/manager may "Stamp again" inside the wait and every override is audited (`visit.cooldown_override`); a retried checkout never stamps twice (idempotent) | v5 (`/app/settings/counter`, e2e `v5-cooldown`) |
+| D3 | Manager scope + birthday | **DECIDED.** Manager = everything except billing, shop transfer, shop delete/close and managing managers (owner-only routes). Birthday = **one bonus stamp per customer per year, consent required** (enforced in SQL: ledger ref `bday:<customer>:<year>` + consent check; API refuses more than 1) | v5 (`auto-run.ts grantBirthdayBonus`, tests "D3 birthday bonus") |
+| D4 | Google Wallet publishing | **DECIDED: later.** Demo issuer stays until Ram requests publishing access and completes the business profile (`docs/RAM-ACTIONS.md`) | — |
+| D5 | Own-photo storage | **DECIDED: EU D1, free only.** `media` + `media_chunks` in D1 (≤ 200 KB, magic bytes checked, 128 KB chunks). No R2, no KV | v5 (`/app/settings/photos`) |
+| D6 | Apple Wallet | **DECIDED: later.** Built simulated and switched off; needs Ram's Apple Developer account (99 USD/yr). `docs/APPLE-WALLET.md` | v5 (flag OFF) |
+| D7 | Service notices | **DECIDED.** A labelled "service notice" (terms change, closure, opening hours) goes to every saved pass without the marketing tick, never carries an offer, at most **one per 30 days** per shop | v5 (Messages composer, `campaigns.kind = 'service'`) |
+
+Still open from the old list: **did the animated GIF hero animate on Ram's phone?** (was "D7" in v4, W11) — a phone check in `docs/RAM-ACTIONS.md`; previews stay still (`HERO_MOTION_CONFIRMED_ON_DEVICE = false`) until confirmed.
 
 ### Other v4 items
 | # | Issue | Owner |
 |---|---|---|
-| Y1 | The Google save link (signed JWT) has no expiry: a forwarded link still adds that card (audit 14 Dec, open) | UI |
-| Y2 | Withdrawing a sent message calls Google once per saved pass with no cap; route it through the outbox with send-side limits (audit 14 Dec, open) | UI |
+| Y1 | Save-link expiry: **externally constrained.** Google's save JWT has no expiry claim Google enforces, so a forwarded link still adds that card. The save link is made on request from the card page (behind the card's private token) | info |
+| Y2 | ~~Withdraw calls Google with no cap~~ **Fixed in v5:** at most 50 Google calls per withdraw request; the rest continue in later batches (`withdrawBatch`) | done |
 | Y3 | Campaign alerts share Google's 3-per-24 h budget with class messages: a shop whose class already used its alerts that day sends campaigns as plain text (seen in the 14 Dec staging E2E: all four sends plain text, by design). Older class-wide messages from before `ff93f73` still sit on the E2E shop's class | info |
 | Y4 | Staging's per-IP limits (sign-in 10 / 15 min, sign-up 5 / h, join + save + feedback 20 / 10 min, plus an edge burst gate of 20 / min) are shared by everything run from one sandbox IP. Run `staging-e2e-v3` before the live security suite; the suite waits out join/save/feedback and sign-in 429s by their Retry-After header and signs in only 3 times in the browser (with the Turnstile widget double) for open redirects (all 7+ payloads are unit-tested against `SAFE_NEXT`) | info |
 | Y5 | The "not found" page for a signed-in owner (e.g. a mistyped `/j/<code>`) still uses the old top bar, whose links are under 44 px tall at 360/390 (seen by tapaudit; the 18 app routes are clean) | UI |
 | Y6 | Nothing from v4 (Messages per pass, withdraw, Counter tablet code, managers) has been checked on a phone; every Wallet result is Google API readback on staging | Ram |
 | Y7 | Sign-in/sign-up pressed before `/api/config` has loaded posts no Turnstile token (`getToken()` returns nothing while the site key is unknown), so the owner sees "Please complete the quick check" and must press again. UX only (the server still refuses); fix: let `getToken()` wait for the site key. Found by the live open-redirect test (14 Dec) | UI |
+
+## v5 (build/v5-foundations, 14 Dec 2026)
+| # | Issue | Owner |
+|---|---|---|
+| Z1 | 41 legacy `/api` routes still have a loose response contract ("a JSON object"); their inputs are validated by the handlers. List: `docs/ROUTE-CONTRACTS.md` (generated). 21 were tightened and live-checked on 2026-12-14 | UI |
+| Z2 | Apple Wallet needs a real PKCS#7 signer that fits the Worker budget (Static Assets deploy or a separate signer Worker), a 375 × 144 pt strip render, APNs, and Ram's Apple account (`docs/APPLE-WALLET.md`) | Ram/UI |
+| Z3 | Restaurant table-QR ordering: tables only (migration 0013), no routes or UI (`docs/data-model-v5.md` §9) | later |
+| Z4 | Nothing new in v5 (cooldown settings, photos, service notice, close shop, recovery codes) has been checked on a phone; `docs/RAM-ACTIONS.md` lists the checks | Ram |

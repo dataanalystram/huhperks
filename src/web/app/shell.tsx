@@ -77,7 +77,7 @@ const SHOP_PAGES = ['/app/shop', '/app/settings', '/app/feedback', '/app/poster'
 const CARD_PAGES = ['/app/card', '/app/programs', '/app/reward', '/app/join-page'];
 function activeFor(path: string): string {
   if (path.startsWith('/app/customers')) return '/app/customers';
-  if (path.startsWith('/app/campaigns')) return '/app/campaigns';
+  if (path.startsWith('/app/campaigns') || path.startsWith('/app/messages')) return '/app/campaigns'; // v5 deep links /app/messages[/history]
   if (path.startsWith('/app/numbers')) return '/app/numbers';
   if (CARD_PAGES.some((p) => path.startsWith(p))) return '/app/card';
   if (SHOP_PAGES.some((p) => path.startsWith(p))) return '/app/shop';
@@ -181,7 +181,7 @@ function Shell({ children }: { children: ReactNode }) {
             : 'Test mode: simulated Wallet, no real passes are issued.'}
         </p>
       )}
-      <header className="hp-deck" data-testid="workspace-nav">
+      <header className="hp-deck" data-testid="workspace-nav" data-hp-page="nav">
         <div className="hp-deck-in">
           <div className="hp-deck-brand"><HuhWord /><span className="hp-deck-shop" title={shopName}>{shopName}</span></div>
           <nav className="hp-deck-nav" aria-label="Workspace">{nav.map((n) => link(n))}</nav>

@@ -78,8 +78,9 @@ export function CardHubPage() {
 export function DesignPage() {
   const { tid, program, setProgram } = useShop();
   const rev = program!.revision!;
-  const { search } = useLocation();
-  const part = (search.get('part') as PartId | null) ?? null;
+  const { search, path } = useLocation();
+  // v5: each part has its own URL (/app/card/design/stamps); the older ?part= links keep working.
+  const part = ((path.match(/^\/app\/card\/design\/([a-z]+)$/)?.[1] ?? search.get('part')) as PartId | null) ?? null;
   const [d, setD] = useState<CardDraft>(() => draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
@@ -103,7 +104,7 @@ export function DesignPage() {
     heading.current?.focus();
   }, [part]);
 
-  const open = (p: PartId | null) => navigate(`/app/card/design${p ? `?part=${p}` : ''}`, { replace: false });
+  const open = (p: PartId | null) => navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false });
   const parts = PARTS[d.kind];
   const set = (fn: (x: CardDraft) => CardDraft) => {
     saver.setStatus(null);

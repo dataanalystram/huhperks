@@ -87,7 +87,7 @@ test('(b) counter: a cooldown refusal never blocks the next customers (scan/type
   // Ann again: inside the 4-hour wait
   await page.getByRole('button', { name: /^Ann, 1 of 6 stamps/ }).click();
   await page.getByRole('button', { name: 'Give a stamp' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /inside your 4-hour wait/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /waits 4 hours between stamps/ })).toBeVisible();
   // staff move on without "Stamp again": Bo, then Cy — each must get their stamp (v3.2 fix)
   await page.getByRole('button', { name: /^Bo, 0 of 6 stamps/ }).click();
   await page.getByRole('button', { name: 'Give a stamp' }).click();
