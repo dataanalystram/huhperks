@@ -396,10 +396,16 @@
  .dark-desk .hp-campaign .hp-campaign-phone{position:sticky;top:132px;align-self:start}
 }
 .hp-ops-profile .hp-member-message-history{color:#17263a;background:#fcfdfc;min-width:0;padding:clamp(16px,2.4vw,27px);scroll-margin-top:145px}
-.hp-member-message-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.hp-ops-profile .hp-member-message-head{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;background:transparent;color:#17263a;margin:0;padding:0 0 12px;border-bottom:1px solid #dce5e7}
 .hp-ops-profile .hp-member-message-history h2{margin:0 0 6px}
 .hp-ops-profile .hp-member-message-history p,.hp-ops-profile .hp-member-message-history small{color:#46576a}
-.hp-member-message-head p{margin:0}
+.hp-member-heading{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.hp-ops-profile .hp-member-message-head h2{margin:0;color:#17263a}
+.hp-member-total{font-size:.8rem;color:#46576a}
+.hp-ops-profile .hp-member-history-link{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 10px;border-radius:12px;background:#eef3f6;color:#203a56;font-size:.88rem;font-weight:700;text-decoration:none}
+.hp-ops-profile .hp-member-history-link:hover{background:#e2ebf1;text-decoration:underline}
+.hp-ops-profile .hp-member-history-link:focus-visible{outline:2px solid #244773;outline-offset:3px}
+.hp-member-history-link span{font-size:1.15em}
 .hp-ops-profile .hp-member-message-history .desk-btn{min-height:44px}
 .hp-member-message-rows{padding:0;margin:16px 0 0;list-style:none}
 .hp-member-message-rows li{padding:13px 0;border-top:1px solid #dce5e7;display:grid;grid-template-columns:36px minmax(0,1fr) max-content;align-items:start;gap:11px}

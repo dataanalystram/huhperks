@@ -38,3 +38,7 @@ The two-minute operator test is not part of Messages or customer profiles, and i
 In the practice composer, **Hide this message after** and the computed date are shown before queueing. Offers require a last day. The browser-local default is seven days; a merchant can save one, three or seven days under **Never too much** and override it for each message. Changing the default never rewrites an existing record. Use **Cancel scheduled test** before simulated delivery or **Hide from customer view** afterward; the audit entry is retained.
 
 The customer profile shows five composer messages at a time, newest first. The exact range and Newer/Older controls help customers’ histories stay compact without hiding older entries.
+
+## Composer QA, 14 December 2026
+
+An isolated practice browser queued a welcome message at approximately 02:30:15 UTC for 02:31 UTC. The history changed from Scheduled to Current at 02:31, the customer view displayed it, and opt-out hid it without losing history. Also verified all six audience groups, all three templates, draft reload, immediate practice delivery, four offer types with expiry validation, scheduled cancellation, withdrawal without reviving older notes, weekly cap, quiet hours, default lifetime and per-message override. Birthday and win-back controls saved and loaded their drafts without adding any history row or sending anything. These are simulation outcomes, not live Wallet delivery.

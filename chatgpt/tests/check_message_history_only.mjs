@@ -10,7 +10,7 @@ await import('../dist/merchant-messaging.js');
 const messages=globalThis.huhMerchantMessages({},{name:'Demo'}),ram=globalThis.huhProfileMessageHistory('Ram');
 for(const view of [messages,ram])assert.doesNotMatch(view,/Two-minute test|Add to Google Wallet|Request Android alert|data-wallet-test-panel/);
 assert.match(messages,/<h2>Message history<\/h2>/);assert.match(messages,/Monday note/);assert.match(messages,/Other note/);
-assert.match(ram,/Monday note/);assert.doesNotMatch(ram,/Other note/);
+assert.match(ram,/<h2 id="hp-member-message-title">Messages<\/h2>/);assert.match(ram,/View history/);assert.doesNotMatch(ram,/<header class="hp-member-message-head"/);assert.match(ram,/Monday note/);assert.doesNotMatch(ram,/Other note/);
 const worker=(await import('../dist/server/index.js')).default;
 const url='https://huhperks-arcade-demo.somarajulaxmanprasad.chatgpt.site/api/wallet-message-test';
 assert.equal((await worker.fetch(new Request(url),{})).status,404);
