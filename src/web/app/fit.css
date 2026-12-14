@@ -90,7 +90,7 @@ html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio > .join-manager-hero { grid-column: 1 / -1; min-height: 0; padding-block: clamp(10px, 1.8vh, 22px); }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio > .join-manager-hero h1 { font-size: clamp(1.6rem, min(3.4vw, 4.6vh), 3rem); margin-block: 2px; }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio > .join-manager-hero p { margin: 0; }
-  html body .k-app[data-fit] .hp-desk .hp-poster-studio > .join-manager-hero .join-manager-seal { display: none; }
+  html body .k-app[data-fit] .hp-desk .hp-poster-studio > .join-manager-hero .join-manager-seal { transform: scale(0.62); transform-origin: right center; }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio > .hp-poster-workbench { display: contents; }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio .hp-poster-tools { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio > .hp-poster-extras { grid-column: 1; grid-row: 3; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); }
