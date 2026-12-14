@@ -145,3 +145,35 @@ describe('generated Wallet hero v2: the designer pattern layered under the stamp
     }
   });
 });
+
+// design pass 1 (P5): stamp faces and the watermark in the generated hero (v3 file names)
+import { decodePng } from '../../src/worker/wallet/png-decode';
+import { encodePng as enc } from '../../src/worker/wallet/hero-gen';
+describe('v3 hero: name initials, logo stamps, watermark', () => {
+  it('parses only canonical v3 names, and never one that adds nothing to v1/v2', () => {
+    const ok = ['s-111111-d5ff39-cup-6-3-rings-d5ff39-30-i-0-FO.png', 's-111111-d5ff39-cup-6-3-v1-000000-0-s-1-x.png', 's-111111-d5ff39-cup-6-3-grid-d5ff39-30-l-1-ast_AAAAAAAAAAAAAAAAAAAAAA.png', 'b-111111-d5ff39-cup-1-0-v1-000000-0-i-1-A.png'];
+    for (const f of ok) expect(parseGenFile(f, 'v3'), f).not.toBeNull();
+    const bad = ['s-111111-d5ff39-cup-6-3-rings-d5ff39-30-s-0-x.png', 's-111111-d5ff39-cup-6-3-rings-d5ff39-30-i-0-fo.png', 's-111111-d5ff39-cup-6-3-rings-d5ff39-30-i-0-ABC.png', 's-111111-d5ff39-cup-6-3-rings-d5ff39-30-l-0-ast_short.png', 's-111111-d5ff39-cup-6-3-rings-d5ff39-30-s-1-FO.png', 's-111111-d5ff39-cup-6-3-nope-d5ff39-30-i-0-FO.png'];
+    for (const f of bad) expect(parseGenFile(f, 'v3'), f).toBeNull();
+  });
+  it('initials and watermark change the picture; a logo PNG is decoded and drawn; an unreadable logo falls back to the symbol', async () => {
+    const plain = drawHero(parseGenFile('s-111111-d5ff39-cup-6-3-rings-d5ff39-30.png', 'v2')!);
+    const ini = drawHero(parseGenFile('s-111111-d5ff39-cup-6-3-rings-d5ff39-30-i-0-FO.png', 'v3')!);
+    const wm = drawHero(parseGenFile('s-111111-d5ff39-cup-6-3-rings-d5ff39-30-s-1-x.png', 'v3')!);
+    expect(Buffer.compare(Buffer.from(ini.px), Buffer.from(plain.px))).not.toBe(0);
+    expect(Buffer.compare(Buffer.from(wm.px), Buffer.from(plain.px))).not.toBe(0);
+    // a 64x64 red/blue logo as a real PNG
+    const px = new Uint8Array(64 * 64).map((_, i) => ((i % 64) < 32 ? 0 : 1));
+    const png = await enc([[220, 30, 30], [30, 30, 220]], px, 64, 64);
+    const bmp = (await decodePng(png))!;
+    expect([bmp.w, bmp.h, bmp.rgba[0], bmp.rgba[2], bmp.rgba[63 * 4 + 2]]).toEqual([64, 64, 220, 30, 220]);
+    const spec = parseGenFile('s-111111-d5ff39-cup-6-3-rings-d5ff39-30-l-0-ast_AAAAAAAAAAAAAAAAAAAAAA.png', 'v3')!;
+    const withLogo = drawHero(spec, new Map([['ast_AAAAAAAAAAAAAAAAAAAAAA', bmp]]));
+    expect(withLogo.pal.some(([r, g, b]) => r > 200 && g < 50 && b < 50)).toBe(true);
+    const fallback = drawHero(spec);
+    expect(Buffer.compare(Buffer.from(fallback.px), Buffer.from(plain.px))).toBe(0); // symbol face, nothing else added
+    const res = await genHeroResponse('/brand/wallet/gen/v3/s-111111-d5ff39-cup-6-3-rings-d5ff39-30-l-0-ast_AAAAAAAAAAAAAAAAAAAAAA.png', async () => png);
+    expect(res!.status).toBe(200);
+    expect(await decodePng(new Uint8Array([1, 2, 3]))).toBeNull();
+  });
+});

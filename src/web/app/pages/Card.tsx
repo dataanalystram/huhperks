@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
-import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
+import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
@@ -17,6 +17,7 @@ import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type P
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
+import { sampleFilled } from '../../../shared/card-scene';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -32,7 +33,7 @@ export function CardHubPage() {
   const reward = cfg.reward ?? cfg.line ?? rev.rewardText;
   const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
   const total = stampKind ? (cfg.stamps as number) : 1;
-  const n = stampKind ? Math.min(3, total - 1) : 0;
+  const n = stampKind ? sampleFilled(total) : 0;
   const effect = cfg.moment?.effect as string | undefined;
   const qr = useQr(program!.joinUrl, 216);
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
@@ -47,6 +48,7 @@ export function CardHubPage() {
             </div>
             <StudioFrame
               platform="apple"
+              kind={rev.kind}
               design={rev.design}
               shopName={shopName}
               title={shopName}
@@ -114,7 +116,7 @@ export function DesignPage() {
   const stampKind = d.kind === 'stamps' || d.kind === 'spin';
   const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
   // Preview at a chosen balance: empty, halfway or full (the reward-ready state); "auto" follows the part being edited.
-  const sampleFilled = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled;
+  const partSample = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled;
 
   const doPublish = () =>
     saver.run(async () => {
@@ -143,14 +145,14 @@ export function DesignPage() {
   const shopLabel = d.shopName || rev.shopName;
   const total = stampKind ? (cfg.stamps as number) : null;
   // Tap a stamp to preview a balance (sample only, nothing is stamped); otherwise follow the part being edited.
-  const shown = stampKind ? Math.min(total!, sampleFilled ?? Math.min(3, total! - 1)) : 0;
+  const shown = stampKind ? Math.min(total!, partSample ?? sampleFilled(total!)) : 0;
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
-  const hero = stampKind ? walletHero(d.kind, d.design, total, shown) : null;
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
   const title = programTitle({ rewardText: cfg.reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
   const frame = (
     <StudioFrame
       platform={wallet}
+      kind={d.kind}
       design={d.design}
       shopName={shopLabel}
       title={title}
@@ -161,7 +163,6 @@ export function DesignPage() {
       count={total ?? 1}
       member="Lena M."
       code="Q7K2ZD"
-      hero={hero}
       onSlot={stampKind ? tapSlot : undefined}
       body={stampKind ? undefined : <Pass kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} hideCode />}
     />
@@ -319,7 +320,7 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
               onClick={() => setI(j)}
               style={{ transform: `translateX(calc(-50% + ${off * 62}%)) translateZ(${-abs * 140}px) rotateY(${off * -24}deg) scale(${1 - abs * 0.08})`, opacity: abs > 2 ? 0 : 1 - abs * 0.3, zIndex: 10 - abs, filter: abs ? 'saturate(.7)' : 'none' }}
             >
-              <Pass kind={kk} config={configs[kk]!} design={kk === draft.kind ? draft.design : presetDesign(kk, draft.design)} shopName={draft.shopName} logoUrl={draft.logoUrl} />
+              <Pass scene kind={kk} config={configs[kk]!} design={kk === draft.kind ? draft.design : presetDesign(kk, draft.design)} shopName={draft.shopName} logoUrl={draft.logoUrl} />
             </button>
           );
         })}

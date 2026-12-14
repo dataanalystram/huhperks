@@ -5,10 +5,9 @@ import { api } from '../../lib/api';
 import { useCurrency, useShop } from '../shell';
 import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSaver } from '../ui';
 import { NotifyCounter } from './Messages';
-import type { Growth } from './Shop';
 import { EMBED_STYLES, embedSnippet, type EmbedStyle } from '../../../shared/embed';
 import { WALLET_LIMITS, notificationTitle, programTitle } from '../../../shared/wallet-rules';
-import { Glyph, MiniQr, Pass, Seal } from '../pass';
+import { Glyph, Pass, Seal } from '../pass';
 import { draftFrom, isStampKind, publish, type StampCfg } from '../cardState';
 import { fillPlaceholders, lowerFirst, KIND_META } from '../../../shared/card-model';
 import type { EarnRules, RewardMoment } from '../../../shared/schemas/programs';
@@ -17,7 +16,6 @@ import type { Settings } from '../../../shared/schemas/settings';
 import { RewardMoment as MomentSheet, Burst, type Effect } from '../../components/celebrate';
 import { celebrationColours } from '../../../shared/schemas/design';
 import { StudioFrame } from '../desk/studio';
-import { walletHero } from '../pass';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -338,7 +336,7 @@ export function RewardPage() {
                         count={visits}
                         member="Lena M."
                         code="Q7K2ZD"
-                        hero={walletHero(rev.kind, rev.design, visits, mo.effect === 'foil' ? visits - 1 : visits)}
+                        kind={rev.kind}
                         notices={notices}
                       />
                     </div>
@@ -496,100 +494,5 @@ function WebsiteButtons() {
   );
 }
 
-// ================================================================== Posters and stories
-export function PosterPage() {
-  const { program, shopName, settings, tid } = useShop();
-  const { data: growth } = useApi<Growth>(`/api/t/${tid}/growth`);
-  const rev = program!.revision!;
-  const [format, setFormat] = useState<'a4' | 'a5' | 'tent'>('a5');
-  const [style, setStyle] = useState<'card' | 'paper' | 'bold'>('card');
-  const [headline, setHeadline] = useState('Get our card in your Wallet');
-  const [line, setLine] = useState(`Scan with your phone camera. ${rev.kind === 'coupon' ? (rev.config as any).offer : `${(rev.config as any).stamps ?? 8} stamps get you ${lowerFirst((rev.config as any).reward ?? rev.rewardText)}`}.`);
-  const [copied, setCopied] = useState(false);
-  const storyUrl = `${program!.joinUrl}?src=story`;
-  const bg = style === 'card' ? rev.design.cardColor : style === 'paper' ? '#F6F4EE' : '#C6F135';
-  const ink = inkOn(bg);
-  const downloadStory = async () => {
-    const QR = (await import('qrcode')).default;
-    const c = document.createElement('canvas');
-    c.width = 1080;
-    c.height = 1920;
-    const g = c.getContext('2d')!;
-    g.fillStyle = rev.design.cardColor;
-    g.fillRect(0, 0, 1080, 1920);
-    g.fillStyle = inkOn(rev.design.cardColor);
-    g.font = '800 64px Figtree, system-ui, sans-serif';
-    g.fillText(shopName, 90, 220);
-    g.font = '900 110px Figtree, system-ui, sans-serif';
-    wrap(g, headline, 90, 420, 900, 120);
-    const qc = document.createElement('canvas');
-    await QR.toCanvas(qc, storyUrl, { width: 640, margin: 2 });
-    g.fillStyle = '#fff';
-    g.fillRect(200, 900, 680, 680);
-    g.drawImage(qc, 220, 920, 640, 640);
-    g.fillStyle = inkOn(rev.design.cardColor);
-    g.font = '600 44px Figtree, system-ui, sans-serif';
-    wrap(g, line, 90, 1700, 900, 56);
-    const a = document.createElement('a');
-    a.href = c.toDataURL('image/png');
-    a.download = 'huhperks-story.png';
-    a.click();
-  };
-  return (
-    <section aria-labelledby="po-title">
-      <Hero title="Posters and stories" sub="Print one for your counter. Customers scan it to get your card." back={['/app/shop', 'Shop']} navy />
-      <div className="k-postergrid">
-        <article className="k-tile k-noprint">
-          <h2 id="po-title" className="k-sr">Poster settings</h2>
-          <span className="k-field"><span>Format</span><Seg label="Format" value={format} onChange={setFormat} options={[['a4', 'A4'], ['a5', 'A5'], ['tent', 'Table tent']]} /></span>
-          <span className="k-field"><span>Style</span><Seg label="Style" value={style} onChange={setStyle} options={[['card', 'Your card'], ['paper', 'Paper'], ['bold', 'Bold']]} /></span>
-          <Field label="Headline"><input className="k-input" maxLength={60} value={headline} onChange={(e) => setHeadline(e.target.value)} /></Field>
-          <Field label="Line under it"><input className="k-input" maxLength={100} value={line} onChange={(e) => setLine(e.target.value)} /></Field>
-          <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => window.print()}><Icon name="print" size={18} /> Print or save as PDF</button>
-        </article>
-        <div className="k-posterstage">
-          <figure className={`k-poster k-poster--${format}`} style={{ background: bg, color: ink }} aria-label="Poster preview">
-            <span className="k-poster-shop"><Seal design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} size={40} /> {shopName}</span>
-            <strong className="k-poster-h">{headline}</strong>
-            <span className="k-poster-line">{line}</span>
-            <span className="k-poster-qr"><MiniQr value={`${program!.joinUrl}?src=poster`} size={format === 'tent' ? 150 : 190} /></span>
-            <small className="k-poster-foot">No app needed · Google Wallet · {program!.joinUrl.replace(/^https?:\/\//, '')}</small>
-          </figure>
-        </div>
-        <article className="k-tile k-noprint">
-          <h2 className="k-tile-label">Instagram story</h2>
-          <p className="k-help">Post it with a link sticker, so followers can join in one tap.</p>
-          <span className="k-actions">
-            <button type="button" className="k-btn k-btn--lime" onClick={downloadStory}>Download the story image</button>
-            <button type="button" className="k-btn" onClick={async () => { await navigator.clipboard.writeText(storyUrl).catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 2500); }}>{copied ? 'Link copied' : 'Copy story link'}</button>
-          </span>
-          <code className="k-help" style={{ wordBreak: 'break-all' }}>{storyUrl}</code>
-        </article>
-        <article className="k-tile k-noprint">
-          <h2 className="k-tile-label">Where customers come from</h2>
-          <p className="k-help">Scans of each code and link, and how many joined{growth ? ` (last ${growth.days} days)` : ''}.</p>
-          {growth && growth.sources.length > 0 ? (
-            <table className="k-table" data-testid="sources-table">
-              <thead><tr><th scope="col">From</th><th scope="col">Scans</th><th scope="col">Joined</th><th scope="col">Rate</th></tr></thead>
-              <tbody>{growth.sources.map((r) => <tr key={r.source}><td>{r.label}</td><td>{r.scans}</td><td>{r.joined}</td><td>{r.scans ? `${Math.round((100 * Math.min(r.joined, r.scans)) / r.scans)}%` : '–'}</td></tr>)}</tbody>
-            </table>
-          ) : <p className="k-empty">{growth ? 'No scans yet. Put a poster up and they show here.' : 'Loading…'}</p>}
-          <p className="k-help">{settings?.details.instagram ? `Instagram: ${settings.details.instagram}` : 'Add your Instagram in Shop details to share the story link from your bio.'}</p>
-        </article>
-      </div>
-    </section>
-  );
-}
-
-function wrap(g: CanvasRenderingContext2D, text: string, x: number, y: number, max: number, lh: number) {
-  let lineText = '';
-  for (const w of text.split(' ')) {
-    const t = lineText ? `${lineText} ${w}` : w;
-    if (g.measureText(t).width > max && lineText) {
-      g.fillText(lineText, x, y);
-      y += lh;
-      lineText = w;
-    } else lineText = t;
-  }
-  if (lineText) g.fillText(lineText, x, y);
-}
+// Posters and stories moved to ./Poster.tsx (design pass 1, P6).
+export { PosterPage } from './Poster';

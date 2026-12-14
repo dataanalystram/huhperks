@@ -3,7 +3,7 @@
  * Camera scanning reuses the v1 counter's BarcodeDetector flow. Every stamp carries a checkout id so a
  * double tap or a retry never stamps twice.
  */
-import { UI } from '../../../shared/ui-ids';
+import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { cooldownLabel } from '../../../shared/schemas/v5';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { A } from '../../lib/router';
@@ -24,7 +24,7 @@ const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number }
 interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
-interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }[] }
+interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }[] }
 
 
 const FEED_LABEL: Record<string, [string, string]> = {
@@ -239,6 +239,7 @@ export function StampPage() {
                 return (
                   <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
                     <span className="k-grow"><strong>{customerName(e.first_name, e.tail)}</strong></span>
+                    {e.reason === 'override_cooldown' && <span className="k-badge k-badge--warn" data-hp-id={UI.activity.override}>{OVERRIDE_LABEL}</span>}
                     <span className={`k-badge${tone ? ` k-badge--${tone}` : ''}`}>{e.kind === 'stamp' && e.quantity > 1 ? `+${e.quantity} stamps` : label}</span>
                     <span className="k-muted">{ago(e.created_at)}</span>
                   </li>
@@ -343,7 +344,7 @@ export function StampPage() {
                   </span>
                 </span>
                 <span className="hp-counter-phone">
-                  <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
+                  <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
                 </span>
                 <small className="k-help">{walletTab === 'apple' ? 'Apple Wallet is not switched on yet; this shows how the same card would look.' : 'This card with your saved design. Looking here changes no pass.'}</small>
               </section>

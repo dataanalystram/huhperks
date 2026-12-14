@@ -13,6 +13,7 @@ import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, Wa
 import { signJwtRS256 } from './jwt';
 import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
 import { genSpecFor, genUrl, STAMP_LIKE } from './hero-gen';
+import { logoAssetOf, plainHero } from '../../shared/card-scene';
 import { cardDesign } from '../../shared/schemas/design';
 const DEFAULT_DESIGN = cardDesign.parse({});
 import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, passFirstName, programTitle, walletBackground } from '../../shared/wallet-rules';
@@ -200,7 +201,9 @@ export class GoogleWalletProvider implements WalletProvider {
     if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
     const d = p.wallet ?? { kind: 'stamps', cardColor: DEFAULT_DESIGN.cardColor, stampColor: /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : DEFAULT_DESIGN.stampColor };
     const hp = 'heroPattern' in d ? d.heroPattern : undefined;
-    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}) }, p.stampsRequired, filled);
+    const hf = 'heroFace' in d ? d.heroFace : undefined;
+    const face = hf ? { stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: p.shopName, logoAsset: logoAssetOf(p.logoUrl) } : {};
+    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, p.stampsRequired, filled);
     if (!spec) return null;
     const uri = genUrl(this.cfg.origin, spec);
     const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;
@@ -210,6 +213,9 @@ export class GoogleWalletProvider implements WalletProvider {
   /** Pre-rendered stamp artwork for this program, only when the server has a public https origin Google can fetch. */
   theme(p: ProgramSnapshot): WalletTheme | null {
     if (!this.cfg.origin.startsWith('https://') || !p.wallet?.symbol) return null;
+    // A stamp face or watermark the theme art does not have: the generated hero draws it (preview = Wallet).
+    const hf = p.wallet.heroFace;
+    if (hf && !plainHero({ stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: p.shopName, logoAsset: logoAssetOf(p.logoUrl) })) return null;
     return themeFor({ kind: p.wallet.kind, symbol: p.wallet.symbol, cardColor: p.wallet.cardColor, stampColor: p.wallet.stampColor }, p.stampsRequired);
   }
 
