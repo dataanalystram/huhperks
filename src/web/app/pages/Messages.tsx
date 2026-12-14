@@ -6,8 +6,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useCash, useCurrency, useShop, useShopZone } from '../shell';
-import { Seal } from '../pass';
-import { Field, Status, Stepper, Switch, ago, plural, useApi, useConfirm, useSaver } from '../ui';
+import { ago, plural, useApi, useConfirm, useSaver } from '../ui';
+import '../desk/proto.css';
+import '../desk/studio.css';
 import type { Audience, Settings } from '../../../shared/schemas/settings';
 import { WALLET_LIMITS, notificationBody, notificationTitle } from '../../../shared/wallet-rules';
 
@@ -41,8 +42,9 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number; offersUsed?: number }[];
-  automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number } }>;
+  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; delivered: number; offersUsed?: number }[];
+  history?: { page: number; pageSize: number; total: number; pages: number };
+  automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number; afterDays?: number } }>;
   messaging: Settings['messaging'];
   sending: { live: boolean; mode: 'google' | 'mock' | 'off'; savedPasses: number; note: string };
 }
@@ -66,26 +68,29 @@ export function MessagesPage() {
   const cash = useCash();
   const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
-  const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns`);
+  const [page, setPage] = useState(1);
+  const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns?page=${page}`, [page]);
   const [aud, setAud] = useState<Audience>('everyone');
   const [more, setMore] = useState(false);
   const [msg, setMsg] = useState('');
   const [offer, setOffer] = useState<Offer | null>(null);
   const [later, setLater] = useState<string | null>(null);
+  const [keep, setKeep] = useState(7);
   const saver = useSaver();
   const confirm = useConfirm();
   const n = data?.audiences[aud] ?? 0;
   const body = notificationBody(msg, offer, currencyCode);
   const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
-  const preview = body || 'Your message shows here.';
+  const preview = body || 'Your message appears here.';
+  const reset = () => { setMsg(''); setOffer(null); setLater(null); };
+  const payload = () => ({ audience: aud, message: msg, offer, keepDays: keep, sendAt: later ? new Date(later).getTime() : null });
   const save = () =>
     saver.run(async () => {
-      await api('POST', `/api/t/${tid}/campaigns`, { audience: aud, message: msg, offer, sendAt: later ? new Date(later).getTime() : null });
-      setMsg('');
-      setOffer(null);
-      setLater(null);
+      await api('POST', `/api/t/${tid}/campaigns`, payload());
+      reset();
+      setPage(1);
       await reload();
-    }, 'Saved. Find it under Saved messages.');
+    }, 'Saved. Find it in your message history.');
   const sendReport = (r: SendResult) =>
     r.status === 'scheduled'
       ? 'Scheduled. It goes out at the time you picked.'
@@ -100,10 +105,9 @@ export function MessagesPage() {
     );
     if (!ok) return;
     await saver.run(async () => {
-      const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns`, { audience: aud, message: msg, offer, sendAt: when, send: true });
-      setMsg('');
-      setOffer(null);
-      setLater(null);
+      const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns`, { ...payload(), send: true });
+      reset();
+      setPage(1);
       await reload();
       return r;
     }, (r) => sendReport(r as SendResult));
@@ -113,210 +117,224 @@ export function MessagesPage() {
     d.setHours(10, 0, 0, 0);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   };
+  const hideOn = new Date((later ? new Date(later).getTime() : Date.now()) + keep * 86400000);
+  const offerEnd = offer ? new Date(`${offer.lastDay}T23:59:59`) : null;
+  const ends = offerEnd && offerEnd < hideOn ? offerEnd : hideOn;
+  const fmt = (d: Date) => d.toLocaleString('en-IE', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const lockDay = new Intl.DateTimeFormat('en-IE', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
+  const lockTime = new Intl.DateTimeFormat('en-IE', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  const audienceBtn = (a: Audience) => <button key={a} type="button" data-hp-audience={a} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUD_LABEL[a]} <span aria-hidden="true">{data?.audiences[a] ?? ''}</span></button>;
+  const rest = (Object.keys(AUD_LABEL) as Audience[]).filter((a) => !FIRST.includes(a));
+  const camps = data?.campaigns ?? [];
+  const hist = data?.history ?? { page: 1, pages: 1, total: 0, pageSize: 8 };
   return (
-    <section aria-labelledby="msg-title" className="k-msg">
-      {confirm.node}
-      <article className="k-tile k-tile--dark k-msg-compose">
-        <h1 id="msg-title" className="k-msg-h">Reach them on their lock screen</h1>
-        <span className="k-chips" role="group" aria-label="Who gets it">
-          {(more ? (Object.keys(AUD_LABEL) as Audience[]) : FIRST).map((a) => (
-            <button key={a} type="button" className="k-chip" aria-pressed={aud === a} onClick={() => setAud(a)}>
-              {AUD_LABEL[a]}<b>{data?.audiences[a] ?? ''}</b>
-            </button>
-          ))}
-          {!more && <button type="button" className="k-chip" onClick={() => setMore(true)}>More</button>}
-        </span>
-        <textarea className="k-textarea k-msg-text" aria-label="Your message" placeholder="Write something worth coming in for" maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="msg-count" value={msg} onChange={(e) => setMsg(e.target.value)} />
-        <NotifyCounter id="msg-count" text={body} />
-        <span className="k-chips" aria-label="Start from">
-          {TEMPLATES.map(([l, t]) => (
-            <button key={l} type="button" className="k-link" onClick={() => setMsg(t)}>{l}</button>
-          ))}
-        </span>
-        {offer && (
-          <section className="k-subtile" aria-labelledby="offer-h">
-            <span className="k-actions" style={{ justifyContent: 'space-between' }}>
-              <h2 id="offer-h" className="k-tile-label">The offer</h2>
-              <button type="button" className="k-link" onClick={() => setOffer(null)}>Take it off</button>
-            </span>
-            <span className="k-seg" role="radiogroup" aria-label="Kind of offer">
-              {([['percent_off', 'Percent off'], ['amount_off', 'Amount off'], ['free_item', 'Something free'], ['bonus_stamps', 'Bonus stamps']] as const).map(([k, l]) => (
-                <button key={k} type="button" role="radio" aria-checked={offer.kind === k} onClick={() => setOffer({ ...offer, kind: k, value: k === 'percent_off' ? 20 : k === 'amount_off' ? 5 : 1 })}>{l}</button>
-              ))}
-            </span>
-            <span className="k-grid2">
-              {offer.kind !== 'free_item' && (
-                <Field label={offer.kind === 'percent_off' ? 'Percent off' : offer.kind === 'amount_off' ? 'Euro off' : 'Bonus stamps'}>
-                  <Stepper label="Offer value" value={offer.value} min={1} max={offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100} step={offer.kind === 'percent_off' ? 5 : 1} onChange={(v) => setOffer({ ...offer, value: v })} />
-                </Field>
-              )}
-              {offer.kind !== 'bonus_stamps' && (
-                <Field label={offer.kind === 'free_item' ? 'What is free' : 'On what, if not everything'}>
-                  <input className="k-input" placeholder="any pastry" value={offer.onWhat} maxLength={40} onChange={(e) => setOffer({ ...offer, onWhat: e.target.value })} />
-                </Field>
-              )}
-              <Field label="Last day">
-                <input className="k-input" type="date" value={offer.lastDay} min={isoDay(Date.now())} onChange={(e) => setOffer({ ...offer, lastDay: e.target.value })} />
-              </Field>
-            </span>
-            <p className="k-help">It goes on their card, for one use: {offerLine(offer, cash)}.</p>
-          </section>
-        )}
-        {later !== null && (
-          <section className="k-subtile" aria-labelledby="later-h">
-            <h2 id="later-h" className="k-tile-label">When it goes out</h2>
-            <input className="k-input" type="datetime-local" aria-label="When it goes out" value={later} onChange={(e) => setLater(e.target.value)} />
-          </section>
-        )}
-        <span className="k-actions">
-          <button type="button" className="k-btn k-btn--lime" disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy} onClick={() => void send()}>{later !== null ? 'Send it then' : `Send to ${plural(n, 'person', 'people')}`}</button>
-          {!offer && <button type="button" className="k-link" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
-          <button type="button" className="k-link" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Send it later' : 'Send it now instead'}</button>
-          <button type="button" className="k-link" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save it</button>
-        </span>
-        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging, tz) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
-        <Status text={saver.status?.text ?? null} error={saver.status?.error} />
-      </article>
-      <article className="k-tile k-tile--dark k-msg-preview" aria-label="Lock screen preview">
-        <span className="k-phone" style={{ background: '#000' }}>
-          <span className="k-phone-screen k-lock">
-            <span>Saturday 12 December</span>
-            <span className="k-lock-time">9:41</span>
-            <span className="k-notif" style={{ ['--pass-stamp' as string]: rev.design.stampColor }}>
-              <Seal design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} />
-              <span><b>{notificationTitle(shopName)} <small style={{ fontWeight: 500, opacity: 0.6 }}>now</small></b><p>{preview}</p></span>
-            </span>
-          </span>
-        </span>
-      </article>
-      {data && <AutoTiles tid={tid} data={data} />}
-      <article className="k-tile k-msg-sent" aria-labelledby="saved-h">
-        <h2 id="saved-h" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Saved messages</h2>
-        <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-          {data && data.campaigns.length === 0 && <li className="k-empty">Messages you save or send show up here.</li>}
-          {data?.campaigns.map((c) => (
-            <li key={c.id} className="k-rowitem" style={{ cursor: 'default' }}>
-              <span className="k-grow">
-                <strong>{c.message}</strong>
-                <span className="k-muted">{STATUS_LABEL[c.status] ?? c.status} · {AUD_LABEL[c.audience]}{c.sendAt && c.status !== 'sent' ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · {c.sentAt ? `sent ${ago(c.sentAt)}` : `saved ${ago(c.updatedAt)}`}</span>
-              </span>
-              <span className="k-badge">{c.delivered} got it</span>
-              {c.offer && <span className="k-badge" data-testid="offers-used">{c.offersUsed ?? 0} used the offer</span>}
-              {c.status === 'draft' && data.sending.live && (
-                <button type="button" className="k-link" disabled={saver.busy} onClick={async () => {
-                  if (!(await confirm.ask('Send this message now?', data.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;
-                  await saver.run(async () => {
-                    const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns/${c.id}/send`);
-                    await reload();
-                    return r;
-                  }, (r) => sendReport(r as SendResult));
-                }}>Send</button>
-              )}
-              {c.status === 'draft' && <button type="button" className="k-link k-link--danger" onClick={async () => {
-                if (!(await confirm.ask('Delete this draft?', 'The saved message goes. Nothing was sent.', 'Delete draft'))) return;
-                await api('POST', `/api/t/${tid}/campaigns/${c.id}/delete`);
-                await reload();
-              }}>Delete</button>}
-              {c.status === 'scheduled' && <button type="button" className="k-link k-link--danger" onClick={async () => {
-                if (!(await confirm.ask('Cancel this message?', 'It will not be sent. You can write a new one any time.', 'Cancel message'))) return;
-                await api('POST', `/api/t/${tid}/campaigns/${c.id}/cancel`);
-                await reload();
-              }}>Cancel</button>}
-            </li>
-          ))}
-        </ul>
-      </article>
-    </section>
+    <div className="hp-desk hp-messages-page">
+      <div className="desk-shell dark-desk"><div className="dark-main"><div className="desk-workarea" data-desk-page="messages"><div className="desk-content">
+        {confirm.node}
+        <section className="hp-campaign" aria-labelledby="msg-title">
+          <div className="hp-campaign-grid">
+            <form id="hp-campaign-form" className="desk-panel" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+              <div className="hp-campaign-title"><h1 id="msg-title">New message</h1><span className="hp-compose-practice"><span />{data?.sending.mode === 'google' ? 'Google Wallet' : data?.sending.mode === 'mock' ? 'Test mode' : 'Drafts only'}</span></div>
+              <div className="hp-campaign-composer">
+                <div className="hp-compose-audience-top"><span>Audience</span><span id="hp-compose-recipients">{plural(n, 'recipient')}</span></div>
+                <div className="hp-choose-audience">
+                  <div className="hp-campaign-audiences" role="group" aria-label="Choose an audience">
+                    {FIRST.map(audienceBtn)}
+                    <button type="button" aria-expanded={more || rest.includes(aud)} aria-controls="hp-more-audiences" onClick={() => setMore((x) => !x)}>More <span aria-hidden="true">⌄</span></button>
+                  </div>
+                  <div className="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden={!(more || rest.includes(aud))}>{rest.map(audienceBtn)}</div>
+                </div>
+                <div className="hp-compose-writing">
+                  <label><span className="hp-compose-sr">Your message</span><textarea name="text" aria-label="Your message" maxLength={WALLET_LIMITS.notifyExpanded - 1} rows={3} placeholder="Write something worth coming back for" aria-describedby="msg-count" value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
+                  <span id="hp-compose-length" aria-hidden="true">{body.length} / {WALLET_LIMITS.notifyExpanded - 1}</span>
+                </div>
+                <NotifyCounter id="msg-count" text={body} />
+                <div className="hp-compose-tools"><div className="hp-campaign-buttons hp-campaign-presets" aria-label="Message templates">{TEMPLATES.map(([l, t]) => <button key={l} type="button" onClick={() => setMsg(t)}>{l}</button>)}</div></div>
+                <div className="hp-compose-extras">
+                  {offer && (
+                    <div id="hp-campaign-offer">
+                      <div className="hp-compose-panel-head"><h2>The offer</h2><button type="button" className="hp-remove-offer" onClick={() => setOffer(null)}>Remove offer</button></div>
+                      <fieldset className="hp-offer-kinds">
+                        <legend>Offer type</legend>
+                        {([['percent_off', 'Percent off'], ['amount_off', 'Amount off'], ['free_item', 'Something free'], ['bonus_stamps', 'Bonus stamps']] as const).map(([k, l]) => (
+                          <label key={k}><input type="radio" name="offerKind" value={k} checked={offer.kind === k} onChange={() => setOffer({ ...offer, kind: k, value: k === 'percent_off' ? 20 : k === 'amount_off' ? 5 : 1 })} /><span>{l}</span></label>
+                        ))}
+                      </fieldset>
+                      <div className="hp-offer-detail-grid">
+                        {offer.kind !== 'free_item' && (
+                          <label><span>{offer.kind === 'percent_off' ? 'Discount (%)' : offer.kind === 'amount_off' ? 'Amount off' : 'Number of bonus stamps'}</span><input type="number" inputMode="numeric" min={1} max={offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100} value={offer.value} onChange={(e) => setOffer({ ...offer, value: Math.max(1, Math.min(offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100, Number(e.target.value) || 1)) })} /></label>
+                        )}
+                        {offer.kind !== 'bonus_stamps' && <label><span>{offer.kind === 'free_item' ? 'What is free?' : 'Applies to (optional)'}</span><input maxLength={40} placeholder="e.g. any pastry" value={offer.onWhat} onChange={(e) => setOffer({ ...offer, onWhat: e.target.value })} /></label>}
+                        <div className="hp-offer-expiry"><label htmlFor="hp-offer-date">Last day of offer</label><div className="hp-offer-date-field"><input id="hp-offer-date" type="date" value={offer.lastDay} min={isoDay(Date.now())} onChange={(e) => setOffer({ ...offer, lastDay: e.target.value })} /></div></div>
+                      </div>
+                      <p id="hp-offer-summary">It goes on their card, for one use: {offerLine(offer, cash)}.</p>
+                    </div>
+                  )}
+                  {later !== null && (
+                    <div id="hp-campaign-timing"><div className="hp-compose-panel-head"><h2>When it goes out</h2><span>This device’s time zone</span></div><label><span className="hp-compose-sr">Scheduled time</span><input type="datetime-local" aria-label="When it goes out" value={later} onChange={(e) => setLater(e.target.value)} /></label></div>
+                  )}
+                </div>
+                <div className="hp-cleanup-panel">
+                  <label htmlFor="hp-keep-days">Hide this message after</label>
+                  <select id="hp-keep-days" name="keepDays" value={keep} onChange={(e) => setKeep(Number(e.target.value))}>
+                    {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d === 7 ? 'Use default (7 days)' : plural(d, 'day')}</option>)}
+                  </select>
+                  <p id="hp-cleanup-summary" aria-live="polite">Hidden from the card on {fmt(ends)}{offerEnd && offerEnd < hideOn ? ', the offer’s last day' : ''}.</p>
+                  <small>It stays in your message history.</small>
+                </div>
+                <div className="hp-campaign-buttons hp-campaign-actions">
+                  <button type="submit" className="desk-btn" disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
+                  {!offer && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
+                  <button type="button" className="hp-compose-inline" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Schedule' : 'Send now instead'}</button>
+                  <button type="button" className="desk-btn desk-btn-alt" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save draft</button>
+                </div>
+                <p id="hp-compose-preflight">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging, tz) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
+                <p id="hp-campaign-feedback" role="status" className={saver.status?.error ? 'is-error' : undefined}>{saver.status?.text ?? ''}</p>
+              </div>
+            </form>
+            <aside className="desk-panel hp-campaign-phone" aria-label="Lock screen preview">
+              <div className="desk-lock">
+                <div className="hp-campaign-clock"><span>{lockDay}</span><strong>{lockTime}</strong></div>
+                <section>
+                  <div className="hp-campaign-sender"><span aria-hidden="true">✦</span><b>{notificationTitle(shopName)}</b><small id="hp-compose-preview-time">{later ? 'Scheduled' : 'now'}</small></div>
+                  <p id="hp-campaign-text">{preview}</p>
+                </section>
+                <span className="hp-phone-caption">Sample lock screen · {rev.design.cardName || shopName}</span>
+              </div>
+            </aside>
+          </div>
+          {data && <AutoTiles tid={tid} data={data} />}
+          <article id="message-history" tabIndex={-1} className="desk-panel hp-campaign-history" aria-labelledby="hist-h">
+            <div className="hp-wallet-history-head"><div><h2 id="hist-h">Message history</h2><p>Drafts, scheduled and sent messages, newest first.</p></div></div>
+            <dl className="hp-archive-numbers">
+              <div><dt>Saved</dt><dd>{hist.total}</dd></div>
+              <div><dt>On this page</dt><dd>{camps.length}</dd></div>
+              <div><dt>Scheduled</dt><dd>{camps.filter((c) => c.status === 'scheduled').length}</dd></div>
+            </dl>
+            {data && camps.length === 0 ? (
+              <div className="hp-archive-empty"><span className="hp-archive-glyph" aria-hidden="true">✉</span><div><h3>No messages yet</h3><p>Messages you save, schedule or send show up here.</p></div></div>
+            ) : (
+              <ul className="hp-archive-rows" aria-label="Message history">
+                {camps.map((c) => (
+                  <li key={c.id} data-hp-history-row={c.id}>
+                    <span className="hp-archive-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg></span>
+                    <div className="hp-archive-copy">
+                      <strong>{AUD_LABEL[c.audience]}</strong>
+                      <p>{c.message}</p>
+                      {c.offer && <p className="hp-practice-offer-line">{offerLine(c.offer, cash)} · <span data-testid="offers-used">{c.offersUsed ?? 0} used the offer</span></p>}
+                      <span>{c.delivered} got it</span>
+                    </div>
+                    <div className="hp-archive-meta">
+                      <span className="hp-wallet-history-state" data-state={STATUS_LABEL[c.status] ?? c.status}>{STATUS_LABEL[c.status] ?? c.status}</span>
+                      <span>{c.sentAt ? `Sent ${ago(c.sentAt)}` : `Saved ${ago(c.updatedAt)}`}</span>
+                      {c.sendAt && c.status !== 'sent' && <span>For {new Date(c.sendAt).toLocaleString('en-IE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
+                      <span>Hidden after {plural(c.keepDays ?? 7, 'day')}</span>
+                      {c.status === 'draft' && data!.sending.live && (
+                        <button type="button" className="desk-btn desk-btn-alt" disabled={saver.busy} onClick={async () => {
+                          if (!(await confirm.ask('Send this message now?', data!.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;
+                          await saver.run(async () => { const r = await api<SendResult>('POST', `/api/t/${tid}/campaigns/${c.id}/send`); await reload(); return r; }, (r) => sendReport(r as SendResult));
+                        }}>Send</button>
+                      )}
+                      {c.status === 'draft' && <button type="button" className="desk-btn desk-btn-alt" onClick={async () => {
+                        if (!(await confirm.ask('Delete this draft?', 'The saved message goes. Nothing was sent.', 'Delete draft'))) return;
+                        await api('POST', `/api/t/${tid}/campaigns/${c.id}/delete`);
+                        await reload();
+                      }}>Delete</button>}
+                      {c.status === 'scheduled' && <button type="button" className="desk-btn desk-btn-alt" onClick={async () => {
+                        if (!(await confirm.ask('Cancel this message?', 'It will not be sent. You can write a new one any time.', 'Cancel message'))) return;
+                        await api('POST', `/api/t/${tid}/campaigns/${c.id}/cancel`);
+                        await reload();
+                      }}>Cancel scheduled message</button>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {hist.pages > 1 && (
+              <div className="customer-pagination">
+                <p role="status">Page {hist.page} of {hist.pages}</p>
+                <div>
+                  <button type="button" className="desk-btn desk-btn-alt" disabled={hist.page <= 1} onClick={() => setPage(hist.page - 1)}>Newer</button>
+                  <button type="button" className="desk-btn desk-btn-alt" disabled={hist.page >= hist.pages} onClick={() => setPage(hist.page + 1)}>Older</button>
+                </div>
+              </div>
+            )}
+            <details className="hp-wallet-policy"><summary>How Wallet messages work</summary><ul><li>Stamp changes update the balance, not the message history.</li><li>Google shows at most 3 lock-screen alerts per card a day; quiet hours add messages without an alert.</li><li>A message leaves the card after the days you chose, or on the offer’s last day if that is sooner.</li><li>Automatic messages count towards the weekly limit, except the welcome note and the reward-ready message.</li></ul></details>
+          </article>
+        </section>
+      </div></div></div></div>
+    </div>
+  );
+}
+
+type AutoKind = 'welcome' | 'slipping_away' | 'win_back' | 'birthday' | 'review_request';
+const AUTO_TILES: [AutoKind, string, string][] = [
+  ['welcome', 'When they save the card', 'Once, added to the pass the first time they save it. No alert: they are looking at it already.'],
+  ['slipping_away', 'When someone slips away', 'A small nudge for a regular who is late coming back (21 to 60 days).'],
+  ['win_back', 'Win them back', 'Once per absence, after the number of days you choose.'],
+  ['birthday', 'On their birthday', 'Once a year on the day, from 10:00 shop time, with an optional bonus stamp.'],
+  ['review_request', 'Ask for a review', 'Once per customer, the day after a visit. It points to the rating on their card page.'],
+];
+
+function AutoTile({ tid, kind, title, copy, initial }: { tid: string; kind: AutoKind; title: string; copy: string; initial: { enabled: boolean; config: { message: string; bonusStamps?: number; afterDays?: number } } }) {
+  const [a, setA] = useState(initial);
+  const s = useSaver();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (a.enabled && !a.config.message.trim()) return;
+    const t = setTimeout(() => void s.run(() => api('PUT', `/api/t/${tid}/automations/${kind}`, a), 'Saved.'), 500);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [a]);
+  const id = `auto-${kind}`;
+  return (
+    <form className="hp-message-auto" data-hp-auto={kind} onSubmit={(e) => e.preventDefault()} aria-labelledby={`${id}-h`}>
+      <div className="hp-auto-heading">
+        <h3 id={`${id}-h`}>{title}</h3>
+        <label className="hp-auto-switch"><input type="checkbox" aria-label={`${title}: ${a.enabled ? 'on' : 'off'}`} checked={a.enabled} onChange={(e) => setA({ ...a, enabled: e.target.checked })} /><span aria-hidden="true" /></label>
+      </div>
+      <p>{copy}</p>
+      <label className="hp-auto-wording">Message<textarea maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby={`${id}-count`} value={a.config.message} onChange={(e) => setA({ ...a, config: { ...a.config, message: e.target.value } })} /></label>
+      <NotifyCounter id={`${id}-count`} text={a.config.message} />
+      {(kind === 'birthday' || kind === 'slipping_away' || kind === 'win_back') && (
+        <label className="hp-auto-bonus">Bonus stamps<input type="number" min={0} max={5} value={a.config.bonusStamps ?? 0} onChange={(e) => setA({ ...a, config: { ...a.config, bonusStamps: Math.max(0, Math.min(5, Number(e.target.value) || 0)) } })} /></label>
+      )}
+      {(kind === 'win_back' || kind === 'review_request') && (
+        <label className="hp-auto-bonus">{kind === 'win_back' ? 'After days away' : 'Days after the visit'}<input type="number" min={1} max={365} value={a.config.afterDays ?? (kind === 'win_back' ? 30 : 1)} onChange={(e) => setA({ ...a, config: { ...a.config, afterDays: Math.max(1, Math.min(365, Number(e.target.value) || 1)) } })} /></label>
+      )}
+      <p role="status" className={s.status?.error ? 'is-error' : undefined}>{s.status?.text ?? ''}</p>
+    </form>
   );
 }
 
 function AutoTiles({ tid, data }: { tid: string; data: Data }) {
-  const [welcome, setWelcome] = useState(data.automations.welcome!);
-  const s0 = useSaver();
-  const [slip, setSlip] = useState(data.automations.slipping_away!);
-  const [bday, setBday] = useState(data.automations.birthday!);
   const [lim, setLim] = useState(data.messaging);
-  const s1 = useSaver();
-  const s2 = useSaver();
   const s3 = useSaver();
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) return;
-    if (welcome.enabled && !welcome.config.message.trim()) return;
-    const t = setTimeout(() => void s0.run(() => api('PUT', `/api/t/${tid}/automations/welcome`, welcome), 'Saved.'), 500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [welcome]);
-  useEffect(() => {
-    if (first.current) return;
-    const t = setTimeout(() => void s1.run(() => api('PUT', `/api/t/${tid}/automations/slipping_away`, slip), 'Saved.'), 500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slip]);
-  useEffect(() => {
-    if (first.current) return;
-    const t = setTimeout(() => void s2.run(() => api('PUT', `/api/t/${tid}/automations/birthday`, bday), 'Saved.'), 500);
-    return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bday]);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+    if (first.current) { first.current = false; return; }
     void s3.run(() => api('PUT', `/api/t/${tid}/settings/messaging`, { value: lim }), 'Saved.');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lim]);
   const hours = Array.from({ length: 24 }, (_, h) => [h, h === 0 ? '12 am' : h < 12 ? `${h} am` : h === 12 ? '12 pm' : `${h - 12} pm`] as const);
   return (
-    <section className="k-msg-auto" aria-labelledby="auto-h">
-      <h2 id="auto-h" className="k-msg-autoh">Sent for you</h2>
-      <p className="k-help k-msg-autonote">The welcome note and the reward-ready message (set under Card, When it is full) go out by themselves. The two below are saved now; sending them by themselves comes in a later update.</p>
-      <article className="k-tile">
-        <h3 className="k-tile-label">When they save the card</h3>
-        <p className="k-tile-sub">Once, added to the pass the first time they save it. No alert: they are looking at it already.</p>
-        <Switch shown={welcome.enabled ? 'On' : 'Off'} label="Add a welcome note to new passes" checked={welcome.enabled} onChange={(v) => setWelcome({ ...welcome, enabled: v })} />
-        <textarea className="k-textarea" aria-label="The welcome note on a new pass" value={welcome.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="welcome-count" onChange={(e) => setWelcome({ ...welcome, config: { ...welcome.config, message: e.target.value } })} />
-        <NotifyCounter id="welcome-count" text={welcome.config.message} />
-        <Status text={s0.status?.text ?? null} error={s0.status?.error} />
-      </article>
-      <article className="k-tile k-tile--lime">
-        <h3 className="k-tile-label">When someone slips away</h3>
-        <p className="k-tile-sub">Once, when they are later than usual.</p>
-        <Switch shown={slip.enabled ? 'On' : 'Off'} label="Write to people who are slipping away" checked={slip.enabled} onChange={(v) => setSlip({ ...slip, enabled: v })} />
-        <textarea className="k-textarea" aria-label="What they get when they slip away" value={slip.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="slip-count" onChange={(e) => setSlip({ ...slip, config: { ...slip.config, message: e.target.value } })} />
-        <NotifyCounter id="slip-count" text={slip.config.message} />
-        <Status text={s1.status?.text ?? null} error={s1.status?.error} />
-      </article>
-      <article className="k-tile k-tile--mint">
-        <h3 className="k-tile-label">On their birthday</h3>
-        <p className="k-tile-sub">A happy birthday, with a bonus stamp.</p>
-        <Switch shown={bday.enabled ? 'On' : 'Off'} label="Write to people on their birthday" checked={bday.enabled} onChange={(v) => setBday({ ...bday, enabled: v })} />
-        <textarea className="k-textarea" aria-label="What they get on their birthday" value={bday.config.message} maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby="bday-count" onChange={(e) => setBday({ ...bday, config: { ...bday.config, message: e.target.value } })} />
-        <NotifyCounter id="bday-count" text={bday.config.message} />
-        <Field label="Bonus stamps">
-          <Stepper label="Bonus stamps" value={bday.config.bonusStamps ?? 1} min={0} max={5} onChange={(v) => setBday({ ...bday, config: { ...bday.config, bonusStamps: v } })} />
-        </Field>
-        <Status text={s2.status?.text ?? null} error={s2.status?.error} />
-      </article>
-      <article className="k-tile">
-        <h3 className="k-tile-label">Never too much</h3>
-        <p className="k-tile-sub">No phone alerts in quiet hours. A note about their own card, like a reward, still lands on the pass, just without the alert.</p>
-        <span className="k-grid2">
-          <Field label="Quiet from">
-            <select className="k-select" value={lim.quietFrom} onChange={(e) => setLim({ ...lim, quietFrom: Number(e.target.value) })}>{hours.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select>
-          </Field>
-          <Field label="Until">
-            <select className="k-select" value={lim.quietUntil} onChange={(e) => setLim({ ...lim, quietUntil: Number(e.target.value) })}>{hours.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select>
-          </Field>
-        </span>
-        <Field label="Most messages a week, per person">
-          <select className="k-select" value={lim.maxPerWeek} onChange={(e) => setLim({ ...lim, maxPerWeek: Number(e.target.value) })}>
-            <option value={1}>One, the best</option><option value={2}>Two</option><option value={3}>Three</option>
-          </select>
-        </Field>
-        <Status text={s3.status?.text ?? null} error={s3.status?.error} />
-      </article>
+    <section className="hp-message-autos" aria-labelledby="auto-h">
+      <h2 id="auto-h">Automatic messages</h2>
+      <p>Sent for you by the scheduler, only to customers who agreed to messages, never in quiet hours and within your weekly limit.</p>
+      <div>
+        {AUTO_TILES.map(([k, t, c]) => data.automations[k] && <AutoTile key={k} tid={tid} kind={k} title={t} copy={c} initial={data.automations[k]!} />)}
+        <section className="hp-message-auto hp-message-limits" aria-labelledby="lim-h">
+          <h3 id="lim-h">Never too much</h3>
+          <p>No phone alerts in quiet hours. A note about their own card, like a reward, still lands on the pass, just without the alert.</p>
+          <div className="hp-campaign-pair">
+            <label>Quiet from<select value={lim.quietFrom} onChange={(e) => setLim({ ...lim, quietFrom: Number(e.target.value) })}>{hours.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select></label>
+            <label>Quiet until<select value={lim.quietUntil} onChange={(e) => setLim({ ...lim, quietUntil: Number(e.target.value) })}>{hours.map(([h, l]) => <option key={h} value={h}>{l}</option>)}</select></label>
+          </div>
+          <label>Messages per week, per person<select value={lim.maxPerWeek} onChange={(e) => setLim({ ...lim, maxPerWeek: Number(e.target.value) })}><option value={1}>1</option><option value={2}>2</option><option value={3}>3</option></select></label>
+          <p role="status" className={s3.status?.error ? 'is-error' : undefined}>{s3.status?.text ?? ''}</p>
+        </section>
+      </div>
     </section>
   );
 }

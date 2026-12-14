@@ -1,6 +1,6 @@
 // v3.2: birthday / slipping-away / win-back sends from the cron (consent, quiet hours, weekly cap, de-dup, bonus).
 import { describe, expect, it } from 'vitest';
-import { runAutomations, SEND_FROM_HOUR } from '../../src/worker/services/auto-run';
+import { AUTO_MESSAGE_DAYS, runAutomations, SEND_FROM_HOUR } from '../../src/worker/services/auto-run';
 import type { WalletProvider } from '../../src/worker/wallet/provider';
 import { db, makeMember, makeShop, stamps } from './fixtures';
 
@@ -94,5 +94,46 @@ describe('scheduled automatic messages', () => {
     const r = await runAutomations(db(), p, now);
     expect(sent.some((s) => s.id.includes(c.m.memberId))).toBe(false);
     expect(r.skipped.weekly_cap).toBeGreaterThan(0);
+  });
+
+  // v4: Ram's prototype flow (chatgpt/worker/wallet-birthday.mjs): reserve, stamp, message with an end date, reconcile.
+  it('birthday reservation: two overlapping runs send one message and one bonus; the message leaves the pass after AUTO_MESSAGE_DAYS', async () => {
+    const now = at(SEND_FROM_HOUR + 4);
+    const c = await card({ birthday: today(now), now });
+    const { p, sent } = fakeProvider();
+    const before = await stamps(c.m.memberId);
+    await Promise.all([runAutomations(db(), p, now), runAutomations(db(), p, now)]);
+    const mine = sent.filter((s) => s.id.includes(c.m.memberId)) as unknown as { id: string; until: number }[];
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.until).toBe(now + AUTO_MESSAGE_DAYS * DAY);
+    expect(await stamps(c.m.memberId)).toBe(before + 1);
+    const slot = await db().prepare(`SELECT phase FROM auto_sends WHERE slot = ?`).bind(mine[0]!.id).first<{ phase: string }>();
+    expect(slot!.phase).toBe('accepted');
+  });
+
+  it('a provider failure after reservation is recorded as alert_uncertain and never resent', async () => {
+    const now = at(SEND_FROM_HOUR + 5);
+    const c = await card({ birthday: today(now), now });
+    let calls = 0;
+    const failing = { mode: 'mock', label: 'test', classId: (t: string, pr: string) => `cls.${t}_${pr}`, objectId: (t: string, m: string) => `obj.${t}_${m}`, addMessage: async () => { calls++; return { ok: false, retryable: true, detail: 'timeout' }; } } as unknown as WalletProvider;
+    await runAutomations(db(), failing, now);
+    await runAutomations(db(), failing, now + 600_000);
+    expect(calls).toBe(1);
+    const row = await db().prepare(`SELECT phase FROM auto_sends WHERE member_id = ? AND kind = 'birthday'`).bind(c.m.memberId).first<{ phase: string }>();
+    expect(row!.phase).toBe('alert_uncertain');
+  });
+
+  it('review ask: once per customer, the day after a visit, only when switched on', async () => {
+    const now = at(SEND_FROM_HOUR + 6);
+    const c = await card({ visits: 1, lastVisitDaysAgo: 2, now });
+    const { p, sent } = fakeProvider();
+    await runAutomations(db(), p, now);
+    expect(sent.some((s) => s.id === `rev_${c.m.memberId}`)).toBe(false); // off by default
+    await db().prepare(`INSERT INTO automations (id, tenant_id, kind, enabled, config_json, updated_at) VALUES (?, ?, 'review_request', 1, ?, ?)
+      ON CONFLICT(tenant_id, kind) DO UPDATE SET enabled = 1, config_json = excluded.config_json`)
+      .bind(`aut_rev${c.m.memberId}`, c.shop.tenantId, JSON.stringify({ message: 'How was your visit? Tap to tell us.', bonusStamps: 0, afterDays: 1 }), now).run();
+    await runAutomations(db(), p, now);
+    await runAutomations(db(), p, now + 3600_000);
+    expect(sent.filter((s) => s.id === `rev_${c.m.memberId}`)).toHaveLength(1);
   });
 });

@@ -45,7 +45,7 @@ export async function record(db: D1Database, r: { tenantId: string; campaignId: 
     .run();
 }
 
-interface CampaignRow { id: string; tenant_id: string; status: string; audience: Audience; message: string; offer_json: string | null; send_at: number | null }
+interface CampaignRow { id: string; tenant_id: string; status: string; audience: Audience; message: string; offer_json: string | null; send_at: number | null; keep_days?: number | null }
 
 async function shopHeader(db: D1Database, tenantId: string): Promise<string> {
   const r = await db.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(tenantId).first<{ name: string }>();
@@ -53,11 +53,14 @@ async function shopHeader(db: D1Database, tenantId: string): Promise<string> {
 }
 
 /** Message body for a campaign (message + offer line). */
-export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_json'>, header: string, notify: boolean, currency?: string): WalletMessage {
+export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_json' | 'keep_days'>, header: string, notify: boolean, currency?: string, from?: number): WalletMessage {
   const offer = c.offer_json ? (JSON.parse(c.offer_json) as Offer) : null;
   const body = notificationBody(c.message, offer, currency);
-  const until = offer ? Date.parse(`${offer.lastDay}T23:59:59Z`) : null;
-  return { id: c.id, header, body, notify, until: until && Number.isFinite(until) ? until : null };
+  const offerEnd = offer ? Date.parse(`${offer.lastDay}T23:59:59Z`) : NaN;
+  // v4: "Hide this message after" keep_days (from the send time); the offer's last day ends it sooner.
+  const kept = c.keep_days && from ? from + c.keep_days * 86400_000 : NaN;
+  const ends = [offerEnd, kept].filter((x) => Number.isFinite(x));
+  return { id: c.id, header, body, notify, until: ends.length ? Math.min(...ends) : null };
 }
 
 export interface SendReport { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; classMessages: number; queued: number; notify: boolean; failures: string[] }
@@ -66,7 +69,7 @@ export interface SendReport { status: 'sent' | 'sending' | 'scheduled'; reachedP
  * Send (or schedule) a campaign. Idempotent: only a draft/scheduled campaign moves to sending, once.
  */
 export async function sendCampaign(db: D1Database, provider: WalletProvider, origin: string, tenantId: string, campaignId: string, now = Date.now()): Promise<SendReport> {
-  const c = await db.prepare(`SELECT id, tenant_id, status, audience, message, offer_json, send_at FROM campaigns WHERE id = ? AND tenant_id = ?`).bind(campaignId, tenantId).first<CampaignRow>();
+  const c = await db.prepare(`SELECT id, tenant_id, status, audience, message, offer_json, send_at, keep_days FROM campaigns WHERE id = ? AND tenant_id = ?`).bind(campaignId, tenantId).first<CampaignRow>();
   if (!c) throw notFound('Message not found');
   if (c.send_at && c.send_at > now + 60_000) {
     const r = await db.prepare(`UPDATE campaigns SET status = 'scheduled', updated_at = ? WHERE id = ? AND tenant_id = ? AND status IN ('draft','scheduled')`).bind(now, c.id, tenantId).run();
@@ -104,7 +107,7 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
       if (!p) continue;
       const classId = provider.classId(tenantId, cls.program_id);
       const notify = !quiet && (await notifyBudgetLeft(db, [classId], now));
-      const r = await provider.addMessage({ type: 'class', id: classId }, campaignMessage(c, header, notify, currency));
+      const r = await provider.addMessage({ type: 'class', id: classId }, campaignMessage(c, header, notify, currency, now));
       await record(db, { tenantId, campaignId: c.id, provider: provider.mode, type: 'class', target: classId, messageId: c.id, notify, ok: r.ok, detail: r.detail, now });
       if (r.ok) report.classMessages++;
       else report.failures.push(r.detail);
@@ -146,13 +149,13 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
   // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   const rows = await db
     .prepare(
-      `SELECT d.id, d.tenant_id, d.campaign_id, d.member_id, w.object_id, w.class_id, c.message, c.offer_json
+      `SELECT d.id, d.tenant_id, d.campaign_id, d.member_id, w.object_id, w.class_id, c.message, c.offer_json, c.keep_days
        FROM campaign_deliveries d JOIN campaigns c ON c.id = d.campaign_id AND c.tenant_id = d.tenant_id
        LEFT JOIN wallet_refs w ON w.member_id = d.member_id AND w.provider = ?
        WHERE ${where.join(' AND ')} ORDER BY d.queued_at LIMIT ?`,
     )
     .bind(...binds, o.limit ?? BATCH)
-    .all<{ id: string; tenant_id: string; campaign_id: string; member_id: string; object_id: string | null; class_id: string | null; message: string; offer_json: string | null }>();
+    .all<{ id: string; tenant_id: string; campaign_id: string; member_id: string; object_id: string | null; class_id: string | null; message: string; offer_json: string | null; keep_days: number | null }>();
   let sent = 0;
   const failures: string[] = [];
   const headers = new Map<string, string>();
@@ -166,7 +169,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
     if (!currencies.has(d.tenant_id)) currencies.set(d.tenant_id, (await loadSettings(db, d.tenant_id)).money.currency);
     const objectId = provider.objectId(d.tenant_id, d.member_id);
     const notify = !o.quiet && (await notifyBudgetLeft(db, [objectId, d.class_id ?? ''], now));
-    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.offer_json }, headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id)));
+    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.offer_json, keep_days: d.keep_days }, headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id), now));
     await record(db, { tenantId: d.tenant_id, campaignId: d.campaign_id, provider: provider.mode, type: 'object', target: objectId, messageId: d.campaign_id, notify, ok: r.ok, detail: r.detail, now });
     await db.prepare(`UPDATE campaign_deliveries SET status = ?, sent_at = ?, error = ? WHERE id = ?`).bind(r.ok ? 'sent' : 'failed', r.ok ? now : null, r.ok ? null : r.detail.slice(0, 200), d.id).run();
     if (r.ok) sent++;
