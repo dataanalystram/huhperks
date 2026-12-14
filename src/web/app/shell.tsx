@@ -1,5 +1,5 @@
 /** App shell for signed-in pages: shop context, sticky top nav, phone bottom nav with the Stamp button. */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import './theme.css';
 import './tap-targets.css';
 import './a11y-floor.css';
@@ -85,6 +85,39 @@ function activeFor(path: string): string {
   return '/app';
 }
 
+/**
+ * Pages that run edge to edge like the prototype's light editorial studio (chatgpt/ desk.css .studio-editorial-page:
+ * desk-content max-width none, padding 0). Every other page keeps the shell's centred column (--k-max).
+ */
+const BLEED = [/^\/app\/card(\/|$)/, /^\/app\/poster$/, /^\/app\/shop$/];
+export const layoutFor = (path: string): 'bleed' | 'boxed' => (BLEED.some((r) => r.test(path.replace(/\/$/, ''))) ? 'bleed' : 'boxed');
+
+/**
+ * Measure the chrome above the page instead of assuming the prototype's 58px nav: --k-sticky-top is the sticky nav's
+ * height (what a sticky column must clear), --k-chrome-h adds the test-mode ribbon above it (what a full-height column
+ * must leave free on first paint). proto.css reads both (scripts/port-proto-css.py chrome_offsets).
+ */
+function useChromeOffsets(app: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = app.current;
+    if (!el) return;
+    const head = el.querySelector<HTMLElement>('.hp-deck');
+    const ribbon = el.querySelector<HTMLElement>('.k-test-ribbon');
+    const apply = () => {
+      const h = Math.round(head?.getBoundingClientRect().height ?? 0);
+      const r = Math.round(ribbon?.getBoundingClientRect().height ?? 0);
+      el.style.setProperty('--k-sticky-top', `${h}px`);
+      el.style.setProperty('--k-chrome-h', `${h + r}px`);
+    };
+    apply();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(apply);
+    if (head) ro.observe(head);
+    if (ribbon) ro.observe(ribbon);
+    return () => ro.disconnect();
+  });
+}
+
 /** The arcade HuhPerks wordmark (prototype `sameHuhPerksWordmark`), same on the landing and in the workspace. */
 export function HuhWord({ href = '/app' }: { href?: string }) {
   return (
@@ -166,6 +199,8 @@ function Shell({ children }: { children: ReactNode }) {
   const quick = nav.filter((n) => n.quick);
   const more = nav.filter((n) => !n.quick);
   const moreRef = useRef<HTMLDetailsElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+  useChromeOffsets(appRef);
   useEffect(() => { if (moreRef.current) moreRef.current.open = false; }, [path]);
   const link = (n: (typeof NAV)[number], compact = false) => (
     <A key={n.href} href={n.href} aria-current={active === n.href ? 'page' : undefined}>
@@ -173,7 +208,7 @@ function Shell({ children }: { children: ReactNode }) {
     </A>
   );
   return (
-    <div className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} style={appTheme(program?.revision?.design ?? null)}>
+    <div ref={appRef} className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} data-layout={layoutFor(path)} style={appTheme(program?.revision?.design ?? null)}>
       {program?.status === 'test' && (
         <p className="k-test-ribbon">
           {program.wallet.mode === 'google'
