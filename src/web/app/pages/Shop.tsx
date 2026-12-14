@@ -10,7 +10,10 @@ import { useSession } from '../../lib/session';
 import { currencySymbol, useShop } from '../shell';
 import { AUTO_SEND_FROM_HOUR } from '../../../shared/schemas/settings';
 import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money as fmtMoney, plural, useApi, useConfirm, useSaver } from '../ui';
-import { MiniQr } from '../pass';
+import { MiniQr, SYMBOLS } from '../pass';
+import { useQr } from '../../components/cards';
+import '../desk/proto.css';
+import '../desk/studio.css';
 import type { Settings } from '../../../shared/schemas/settings';
 
 // ================================================================== hub
@@ -27,57 +30,73 @@ export function ShopHubPage() {
     setMe({ user: null, shops: [] });
     navigate('/');
   };
+  const rev = program!.revision!;
+  const people = [me?.user?.displayName ?? 'Owner', ...(team.data?.members ?? []).map((m) => m.name)].filter((x, i, a) => a.indexOf(x) === i);
+  const joinQr = useQr(program!.joinUrl, 216);
+  const appQr = useQr(typeof location === 'undefined' ? null : `${location.origin}/app`, 108);
+  const reviewCount = fb.data?.reviews.length ?? 0;
+  // Prototype hpShopEntry: the ink-stamp plays when the overview is entered, once per visit (data-shop-enter).
+  const [enter] = useState(() => true);
   return (
-    <section aria-labelledby="shop-title">
-      <h1 id="shop-title" className="k-sr">Your shop</h1>
-      <div className="k-shophub">
-        <A className="k-tile k-tile--navy k-sh-details" href="/app/settings" aria-label="Shop details: address, hours and the money estimate">
-          <span className="k-tile-label">Shop details</span>
-          <strong className="k-sh-name">{shopName}</strong>
-          <span className="k-tile-sub">{settings?.details.address ? settings.details.address : 'Add your address and hours.'}</span>
-          <Coin />
-        </A>
-        <A className="k-tile k-tile--lime" href="/app/feedback" aria-label={`Reviews: ${avg}`}>
-          <span className="k-tile-label">Reviews</span>
-          <span className="k-num k-tile-foot" style={{ color: 'var(--k-navy)' }}>{avg}</span>
-        </A>
-        <A className="k-tile k-tile--navy" href="/app/poster" aria-label="Posters and stories: print the code, or share it on Instagram">
-          <span className="k-tile-label">Posters and stories</span>
-          <span className="k-tile-foot" style={{ alignSelf: 'flex-end' }}><MiniQr value={program!.joinUrl} size={76} /></span>
-        </A>
-        <A className="k-tile k-tile--mint" href="/app/station">
-          <span className="k-scanicon" style={{ width: 44, height: 44 }}><Icon name="phone" /></span>
-          <span className="k-tile-foot"><strong className="k-tile-label">Counter tablet</strong><span className="k-tile-sub" style={{ display: 'block' }}>Customers stamp their own card.</span></span>
-        </A>
-        <A className="k-tile" href="/app/friends">
-          <span className="k-scanicon" style={{ width: 44, height: 44, background: 'var(--k-lime)', color: 'var(--k-ink)' }}><Icon name="friend" /></span>
-          <span className="k-tile-foot"><strong className="k-tile-label">Bring a friend</strong><span className="k-tile-sub" style={{ display: 'block' }}>{settings?.friends.on ? 'On. Both get something extra.' : 'Off.'}</span></span>
-        </A>
-        <A className="k-tile k-tile--navy" href="/app/team" aria-label={`Team: ${team.data?.members.length ?? 1} can stamp`}>
-          <span className="k-tile-label">Team</span>
-          <span className="k-tile-foot k-actions">{(team.data?.members ?? []).slice(0, 4).map((m, i) => <span key={i} className="k-avatar">{initials(m.name)}</span>)}</span>
-        </A>
-        <A className="k-tile" href="/app/locations">
-          <span className="k-tile-label">Locations</span>
-          <span className="k-tile-foot k-actions"><span className="k-num">{locs.data?.locations.length ?? 1}</span><span>{locs.data?.locations[0]?.name ?? 'Main shop'}</span></span>
-        </A>
-        <A className="k-tile k-sh-wide" href="/app/account"><span className="k-tile-label">Your account</span><span className="k-tile-sub">{me?.user?.displayName}</span></A>
-        <A className="k-tile k-sh-wide" href="/app/billing"><span className="k-tile-label">Plan</span><span className="k-tile-sub">HuhPerks free pilot. No card needed.</span></A>
-      </div>
-      {!hideInstall && (
-        <article className="k-tile k-actions" style={{ marginTop: 16, justifyContent: 'space-between', flexDirection: 'row', alignItems: 'center' }}>
-          <span>
-            <h2 className="k-tile-label" id="install-title">Put HuhPerks on your phone</h2>
-            <p className="k-help">Add it to your home screen and it opens straight to the counter.</p>
-          </span>
-          <button type="button" className="k-btn" onClick={() => { localStorage.setItem('hp.hideInstall', '1'); setHideInstall(true); }}>Hide this</button>
-        </article>
-      )}
-      <p className="k-actions" style={{ marginTop: 16 }}>
-        <span className="k-help">Signed in as {me?.user?.displayName}.</span>
-        <button type="button" className="k-link" onClick={signOut}>Sign out</button>
-      </p>
-    </section>
+    <div className="hp-desk hp-shop-page">
+      <div className="desk-shell dark-desk studio-editorial-page shop-reference-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="shop"><div className="desk-content">
+        <section className="hp-shop-hub hp-shop-overview" data-shop-enter={enter ? '' : undefined} aria-labelledby="shop-title">
+          <h1 id="shop-title" className="hp-shop-sr" tabIndex={-1}>Your shop</h1>
+          <nav className="hp-shop-tiles" aria-label="Shop settings">
+            <A data-shop-tile="details" data-tone="ink" href="/app/settings">
+              <span className="hp-shop-title">Shop details</span>
+              <div className="hp-identity"><strong>{shopName}</strong><span>{[settings?.details.address, settings?.details.hours].filter(Boolean).join(' · ') || 'Add your address and hours.'}</span></div>
+              <span className="hp-shop-brand-mark" aria-hidden="true"><span>{rev.logoUrl ? <img className="hp-merchant-logo" alt="" src={rev.logoUrl} /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg>}</span></span>
+            </A>
+            <A data-shop-tile="reviews" data-tone="lime" href="/app/feedback">
+              <span className="hp-shop-title">Reviews</span>
+              <span className="hp-shop-big">{avg === '–' ? '—' : avg}<small>{reviewCount ? `${reviewCount} private ${reviewCount === 1 ? 'rating' : 'ratings'}` : 'No ratings yet'}</small></span>
+            </A>
+            <A data-shop-tile="posters" data-tone="ink" href="/app/poster">
+              <span className="hp-shop-title">Posters and stories</span>
+              {joinQr ? <img className="hp-shop-poster-qr" width={216} height={216} alt="Your join QR code" src={`data:image/svg+xml;utf8,${encodeURIComponent(joinQr)}`} /> : <span className="hp-shop-poster-qr" />}
+            </A>
+            <A data-shop-tile="tablet" data-tone="sage" href="/app/station">
+              <span className="hp-shop-title">Counter tablet</span>
+              <span className="hp-shop-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm4 15h2" /></svg></span>
+              <span className="hp-shop-feature"><b aria-hidden="true">Counter tablet</b><small>Customers stamp their own card</small></span>
+            </A>
+            <A data-shop-tile="referrals" data-tone="paper" href="/app/friends">
+              <span className="hp-shop-title">Bring a friend</span>
+              <span className="hp-shop-feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M16 19a6 6 0 0 0-12 0m10-11a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm6 1v6m-3-3h6" /></svg></span>
+              <span className="hp-shop-feature"><b aria-hidden="true">Bring a friend</b><small>{settings?.friends.on ? 'On. Both get something extra.' : 'Off. No referral bonus.'}</small></span>
+            </A>
+            <A data-shop-tile="team" data-tone="ink" href="/app/team">
+              <span className="hp-shop-title">Team</span>
+              <span className="hp-shop-avatars" aria-label={`${people.length} ${people.length === 1 ? 'person' : 'people'} on the team`}>{people.slice(0, 4).map((n, i) => <i key={i}>{initials(n)}</i>)}{people.length > 4 && <i>+{people.length - 4}</i>}</span>
+            </A>
+            <A data-shop-tile="locations" data-tone="paper" href="/app/locations">
+              <span className="hp-shop-title">Locations</span>
+              <span className="hp-shop-big">{locs.data?.locations.length ?? 0}<small>{locs.data?.locations[0]?.name ?? 'No locations added'}</small></span>
+            </A>
+            <A className="hp-shop-utility" data-shop-tile="account" data-tone="paper" href="/app/account"><strong>Your account</strong><small>{me?.user?.displayName ?? 'Your profile'}</small></A>
+            <A className="hp-shop-utility" data-shop-tile="billing" data-tone="paper" href="/app/billing"><strong>Plan</strong><small>Free pilot · No card needed</small></A>
+          </nav>
+          {hideInstall ? (
+            <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.removeItem('hp.hideInstall'); setHideInstall(false); }}>Show phone setup</button>
+          ) : (
+            <div className="hp-shop-install">
+              <span className="hp-shop-app-icon" aria-hidden="true">✦</span>
+              <div>
+                <h2 id="install-title">Put HuhPerks on your phone</h2>
+                <p>Open HuhPerks on your phone, then add it to your home screen. It opens straight to the counter.</p>
+                <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.setItem('hp.hideInstall', '1'); setHideInstall(true); }}>Hide this</button>
+              </div>
+              {appQr && <img src={`data:image/svg+xml;utf8,${encodeURIComponent(appQr)}`} width={108} height={108} alt="QR code to open HuhPerks on your phone" />}
+            </div>
+          )}
+          <footer className="hp-shop-footer">
+            <span>Signed in as {me?.user?.displayName}.</span>
+            <button type="button" className="hp-shop-text-button" onClick={signOut}>Sign out</button>
+          </footer>
+        </section>
+      </div></div></div></div>
+    </div>
   );
 }
 

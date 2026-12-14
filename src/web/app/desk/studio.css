@@ -12,3 +12,9 @@
 .hp-desk .stamp-panel [data-studio-slot]{cursor:pointer}
 .hp-desk .stamp-panel [data-studio-slot]:focus-visible circle:first-child{stroke-width:4}
 @media (prefers-reduced-motion: reduce){.hp-desk .studio-press-relief{transition:none!important;animation:none!important}}
+.hp-desk .hp-inline-burst{position:absolute;inset:0;pointer-events:none;overflow:hidden;border-radius:inherit}
+.hp-desk .hp-inline-burst canvas.hp-burst{position:absolute}
+.hp-desk .hp-pass-moment{margin-top:22px;border:1px solid #1112;border-radius:18px;padding:16px}
+.hp-desk .hp-pass-moment legend{font-weight:800;padding:0 6px}
+.hp-desk .full-reference-effects button,.hp-desk .full-reference-bonus button,.hp-desk .full-wallet-picker button,.hp-desk .full-play-moment,.hp-desk .full-reference-tokens button,.hp-desk .full-more summary,.hp-desk .full-reference-tokens summary{min-height:44px}
+.hp-desk .full-reference-bonus button{min-width:44px}

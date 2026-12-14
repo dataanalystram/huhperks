@@ -173,7 +173,12 @@ export const v2Routes = new Hono<AppEnv>()
     const binds: unknown[] = [];
     if (status === 'today') { where = 'm.last_visit_at >= ?'; binds.push(day); }
     else if (status === 'regular') where = `m.visit_count >= ${REGULAR_AFTER}`;
-    else if (status !== 'everyone') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be everyone, today or regular');
+    // v4: the Numbers customer groups (same rules as segmentOf); cut-offs are bound values, never interpolated
+    else if (status === 'quiet') { where = 'm.last_visit_at IS NOT NULL AND m.last_visit_at < ?'; binds.push(now - 60 * DAY); }
+    else if (status === 'slipping') { where = 'm.visit_count >= 2 AND m.last_visit_at >= ? AND m.last_visit_at < ?'; binds.push(now - 60 * DAY, now - 21 * DAY); }
+    else if (status === 'coming_back') { where = `m.visit_count >= 2 AND m.visit_count < ${REGULAR_AFTER} AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)`; binds.push(now - 21 * DAY); }
+    else if (status === 'new') { where = 'm.visit_count < 2 AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)'; binds.push(now - 60 * DAY); }
+    else if (status !== 'everyone') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be everyone, today, regular, coming_back, new, slipping or quiet');
     if (q) {
       const code = q.toUpperCase().replace(/[\s-]/g, '');
       where += ` AND (cu.first_name LIKE ? ESCAPE '\\' OR m.member_code LIKE ?)`;
@@ -188,7 +193,13 @@ export const v2Routes = new Hono<AppEnv>()
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
     return c.json({
-      counts: { everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`) },
+      counts: {
+        everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`),
+        coming_back: await count(`m.visit_count >= 2 AND m.visit_count < ${REGULAR_AFTER} AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)`, now - 21 * DAY),
+        new: await count('m.visit_count < 2 AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)', now - 60 * DAY),
+        slipping: await count('m.visit_count >= 2 AND m.last_visit_at >= ? AND m.last_visit_at < ?', now - 60 * DAY, now - 21 * DAY),
+        quiet: await count('m.last_visit_at IS NOT NULL AND m.last_visit_at < ?', now - 60 * DAY),
+      },
       avgSpendCents: settings.money.avgSpendCents,
       members: rows.results.map((r) => ({
         id: r.id, name: r.first_name, code: r.member_code.slice(-6), visits: r.visit_count, lastVisitAt: r.last_visit_at, joinedAt: r.created_at,
