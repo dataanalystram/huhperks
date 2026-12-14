@@ -24,6 +24,7 @@ import { resolveThemeAsset } from './wallet/artwork';
 import { v5Routes } from './routes/v5';
 import { appleRoutes } from './routes/apple';
 import { SCHEMA_VERSION, dbSchemaVersion } from './services/schema';
+import { runChallengeJobs } from './services/challenge-jobs';
 import { deliverWebhooks, fanOutEvents } from './services/webhooks';
 import { runRetention } from './services/retention';
 import { internalisePath } from '../shared/ids';
@@ -243,6 +244,9 @@ export async function runMaintenance(env: Env, now = Date.now()) {
     // Counts only (no ids): lets `wrangler tail` show what each cron run did with the automatic messages.
     if (auto) console.log(JSON.stringify({ evt: 'auto-run', considered: auto.considered, sent: auto.sent, skipped: auto.skipped }));
   }
+  // design-2: Challenge cards: settle finished days (rest days, broken streaks) and send due evening reminders
+  const ch = await runChallengeJobs(env.DB, provider, now).catch((e) => (console.error('challenge', e instanceof Error ? e.message : 'error'), null));
+  if (ch && (ch.settle.runs || ch.reminders.due)) console.log(JSON.stringify({ evt: 'challenge', ...ch.settle, reminders: ch.reminders.sent, due: ch.reminders.due }));
   // v5: domain events -> webhook deliveries (idempotent), then deliver what is due (bounded, backoff, dead letter)
   await fanOutEvents(env.DB, now).catch((e) => console.error('webhook fan-out', e instanceof Error ? e.message : 'error'));
   const hooks = await deliverWebhooks(env.DB, env.WEBHOOK_SIGNING_MASTER, { now }).catch(() => null);

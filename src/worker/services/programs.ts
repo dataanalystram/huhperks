@@ -307,6 +307,12 @@ export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: str
     heroFace: { stampStyle: d.stampStyle, watermark: d.watermark },
   };
 }
+/** design-2: the Challenge part of the Wallet snapshot (layout, closed days, length, reward). */
+export function walletChallengeFields(v2: RevisionV2) {
+  if (v2.kind !== 'challenge') return {};
+  const c = v2.config as import('../../shared/schemas/programs').KindConfig['challenge'];
+  return { challenge: { layout: c.layout, closedWeekdays: c.closedWeekdays, days: c.days, reward: c.reward } };
+}
 
 /** Shop settings, design and locations that the Wallet class shows (Shop settings -> class modules). */
 export async function loadWalletExtras(db: D1Database, tenantId: string, v2: RevisionV2, origin: string): Promise<WalletExtras> {
@@ -327,6 +333,7 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
   return {
     ...walletDesignFields(v2.kind, v2.design, origin),
+    ...walletChallengeFields(v2),
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
     address: details.address || locs.results[0]?.address || null,

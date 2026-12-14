@@ -11,6 +11,7 @@
 import { syncClass } from './wallet-class';
 import { cardView } from '../../shared/rules';
 import type { MemberSnapshot, ProgramSnapshot, WalletProvider } from '../wallet/provider';
+import { challengeState } from './challenge';
 import { consentedFirstName, loadProgramSnapshot } from './programs';
 import { sendAutoMessages } from './wallet-auto';
 
@@ -136,6 +137,10 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
       version: m.version,
       view: cardView(m.stamps, program.stampsRequired),
     };
+    if (program.wallet?.kind === 'challenge') {
+      const ch = await challengeState(db, m.tenant_id, m.id, now).catch(() => null);
+      if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, startWeekday: ch.startWeekday, toGo: ch.toGo };
+    }
     // The class must exist before the object can be written (Google answers 404 otherwise). Cheap: no API call
     // when the stored class hash is unchanged.
     const cls = await syncClass(db, provider, program, { now });

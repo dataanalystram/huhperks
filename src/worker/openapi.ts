@@ -60,6 +60,8 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/invites/{id}/revoke': { post: { tag: 'shop', summary: 'Revoke an unused invite', auth: 'owner' } },
   '/api/t/{tid}/staff/{userId}/revoke': { post: { tag: 'shop', summary: 'Remove a staff member (immediate)', auth: 'owner' } },
   '/api/t/{tid}/lookup': { post: { tag: 'counter', summary: 'Find a card by the code in its pass. Never awards a stamp.', auth: 'owner|staff', body: ref('Lookup'), errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/members/{id}/checkin': { post: { tag: 'counter', summary: 'Challenge card: check in for today (one per shop-local day; counts after the card\'s wait)', auth: 'owner|staff', errors: ['NOT_FOUND', 'NOT_A_CHALLENGE', 'CONFLICT'] } },
+  '/api/t/{tid}/members/{id}/claim': { post: { tag: 'counter', summary: 'Challenge card: give the reward once the last day counts (once)', auth: 'owner|staff', errors: ['NOT_FOUND', 'NOT_A_CHALLENGE', 'NOT_READY', 'COUNTS_LATER', 'FORBIDDEN'] } },
   '/api/t/{tid}/visits': { post: { tag: 'counter', summary: 'Confirm one paid visit (+1 stamp). One stamp per checkoutRef per location.', auth: 'owner|staff', idempotency: 'required', body: ref('Visit'), errors: ['NOT_FOUND', 'CONFLICT', 'IDEMPOTENCY_KEY_REUSED'] } },
   '/api/t/{tid}/visits/{id}/reverse': { post: { tag: 'counter', summary: 'Undo a visit (staff: own location, within 30 min)', auth: 'owner|staff', body: ref('Reason'), errors: ['ALREADY_REVERSED', 'STAMP_ALREADY_SPENT', 'FORBIDDEN'] } },
   '/api/t/{tid}/redemptions': { post: { tag: 'counter', summary: 'Redeem one ready reward (one-time per redemptionRef)', auth: 'owner|staff', idempotency: 'required', body: ref('Redeem'), errors: ['NO_REWARD_AVAILABLE', 'NOT_FOUND'] } },
