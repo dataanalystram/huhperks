@@ -1,6 +1,6 @@
 # HuhPerks ChatGPT prototype
 
-This is the exported source of the private HuhPerks practice site, source revision `4beb7b0`, including the responsive card overview and merchant join studio. It is not a production loyalty service.
+This is the exported source of the private HuhPerks practice site, source revision `4dd1db9`, including the responsive card overview and merchant join studio. It is not a production loyalty service.
 
 ## Run locally
 

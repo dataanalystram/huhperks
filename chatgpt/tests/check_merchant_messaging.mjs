@@ -53,3 +53,13 @@ assert.equal(underWalletLimit('Ram',at-2*D,rows.slice(0,1),1),false,'later sched
 assert.equal(underWalletLimit('Ram',at-6*D,rows.slice(0,1),1),true,'exact 7-day separation is allowed');
 assert.equal(walletHistory({queue:[{stamp:at,eligibleAt:at} ]})[0].expiresAt,at+7*D);
 console.log('PASS: rolling cap with future reservations, expiry and no revival, withdrawal, preferences and legacy history.');
+assert.equal(campaign({...v,offerKind:'percent',offerValue:'20',offerItem:'pastries'},stamp).event.offer,'20% off pastries');
+assert.equal(campaign({...v,offerKind:'amount',offerValue:'5,50'},stamp).event.offer,'€5.50 off');
+assert.equal(campaign({...v,offerKind:'free',offerItem:'a pastry'},stamp).event.offer,'Free: a pastry');
+assert.equal(campaign({...v,offerKind:'bonus',offerValue:'2'},stamp).event.offer,'2 bonus stamps');
+assert.match(campaign({...v,offerKind:'free',offerItem:''},stamp).error,/free/);
+assert.match(campaign({...v,offerKind:'percent',offerValue:'101'},stamp).error,/100%/);
+assert.match(campaign({...v,offerKind:'amount',offerValue:'0'},stamp).error,/greater/);
+assert.match(campaign({...v,offerKind:'bonus',offerValue:'4'},stamp).error,/1 to 3/);
+assert.equal(campaign({...v,audience:'ready'},stamp).event.count,1);
+console.log('PASS: all four sample offer types persist with validated terms; extra audience stays opt-in.');
