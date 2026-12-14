@@ -221,9 +221,9 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
       if (layout === 'ring') {
         const tick = sc.shapes!.find((s) => s.t === 'line')!;
         if (tick.t === 'line') expect(at((tick.x0 + tick.x1) / 2, (tick.y0 + tick.y1) / 2)).toEqual([0xb8, 0xf0, 0x00]);
-      } else if (firstDone && 'w' in firstDone) {
+      } else if (firstDone && 't' in firstDone && firstDone.t === 'box') {
         expect(at(firstDone.x + firstDone.w / 2, firstDone.y + firstDone.h / 2), layout).toEqual([0xb8, 0xf0, 0x00]);
-      } else if (firstDone && 'r' in firstDone) {
+      } else if (firstDone && 'state' in firstDone) {
         expect(at(firstDone.x + firstDone.r * 0.8, firstDone.y), layout).toEqual([0xb8, 0xf0, 0x00]);
       }
       expect(at(5, 5)).toEqual([0x1b, 0x2a, 0x41]);

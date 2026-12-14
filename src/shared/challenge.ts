@@ -188,6 +188,9 @@ export function hourInQuiet(hour: number, q: { quietFrom: number; quietUntil: nu
   if (q.quietFrom === q.quietUntil) return false;
   return q.quietFrom > q.quietUntil ? hour >= q.quietFrom || hour < q.quietUntil : hour >= q.quietFrom && hour < q.quietUntil;
 }
+/** The evening reminder on the lock screen; {days} is the streak so far (filled from the card's own data). */
+export const STREAK_REMINDER = 'Your {days}-day streak ends tonight. Come in before closing to keep it.';
+export const streakReminder = (days: number) => STREAK_REMINDER.replace('{days}', String(days));
 export function hourLabel(h: number): string {
   return `${((h + 11) % 12) + 1} ${h < 12 ? 'am' : 'pm'}`;
 }

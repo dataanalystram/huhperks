@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import type { ProgramKind, AnyKindConfig, ChallengeLayout } from '../../shared/schemas/programs';
+import { stampsRequiredFor } from '../../shared/schemas/programs';
 import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
 import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schemas/design';
 import { patternSvg } from '../../shared/patterns';
@@ -135,6 +136,8 @@ export interface PassProps {
   firstName?: string | null;
   /** Design pass 1: draw the card picture with the shared card scene (<CardScene>, the Wallet hero model) on both faces. */
   scene?: boolean;
+  /** design-2: Challenge previews: weekday of day 1 (Monday = 0) in the shop's zone. */
+  startWeekday?: number;
 }
 
 /**
@@ -188,7 +191,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
   const total = stampKind ? m.slots?.total ?? null : null;
   const filled = stampKind ? m.slots?.filled ?? null : null;
   const ready = stampKind && total != null && filled != null && filled >= total ? 1 : 0;
-  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? 0, shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind } });
+  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? stampsRequiredFor(p.kind, p.config), shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind, ...(m.days ? { challenge: { days: m.days.total } } : {}) } });
   const days = m.days ?? null;
   const hero = days ? walletHero(p.kind, p.design, days.total, days.done, { shopName: p.shopName, logoUrl: p.logoUrl, challenge: days }) : walletHero(p.kind, p.design, total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
   const d = p.details;
@@ -257,7 +260,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
 export function Pass(p: PassProps) {
   const member = p.member ?? 'Lena M.';
   const code = p.code ?? 'Q7K2ZD';
-  const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled });
+  const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled, startWeekday: p.startWeekday });
   const style = { ['--pass-bg' as string]: p.design.cardColor, ['--pass-ink' as string]: inkOn(p.design.cardColor), ['--pass-stamp' as string]: p.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(p.design.stampColor) };
   const body = (
     <>

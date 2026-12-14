@@ -6,14 +6,12 @@
  */
 import type { WalletProvider } from '../wallet/provider';
 import { notificationTitle } from '../../shared/wallet-rules';
-import { localDay } from '../../shared/challenge';
+import { localDay, streakReminder } from '../../shared/challenge';
 import { inQuietHours, MESSAGE_CONSENT_SQL, notifyBudgetLeft, record } from './wallet-messages';
 import { loadSettings } from '../routes/v2';
 import { sentThisWeek } from './auto-run';
 import { markReminded, reminderCandidates, settleRuns, type NightlyReport } from './challenge';
 
-/** The words on the lock screen; {days} is the streak so far (from the card's own data). */
-export const STREAK_REMINDER = 'Your {days}-day streak ends tonight. Come in before closing to keep it.';
 export const streakMessageId = (runId: string, day: number) => `chal_${runId}_${day}`;
 const DAY = 86400_000;
 
@@ -40,7 +38,7 @@ export async function runChallengeJobs(db: D1Database, provider: WalletProvider 
     if (!pass) { skip('no_consent_or_pass'); continue; }
     if ((await sentThisWeek(db, pass.object_id, now)) >= settings.messaging.maxPerWeek) { skip('weekly_cap'); continue; }
     const messageId = streakMessageId(row.id, day);
-    const body = STREAK_REMINDER.replace('{days}', String(state.done)).slice(0, 79);
+    const body = streakReminder(state.done).slice(0, 79);
     const notify = await notifyBudgetLeft(db, [pass.object_id, pass.class_id], now);
     try {
       const r = await provider.addMessage({ type: 'object', id: pass.object_id }, { id: messageId, header: notificationTitle(pass.shop), body, notify, until: now + DAY });
