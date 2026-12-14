@@ -29,3 +29,17 @@
 - [Google Message schema and display interval](https://developers.google.com/wallet/reference/rest/v1/Message)
 - [Google loyalty-card notification rules and cleanup](https://developers.google.com/wallet/retail/loyalty-cards/use-cases/trigger-push-notifications)
 - [Google pass save/remove callbacks](https://developers.google.com/wallet/retail/loyalty-cards/use-cases/use-callbacks-for-saves-and-deletions)
+
+## Hosted HuhPerks follow-up: 14 December 2026, 02:15–02:20 UTC
+
+This is a live HuhPerks run, separate from the direct Google API run above. Both tests were started from the signed-in, owner-only **Messages → Two-minute test · Ram** panel, on the pinned Flat Out Coffee (Demo) pass.
+
+| Observation | Result |
+|---|---|
+| Silent and Android-alert request | HuhPerks showed **Google accepted** for both after Google read-back verified the title, body, notification mode, 120-second display interval and unchanged card fields. Expires at 02:17:33 and 02:17:36 respectively. |
+| History | Both records appeared in Ram’s profile and Messages, then stayed in both histories as **Expired**. |
+| Google Wallet web | A separate silent-only repeat from HuhPerks at 02:18 visibly rendered the actual title and message on the saved pass. After its 02:20:01 expiry, the two-minute note was no longer present on reload; an unrelated earlier note was still visible. The pass stayed at 2/9. No second Android alert was requested. |
+| Mobile | The owner confirmed the test message was gone on their phone. No Android lock-screen presentation or push receipt was confirmed, so do not mark push delivery as proven. |
+| Cleanup | The temporary Sites secret and test window were removed and the private Site redeployed with native test sending off. The test-specific Google credentials were revoked; the two older credentials were not modified. No billing, production campaign, Apple Wallet, checkout or stamp changes. |
+
+The confirmed boundary is now hosted HuhPerks → Google acceptance and web display → expiry in web and on the owner's phone → persistent merchant history. The data still does not establish a guaranteed or observed lock-screen alert. The production campaign rollout gates above remain open.
