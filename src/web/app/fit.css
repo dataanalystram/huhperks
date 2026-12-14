@@ -75,7 +75,11 @@ html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
   html body .k-app[data-fit] .k-flow { height: 100%; min-height: 0; box-sizing: border-box; padding-bottom: clamp(12px, 2vh, 28px); }
   html body .k-app[data-fit] .k-flow > h1 { margin-block: clamp(4px, 1vh, 14px); font-size: clamp(1.8rem, min(4vw, 5.4vh), 3.2rem); }
   html body .k-app[data-fit] .k-flow-stage { flex: 1 1 auto; height: auto; min-height: 0; container-type: size; }
-  html body .k-app[data-fit] .k-flow-card { width: min(328px, calc((100cqh - 24px) / 1.8)); }
+  html body .k-app[data-fit] .k-flow-card { width: min(328px, calc((100cqh - 24px) / 1.9)); }
+  /* cards this narrow give the shop name the head's whole row; the kind's figure ("Stamps 3/9") sits on a row under it */
+  html body .k-app[data-fit] .k-flow-card .k-pass-head { flex-wrap: wrap; row-gap: 2px; }
+  html body .k-app[data-fit] .k-flow-card .k-pass-kv { order: 3; flex: 1 0 100%; display: flex; align-items: baseline; gap: 6px; text-align: left; padding: 0; background: none; }
+  html body .k-app[data-fit] .k-flow-card .k-pass-kv b { font-size: 1rem; }
   html body .k-app[data-fit] .k-flow-card .k-pass { -webkit-box-reflect: unset; }
 
   /* --- setup stepper: both columns are the screen height; the card scales, the questions scroll inside */
