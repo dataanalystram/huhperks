@@ -567,7 +567,7 @@ export function BillingPage() {
         <article className="k-tile k-tile--navy k-span-12">
           <h2 className="k-tile-label">What is in the pilot</h2>
           <ul className="k-bullets k-two-col">
-            <li>{program?.wallet.mode === 'google' ? 'Real Google Wallet passes (test mode: only test accounts on the Google issuer can save until Google approves publishing)' : program?.wallet.mode === 'mock' ? 'Google Wallet card (this server runs a simulated wallet)' : 'Google Wallet card'}</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Wallet messages, plus automatic welcome, reward-ready, birthday and win-back messages</li><li>Numbers on visits and who came back</li>
+            <li>{program?.wallet.mode === 'google' ? 'Real Google Wallet passes' : program?.wallet.mode === 'mock' ? 'Google Wallet card (this server runs a simulated wallet)' : 'Google Wallet card'}</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Wallet messages, plus automatic welcome, reward-ready, birthday and win-back messages</li><li>Numbers on visits and who came back</li>
           </ul>
         </article>
       </div>

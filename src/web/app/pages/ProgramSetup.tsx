@@ -8,6 +8,7 @@
  * and the stepper share it). The practice area runs the real rules (src/shared/challenge.ts for Challenge) on a
  * sample customer only: nothing is stored or sent. Lazy-loaded (its own chunk) so the rest of the app does not grow.
  */
+import { FitBox } from '../fit';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useShop, useShopZone } from '../shell';
@@ -97,7 +98,7 @@ export default function ProgramSetupPage() {
           </span>
         </div>
         <div className="hp-setup-card" aria-live="polite">
-          <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} wallet={wallet} filled={done ?? filled} startWeekday={startWd} hideCode />
+          <FitBox><Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} wallet={wallet} filled={done ?? filled} startWeekday={startWd} hideCode /></FitBox>
         </div>
         <p className="hp-setup-note">{isCh ? `A sample customer on day ${done} of ${ch.days}. Nothing is sent.` : 'A sample customer. Nothing is sent.'}{wallet === 'apple' ? ' Apple Wallet is a design preview for now.' : ''}</p>
         <button type="button" className="hp-setup-publish" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.preview.publish}>{dirty ? 'Publish changes' : 'Published'}</button>

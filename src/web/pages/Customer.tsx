@@ -451,9 +451,6 @@ export function CardPage({ t }: { t: string }) {
                 <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={60} />
               </button>
               {!isAndroid() && <small className="k-help">On a computer, Google saves the pass to your account and it appears in Wallet on your Android phone.</small>}
-              {card.wallet.testMode && (
-                <small className="k-help" data-testid="wallet-test-note">This shop is in test mode: Google only lets the shop&apos;s test accounts save the pass for now. If Google says the pass can&apos;t be added, keep this page and show the code at the counter. Your stamps still count.</small>
-              )}
             </>
           )}
           {card.wallet.mode === 'mock' && (

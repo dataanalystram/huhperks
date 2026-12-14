@@ -5,6 +5,7 @@
  * tent that shows and prints both faces with a fold line, choices saved per shop (settings.poster), and a 1080x1920
  * story image with rings, a logo circle and auto-fitted type. Scan sources stay server-side (/growth).
  */
+import { FitBox } from '../fit';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { A } from '../../lib/router';
 import { api } from '../../lib/api';
@@ -192,10 +193,12 @@ export function PosterPage() {
               <p data-poster-feedback role="status">{feedback}</p>
             </section>
             <div className="hp-poster-stage">
+              <FitBox fill>
               <figure className={`hp-poster-print-area k-poster--${cfg.format}`} data-size={cfg.format} aria-label="Poster preview">
                 {cfg.format === 'tent' && <PosterFace cfg={cfg} back />}
                 <PosterFace cfg={cfg} />
               </figure>
+              </FitBox>
               {cfg.format === 'tent' && <small className="hp-poster-fold-note">Fold along the dashed line. The top face prints upside down so both sides read the right way up.</small>}
             </div>
           </div>

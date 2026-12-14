@@ -18,6 +18,7 @@ import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
 import { sampleFilled } from '../../../shared/card-scene';
+import { FitBox } from '../fit';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -46,6 +47,7 @@ export function CardHubPage() {
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
+            <FitBox className="card-hub-fit">
             <StudioFrame
               platform="apple"
               kind={rev.kind}
@@ -61,6 +63,7 @@ export function CardHubPage() {
               code="Q7K2ZD"
               body={stampKind ? undefined : <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" hideCode />}
             />
+            </FitBox>
             <small>Sample customer · no live passes shown</small>
           </aside>
           <div className="card-hub-actions">
@@ -137,8 +140,9 @@ export function DesignPage() {
         cards={cards}
         onUse={(k) => {
           if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
-          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x), design: k === rev.kind ? x.design : x.design }));
-          open(k === d.kind ? null : PARTS[k][1]!);
+          // Stamps stays in the designer; navigate directly (open() would read the old kind before the state update lands)
+          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x) }));
+          navigate(`/app/card/design${k === d.kind ? '' : `/${PARTS[k][1]!}`}`);
         }}
         onBack={() => open(null)}
       />
@@ -190,7 +194,7 @@ export function DesignPage() {
                 ))}
               </div>
             </div>
-            <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite">{frame}</div>
+            <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite"><FitBox>{frame}</FitBox></div>
             <p className="studio-note">
               {stampKind ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
             </p>

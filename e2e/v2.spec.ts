@@ -160,19 +160,35 @@ for (const [i, [kind, name]] of KINDS.entries()) {
     }
     await expect(page.locator('.k-flow-meta h2')).toHaveText(name);
     await page.getByRole('button', { name: 'Use this card' }).click();
-    await expect(page.getByRole('button', { name: 'Publish changes' })).toBeVisible();
-    // Walk Next: … through every part of this kind.
-    for (let guard = 0; guard < 10; guard++) {
-      const next = page.getByRole('button', { name: /^Next: / });
-      if ((await next.count()) === 0) break;
-      await next.click();
+    if (kind === 'stamps') {
+      // Stamps stays in the designer: walk Next: … through every part, then publish from the overview
+      await expect(page.getByRole('button', { name: 'Publish changes' })).toBeVisible();
+      for (let guard = 0; guard < 10; guard++) {
+        const next = page.getByRole('button', { name: /^Next: / });
+        if ((await next.count()) === 0) break;
+        await next.click();
+      }
+      await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
+      await page.getByRole('button', { name: 'Publish changes' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Publish changes' })).toHaveCount(0);
+    } else {
+      // design-2 (P7): every other kind sets up in the stepper, one step per URL, ending on the review
+      await expect(page).toHaveURL(new RegExp(`/app/card/setup/${kind}/[a-z_]+$`));
+      await expect(page.locator('[data-hp-id="card.setup.page"]')).toHaveAttribute('data-kind', kind);
+      for (let guard = 0; guard < 16; guard++) {
+        const next = page.locator('[data-hp-id="card.setup.next"]');
+        if ((await next.count()) === 0) break;
+        await next.click();
+      }
+      await expect(page).toHaveURL(new RegExp(`/app/card/setup/${kind}/review$`));
+      const publish = page.locator('[data-hp-id="card.setup.review-publish"]');
+      await publish.click();
+      await expect(publish).toHaveText('Published', { timeout: 15_000 });
+      await page.goto('/app/card/design');
     }
-    await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
-    await page.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
-    await page.getByRole('button', { name: 'Publish changes' }).click();
-    await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Publish changes' })).toHaveCount(0);
     await page.reload();
     await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
     await page.getByRole('radio', { name: 'Google Wallet' }).or(page.getByRole('button', { name: 'Google Wallet' })).first().click();
