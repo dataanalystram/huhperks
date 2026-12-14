@@ -343,7 +343,10 @@ export function bentoSummary(part: string, d: { design: CardDesign; shopName: st
         <>
           {design.background === 'photo'
             ? <img className="studio-tile-photo" alt="" src={photoUrl(design.photo)} />
-            : <svg className="studio-tile-art" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke={line} color={line} opacity=".65" strokeWidth="2.4" dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator === 'none' ? 'rings' : pat.generator) }} /></svg>}
+            : <svg className="studio-tile-art" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g
+                fill="none" stroke={line} color={line} opacity=".65" strokeWidth="2.4"
+                // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: patternSvg() builds markup only from constants in src/shared/patterns.ts (no user input)
+                dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator === 'none' ? 'rings' : pat.generator) }} /></svg>}
           <strong>{design.background === 'photo' ? PHOTO_LABELS[design.photo] : PATTERN_LABELS[design.pattern]}</strong>
         </>
       );

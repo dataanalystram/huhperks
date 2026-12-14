@@ -62,8 +62,8 @@ async function audienceCounts(db: D1Database, tenantId: string) {
   const out: Record<string, number> = {};
   for (const a of AUDIENCES) {
     const q = audienceSql(a);
-    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     // Only customers who may get messages (consent) are counted: the number the composer shows is who can receive it.
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${MESSAGE_CONSENT_SQL} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
   }
   return out;

@@ -7,9 +7,16 @@ description = "Reviewed false positives"
 # Integration test builds a throwaway RSA key at runtime with WebCrypto; the PEM header string is not a key.
 # src/web/pages/Customer.tsx: localStorage key NAME 'huhperks.pendingJoin.v1', not a secret.
 # e2e/*.spec.ts: synthetic test-account password literals ('synthetic-…') for throwaway local accounts.
+# chatgpt/ prototype (14 Dec 2026 review): localStorage key NAMES 'huhperks.spin-rehearsal.v1' and 'owner-practice-v1',
+#   and a PEM header string used to check that a Google JSON looks like a key (no key material).
+# tests/integration/authz-matrix.test.ts: a forged alg=none token ({"alg":"none"}.{"sub":"owner"}.) used as a tamper probe.
 regexTarget = "line"
 regexes = [
   '''-----BEGIN PRIVATE KEY-----\\n\$\{btoa''',
   '''PENDING_KEY = 'huhperks\.pendingJoin\.v1''',
   '''password(:| =) 'synthetic-[A-Za-z0-9_-]+'''',
+  '''const key='huhperks\.spin-rehearsal\.v1'''',
+  '''const hpShopKey='owner-practice-v1'''',
+  '''private_key\.includes\('-----BEGIN PRIVATE KEY-----'\)''',
+  '''hp_session=eyJhbGciOiJub25lIn0\.eyJzdWIiOiJvd25lciJ9\.''',
 ]

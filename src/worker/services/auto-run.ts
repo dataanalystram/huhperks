@@ -57,8 +57,9 @@ export const reviewMessageId = (memberId: string) => `rev_${memberId}`;
 
 async function sentThisWeek(db: D1Database, objectId: string, now: number): Promise<number> {
   const like = CAPPED.map(() => `message_id LIKE ?`).join(' OR ');
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: LIKE placeholders built from the constant CAPPED list; every value is a ? binding
   const r = await db
-    .prepare(`SELECT COUNT(*) AS n FROM wallet_messages WHERE target_id = ? AND status = 'sent' AND created_at > ? AND (campaign_id IS NOT NULL OR ${like})`) // nosemgrep: constant SQL fragment
+    .prepare(`SELECT COUNT(*) AS n FROM wallet_messages WHERE target_id = ? AND status = 'sent' AND created_at > ? AND (campaign_id IS NOT NULL OR ${like})`) // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
     .bind(objectId, now - 7 * DAY, ...CAPPED.map((p) => `${p}%`))
     .first<{ n: number }>();
   return r?.n ?? 0;
@@ -117,17 +118,17 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
         WHERE m.tenant_id = ? AND m.status = 'active' AND ${MESSAGE_CONSENT_SQL}`;
       let rows: Candidate[] = [];
       if (kind === 'birthday') {
-        rows = (await db.prepare(`${base} AND cu.birthday_month = ? AND cu.birthday_day = ? LIMIT 25`).bind(provider.mode, tid, local.month, local.day).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND cu.birthday_month = ? AND cu.birthday_day = ? LIMIT 25`).bind(provider.mode, tid, local.month, local.day).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       } else if (kind === 'slipping_away') {
         // Same definition as the "Slipping away" audience: came at least twice, last visit 21-60 days ago.
-        rows = (await db.prepare(`${base} AND m.visit_count >= 2 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - 21 * DAY, now - 60 * DAY).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND m.visit_count >= 2 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - 21 * DAY, now - 60 * DAY).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       } else if (kind === 'review_request') {
         // One ask per customer, the day(s) after a visit (afterDays), within a week of it.
         const after = Math.max(1, cfg.afterDays ?? 1);
-        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 7) * DAY).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 7) * DAY).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       } else {
         const after = Math.max(1, cfg.afterDays ?? 30);
-        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 60) * DAY).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 60) * DAY).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       }
       for (const c of rows) {
         if (report.sent >= MAX_SENDS) break;
