@@ -42,7 +42,7 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; delivered: number; offersUsed?: number }[];
+  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; withdrawnAt?: number | null; delivered: number; offersUsed?: number }[];
   history?: { page: number; pageSize: number; total: number; pages: number };
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number; afterDays?: number } }>;
   messaging: Settings['messaging'];
@@ -50,6 +50,12 @@ interface Data {
 }
 
 const STATUS_LABEL: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled' };
+/** The prototype's history states: a sent message is Current while it is still on the cards, then Expired; Withdrawn once taken off. */
+function historyState(c: { status: string; sentAt: number | null; keepDays?: number; withdrawnAt?: number | null }, now: number): string {
+  if (c.withdrawnAt) return 'Withdrawn';
+  if (c.status === 'sent' && c.sentAt) return now < c.sentAt + (c.keepDays ?? 7) * 86_400_000 ? 'Current' : 'Expired';
+  return STATUS_LABEL[c.status] ?? c.status;
+}
 interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; queued: number; notify: boolean; failures: string[] }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 function offerLine(o: Offer, cash: (cents: number) => string): string {
@@ -69,6 +75,7 @@ export function MessagesPage() {
   const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
   const [page, setPage] = useState(1);
+  const [histStatus, setHistStatus] = useState('');
   const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns?page=${page}`, [page]);
   const [aud, setAud] = useState<Audience>('everyone');
   const [more, setMore] = useState(false);
@@ -205,7 +212,8 @@ export function MessagesPage() {
           </div>
           {data && <AutoTiles tid={tid} data={data} />}
           <article id="message-history" tabIndex={-1} className="desk-panel hp-campaign-history" aria-labelledby="hist-h">
-            <div className="hp-wallet-history-head"><div><h2 id="hist-h">Message history</h2><p>Drafts, scheduled and sent messages, newest first.</p></div></div>
+            <div className="hp-wallet-history-head"><div><h2 id="hist-h">Message history</h2><p>Drafts, scheduled and sent messages, newest first. Withdrawn messages stay in this log.</p></div></div>
+            <p data-hp-history-status role="status">{histStatus}</p>
             <dl className="hp-archive-numbers">
               <div><dt>Saved</dt><dd>{hist.total}</dd></div>
               <div><dt>On this page</dt><dd>{camps.length}</dd></div>
@@ -225,10 +233,11 @@ export function MessagesPage() {
                       <span>{c.delivered} got it</span>
                     </div>
                     <div className="hp-archive-meta">
-                      <span className="hp-wallet-history-state" data-state={STATUS_LABEL[c.status] ?? c.status}>{STATUS_LABEL[c.status] ?? c.status}</span>
+                      <span className="hp-wallet-history-state" data-state={historyState(c, Date.now())}>{historyState(c, Date.now())}</span>
                       <span>{c.sentAt ? `Sent ${ago(c.sentAt)}` : `Saved ${ago(c.updatedAt)}`}</span>
                       {c.sendAt && c.status !== 'sent' && <span>For {new Date(c.sendAt).toLocaleString('en-IE', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>}
                       <span>Hidden after {plural(c.keepDays ?? 7, 'day')}</span>
+                      {c.withdrawnAt && <span>Withdrawn {ago(c.withdrawnAt)}</span>}
                       {c.status === 'draft' && data!.sending.live && (
                         <button type="button" className="desk-btn desk-btn-alt" disabled={saver.busy} onClick={async () => {
                           if (!(await confirm.ask('Send this message now?', data!.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;
@@ -245,6 +254,16 @@ export function MessagesPage() {
                         await api('POST', `/api/t/${tid}/campaigns/${c.id}/cancel`);
                         await reload();
                       }}>Cancel scheduled message</button>}
+                      {historyState(c, Date.now()) === 'Current' && <button type="button" className="desk-btn desk-btn-alt" onClick={async () => {
+                        if (!(await confirm.ask('Hide this message from customers?', 'It comes off every card that got it. The history entry stays here.', 'Hide from customer view'))) return;
+                        try {
+                          const r = await api<{ removed: number; failures: string[] }>('POST', `/api/t/${tid}/campaigns/${c.id}/withdraw`);
+                          setHistStatus(r.failures.length ? `Taken off ${plural(r.removed, 'card')}. ${plural(r.failures.length, 'card')} could not be updated yet.` : 'Hidden from the customer view. The history entry stays.');
+                        } catch (e) {
+                          setHistStatus((e as Error).message);
+                        }
+                        await reload();
+                      }}>Hide from customer view</button>}
                     </div>
                   </li>
                 ))}

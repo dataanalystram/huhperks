@@ -283,7 +283,7 @@ export const v2Routes = new Hono<AppEnv>()
     const page = Math.min(1000, Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
     const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM campaigns WHERE tenant_id = ?`).bind(t).first<{ n: number }>())?.n ?? 0;
     const rows = await c.env.DB.prepare(
-      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
+      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at, c.withdrawn_at,
               (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
               (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
@@ -293,7 +293,7 @@ export const v2Routes = new Hono<AppEnv>()
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered, offersUsed: r.offers_used })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),
       history: { page, pageSize: PAGE, total, pages: Math.max(1, Math.ceil(total / PAGE)) },
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
@@ -341,6 +341,29 @@ export const v2Routes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE campaigns SET status = 'cancelled', updated_at = ? WHERE id = ? AND tenant_id = ? AND status = 'scheduled'`).bind(Date.now(), c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('No scheduled message to cancel');
     return c.json({ cancelled: true });
+  })
+  // v4 (Ram's prototype "Hide from customer view"): withdraw a sent message. The history row stays (status 'sent',
+  // withdrawn_at set); each pass or class that got it has that one message taken off, and any delivery still queued
+  // for quiet hours is skipped. Claim first (withdrawn_at IS NULL) so two presses never both run the provider calls.
+  .post('/campaigns/:id/withdraw', requireRole('owner'), async (c) => {
+    const t = actor(c).tenantId;
+    const id = c.req.param('id');
+    const now = Date.now();
+    const claim = await c.env.DB.prepare(`UPDATE campaigns SET withdrawn_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND status IN ('sent','sending') AND withdrawn_at IS NULL`).bind(now, now, id, t).run();
+    if (claim.meta.changes === 0) throw notFound('No sent message to withdraw');
+    await c.env.DB.prepare(`UPDATE campaign_deliveries SET status = 'skipped', error = 'withdrawn' WHERE campaign_id = ? AND tenant_id = ? AND status = 'queued'`).bind(id, t).run();
+    const provider = walletProvider(c.env);
+    const targets = await c.env.DB.prepare(`SELECT DISTINCT target_type, target_id, message_id FROM wallet_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'sent'`).bind(t, id).all<{ target_type: 'class' | 'object'; target_id: string; message_id: string }>();
+    let removed = 0;
+    const failures: string[] = [];
+    for (const r of targets.results) {
+      if (!provider) break;
+      const res = await provider.removeMessage({ type: r.target_type, id: r.target_id }, r.message_id);
+      if (res.ok) removed++;
+      else failures.push(res.detail.slice(0, 120));
+    }
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.withdrawn', subjectType: 'campaign', subjectId: id, detail: { removed, failed: failures.length } });
+    return c.json({ withdrawn: true, withdrawnAt: now, removed, failures });
   })
   // ------------------------------------------------------------ locations (edit)
   .put('/locations/:id', requireRole('owner'), async (c) => {
