@@ -181,7 +181,7 @@ function Shell({ children }: { children: ReactNode }) {
             : 'Test mode: simulated Wallet, no real passes are issued.'}
         </p>
       )}
-      <header className="hp-deck" data-testid="workspace-nav">
+      <header className="hp-deck" data-testid="workspace-nav" data-hp-page="nav">
         <div className="hp-deck-in">
           <div className="hp-deck-brand"><HuhWord /><span className="hp-deck-shop" title={shopName}>{shopName}</span></div>
           <nav className="hp-deck-nav" aria-label="Workspace">{nav.map((n) => link(n))}</nav>
