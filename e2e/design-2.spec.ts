@@ -85,3 +85,42 @@ test('P11: a Challenge check-in at the counter shows on the counter and on the c
   await expect(line).toContainText('Today is on your card.');
   expect(errors).toEqual([]);
 });
+
+// design-2 viewport fit: the card hub fills the screen on desktop sizes (no page scroll); nothing is ever wider
+// than the screen. Runs once (desktop project) and sets each size itself.
+const FIT = [[1280, 720], [1440, 900], [1920, 1080], [2000, 1093]] as const;
+const PHONES = [[390, 844], [360, 740]] as const;
+test('fit: /app/card and the studio pages fit desktop screens; phones stack with no sideways overflow', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'sets its own viewport sizes');
+  const s = await seedShop();
+  await signIn(context, s.api);
+  const pages = ['/app/card', '/app/card/design', '/app/card/design/kind', '/app/card/setup/challenge/length', '/app/poster'];
+  const wide = () => page.evaluate(() => {
+    const vw = innerWidth;
+    const out = [...document.querySelectorAll('body *')].filter((el) => { if (el instanceof SVGElement && el.tagName.toLowerCase() !== 'svg') return false; const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > vw + 1 || r.left < -1) && getComputedStyle(el).position !== 'fixed' && !el.closest('[aria-hidden="true"]'); });
+    return { scrollW: document.scrollingElement!.scrollWidth, vw, n: out.length, first: out.slice(0, 3).map((e) => e.className.toString()) };
+  });
+  for (const [w, h] of [...FIT, ...PHONES]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const path of pages) {
+      await page.goto(path);
+      await expect(page.locator('main#main')).not.toHaveAttribute('aria-busy', 'true');
+      await page.waitForTimeout(400);
+      const m = await page.evaluate(() => ({ sh: document.scrollingElement!.scrollHeight, ih: innerHeight }));
+      if (w >= 900 && h >= 700) expect(m.sh, `${w}x${h} ${path} page height`).toBeLessThanOrEqual(m.ih);
+      const o = await wide();
+      expect(o.scrollW, `${w}x${h} ${path} scroll width`).toBeLessThanOrEqual(o.vw);
+      expect(o.n, `${w}x${h} ${path} wider than the screen: ${o.first.join(', ')}`).toBe(0);
+    }
+  }
+  // the whole card preview (header to QR) is inside the hub's preview column on desktop
+  await page.setViewportSize({ width: 2000, height: 1093 });
+  await page.goto('/app/card');
+  const col = await page.locator('.card-hub-preview').boundingBox();
+  const card = await page.locator('.card-hub-preview .studio-wallet-preview').boundingBox();
+  expect(card!.y).toBeGreaterThanOrEqual(col!.y);
+  expect(card!.y + card!.height).toBeLessThanOrEqual(col!.y + col!.height + 1);
+  expect(card!.width).toBeLessThanOrEqual(328 * 1.12 + 1);
+  // no test-mode banner
+  await expect(page.locator('.k-test-ribbon')).toHaveCount(0);
+});
