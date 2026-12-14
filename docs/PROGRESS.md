@@ -1,3 +1,25 @@
+# design-2 (branch build/design-2) — 14 Dec 2026
+
+PR `build/design-2` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com`, DNS and `main` untouched.
+
+Scope:
+- [x] P7 card-type setup stepper `/app/card/setup/<kind>/<step>` for every kind but Stamps; a numbered step (`/1`) opens the named step at that position (route table, app router and page)
+- [x] P8 Challenge kind (migration 0014): config, rules engine, counter check-in / claim API, nightly pass (rest days, broken streaks) and evening reminder
+- [x] P9/P11/P12 five Challenge day layouts on the pass hero, counter and customer card; first Google save carries the day-layout hero
+- [x] P10/P13 desktop viewport fit for the card hub, studio, kind picker and stepper; brotli embedded assets
+- [x] Kind picker: nine kinds round the ring (a fixed 8 put Coupon over Stamps in the middle once the Challenge was added); on desktop fit the shop name gets the head's whole row
+
+## design-2 verification (14 Dec 2026, final gates 18:10–19:45 GMT)
+- CI cause and fix: the last three integration files failed on CI with "Maximum call stack size exceeded" in workerd. `@cloudflare/vitest-pool-workers` 0.10.x wraps the SELF entrypoint wrapper's prototype in one more Proxy on every `SELF.fetch` (`createProxyPrototypeClass`); with `singleWorker` the chain grows over the whole run, and `challenge.test.ts` pushed the request count past the stack limit. `tests/integration/client.ts` now calls the Worker's `fetch` handler directly with `createExecutionContext` + `waitOnExecutionContext` (same handler, waitUntil work finishes before the next call). Integration run 687 s → ~30 s; no test skipped
+- Vitest **404/404** locally (401 + 3 new stepper URL tests); CI green on the final head (typecheck + unit + integration + build, Playwright desktop + phone)
+- Playwright local against the final build: design-2 spec desktop **4/4**, Pixel 7 **3 + 1 skip**, iPhone 14 **3 + 1 skip**; v2 + design-1 specs desktop **28/28**, Pixel 7 **27 + 1 skip**, iPhone 14 **27 + 1 skip**; v5 deep links 3/3 on each project
+- Staging: deployed from the final app code, **2955.17 KiB gzip** (under 3 MiB); check-theme-urls **42/42**; staging-e2e-v3 **17/17**; live security suite run alone **43/43**
+- sloplint owner group **0 FAIL** over 22 URLs (adds `/app/card/design/kind` and the stepper). Fixed on the way: 73 on the kind picker (two cards in the middle; the shop name cut under the figure), 49a wallet toggle labels wrapping at 320 px
+- tapaudit at **360 and 390** over 15 app routes incl. the stepper: wallet toggle buttons now 44 px; remaining: the coverflow's aria-hidden side card shows a 38×189 px sliver at 360 (decorative, prev/next buttons are the controls). The audit now reads `color(srgb …)` colours (two false contrast hits before)
+- Ram's barber pass HPEXAMPLE001: unchanged after the redeploys (read-only: 1 stamp, hero 200 PNG)
+- Screenshots 1280×800, 1440×900, 390×844 (outside the repo, `work/design-2/shots/final/`): no page scroll on the hub, designer, kind picker or steppers on desktop, no sideways overflow, no "after 0", no nested phone frame in the studio
+- [ ] Open: counter list shows "0/7 stamps" for a Challenge card (should read the day); customer card says "finishing on 2026-12-20" (ISO date); the counter's selected-customer pass sits in a phone frame on phones; counter and customer card still scroll on desktop (outside the fit scope)
+
 # v5 foundations (branch build/v5-foundations) — 14 Dec 2026
 
 PR `build/v5-foundations` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com`, DNS and `main` untouched.
