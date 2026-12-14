@@ -15,3 +15,5 @@
   .hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] { aspect-ratio: auto; }
   .hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent']::after { left: 3mm; right: 3mm; top: 148mm; }
 }
+/* The "‹ Shop" back link keeps a 44px tap target (tapaudit: it measured 52x24 at 390). */
+.hp-desk .hp-poster-studio .join-manager-back { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
