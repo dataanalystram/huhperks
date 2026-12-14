@@ -195,7 +195,7 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await cust.goto(joinPath);
   await cust.getByRole('button', { name: 'Open my card' }).click();
   await cust.getByText('Manage card', { exact: true }).click();
-  await cust.getByRole('button', { name: 'Delete my card' }).click();
+  await cust.getByRole('button', { name: 'Delete my card' }).first().click();
   await cust.locator('[role=dialog],[role=alertdialog]').getByRole('button', { name: 'Delete card' }).click();
   await expect(cust.getByRole('heading', { name: 'Card deleted' })).toBeVisible();
   const list = await (await page.request.get(`/api/t/${tid}/members?q=Maya`)).json();

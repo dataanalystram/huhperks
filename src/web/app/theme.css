@@ -134,7 +134,8 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .k-field > span, .k-label { font-weight: 800; font-size: 0.95rem; }
 .k-help { font-size: 0.88rem; color: var(--k-ink-3); }
-.k-tile--dark .k-help, .k-tile--navy .k-help { color: rgba(255, 255, 255, 0.7); }
+.k-tile--dark .k-help { color: rgba(255, 255, 255, 0.7); }
+.k-tile--navy .k-help { color: color-mix(in srgb, var(--k-navy-ink) 72%, transparent); }
 .k-input, .k-select, .k-textarea { width: 100%; min-height: 48px; border-radius: var(--k-radius-sm); border: 1px solid var(--k-field-edge, rgba(17, 17, 17, 0.56)); background: var(--k-paper); color: var(--k-ink); font: inherit; padding: 10px 14px; }
 .k-textarea { min-height: 104px; resize: vertical; line-height: 1.45; }
 .k-input:focus, .k-select:focus, .k-textarea:focus { outline: 3px solid var(--k-focus); outline-offset: 1px; border-color: var(--k-ink); }
@@ -219,7 +220,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 
 /* banners (inline status) */
 .k-banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--k-radius-sm); font-weight: 700; }
-.k-banner--ok { background: var(--k-lime); color: var(--k-ink); }
+.k-banner--ok { background: var(--k-lime); color: var(--k-lime-ink); }
 .k-banner--warn { background: var(--k-warn-bg); color: #4a3200; }
 .k-banner--err { background: var(--k-danger-bg); color: var(--k-danger); }
 .k-banner--info { background: rgba(17, 17, 17, 0.06); }
@@ -245,7 +246,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-seal { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--pass-stamp); color: var(--pass-stamp-ink); flex: none; overflow: hidden; }
 .k-seal img { width: 100%; height: 100%; object-fit: cover; }
 .k-seal svg { width: 62%; height: 62%; }
-.k-pass-strip { padding: 10px 16px 12px; }
+.k-pass-strip { display: block; padding: 10px 16px 12px; }
 .k-slots { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 8px; justify-items: center; }
 .k-slot { position: relative; width: 100%; max-width: 50px; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.9rem; border: 2px dashed color-mix(in srgb, var(--pass-ink) 45%, transparent); color: color-mix(in srgb, var(--pass-ink) 70%, transparent); background: none; padding: 0; }
 .k-slot[data-filled='true'] { border: 0; background: var(--pass-stamp); color: var(--pass-stamp-ink); }
@@ -639,3 +640,118 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-help[data-over] { color: var(--k-danger); font-weight: 700; }
 /* Google preview: text never sits on the card's bottom edge when the design has no hero picture */
 .k-gw > :last-child:not(.k-gw-hero) { margin-bottom: 16px; }
+
+/* ---- v3.2 counter tablet (/station) and the customer's stamp screen (/s) ---- */
+.hp-station { min-height: 100dvh; display: flex; flex-direction: column; gap: 16px; padding: clamp(16px, 3vw, 32px); box-sizing: border-box; }
+.hp-station--setup { align-items: flex-start; max-width: 560px; margin: 0 auto; justify-content: center; }
+.hp-station-top { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; }
+.hp-station-exit { text-decoration: underline; min-height: 44px; display: inline-flex; align-items: center; }
+.hp-station-main { flex: 1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: clamp(16px, 3vw, 32px); align-items: center; }
+.hp-station-scan { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; }
+.hp-station-scan h1 { font-size: clamp(1.8rem, 4vw, 3rem); margin: 0; }
+.hp-station-qr .k-qrbox { background: #fff; padding: 18px; border-radius: 24px; line-height: 0; display: inline-block; }
+.hp-station-qr img { width: min(300px, 70vw); height: auto; }
+.hp-station-note { opacity: .85; max-width: 36ch; }
+.hp-station-new { border-radius: 24px; padding: 20px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.hp-station-new h2 { margin: 0; }
+.hp-station-new .k-qrbox { background: #fff; padding: 10px; border-radius: 14px; line-height: 0; }
+.hp-station-off { align-self: center; background: none; border: 0; color: inherit; opacity: .7; text-decoration: underline; min-height: 44px; cursor: pointer; }
+.hp-station-confirm { align-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.hp-station-bar { display: block; width: min(300px, 70vw); height: 6px; border-radius: 3px; background: rgba(127, 127, 127, .3); overflow: hidden; }
+.hp-station-bar i { display: block; height: 100%; border-radius: inherit; transition: width .25s linear; }
+@media (prefers-reduced-motion: reduce) { .hp-station-bar i { transition: none; } }
+@media (max-width: 720px) { .hp-station-main { grid-template-columns: 1fr; } }
+.hp-stamped { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; padding: 48px 20px; }
+
+/* v3.2 simple data table (Posters: where customers come from) */
+.k-table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
+.k-table th, .k-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--k-line); }
+.k-table th { font-weight: 800; color: var(--k-ink-3); font-size: 0.8rem; letter-spacing: 0.04em; }
+.k-table td:not(:first-child), .k-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* v3.2 designer backgrounds: a photo card tints the navy tiles with the photo itself, faint, behind the content */
+.k-app .k-tile--navy { background-image: var(--k-photo, none); background-size: cover; background-position: center; background-blend-mode: soft-light; }
+/* card page: the shop's photo behind everything, faint, on top of the card colour */
+.k-public[data-photo] { position: relative; isolation: isolate; }
+.k-public[data-photo]::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--shop-photo) center / cover no-repeat; opacity: 0.22; pointer-events: none; }
+
+/* v3.2 Buttons for your website: preview in a plain browser frame, read-only code */
+.k-browser { display: flex; flex-direction: column; border: 1px solid var(--k-line-strong); border-radius: var(--k-radius-sm); overflow: hidden; background: var(--k-paper); }
+.k-browser-bar { display: flex; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--k-line); }
+.k-browser-bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--k-line-strong); }
+.k-browser-frame { width: 100%; height: 260px; border: 0; display: block; }
+.k-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; word-break: break-all; }
+
+/* v3.2: a logo fills the seal edge to edge */
+.k-seal--logo { background: var(--k-paper); }
+.k-thumb:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* v3.2 photo tint (prototype 'Tint strength') */
+.k-pass-art { position: absolute; }
+.k-pass-tint { position: absolute; inset: 0; pointer-events: none; }
+
+/* v3.2 designer (ported from the prototype): live stamp strip, palettes */
+.k-strip { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--k-radius-sm); aspect-ratio: 480 / 185; display: flex; align-items: center; padding: 0 6%; }
+.k-strip-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 62%; }
+.k-strip-slots i { aspect-ratio: 1; border-radius: 50%; border: 2px dashed; display: grid; place-items: center; }
+.k-strip-slots i[data-on='true'] { border-style: solid; }
+.k-strip-slots svg { width: 60%; height: 60%; }
+.k-palettes { display: flex; flex-wrap: wrap; gap: 8px; }
+.k-palette-dots { display: inline-flex; margin-right: 6px; }
+.k-palette-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--k-line); margin-left: -4px; }
+.k-palette-dots i:first-child { margin-left: 0; }
+.k-thumb-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.k-colorwell { width: 56px; height: 40px; border: 1px solid var(--k-line-strong); border-radius: 10px; padding: 2px; background: none; }
+
+/* v3.2 onboarding: the prototype's template gallery (01 Template), Save & exit, phone layout */
+.k-wiz-top { flex-wrap: nowrap; }
+.k-wiz-top .k-steps { flex: 1; min-width: 0; }
+.k-wiz-exit { flex: none; white-space: nowrap; min-height: 44px; }
+.k-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.k-chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: var(--k-pill); border: 1px solid var(--k-line-strong); background: var(--k-paper); color: var(--k-ink); font: inherit; font-weight: 700; cursor: pointer; }
+.k-chip[aria-pressed='true'] { background: var(--k-ink); color: var(--k-paper); border-color: var(--k-ink); }
+.k-tpl-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+.k-tpl { width: 100%; min-height: 150px; border: 0; border-radius: var(--k-radius-md); padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; font: inherit; cursor: pointer; touch-action: manipulation; transition: transform 160ms var(--k-ease); }
+.k-tpl:active { transform: scale(0.98); }
+.k-tpl[aria-pressed='true'] { outline: 4px solid var(--k-lime); outline-offset: 2px; }
+.k-tpl strong { font-size: 1.25rem; font-weight: 900; letter-spacing: -0.02em; }
+.k-tpl small { opacity: 0.8; font-size: 0.9rem; }
+.k-tpl-icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
+.k-tpl-icon svg { width: 60%; height: 60%; }
+.k-tpl-row { display: flex; gap: 5px; margin-top: auto; }
+.k-tpl-row i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid; }
+@media (max-width: 900px) {
+  .k-wiz-side .k-pass { width: min(100%, 260px); }
+  .k-wiz-side > p { display: none; }
+  .k-flow-stage { height: clamp(300px, 46svh, 420px); }
+}
+@media (max-width: 520px) {
+  .k-wiz-main { padding: 14px 14px 96px; gap: 16px; }
+  /* keep the question and its input in the first screen: the live card shrinks on small phones */
+  .k-wiz-side .k-pass, .k-wiz-side .k-phone { width: min(100%, 220px); }
+  .k-wiz h1 { font-size: 1.85rem; }
+  .k-wiz-exit { padding: 0 10px; }
+  .k-wiz-exit svg { display: none; }
+  .k-wiz-main > .k-actions { position: sticky; bottom: 0; z-index: 5; background: var(--k-bg); padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin: 0; }
+  .k-wiz-main > .k-actions .k-btn { width: 100%; justify-content: center; }
+}
+
+/* v3.2 phone pass (Ram's top complaint). Wide content never widens a column: every grid/flex child may shrink, long
+   slider scales collapse (see Slider), and touch targets reach 44px on touch screens. */
+.k-slider, .k-ticks, .k-studio > *, .k-part, .k-preview, .k-field > *, .k-thumbs { min-width: 0; }
+.k-ticks { overflow: hidden; }
+.k-ticks[data-compact] span { flex: none; }
+img, svg, video, canvas { max-width: 100%; }
+@media (pointer: coarse), (max-width: 900px) {
+  .k-shopname, .k-back, .k-link, .k-linkbtn, .k-chip, .k-seg button, .k-nav a, .k-btn--sm { min-height: 44px; display: inline-flex; align-items: center; }
+  .k-link, .k-linkbtn { padding-inline: 2px; }
+  /* the switch keeps its 52x30 look; its hit area grows to 52x44 */
+  .k-switch { height: 30px; margin-block: 7px; }
+  .k-switch::before { content: ''; position: absolute; inset: -7px 0; }
+  .k-slider input[type='range'] { height: 44px; }
+  .k-colorwell { min-height: 44px; min-width: 48px; }
+}
+/* Pattern thumbnails and the hub's Background tile: the art sat at z-index -1 behind the thumb's own fill, so every
+   pattern looked like a blank block. Give each frame its own stacking context. */
+.k-thumb-art, .k-tile-bg { isolation: isolate; }
+.k-thumb-art .k-pass-art, .k-tile-bg .k-pass-art { z-index: 0; }

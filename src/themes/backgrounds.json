@@ -1,0 +1,360 @@
+{
+  "$comment": "Designer backgrounds (data table), ported from the chatgpt/ prototype on main (card-design.js cardPatterns / cardPalettes / cardPhotos, desk.js studio options). patterns: line art drawn by src/shared/patterns.ts `generator` (same paths as cardPatternPaths); `fixed` = the pattern keeps its own colours (Original artwork). gallery: every image in the prototype (card-backgrounds 01-20, the four extra assets, the four background-pack collections); scripts/backgrounds.mjs re-encodes each `source` from main into public/brand/bg/<id>.webp (card), public/brand/bg/thumb/<id>.webp (lazy designer thumbnail) and public/brand/wallet/hero-<id>.jpg (Google Wallet hero), and refreshes `tone`. Never remove an id a saved card may use. looks: the prototype's four artwork styles (desk.js studioLooks / app.js renderStampArt: Arcade, Paper, After Hours, Titanium) as one-tap presets; stamp null = keep the shop's stamp colour.",
+  "patterns": [
+    {
+      "id": "legacy",
+      "label": "Original artwork",
+      "generator": "rings",
+      "fixed": {
+        "base": "#191918",
+        "line": "#EFE6CF"
+      }
+    },
+    {
+      "id": "plain",
+      "label": "Solid ink",
+      "generator": "none"
+    },
+    {
+      "id": "rings",
+      "label": "Arcade Rings",
+      "generator": "rings"
+    },
+    {
+      "id": "contours",
+      "label": "Contour Lines",
+      "generator": "contour"
+    },
+    {
+      "id": "maze",
+      "label": "Circuit Tracks",
+      "generator": "maze"
+    },
+    {
+      "id": "ribbon",
+      "label": "Silk Lines",
+      "generator": "ribbon"
+    },
+    {
+      "id": "pinstripe",
+      "label": "Speed Stripes",
+      "generator": "pinstripe"
+    },
+    {
+      "id": "grid",
+      "label": "Pixel Grid",
+      "generator": "grid"
+    },
+    {
+      "id": "halftone",
+      "label": "Print Dots",
+      "generator": "dots"
+    }
+  ],
+  "watermark": {
+    "label": "Watermark",
+    "help": "Your stamp, printed large and faint behind the stamps."
+  },
+  "photos": [
+    {
+      "id": "topography",
+      "label": "Blue topography",
+      "source": "chatgpt/dist/assets/card-backgrounds/01.webp",
+      "tone": "#13161A",
+      "group": "Background pack"
+    },
+    {
+      "id": "oxblood-deco",
+      "label": "Oxblood deco",
+      "source": "chatgpt/dist/assets/card-backgrounds/02.webp",
+      "tone": "#270E10",
+      "group": "Background pack"
+    },
+    {
+      "id": "pine-contours",
+      "label": "Pine contours",
+      "source": "chatgpt/dist/assets/card-backgrounds/03.webp",
+      "tone": "#14261D",
+      "group": "Background pack"
+    },
+    {
+      "id": "terrazzo",
+      "label": "Bronze terrazzo",
+      "source": "chatgpt/dist/assets/card-backgrounds/04.webp",
+      "tone": "#2F2A28",
+      "group": "Background pack"
+    },
+    {
+      "id": "plum-jacquard",
+      "label": "Plum jacquard",
+      "source": "chatgpt/dist/assets/card-backgrounds/05.webp",
+      "tone": "#231520",
+      "group": "Background pack"
+    },
+    {
+      "id": "oyster-paper",
+      "label": "Oyster paper",
+      "source": "chatgpt/dist/assets/card-backgrounds/06.webp",
+      "tone": "#DFCDB8",
+      "group": "Background pack"
+    },
+    {
+      "id": "halftone",
+      "label": "Sage halftone",
+      "source": "chatgpt/dist/assets/card-backgrounds/07.webp",
+      "tone": "#9CA084",
+      "group": "Background pack"
+    },
+    {
+      "id": "indigo-weave",
+      "label": "Indigo weave",
+      "source": "chatgpt/dist/assets/card-backgrounds/08.webp",
+      "tone": "#1A2636",
+      "group": "Background pack"
+    },
+    {
+      "id": "brick-blockprint",
+      "label": "Brick blockprint",
+      "source": "chatgpt/dist/assets/card-backgrounds/09.webp",
+      "tone": "#BF5C48",
+      "group": "Background pack"
+    },
+    {
+      "id": "slate-offset",
+      "label": "Slate offset",
+      "source": "chatgpt/dist/assets/card-backgrounds/10.webp",
+      "tone": "#515457",
+      "group": "Background pack"
+    },
+    {
+      "id": "maze",
+      "label": "Cobalt maze",
+      "source": "chatgpt/dist/assets/card-backgrounds/11.webp",
+      "tone": "#01063B",
+      "group": "Background pack"
+    },
+    {
+      "id": "crt",
+      "label": "Jade screen",
+      "source": "chatgpt/dist/assets/card-backgrounds/12.webp",
+      "tone": "#011711",
+      "group": "Background pack"
+    },
+    {
+      "id": "cassis-interference",
+      "label": "Cassis interference",
+      "source": "chatgpt/dist/assets/card-backgrounds/13.webp",
+      "tone": "#2D052B",
+      "group": "Background pack"
+    },
+    {
+      "id": "petrol-carbon",
+      "label": "Petrol carbon",
+      "source": "chatgpt/dist/assets/card-backgrounds/14.webp",
+      "tone": "#051825",
+      "group": "Background pack"
+    },
+    {
+      "id": "espresso-halftone",
+      "label": "Espresso halftone",
+      "source": "chatgpt/dist/assets/card-backgrounds/15.webp",
+      "tone": "#28140C",
+      "group": "Background pack"
+    },
+    {
+      "id": "anodised-midnight",
+      "label": "Anodised midnight",
+      "source": "chatgpt/dist/assets/card-backgrounds/16.webp",
+      "tone": "#192D40",
+      "group": "Background pack"
+    },
+    {
+      "id": "violet-foil",
+      "label": "Violet foil",
+      "source": "chatgpt/dist/assets/card-backgrounds/17.webp",
+      "tone": "#322743",
+      "group": "Background pack"
+    },
+    {
+      "id": "moss-mineral",
+      "label": "Moss mineral",
+      "source": "chatgpt/dist/assets/card-backgrounds/18.webp",
+      "tone": "#333A22",
+      "group": "Background pack"
+    },
+    {
+      "id": "porcelain",
+      "label": "Glazed porcelain",
+      "source": "chatgpt/dist/assets/card-backgrounds/19.webp",
+      "tone": "#C6C3C8",
+      "group": "Background pack"
+    },
+    {
+      "id": "pressed-terracotta",
+      "label": "Pressed terracotta",
+      "source": "chatgpt/dist/assets/card-backgrounds/20.webp",
+      "tone": "#873C20",
+      "group": "Background pack"
+    },
+    {
+      "id": "jade-crt-studio",
+      "label": "Jade CRT (studio)",
+      "source": "chatgpt/dist/assets/jade-crt.webp",
+      "tone": "#011711",
+      "group": "Studio"
+    },
+    {
+      "id": "coffee-ceramic",
+      "label": "Coffee ceramic",
+      "source": "chatgpt/design/artwork/studio-coffee-ceramic-original.png",
+      "tone": "#C0C7AE",
+      "group": "Studio"
+    },
+    {
+      "id": "titanium",
+      "label": "Titanium",
+      "source": "chatgpt/dist/assets/titanium.webp",
+      "tone": "#D6D5D8",
+      "group": "Studio"
+    },
+    {
+      "id": "templates",
+      "label": "Market templates",
+      "source": "chatgpt/dist/assets/templates.webp",
+      "tone": "#89888A",
+      "group": "Studio"
+    },
+    {
+      "id": "night-cartography",
+      "label": "Night cartography",
+      "source": "chatgpt/design/background-pack/export/01-collection-night-cartography.jpg",
+      "tone": "#151D1A",
+      "group": "Collections"
+    },
+    {
+      "id": "printed-matter",
+      "label": "Printed matter",
+      "source": "chatgpt/design/background-pack/export/02-collection-printed-matter.jpg",
+      "tone": "#272E36",
+      "group": "Collections"
+    },
+    {
+      "id": "arcade-after-hours",
+      "label": "Arcade after hours",
+      "source": "chatgpt/design/background-pack/export/03-collection-arcade-after-hours.jpg",
+      "tone": "#1F0E23",
+      "group": "Collections"
+    },
+    {
+      "id": "material-studio",
+      "label": "Material studio",
+      "source": "chatgpt/design/background-pack/export/04-collection-material-studio.jpg",
+      "tone": "#292B23",
+      "group": "Collections"
+    }
+  ],
+  "line": {
+    "matchLabel": "Match line colour to stamp colour",
+    "colourLabel": "Line colour",
+    "intensityLabel": "Line intensity",
+    "min": 5,
+    "max": 85,
+    "default": 32
+  },
+  "photo": {
+    "shadeLabel": "Tint strength",
+    "shadeMin": 0,
+    "shadeMax": 85,
+    "shadeDefault": 22,
+    "cropLabel": "Crop focus",
+    "crops": [
+      [
+        0,
+        "Left"
+      ],
+      [
+        50,
+        "Centre"
+      ],
+      [
+        100,
+        "Right"
+      ]
+    ]
+  },
+  "palettes": [
+    {
+      "id": "violet",
+      "label": "Midnight Arcade",
+      "card": "#14141A",
+      "line": "#7954BD",
+      "stamp": "#D5FF39"
+    },
+    {
+      "id": "espresso",
+      "label": "Espresso",
+      "card": "#241713",
+      "line": "#B37742",
+      "stamp": "#FFC849"
+    },
+    {
+      "id": "porcelain",
+      "label": "Ink & Cream",
+      "card": "#F6F1E7",
+      "line": "#38528F",
+      "stamp": "#234DFF"
+    },
+    {
+      "id": "jade",
+      "label": "Pine & Jade",
+      "card": "#102821",
+      "line": "#308467",
+      "stamp": "#75FFC4"
+    },
+    {
+      "id": "cobalt",
+      "label": "Electric Cobalt",
+      "card": "#141D3D",
+      "line": "#436BEA",
+      "stamp": "#2EDAFF"
+    }
+  ],
+  "looks": [
+    {
+      "id": "arcade",
+      "label": "Arcade",
+      "card": "#142143",
+      "stamp": null,
+      "background": "pattern",
+      "pattern": "ribbon",
+      "lineOpacity": 27
+    },
+    {
+      "id": "clean",
+      "label": "Paper",
+      "card": "#F4F6FD",
+      "stamp": null,
+      "background": "pattern",
+      "pattern": "ribbon",
+      "lineOpacity": 18
+    },
+    {
+      "id": "mono",
+      "label": "After Hours",
+      "card": "#111726",
+      "stamp": "#F2F6FF",
+      "background": "pattern",
+      "pattern": "ribbon",
+      "lineOpacity": 27
+    },
+    {
+      "id": "titanium",
+      "label": "Titanium",
+      "card": "#E4E9F2",
+      "stamp": "#2556E8",
+      "background": "photo",
+      "photo": "titanium",
+      "lineOpacity": 27
+    }
+  ]
+}

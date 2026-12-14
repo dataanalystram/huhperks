@@ -5,7 +5,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 ## Blockers for real use
 | # | Issue | Owner |
 |---|---|---|
-| O1 | Demo issuer live on staging since 12 Dec 2026; first Android save verified (save + class/object render only). Stamp-updates-same-pass, retry and the new template still need a device check (`docs/GOOGLE-WALLET-SETUP.md` §6) | Ram |
+| O1 | Demo issuer live on staging since 12 Dec 2026; Android saves device-verified by Ram for the barber shop and the pet groomer shop (save + class/object render only). Stamp-updates-same-pass, retry and the new template still need a device check (`docs/GOOGLE-WALLET-SETUP.md` §6) | Ram |
 | O2 | Privacy notice inaccuracies P1–P11 and legal review L1–L14 | Ram + lawyer, UI for text |
 | O3 | Retention jobs promised by the notice do not exist (24-month inactivity, audit retention) | UI |
 | O4 | No shop/tenant deletion, no owner account deletion, no password reset | UI + Ram (email processor decision) |
@@ -46,9 +46,9 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | V4 | **Manager role is not in the DB**: the Team page shows it, but `tenant_users.role` is owner/staff only (per-person permissions JSON stands in) | UI + Ram |
 | V5 | **Prepaid** (stored value) card kind needs a legal check (e-money / gift-card rules in Ireland) before any shop uses it | Ram + lawyer |
 | V6 | Card designer: **own photo upload is "coming soon"** (preset backgrounds only); needs a storage decision (private R2 would need approval) | Ram |
-| V7 | **Custom join link text** (vanity slug) not supported; join codes stay opaque | UI |
+| V7 | Fixed in v3.2: custom join link `/j/<slug>` (migration 0009), old links and posters keep working (was: **Custom join link text** (vanity slug) not supported; join codes stay opaque) | done |
 | V8 | **Counter flows for non-stamp kinds** (points spend, prepaid top-up/spend, pack use, membership check-in, coupon use) not built; `/app/stamp` is built around stamps | UI |
-| V9 | **Counter tablet self-stamp** and **bring-a-friend invites** are partial (settings saved; no end-to-end flow) | UI |
+| V9 | Fixed in v3.2: counter tablet self-stamp (migration 0006) and bring-a-friend (migration 0007) work end to end (was: **Counter tablet self-stamp** and **bring-a-friend invites** are partial (settings saved; no end-to-end flow)) | done |
 | V10 | The staging embedded bundle carries the 1.5 MB Clerk chunk although Clerk is off (gzip total 1.9 MB of 3 MB); lazy-load or drop it before more weight lands | UI |
 | V11 | sloplint leftovers: 17 REFLEX (control heights on tiles/links, drawn pass art, landing hero fold/section gaps, empty glow) and 19 WARN (font weights, gradient contrast on decorative art) | UI |
 | V12 | Pixel 7 / iPhone 14 e2e are Chromium viewports, not real devices; physical Android acceptance still blocked by O1 | Ram |
@@ -57,7 +57,7 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | # | Issue | Owner |
 |---|---|---|
 | W1 | **Some automatic messages are not sent yet.** Since v3.1 the **welcome** note (first save, plain text) and the **reward-ready** message (full card, alert outside quiet hours) are sent and de-duplicated. Birthday, slipping-away, win-back, review request and referral thanks are still saved settings only | UI |
-| W2 | **Offers are text only**: an offer is a line in the message; nothing tracks or redeems it at the counter | UI |
+| W2 | Fixed in v3.2: offers are tracked (one use per card until the last day, "Mark used" at the counter) (was: **Offers are text only**: an offer is a line in the message; nothing tracks or redeems it at the counter) | done |
 | W3 | **Wallet messages need consent and legal review** before real customers: marketing consent (`marketing_consent_at`) is not collected yet, and the privacy notice does not describe Wallet messages (O2) | Ram + lawyer |
 | W4 | **Camera scanning on a real phone is not checked** (fake-camera e2e only) | Ram |
 | W5 | **Worker bundle size**: the embedded staging bundle carries the SPA, the stamp artwork for 2 themes and the motion-test GIF; measured gzip in PROGRESS vs the 3 MB Free limit. More themes (W7) or GIFs for every theme will not fit the embedded bundle; production with Workers Static Assets does not have this limit | UI |
@@ -72,3 +72,15 @@ Owner key: **UI** = build agent on `build/v1`, **Ram** = needs a decision/creden
 | W14 | Fixed 12 Dec 2026: a re-render no longer breaks saved passes. Every theme folder ever published is listed in `src/worker/wallet/theme-history.json`; the Worker serves an older folder of a theme from its current folder (200 image/png, `resolveThemeAsset`), the generator refuses to drop a theme id that saved passes may use, a unit test checks every historical folder and `scripts/check-theme-urls.mjs` checks them live after each deploy (42/42). Ram's pass was re-patched to the current folder | done |
 | W15 | Fixed 12 Dec 2026: sending a 4th shop message failed (`message trim 400`): a class PATCH must carry `reviewStatus`. Found by the live e2e; unit-tested. The send report now says `notify: false` when the alert did not go out | done |
 | W16 | Screenshot review 12 Dec 2026 (`work/shots-v3/`): Messages "Send to N people" is a disabled lime button at 45% opacity on the dark composer until a message is typed; it reads as dark-on-olive. Disabled controls are exempt from WCAG contrast, but a clearer empty state (or a hint) would help. Phone designer gift/kind icon overlap fixed in this round | UI |
+
+## v3.2 (build/v3.2-fixes, 13 Dec 2026)
+| # | Issue | Owner |
+|---|---|---|
+| X1 | W1 update: welcome, reward-ready, birthday, slipping-away and win-back messages are sent; the Google review ask (G10) shows on the card page after a happy private rating. the **review_request** and **referral_thanks** automations are saved settings only (no Wallet message is sent for them; the friend's bonus stamp itself is settled on stamp) | UI |
+| X2 | Staging Worker is **2,731 KiB gzip of the 3 MiB Free limit** with the embedded (sandbox) config; any new embedded image or theme risks the limit. The normal Static Assets config is ~230 KiB gzip; production should deploy that way (needs an environment that can upload Static Assets) | UI + Ram |
+| X3 | Counter tablet: Screen Wake Lock works only where the browser offers it (Chrome/Android, Safari 16.4+); elsewhere the tablet's own sleep setting applies. Not checked on a real tablet | Ram |
+| X4 | "From your logo" colours read the logo in the browser; a logo served from another origin without CORS offers no suggestions (all logos are same-origin `/media/` today) | UI |
+| X5 | Onboarding wizard e2e can fail with "Please complete the quick check" when the local Worker's real Siteverify call through the sandbox proxy is slow (S5); passes on re-run | UI |
+| X6 | Pixel 7 / iPhone 14 e2e and the 360/390/412 screenshots are Chromium viewports, not devices (V12) | Ram |
+| X7 | Review ask, gift, offers, tablet and friend flows are proven on local D1 + staging APIs only; none checked on Ram's phone yet | Ram |
+

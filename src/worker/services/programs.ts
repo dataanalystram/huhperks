@@ -5,6 +5,14 @@ import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
+import { patternById, photoHeroPath, photoTone } from '../../shared/schemas/design';
+
+/** The line art the generated Wallet hero layers under the stamps: same generator, colour and intensity as the card. */
+export function heroPatternOf(d: CardDesign): { generator: string; line: string; opacity: number } {
+  const pat = patternById(d.pattern);
+  const line = pat.fixed?.line ?? (d.lineSame || !d.lineColor ? d.stampColor : d.lineColor);
+  return { generator: pat.generator, line, opacity: d.lineOpacity };
+}
 
 export interface RevisionV2 {
   kind: ProgramKind;
@@ -26,6 +34,8 @@ export function revisionV2(r: RevisionRow): RevisionV2 {
     if (typeof c.reward !== 'string') c.reward = r.reward_text;
     // v1 cards had no wait between stamps; only cards saved with earn rules get the cooldown.
     if (c.earn === undefined) c.earn = { cooldownHours: 0 };
+    // v3.2: likewise, cards saved before the reward moment existed get no thank-you stamps unless the owner sets them.
+    if (c.moment === undefined) c.moment = { thankYouStamps: 0 };
   }
   const cfg = parseKindConfig(kind, cfgRaw);
   const des = parseDesign(desRaw);
@@ -308,7 +318,9 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     stampColor: d.stampColor,
     symbol: d.symbol,
     fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
-    heroImageUrl: d.background === 'photo' ? `${origin}/brand/wallet/hero-${d.photo}.jpg` : null,
+    heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
+    heroColor: d.background === 'photo' ? photoTone(d.photo) ?? d.cardColor : patternById(d.pattern).fixed?.base ?? d.cardColor,
+    heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
     address: details.address || locs.results[0]?.address || null,
@@ -406,7 +418,7 @@ export async function memberByCode(db: D1Database, tenantId: string, code: strin
 }
 
 /** Customer deletes their card: scrub link + code, keep pseudonymous ledger rows for the shop's records. */
-export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner'; actorUserId: string | null; now?: number }) {
+export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner' | 'manager'; actorUserId: string | null; now?: number }) {
   const now = a.now ?? Date.now();
   const scrub = `deleted-${newId('x')}`;
   const res = await db.batch([
@@ -455,4 +467,24 @@ export async function consentedFirstName(db: D1Database, tenantId: string, membe
     .bind(memberId, tenantId)
     .first<{ first_name: string | null }>();
   return r?.first_name ?? null;
+}
+
+/** v3.2: the "When it is full" settings of a program's current revision (stamp-like kinds only; others get none). */
+export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean }
+export async function momentFor(db: D1Database, tenantId: string, programId: string): Promise<MomentSettings | null> {
+  const row = await db
+    .prepare(`SELECT pr.* FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ? AND p.tenant_id = ?`)
+    .bind(programId, tenantId)
+    .first<RevisionRow>();
+  if (!row) return null;
+  const v = revisionV2(row);
+  if (v.kind !== 'stamps' && v.kind !== 'spin') return null;
+  const m = (v.config as { moment?: Partial<MomentSettings> }).moment ?? {};
+  return {
+    effect: m.effect ?? 'confetti',
+    headline: m.headline ?? '{name}, the card is full!',
+    message: m.message ?? '{visits} visits, thank you. {reward} is ready for you.',
+    thankYouStamps: Math.max(0, Math.min(5, m.thankYouStamps ?? 0)),
+    selfRedeem: m.selfRedeem ?? true,
+  };
 }

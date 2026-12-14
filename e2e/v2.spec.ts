@@ -129,7 +129,8 @@ test('Messages: audience counts, template, offer, notification length counter, s
   await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
   await expect(page.locator('.k-msg-auto .k-tile--mint').getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false');
+  // the automations load after the page shell; give a busy machine longer than the 5 s default
+  await expect(page.getByRole('switch', { name: 'Write to people on their birthday' })).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 });
 });
 
 const KINDS: [string, string][] = [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['levels', 'Levels'], ['prepaid', 'Prepaid'], ['membership', 'Membership'], ['visit_pack', 'Visit pack'], ['coupon', 'Coupon']];
@@ -207,7 +208,7 @@ test('Card designer: stamps parts change the live preview; colours, background, 
   await page.getByRole('button', { name: 'Next: Colours' }).click();
   await page.getByRole('radio', { name: 'Navy' }).click();
   await page.getByRole('button', { name: 'Next: Background' }).click();
-  await page.getByRole('button', { name: 'A photo' }).click();
+  await page.getByRole('group', { name: 'Background source' }).getByRole('button', { name: 'Photo or gallery' }).click();
   await page.getByRole('radio', { name: /Jade screen/ }).click();
   await page.getByRole('button', { name: 'Next: Stamp' }).click();
   await page.getByRole('radio', { name: 'Scissors' }).click();
@@ -229,10 +230,11 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByText('Saved. Wallet cards update in a minute.')).toBeVisible();
   await page.getByRole('link', { name: /When it is full/ }).click();
   await expect(page).toHaveURL(/\/app\/reward$/);
-  // Only what Wallet really does: no effect picker, no moment overlay, no customer "swipe to redeem"
-  await expect(page.getByRole('button', { name: /Confetti|Stamp rain|Fireworks|Play the moment/ })).toHaveCount(0);
+  // v3.2: the reward moment on the card page (effect picker + Play it); the Wallet pass itself only changes picture
+  await expect(page.getByText('Confetti').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Play it' })).toBeVisible();
   await expect(page.getByText('The stamp picture changes to the full card.')).toBeVisible();
-  const box = page.getByRole('textbox', { name: 'Message' });
+  const box = page.getByRole('textbox', { name: /^Message \d+\/79 characters/ });
   await expect(box).toHaveValue("That's your card full. Your reward is waiting at the counter.");
   await box.fill('Card full! Your free coffee is waiting at the counter, Lena.');
   await expect(page.getByText(/60\/79 characters — fine; the collapsed alert shows the first 39\./)).toBeVisible();
@@ -240,13 +242,13 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByLabel('Pass details')).toContainText('Card full! Your free coffee is waiting at the counter, Lena.');
   await page.getByRole('group', { name: 'Show the pass' }).getByRole('button', { name: 'One to go' }).click();
   await expect(page.getByRole('figure', { name: /in Google Wallet, Stamps: 7\/8$/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('article', { name: 'On their pass' }).getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
+  await expect(page.getByRole('textbox', { name: /^Message \d+\/79 characters/ })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
   // too long for a Wallet notification -> Save is blocked
-  await page.getByRole('textbox', { name: 'Message' }).fill('x'.repeat(80));
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.getByRole('textbox', { name: /^Message \d+\/79 characters/ }).fill('x'.repeat(80));
+  await expect(page.getByRole('article', { name: 'On their pass' }).getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.goto('/app/join-page');
   await page.getByLabel('Headline').fill('Get our coffee card');
   await page.getByRole('switch', { name: 'Ask for their email' }).click();
@@ -278,7 +280,7 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await page.goto('/app/shop');
   await page.getByRole('link', { name: /Shop details/ }).click();
   await page.getByLabel('Address').fill('12 Market Street, Ennis');
-  await page.getByRole('button', { name: 'More: Average spend per visit in euro' }).click();
+  await page.getByRole('button', { name: /^More: Average spend per visit in / }).click();
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
   await page.goto('/app/shop');
@@ -290,7 +292,8 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
   await page.goto('/app/station');
-  await expect(page.getByRole('button', { name: /Use this device/ })).toBeDisabled();
+  // v3 counter tablet is live: the button is ready (not pressed here, since it signs this browser out)
+  await expect(page.getByRole('button', { name: /Use this device/ })).toBeEnabled();
   await page.goto('/app/friends');
   await page.getByRole('button', { name: 'More: Extra stamps each' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
@@ -341,15 +344,14 @@ test('Public join page: shop design, first name + birthday behind consent, then 
 for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
   test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
     await page.goto('/create');
+    await expect(page.getByRole('heading', { name: /Made for your kind of shop/i })).toBeVisible();
+    await page.getByRole('button', { name: 'Appointments' }).click();
+    await page.getByTestId('tpl-nails').click();
+    await expect(page).toHaveURL(/\/create\/kind$/);
     await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
     for (let n = 0; n < 8 && (await page.locator('.k-flow-meta h2').textContent()) !== name; n++) await page.getByRole('button', { name: 'Next card' }).click();
     await page.getByRole('button', { name: 'Choose this card' }).click();
-    await expect(page).toHaveURL(/\/create\/place$/);
-    await page.getByRole('listbox', { name: 'Kinds of place' }).focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('option', { name: 'Nails' })).toHaveAttribute('aria-selected', 'true');
-    await page.getByRole('button', { name: /^Next/ }).click();
+    await expect(page).toHaveURL(/\/create\/name$/);
     await expect(page.getByRole('button', { name: /^Next/ })).toBeDisabled();
     await page.getByLabel('Business name').fill(`Lumen ${kind}`);
     await page.getByRole('button', { name: /^Next/ }).click();

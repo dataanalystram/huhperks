@@ -9,7 +9,7 @@ import { Wordmark, ByHuhbyte } from './brand';
 export function TopBar({ minimal = false }: { minimal?: boolean }) {
   const { me, refresh, config } = useSession();
   const shop = ownerShop(me);
-  const staffShop = me?.shops.find((s) => s.role === 'staff');
+  const staffShop = me?.shops.find((s) => s.role !== 'owner');
   return (
     <header className="hp-topbar">
       <A href="/" className="hp-home-link" aria-label="HuhPerks home">

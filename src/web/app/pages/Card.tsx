@@ -5,13 +5,14 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
-import { useShop } from '../shell';
+import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
 import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
-import { CARD_SWATCHES, PATTERNS, PHOTOS, PHOTO_LABELS, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
+import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
+import { dominantColours, logoPairs } from '../../../shared/logoColours';
 
 // ================================================================== hub
 export function CardHubPage() {
@@ -34,7 +35,7 @@ export function CardHubPage() {
         <div className="k-cardhub-hero">
           <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." wallet="google" />
         </div>
-        <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: rev.design.cardColor && ['#F6F4EE', '#F3D9B1', '#FCE4EC', '#DDE5D5'].includes(rev.design.cardColor) ? '#111' : '#fff' }} aria-label="Change your card: photo, colours, stamp and reward">
+        <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: inkOn(rev.design.cardColor) }} aria-label="Change your card: photo, colours, stamp and reward">
           <span className="k-tile-label">Change your card</span>
           <span className="k-tile-foot k-actions">
             <span className="k-seal" style={{ width: 56, height: 56, background: rev.design.stampColor, color: '#111' }}><Glyph s={rev.design.symbol} /></span>
@@ -204,7 +205,7 @@ function SettingTile({ part, d, onOpen }: { part: PartId; d: CardDraft; onOpen: 
   );
 }
 
-const PATTERN_LABEL: Record<CardDesign['pattern'], string> = { plain: 'Plain', rings: 'Rings', grid: 'Grid', halftone: 'Halftone', pinstripe: 'Pinstripe', contours: 'Contours' };
+const PATTERN_LABEL = PATTERN_LABELS;
 
 // ================================================================== kind picker (coverflow)
 export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }: { draft: CardDraft; current: ProgramKind | null; cards: number; onUse: (k: ProgramKind) => void; onBack?: () => void; cta?: string; footer?: ReactNode }) {
@@ -269,6 +270,7 @@ type Setter = (fn: (x: CardDraft) => CardDraft) => void;
 
 export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
   const c = d.config as any;
+  const { symbol: cur } = useCurrency();
   const place = placeById(d.placeType);
   const H = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => (
     <>
@@ -359,8 +361,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <Options label="How they earn" cols={2} value={c.earnBy} options={[['spend', 'By what they spend'], ['visit', 'The same every visit']]} onChange={(v) => cfg((x) => (x.earnBy = v))} />
           {c.earnBy === 'spend' ? (
             <>
-              <span className="k-readout">{c.pointsPerEuro}<small>{c.pointsPerEuro === 1 ? 'point' : 'points'} for every €1</small></span>
-              <Slider label="Points for every €1 spent" min={1} max={10} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
+              <span className="k-readout">{c.pointsPerEuro}<small>{c.pointsPerEuro === 1 ? 'point' : 'points'} for every {cur}1</small></span>
+              <Slider label={`Points for every ${cur}1 spent`} min={1} max={10} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
               <p className="k-help">Whoever is at the counter types the bill when they scan the card.</p>
             </>
           ) : (
@@ -412,8 +414,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <H sub="Up to three amounts your customers can pick at the counter.">How much can they top up?</H>
           <span className="k-grid3">
             {[0, 1, 2].map((i) => (
-              <Field key={i} label={`Amount ${i + 1} in EUR`}>
-                <span className="k-affix"><span>€</span><input className="k-input" type="number" min={1} value={c.amountsCents[i] != null ? c.amountsCents[i] / 100 : ''} onChange={(e) => cfg((x) => { const v = Number(e.target.value); const arr = [...x.amountsCents]; if (!e.target.value) arr.splice(i, 1); else arr[i] = Math.round(v * 100); x.amountsCents = arr.filter((n: number) => n > 0).slice(0, 3); if (!x.amountsCents.length) x.amountsCents = [2000]; })} /></span>
+              <Field key={i} label={`Amount ${i + 1} in ${cur}`}>
+                <span className="k-affix"><span>{cur}</span><input className="k-input" type="number" min={1} value={c.amountsCents[i] != null ? c.amountsCents[i] / 100 : ''} onChange={(e) => cfg((x) => { const v = Number(e.target.value); const arr = [...x.amountsCents]; if (!e.target.value) arr.splice(i, 1); else arr[i] = Math.round(v * 100); x.amountsCents = arr.filter((n: number) => n > 0).slice(0, 3); if (!x.amountsCents.length) x.amountsCents = [2000]; })} /></span>
               </Field>
             ))}
           </span>
@@ -446,8 +448,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
       return (
         <>
           <H sub="They pay you at your till. HuhPerks never takes a share.">{d.kind === 'membership' ? `What does it cost a ${c.period}?` : 'What does the pack cost?'}</H>
-          <Field label={d.kind === 'membership' ? `Price a ${c.period} in EUR` : 'Price of the pack in EUR'}>
-            <span className="k-affix"><span>€</span><input className="k-input" type="number" min={1} value={c.priceCents / 100} onChange={(e) => cfg((x) => (x.priceCents = Math.max(100, Math.round(Number(e.target.value) * 100) || 100)))} /></span>
+          <Field label={d.kind === 'membership' ? `Price a ${c.period} in ${cur}` : `Price of the pack in ${cur}`}>
+            <span className="k-affix"><span>{cur}</span><input className="k-input" type="number" min={1} value={c.priceCents / 100} onChange={(e) => cfg((x) => (x.priceCents = Math.max(100, Math.round(Number(e.target.value) * 100) || 100)))} /></span>
           </Field>
           <p className="k-help">That is {euro(Math.round(c.priceCents / c.visits))} a visit, for {plural(c.visits, 'visit')}.</p>
         </>
@@ -507,52 +509,107 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               </button>
             ))}
           </span>
+          {d.logoUrl && <LogoColours logoUrl={d.logoUrl} card={d.design.cardColor} stamp={d.design.stampColor} onPick={(p) => des((x) => { x.cardColor = p.card; x.stampColor = p.stamp; })} />}
+          <span className="k-field">
+            <span>Looks</span>
+            <span className="k-palettes" role="group" aria-label="Artwork looks">
+              {BACKGROUNDS.looks.map((l) => {
+                const on = d.design.cardColor === l.card && d.design.background === l.background && (l.background === 'photo' ? d.design.photo === l.photo : d.design.pattern === l.pattern);
+                return (
+                  <button key={l.id} type="button" className="k-btn k-btn--sm" aria-pressed={on} onClick={() => des((x) => { x.cardColor = l.card; if (l.stamp) x.stampColor = l.stamp; x.background = l.background; if (l.pattern) x.pattern = l.pattern; if (l.photo) x.photo = l.photo; x.lineSame = true; x.lineOpacity = l.lineOpacity; })}>
+                    <span className="k-palette-dots" aria-hidden="true"><i style={{ background: l.card }} /><i style={{ background: l.stamp ?? d.design.stampColor }} /></span>{l.label}
+                  </button>
+                );
+              })}
+            </span>
+          </span>
+          <span className="k-field">
+            <span>Palettes</span>
+            <span className="k-palettes" role="group" aria-label="Colour palettes">
+              {BACKGROUNDS.palettes.map((p) => (
+                <button key={p.id} type="button" className="k-btn k-btn--sm" aria-pressed={d.design.cardColor === p.card && d.design.stampColor === p.stamp} onClick={() => des((x) => { x.cardColor = p.card; x.stampColor = p.stamp; x.lineColor = p.line; x.lineSame = false; })}>
+                  <span className="k-palette-dots" aria-hidden="true"><i style={{ background: p.card }} /><i style={{ background: p.line }} /><i style={{ background: p.stamp }} /></span>{p.label}
+                </button>
+              ))}
+            </span>
+          </span>
           <SwatchRow label="Card" value={d.design.cardColor} options={CARD_SWATCHES} onChange={(v) => des((x) => (x.cardColor = v))} />
           <SwatchRow label="Stamps" value={d.design.stampColor} options={STAMP_SWATCHES} onChange={(v) => des((x) => (x.stampColor = v))} />
         </>
       );
-    case 'background':
+    case 'background': {
+      const bg = BACKGROUNDS;
+      const groups = [...new Set(bg.photos.map((p) => p.group))];
       return (
         <>
-          <H>What is behind it?</H>
-          <Seg label="Background" value={d.design.background} options={[['photo', 'A photo'], ['pattern', 'A pattern']]} onChange={(v) => des((x) => (x.background = v))} />
+          <H sub="Choose a line pattern, your original artwork or a photo.">What&apos;s behind your card?</H>
+          <Seg label="Background source" value={d.design.background} options={[['pattern', 'Pattern'], ['photo', 'Photo or gallery']]} onChange={(v) => des((x) => (x.background = v))} />
           {d.design.background === 'pattern' ? (
             <>
-              <span className="k-thumbs" role="radiogroup" aria-label="Card pattern">
-                {PATTERNS.map((p) => (
-                  <button key={p} type="button" role="radio" aria-checked={d.design.pattern === p} className="k-thumb" onClick={() => des((x) => (x.pattern = p))}>
-                    <span className="k-thumb-art" style={{ background: d.design.cardColor }}><CardArt design={{ ...d.design, pattern: p, background: 'pattern', watermark: false }} /></span>
-                    {PATTERN_LABEL[p]}
+              <span className="k-thumbs" role="radiogroup" aria-label="Background style">
+                {bg.patterns.map((p) => (
+                  <button key={p.id} type="button" role="radio" aria-checked={d.design.pattern === p.id} className="k-thumb" onClick={() => des((x) => (x.pattern = p.id))}>
+                    <span className="k-thumb-art" style={{ background: p.fixed?.base ?? d.design.cardColor }}><CardArt design={{ ...d.design, pattern: p.id, background: 'pattern', watermark: false, lineOpacity: Math.max(d.design.lineOpacity, 45) }} /></span>
+                    {p.label}
                   </button>
                 ))}
               </span>
+              <span className="k-field" data-testid="live-strip">
+                <span>Live stamp strip</span>
+                <span className="k-strip" style={{ background: patternById(d.design.pattern).fixed?.base ?? d.design.cardColor }}>
+                  <CardArt design={d.design} />
+                  <span className="k-strip-slots" aria-hidden="true">{Array.from({ length: Math.min(10, (d.config as { stamps?: number }).stamps ?? 8) }, (_, i) => <i key={i} data-on={i < 3} style={{ borderColor: d.design.stampColor, background: i < 3 ? d.design.stampColor : 'transparent', color: inkOn(d.design.stampColor) }}>{i < 3 ? <Glyph s={d.design.symbol} /> : null}</i>)}</span>
+                </span>
+              </span>
+              {patternById(d.design.pattern).fixed ? (
+                <p className="k-help">The original artwork keeps its own card and line colours. Choose another pattern or a photo to use yours.</p>
+              ) : d.design.pattern !== 'plain' && (
+                <>
+                  <label className="k-check-row">
+                    <input type="checkbox" checked={d.design.lineSame} onChange={(e) => des((x) => { x.lineSame = e.target.checked; if (!x.lineColor) x.lineColor = x.stampColor; })} />
+                    <span><strong>{bg.line.matchLabel}</strong></span>
+                  </label>
+                  {!d.design.lineSame && (
+                    <label className="k-field"><span>{bg.line.colourLabel}</span><input type="color" className="k-colorwell" value={(d.design.lineColor ?? d.design.stampColor).toLowerCase()} onChange={(e) => des((x) => (x.lineColor = e.target.value.toUpperCase()))} /></label>
+                  )}
+                  <Slider label={bg.line.intensityLabel} min={bg.line.min} max={bg.line.max} value={d.design.lineOpacity} onChange={(n) => des((x) => (x.lineOpacity = n))} />
+                </>
+              )}
               <label className="k-check-row">
                 <input type="checkbox" checked={d.design.watermark} onChange={(e) => des((x) => (x.watermark = e.target.checked))} />
-                <span><strong>Watermark</strong><span className="k-help">Your stamp, large and faint behind the stamps.</span></span>
+                <span><strong>{bg.watermark.label}</strong><span className="k-help">{bg.watermark.help}</span></span>
               </label>
             </>
           ) : (
             <>
               <button type="button" className="k-btn k-btn--block" disabled style={{ borderStyle: 'dashed' }}>Add your own photo (coming soon)</button>
-              <span className="k-thumbs" role="radiogroup" aria-label="Photos">
-                {PHOTOS.map((p) => (
-                  <button key={p} type="button" role="radio" aria-checked={d.design.photo === p} className="k-thumb" onClick={() => des((x) => (x.photo = p))}>
-                    <span className="k-thumb-art"><img src={`/brand/bg/${p}.webp`} alt="" loading="lazy" /></span>
-                    {PHOTO_LABELS[p]}
-                  </button>
-                ))}
-              </span>
+              {groups.map((g) => (
+                <span key={g} className="k-field">
+                  <span>{g}</span>
+                  <span className="k-thumbs" role="radiogroup" aria-label={g}>
+                    {bg.photos.filter((p) => p.group === g).map((p) => (
+                      <button key={p.id} type="button" role="radio" aria-checked={d.design.photo === p.id} className="k-thumb" onClick={() => des((x) => (x.photo = p.id))}>
+                        <span className="k-thumb-art" style={{ background: p.tone }}><img src={photoThumbUrl(p.id)} alt="" loading="lazy" decoding="async" width={240} height={82} /></span>
+                        {p.label}
+                      </button>
+                    ))}
+                  </span>
+                </span>
+              ))}
+              <Slider label={bg.photo.shadeLabel} min={bg.photo.shadeMin} max={bg.photo.shadeMax} value={d.design.photoShade} onChange={(n) => des((x) => (x.photoShade = n))} />
+              <span className="k-field"><span>{bg.photo.cropLabel}</span><Seg label={bg.photo.cropLabel} value={String(d.design.photoCrop)} options={bg.photo.crops.map(([v, l]) => [String(v), l] as [string, string])} onChange={(v) => des((x) => (x.photoCrop = Number(v)))} /></span>
             </>
           )}
         </>
       );
+    }
     case 'stamp':
       return (
         <>
           <H>What is your stamp?</H>
           <span className="k-thumbs k-thumbs--3" role="radiogroup" aria-label="Your stamp">
             {(['logo', 'seal', 'symbol'] as const).map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" onClick={() => des((x) => (x.stampStyle = s))}>
+              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" disabled={s === 'logo' && !d.logoUrl} title={s === 'logo' && !d.logoUrl ? 'Add your logo under Name and logo first' : undefined} onClick={() => des((x) => (x.stampStyle = s))}>
                 <span className="k-thumb-art k-thumb-art--seal">
                   <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: '#111', border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
                     {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{(d.shopName.trim()[0] ?? 'H').toUpperCase()}</strong> : <Glyph s={d.design.symbol} />}
@@ -618,6 +675,46 @@ function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string |
         {err && <small className="k-err">{err}</small>}
       </span>
     </>
+  );
+}
+
+/** "From your logo": card + stamp pairs from the logo's dominant colours (drawn small in a canvas, read once). */
+function LogoColours({ logoUrl, card, stamp, onPick }: { logoUrl: string; card: string; stamp: string; onPick: (p: { card: string; stamp: string }) => void }) {
+  const [pairs, setPairs] = useState<{ card: string; stamp: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const n = 48;
+        const cv = document.createElement('canvas');
+        cv.width = n;
+        cv.height = n;
+        const g = cv.getContext('2d', { willReadFrequently: true });
+        if (!g) return;
+        g.drawImage(img, 0, 0, n, n);
+        if (live) setPairs(logoPairs(dominantColours(g.getImageData(0, 0, n, n).data)));
+      } catch {
+        if (live) setPairs([]); // a logo the browser will not let us read (other origin) just offers nothing
+      }
+    };
+    img.onerror = () => live && setPairs([]);
+    img.src = logoUrl;
+    return () => { live = false; };
+  }, [logoUrl]);
+  if (!pairs?.length) return null;
+  return (
+    <span className="k-field" data-testid="logo-colours">
+      <span>From your logo</span>
+      <span className="k-palettes" role="group" aria-label="Colours from your logo">
+        {pairs.map((p, i) => (
+          <button key={`${p.card}${p.stamp}`} type="button" className="k-btn k-btn--sm" aria-pressed={card === p.card && stamp === p.stamp} onClick={() => onPick(p)}>
+            <span className="k-palette-dots" aria-hidden="true"><i style={{ background: p.card }} /><i style={{ background: p.stamp }} /></span>Logo {i + 1}
+          </button>
+        ))}
+      </span>
+    </span>
   );
 }
 

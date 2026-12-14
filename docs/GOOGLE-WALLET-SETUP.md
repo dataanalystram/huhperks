@@ -29,6 +29,11 @@ Staging runs `WALLET_MODE=auto`: real Google Wallet as soon as the three secrets
 Pay & Wallet Console → Google Wallet API → **Test accounts / Allowed users** → add the Google accounts of the Android test phone(s). Only these can save the pass while in demo mode.
 
 ## 6. Physical acceptance test (Android)
+Device-verified saves (Ram's own Android phone, staging, demo issuer):
+- 12 Dec 2026: **barber** test shop (Navy, scissors, 8 stamps, pre-rendered barber-navy-8 hero) saved to Google Wallet and showed 1/8.
+- 12 Dec 2026 (evening): **pet groomer** shop (generated hero, no pre-rendered theme) saved to Google Wallet, confirmed by Ram.
+Both verify save + class/object render on a real device.
+
 Status (12 Dec 2026): first real-device save done by Ram on his Android phone against staging (demo issuer): the pass
 saved and showed 1/8. That verifies **save + class/object render only**. Still to do on a device: stamp → same pass
 updates (hero + balance), retry of the same checkout changes nothing, undo, message display, the new template layout.

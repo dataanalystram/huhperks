@@ -1,0 +1,24 @@
+{
+  "$comment": "Pre-rendered Google Wallet artwork themes (data table). scripts/wallet-themes.mjs renders one folder per row; the Worker matches a program's design against `match`. Every other design gets the generated hero (src/worker/wallet/hero-gen.ts). Add a row and re-run the script to add a theme; never remove an id that saved passes may use (theme-history.json).",
+  "themes": [
+    {
+      "id": "coffee-rings",
+      "label": "Arcade Rings coffee (reference artwork from chatgpt/wallet-layering)",
+      "renderer": "reference",
+      "unit": "coffee stamps",
+      "match": { "kind": "stamps", "symbol": "cup", "stamps": 9, "cardColor": "#191918", "stampColor": "#D5FF39" },
+      "line": "#efe6cf",
+      "motionTest": false
+    },
+    {
+      "id": "barber-navy-8",
+      "label": "Arcade Rings barber, Navy preset, 8 stamps (staging test shop)",
+      "renderer": "studio",
+      "studioTemplate": "barber",
+      "unit": "stamps",
+      "match": { "kind": "stamps", "symbol": "scissors", "stamps": 8, "cardColor": "#1B2A41", "stampColor": "#E9B44C" },
+      "line": "#efe6cf",
+      "motionTest": true
+    }
+  ]
+}

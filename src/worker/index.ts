@@ -8,6 +8,7 @@ import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
 import { shopRoutes, tenantRoutes } from './routes/merchant';
 import { v2Routes } from './routes/v2';
+import { stationAdminRoutes, stationDeviceRoutes, stationPublicRoutes } from './routes/station';
 import { walletProvider, googleConfigured, walletModeOf } from './wallet';
 import { processOutbox } from './services/outbox';
 import { resyncTenantClasses } from './services/wallet-class';
@@ -17,6 +18,8 @@ import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
 import { errorPage } from './http/error-page';
 import { turnstileConfigured } from './http/turnstile';
+import { genHeroResponse } from './wallet/hero-gen';
+import { runAutomations } from './services/auto-run';
 import { resolveThemeAsset } from './wallet/artwork';
 
 export const app = new Hono<AppEnv>();
@@ -44,6 +47,8 @@ app.get('/api/config', (c) => {
 
 app.route('/api/auth', authRoutes);
 app.route('/api/public', publicRoutes);
+app.route('/api/public', stationPublicRoutes);
+app.route('/api/station', stationDeviceRoutes);
 app.route('/api/shops', shopRoutes);
 /**
  * Shop edits that change what the Wallet class shows (card design/program, logo, locations, Shop details,
@@ -60,9 +65,10 @@ app.use('/api/t/:tid/*', async (c, next) => {
 });
 app.route('/api/t/:tid', tenantRoutes);
 app.route('/api/t/:tid', v2Routes);
+app.route('/api/t/:tid', stationAdminRoutes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
-app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) => {
+app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner-only'), async (c) => {
   if (c.env.APP_ENV === 'production' || walletModeOf(c.env) !== 'mock') throw new ApiError(404, 'NOT_FOUND', 'Not found');
   const b = await readJson(c.req.raw);
   const n = Number(b.remaining);
@@ -74,7 +80,7 @@ app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner'), async (c) =
  * Non-production diagnostics: read this member's pass and its card class back from the wallet provider, to prove
  * a stamp or a message really landed (Google GET). Owner only; returns pass fields, never credentials.
  */
-app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner'), async (c) => {
+app.get('/api/t/:tid/dev/wallet/:memberId', requireRole('owner-only'), async (c) => {
   if (c.env.APP_ENV === 'production') throw new ApiError(404, 'NOT_FOUND', 'Not found');
   const provider = walletProvider(c.env);
   if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not configured on this server');
@@ -136,6 +142,22 @@ app.get('/brand/wallet/themes/*', async (c) => {
   return out;
 });
 
+/**
+ * Generated Wallet hero for designs without pre-rendered artwork (v3.2, hero-gen.ts): design + balance in the path,
+ * no member data, immutable. Anything that is not an exact valid spec is a 404.
+ */
+app.get('/brand/wallet/gen/*', async (c) => {
+  // Edge cache first: each design + balance is drawn once per colo, so Google's repeated fetches cost no CPU.
+  const cache = typeof caches !== 'undefined' ? (caches as unknown as { default?: Cache }).default : undefined;
+  const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
+  const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
+  if (hit) return new Response(hit.body, hit); // mutable copy: the security-header middleware sets headers on it
+  const r = await genHeroResponse(new URL(c.req.url).pathname);
+  if (!r) return c.notFound();
+  if (cache) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));
+  return r;
+});
+
 /** Logos for passes and pages. Strict headers: served as an image only, never as a document. */
 app.get('/media/:id', async (c) => {
   const id = c.req.param('id');
@@ -175,6 +197,8 @@ export async function runMaintenance(env: Env, now = Date.now()) {
   const provider = walletProvider(env);
   const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
   if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
+  // v3.2: birthday, slipping-away and win-back messages (consent, quiet hours, weekly cap, de-duplicated)
+  if (provider) await runAutomations(env.DB, provider, now).catch((e) => console.error('automations', e instanceof Error ? e.message : 'error'));
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 2 * 3600_000),
     env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),

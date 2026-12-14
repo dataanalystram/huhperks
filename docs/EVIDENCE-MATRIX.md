@@ -33,3 +33,10 @@ Legend: ✅ proven at this level · ◐ partly (see note) · ✗ not proven · �
 - **Mobile Safari/iOS browser fallback:** not run (no device).
 
 Sources: `tests/unit/*`, `tests/integration/*` (107 tests green on `build/sec-docs`), `e2e/flow.spec.ts` (3 tests; owned by the UI agent), `tests/security/staging-live.test.mjs` (16 checks, `docs/security/LIVE-TESTS.md`), `docs/runbooks/BACKUP-RESTORE.md`.
+
+## Real-device Google Wallet saves (Ram, Android, staging demo issuer)
+
+| Date | Shop | Hero | Result |
+|---|---|---|---|
+| 12 Dec 2026 | Barber test shop (Navy, scissors, 8) | pre-rendered `barber-navy-8` | Saved, showed 1/8 |
+| 12 Dec 2026 | Pet groomer shop | Worker-generated hero | Saved (confirmed by Ram) |

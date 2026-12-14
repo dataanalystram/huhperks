@@ -1,3 +1,4 @@
+import { NEW_SHOP_CURRENCY } from './locale-defaults';
 /**
  * Google Wallet loyalty pass rules from Google's own guidance, shared by the Worker (class/object builders, message
  * sending) and the web app (Messages composer counter). Sources:
@@ -86,22 +87,30 @@ export function walletBackground(hex: string): string {
   return isVibrant(h) ? nearestPalette(h) : h;
 }
 
+function moneyWhole(n: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(n);
+  } catch {
+    return `${n} ${currency}`;
+  }
+}
+
 export interface OfferLike { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat?: string; lastDay: string }
 
 /** Short offer line used in the notification body, e.g. "20% off, until 31 Dec". */
-export function offerShort(o: OfferLike | null): string {
+export function offerShort(o: OfferLike | null, currency: string = NEW_SHOP_CURRENCY): string {
   if (!o) return '';
   const on = o.onWhat ? ` ${o.onWhat}` : '';
-  const what = o.kind === 'percent_off' ? `${o.value}% off${on || ' your visit'}` : o.kind === 'amount_off' ? `€${o.value} off${on || ' your visit'}` : o.kind === 'free_item' ? `Free${on || ' treat'}` : `${o.value} bonus stamp${o.value === 1 ? '' : 's'}`;
+  const what = o.kind === 'percent_off' ? `${o.value}% off${on || ' your visit'}` : o.kind === 'amount_off' ? `${moneyWhole(o.value, currency)} off${on || ' your visit'}` : o.kind === 'free_item' ? `Free${on || ' treat'}` : `${o.value} bonus stamp${o.value === 1 ? '' : 's'}`;
   const [y, mo, d] = o.lastDay.split('-').map(Number);
   const until = new Date(Date.UTC(y!, mo! - 1, d!)).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   return `${what}, until ${until}`;
 }
 
 /** The notification body exactly as it is sent: the message, then the offer line. Must stay < 80 characters. */
-export function notificationBody(message: string, offer: OfferLike | null): string {
+export function notificationBody(message: string, offer: OfferLike | null, currency?: string): string {
   const m = message.trim().replace(/\s+/g, ' ');
-  const o = offerShort(offer);
+  const o = offerShort(offer, currency);
   if (!o) return m;
   if (!m) return o;
   return /[.!?…]$/.test(m) ? `${m} ${o}` : `${m}. ${o}`;

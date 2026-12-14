@@ -13,6 +13,38 @@ Draft PR `build/v3-real-wallet` → `build/v2-arcade` (never merged by the agent
 - [ ] Device check of the new layout, a live stamp on the phone, retry, undo (O1/W8)
 - [ ] Hero GIF motion on a real device is **still unconfirmed** (OPEN-ISSUES W11); previews show still pictures only
 
+# v3.2 (branch build/v3.2-fixes) — 13 Dec 2026
+
+Draft PR `build/v3.2-fixes` → `build/v1` (never merged by the agent). Staging only; production Worker, production D1, `perks.huhbyteai.com` and DNS untouched.
+
+Built in v3.2:
+- [x] Manager role (migration 0005); per-person staff permissions enforced
+- [x] Automatic birthday / slipping-away / win-back messages sent by the cron (consent, send hour + quiet hours in the shop time zone, weekly cap, de-dup)
+- [x] Counter tablet self-stamp (migration 0006, 20-second HMAC code, `/station` + `/s`), polished: screen kept awake (Wake Lock), countdown bar, "Stop using this tablet" asks first
+- [x] Bring a friend end to end (migration 0007), sources (`?src=poster|website`), Friends page numbers
+- [x] Halfway gift end to end (migration 0008); logo fills the header seal and unlocks "Your logo" stamps
+- [x] Custom join link `/j/<slug>` (migration 0009)
+- [x] Tracked offers (one use per card until the last day, "Mark used" at the counter)
+- [x] Buttons for your website on the join page
+- [x] Hardcoding removed: Wallet theme table and designer backgrounds are data (`src/themes/*.json`), shop time zone + currency per shop
+- [x] Prototype background designer: 9 line patterns + photo gallery + four looks; generated Wallet hero draws the chosen pattern (`/brand/wallet/gen/v2/`)
+- [x] Onboarding template gallery as step 1, Save & exit on every step
+- [x] Phone layout: 37 routes swept at 360/390/412 (`e2e/phone-layout.spec.ts`); Background step no longer 1,250 px wide; pattern thumbnails show their art
+- [x] G10 Google review ask: a happy regular (stars ≥ "Happy means", visits ≥ "After how many visits", switched on, https link) is asked once after the private rating; Reviews page shows real "Asked for Google this month" and average answer time
+- [x] "From your logo" colour pairs on the Colours step (dominant logo colours, paired at ≥ 3:1 contrast)
+- [x] Embedded (sandbox) deploy keeps text assets as text: staging Worker 3,001 → 2,731 KiB gzip
+
+## v3.2 verification (13 Dec 2026, 00:50–03:00 GMT)
+- typecheck clean; Vitest **265/265** (130 unit + 135 integration, 32 files)
+- Playwright (local `wrangler dev` :8788, head `@@HEAD@@`): @@PW@@
+- Live security suite against staging: **16/16**
+- `scripts/staging-e2e-v3.mjs` (REUSE_OWNER=1, synthetic "HuhPerks E2E Barbers", real Google Wallet demo issuer): **17/17 steps** — publish, save link + welcome note, stamp → same object PATCHed (Google GET), same-key retry + double-tap (no extra stamp), undo, full card (Rewards 1, reward-ready message), no duplicate messages on re-sync, redeem → reset, messages (send now, schedule + cancel, quiet hours, Google's 3-alert limit, 80 chars refused), location set/moved/cleared; card left full 8/8
+- sloplint: @@SLOP@@
+- Staging: version **`@@VER@@`** (embedded config), upload @@UP@@; `scripts/check-theme-urls.mjs` **42/42 OK**; no new migrations pending on staging (0005–0009 already applied)
+- Ram's saved barber pass (card code ending …NAAZ), read-only: staging D1 member active, 1 stamp, 1 visit (unchanged); hero `barber-navy-8-0ce224d8/huhperks-rings-01.png` → 200 image/png
+- Phone screenshots (synthetic shop, simulated Wallet): `work/shots-v32/phone-final/{360,390,412}/` (outside the repo) — onboarding `/create` steps, designer parts, `/app`, `/app/stamp`, `/card`
+- Pattern thumbnails on the Background step re-checked by eye at 360/390/412: every pattern draws its lines; Original artwork shows its cream rings on near-black
+
 ## v3 verification (12 Dec 2026, 13:30–15:00 GMT)
 - `node chatgpt/wallet-layering/test.mjs`: PASS ("shared background, all ten balances, badge, and an artwork-only PATCH payload.")
 - typecheck clean; Vitest **201/201** (95 unit + 106 integration)

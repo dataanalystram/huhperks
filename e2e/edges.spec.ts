@@ -39,10 +39,10 @@ test('existing-account sign-in keeps the draft; copy link; staff limits; concurr
 
   // Draft while signed out: Stamps, Barber, name, goal ... save
   await page.goto('/create');
+  await page.getByTestId('tpl-barber').click();
+  await expect(page).toHaveURL(/\/create\/kind$/);
   await page.getByRole('button', { name: 'Choose this card' }).click();
-  await expect(page).toHaveURL(/\/create\/place$/);
-  await page.getByRole('option', { name: 'Barber' }).click();
-  await page.getByRole('button', { name: /^Next/ }).click();
+  await expect(page).toHaveURL(/\/create\/name$/);
   await page.getByLabel('Business name').fill(shopName);
   await page.getByRole('button', { name: /^Next/ }).click();
   await page.getByRole('button', { name: 'Fill my quiet days' }).click();

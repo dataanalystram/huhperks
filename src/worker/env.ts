@@ -40,11 +40,17 @@ export interface Env {
   RL_STAMP?: RateLimit;
   /** Apple Wallet is designed, not shipped. Must stay "false". */
   APPLE_WALLET_ENABLED?: string;
+  /** "true" once Google approves publishing for the issuer (any Google account can save). Unset = demo mode. */
+  WALLET_ISSUER_PUBLISHED?: string;
 }
+
+/** Owner / Manager / Staff (v3.2). A manager can do everything the owner can except plan & billing, diagnostics and
+ * managing other managers; staff stamp, find and (per person) redeem. */
+export type Role = 'owner' | 'manager' | 'staff';
 
 export interface Actor {
   userId: string;
   tenantId: string;
-  role: 'owner' | 'staff';
+  role: Role;
   locationId: string | null;
 }

@@ -6,6 +6,7 @@ import { api, ApiFailure } from '../lib/api';
 // ------------------------------------------------------------------ icons (24px, stroke)
 const P: Record<string, string> = {
   today: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
   customers: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 10c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5.5',
   messages: 'M4 5h16v11H8l-4 4z',
   card: 'M3 6h18v12H3zM3 10h18',
@@ -81,17 +82,30 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: { 
   );
 }
 
+const MAX_TICKS = 11;
+
 export function Slider({ value, onChange, min, max, step = 1, label, ticks }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; ticks?: number[] }) {
-  const t = ticks ?? Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+  const all = ticks ?? Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
+  // A wide range (e.g. line intensity 5–80) can't print every number: on a 360px phone the row of 76 labels forced the
+  // whole designer ~1250px wide (v3.2 phone bug). Past MAX_TICKS show the ends and the current value instead.
+  const many = all.length > MAX_TICKS;
   return (
     <span className="k-slider">
       <input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="k-ticks" aria-hidden="true">
-        {t.map((n) => (
-          <span key={n} data-on={n === value}>
-            {n}
-          </span>
-        ))}
+      <span className="k-ticks" aria-hidden="true" data-compact={many || undefined}>
+        {many ? (
+          <>
+            <span>{min}</span>
+            <span data-on="true">{value}</span>
+            <span>{max}</span>
+          </>
+        ) : (
+          all.map((n) => (
+            <span key={n} data-on={n === value}>
+              {n}
+            </span>
+          ))
+        )}
       </span>
     </span>
   );
@@ -256,6 +270,14 @@ export function lastSeen(ms: number | null | undefined): string {
   return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
 }
 export const initials = (s: string | null | undefined) => (s || '?').trim().split(/\s+/).slice(0, 2).map((x) => x[0]!.toUpperCase()).join('') || '?';
-export const euros = (cents: number) => `€${Math.round(cents / 100).toLocaleString('en-IE')}`;
+/** Money in the shop's own currency (from Shop details), whole units. */
+export const money = (cents: number, currency: string) => {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(Math.round(cents / 100));
+  } catch {
+    return `${Math.round(cents / 100)} ${currency}`;
+  }
+};
+export const euros = (cents: number) => money(cents, 'EUR');
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const customerName = (name: string | null | undefined, code: string) => name || `Card ${code.slice(-4)}`;

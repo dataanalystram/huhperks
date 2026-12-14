@@ -1,0 +1,196 @@
+// v3.2: counter with several customers in a row, the customer's own redeem (live ticket), thank-you stamps, the
+// card-page extras and the private visit rating. Synthetic data on the local D1 (mock wallet).
+import { env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { Client, cardToken, idem, ownerWithShop } from './client';
+
+const GROOMER = {
+  program: { template: 'beauty', shopName: 'Waggy Tails Test', accent: '#B8F000', stampIcon: 'mark', stampsRequired: 6, rewardText: 'A free nail trim', rewardTerms: 'One stamp per paid visit. No cash value.', bookingUrl: null },
+  v2: {
+    kind: 'stamps',
+    config: { stamps: 6, firstStampFree: false, reward: 'A free nail trim', earn: { cooldownHours: 4, vip: { on: true, silverAfter: 3, silverPerk: '5% off every visit', goldAfter: 20, goldPerk: '10% off' } }, moment: { effect: 'stamp_rain', thankYouStamps: 1, selfRedeem: true } },
+    design: { cardColor: '#0F3B2E', stampColor: '#B8F000', background: 'pattern', pattern: 'rings', symbol: 'paw' },
+    placeType: 'pet',
+  },
+};
+
+async function groomer(overrides: Record<string, unknown> = {}) {
+  const c = new Client();
+  await c.post('/api/auth/signup', { email: `groom.${crypto.randomUUID().slice(0, 8)}@example.test`, password: 'correct-horse-9', displayName: 'Owner' });
+  const v2 = { ...GROOMER.v2, config: { ...GROOMER.v2.config, moment: { ...GROOMER.v2.config.moment, ...overrides } } };
+  const shop = await c.post('/api/shops', { program: GROOMER.program, v2 }, idem());
+  expect(shop.status).toBe(201);
+  const tid = shop.json.tenantId as string;
+  const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
+  return { c, tid, joinCode: st.json.program.joinCode as string };
+}
+async function join(code: string, firstName?: string) {
+  const cust = new Client();
+  const token = cardToken();
+  const j = await cust.post(`/api/public/join/${code}`, { cardToken: token, details: firstName ? { firstName, consent: true } : {} });
+  expect(j.status).toBe(201);
+  return { cust, token, code: j.json.card.memberCode as string };
+}
+const memberId = async (o: { c: Client; tid: string }, code: string) => (await o.c.post(`/api/t/${o.tid}/lookup`, { code })).json.member.id as string;
+const stamp = (o: { c: Client; tid: string }, id: string, ref: string, extra: Record<string, unknown> = {}) =>
+  o.c.post(`/api/t/${o.tid}/visits`, { memberId: id, checkoutRef: ref, ...extra }, idem());
+
+describe('counter: several customers in a row (groomer shop, 4-hour wait)', () => {
+  it('stamps three different customers back to back; a waited customer never blocks the next one', async () => {
+    const o = await groomer();
+    const people = await Promise.all(['Ann', 'Bo', 'Cy'].map((n) => join(o.joinCode, n)));
+    const ids = await Promise.all(people.map((p) => memberId(o, p.code)));
+    for (const [i, id] of ids.entries()) expect((await stamp(o, id, `multi-${i}`)).status).toBe(201);
+    // Ann again inside the 4-hour wait: refused with COOLDOWN, and the owner may override
+    const again = await stamp(o, ids[0]!, 'multi-again');
+    expect(again.status).toBe(409);
+    expect(again.json.error.code).toBe('COOLDOWN');
+    // the next customer is still stamped normally right after the refusal (fresh checkout id + key)
+    const d = await join(o.joinCode, 'Di');
+    expect((await stamp(o, await memberId(o, d.code), 'multi-3')).status).toBe(201);
+    // the owner's "Stamp again" for Ann works with the same checkout id and a new key
+    expect((await stamp(o, ids[0]!, 'multi-again', { stampAgain: true })).json.member.stamps).toBe(2);
+    for (const p of [...people, d]) {
+      const card = (await p.cust.post('/api/public/card', { cardToken: p.token })).json.card;
+      expect(card.stamps).toBe(p === people[0] ? 2 : 1);
+    }
+  });
+
+  it('reusing one key for a different customer is refused (why the counter page now drops a refused press)', async () => {
+    const o = await groomer();
+    const [a, b] = await Promise.all([join(o.joinCode), join(o.joinCode)]);
+    const key = { 'idempotency-key': `same-key-${crypto.randomUUID()}` };
+    expect((await o.c.post(`/api/t/${o.tid}/visits`, { memberId: await memberId(o, a.code), checkoutRef: 'key-reuse-1' }, key)).status).toBe(201);
+    const r = await o.c.post(`/api/t/${o.tid}/visits`, { memberId: await memberId(o, b.code), checkoutRef: 'key-reuse-1' }, key);
+    expect(r.status).toBe(422);
+    expect(r.json.error.code).toBe('IDEMPOTENCY_KEY_REUSED');
+  });
+});
+
+describe('reward moment: card page extras, own redeem + live ticket, thank-you stamps', () => {
+  it('full card -> customer swipes -> ticket; retried swipe spends nothing more; thank-you stamp lands', async () => {
+    const o = await groomer({ thankYouStamps: 1 });
+    const p = await join(o.joinCode, 'Lena');
+    const id = await memberId(o, p.code);
+    for (let i = 0; i < 6; i++) await stamp(o, id, `full-${i}`, i ? { stampAgain: true } : {});
+    let card = (await p.cust.post('/api/public/card', { cardToken: p.token })).json.card;
+    expect(card.view.rewardsReady).toBe(1);
+    expect(card.moment).toMatchObject({ effect: 'stamp_rain', thankYouStamps: 1, selfRedeem: true });
+    expect(card.firstName).toBe('Lena');
+    expect(card.visits).toBe(6);
+    expect(card.level).toEqual({ name: 'Silver', perk: '5% off every visit' });
+    expect(card.rewardCycle).toBe(0);
+    expect(card.ticket).toBeNull();
+    const ref = `cr-${crypto.randomUUID().replace(/-/g, '')}`;
+    const r = await p.cust.post('/api/public/card/redeem', { cardToken: p.token, ref });
+    expect(r.status).toBe(201);
+    expect(r.json.ticket).toMatchObject({ reward: 'A free nail trim', thankYouStamps: 1 });
+    expect(r.json.card.stamps).toBe(1); // 6 - 6 + 1 thank-you stamp
+    expect(r.json.card.rewardCycle).toBe(1);
+    expect(r.json.card.ticket.redeemedAt).toBe(r.json.ticket.redeemedAt);
+    const again = await p.cust.post('/api/public/card/redeem', { cardToken: p.token, ref });
+    expect(again.status).toBe(200);
+    expect(again.json.duplicate).toBe(true);
+    card = (await p.cust.post('/api/public/card', { cardToken: p.token })).json.card;
+    expect(card.stamps).toBe(1);
+    const red = await env.DB.prepare(`SELECT source, bonus_stamps, staff_user_id FROM redemptions WHERE member_id = ?`).bind(id).all();
+    expect(red.results).toEqual([{ source: 'customer', bonus_stamps: 1, staff_user_id: 'customer' }]);
+    const bonus = await env.DB.prepare(`SELECT kind, quantity FROM ledger_events WHERE member_id = ? AND kind = 'bonus'`).bind(id).first();
+    expect(bonus).toEqual({ kind: 'bonus', quantity: 1 });
+    // the owner sees it in the activity list, credited to the customer
+    const act = await o.c.get(`/api/t/${o.tid}/activity`);
+    expect(JSON.stringify(act.json)).toContain('Customer (own card)');
+  });
+
+  it('a card that is not full cannot be redeemed; a shop that keeps rewards at the counter refuses the swipe', async () => {
+    const o = await groomer({ selfRedeem: false });
+    const p = await join(o.joinCode);
+    const ref = `cr-${crypto.randomUUID().replace(/-/g, '')}`;
+    const r = await p.cust.post('/api/public/card/redeem', { cardToken: p.token, ref });
+    expect(r.status).toBe(403);
+    expect(r.json.error.code).toBe('COUNTER_ONLY');
+    const o2 = await groomer();
+    const p2 = await join(o2.joinCode);
+    const r2 = await p2.cust.post('/api/public/card/redeem', { cardToken: p2.token, ref });
+    expect(r2.status).toBe(409);
+    expect(r2.json.error.code).toBe('NO_REWARD_AVAILABLE');
+    expect((await p2.cust.post('/api/public/card/redeem', { cardToken: p2.token, ref: 'nope' })).status).toBe(400);
+    expect((await p2.cust.post('/api/public/card/redeem', { cardToken: cardToken(), ref })).status).toBe(404);
+  });
+
+  it('staff redeem also adds the thank-you stamps and reports them; reversing takes them back', async () => {
+    const o = await groomer({ thankYouStamps: 2 });
+    const p = await join(o.joinCode);
+    const id = await memberId(o, p.code);
+    for (let i = 0; i < 6; i++) await stamp(o, id, `staff-red-${i}`, i ? { stampAgain: true } : {});
+    const r = await o.c.post(`/api/t/${o.tid}/redemptions`, { memberId: id, redemptionRef: 'staff-red-1' }, idem());
+    expect(r.status).toBe(201);
+    expect(r.json.redemption.bonusStamps).toBe(2);
+    expect(r.json.member.stamps).toBe(2);
+    const rev = await o.c.post(`/api/t/${o.tid}/redemptions/${r.json.redemption.id}/reverse`, { reason: 'test' });
+    expect(rev.json.member.stamps).toBe(6);
+  });
+
+  it('v1 cards (no reward-moment settings) keep redeem -> 0 and no moment', async () => {
+    const o = await ownerWithShop('Old Style Barbers');
+    const p = await join(o.joinCode);
+    const id = await memberId(o, p.code);
+    for (let i = 0; i < 8; i++) await stamp(o, id, `v1-${i}`);
+    const card = (await p.cust.post('/api/public/card', { cardToken: p.token })).json.card;
+    expect(card.moment).toMatchObject({ thankYouStamps: 0 });
+    const r = await o.c.post(`/api/t/${o.tid}/redemptions`, { memberId: id, redemptionRef: 'v1-red' }, idem());
+    expect(r.json.member.stamps).toBe(0);
+  });
+});
+
+describe('rate your visit (private to the shop)', () => {
+  it('one rating per card per 12 hours, shown on the owner Reviews page', async () => {
+    const o = await groomer();
+    const p = await join(o.joinCode, 'Rae');
+    expect((await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 6 })).status).toBe(400);
+    expect((await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5, comment: 'Lovely groom' })).status).toBe(201);
+    const twice = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 4 });
+    expect(twice.status).toBe(409);
+    expect((await p.cust.post('/api/public/card', { cardToken: p.token })).json.card.ratedRecently).toBe(true);
+    const rv = await o.c.get(`/api/t/${o.tid}/feedback`);
+    expect(rv.json.reviews[0]).toMatchObject({ rating: 5, comment: 'Lovely groom', first_name: 'Rae' });
+  });
+
+  it('G10: a happy regular is asked once for a Google review; unhappy, new or off shops are never asked', async () => {
+    const o = await groomer();
+    const link = 'https://g.page/r/synthetic-g10/review';
+    expect((await o.c.put(`/api/t/${o.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 2, happyFrom: 4, googleLink: link } })).status).toBe(200);
+    const back = async (memberId: string) => env.DB.prepare(`UPDATE feedback SET created_at = created_at - 13 * 3600000 WHERE member_id = ?`).bind(memberId).run();
+    const p = await join(o.joinCode, 'Gus');
+    const id = await memberId(o, p.code);
+    await stamp(o, id, 'g10-a');
+    // too new: 1 visit, 5 stars -> no ask
+    let r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5 });
+    expect(r.status).toBe(201);
+    expect(r.json.google).toBeUndefined();
+    await back(id);
+    await stamp(o, id, 'g10-b', { stampAgain: true });
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 3 });
+    expect(r.json.google).toBeUndefined();
+    await back(id);
+    // happy regular -> asked, with the shop's own https link
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 4, comment: 'Great' });
+    expect(r.status).toBe(201);
+    expect(r.json.google).toEqual({ url: link });
+    await back(id);
+    // only once per card
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5 });
+    expect(r.json.google).toBeUndefined();
+    const fb = await o.c.get(`/api/t/${o.tid}/feedback`);
+    expect(fb.json.askedGoogleThisMonth).toBe(1);
+    expect(fb.json.avgReplyMs).toBeNull();
+    // switched off -> never asked, even for a happy regular
+    const o2 = await groomer();
+    await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: false, afterVisits: 1, happyFrom: 1, googleLink: link } });
+    const p2 = await join(o2.joinCode);
+    await stamp(o2, await memberId(o2, p2.code), 'g10-off');
+    expect((await p2.cust.post('/api/public/card/feedback', { cardToken: p2.token, rating: 5 })).json.google).toBeUndefined();
+    // a link that is not https is refused by the settings schema
+    expect((await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 1, happyFrom: 4, googleLink: 'http://g.page/x' } })).status).toBe(400);
+  });
+});

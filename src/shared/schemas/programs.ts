@@ -50,7 +50,10 @@ export const rewardMoment = z
     effect: z.enum(['confetti', 'stamp_rain', 'fireworks', 'sparkle', 'burst']).default('confetti'),
     headline: text(60).default('{name}, the card is full!'),
     message: text(200).default('{visits} visits, thank you. {reward} is ready for you.'),
-    thankYouStamps: z.number().int().min(0).max(5).default(1),
+    // v3.2: default 0 (was 1 but never applied); the owner opts in on "When it is full". Applied on every redeem.
+    thankYouStamps: z.number().int().min(0).max(5).default(0),
+    /** v3.2: customers may swipe to redeem a ready reward on their card page (they then show the live ticket). */
+    selfRedeem: z.boolean().default(true),
   })
   .prefault({});
 
