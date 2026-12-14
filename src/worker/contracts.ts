@@ -1,0 +1,137 @@
+/**
+ * Route contracts (v5): one request schema and one response schema (zod 4) for EVERY /api route.
+ * tests/integration/contracts.test.ts fails when a registered route has no contract, and validates live responses of
+ * the strict ones. openapi.ts renders these schemas into requestBody / responses (z.toJSONSchema), so OpenAPI and the
+ * validation are the same source.
+ *
+ * `strict: true`  = the full shape is pinned (v5 routes and the core counter/auth routes).
+ * `strict: false` = legacy v1-v4 route: the request schema is what the handler validates today (zod or field checks),
+ *                   the response is pinned only as "a JSON object". Tightening these is tracked in OPEN-ISSUES (Z1).
+ */
+import { z } from 'zod';
+import { campaignDraft, automationConfig } from '../shared/schemas/settings';
+import { webhookCreate, eventsResponse, webhookEndpoint, mediaMeta, eventsQuery } from '../shared/schemas/v5';
+
+export const errorEnvelope = z.object({
+  error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean(), fields: z.array(z.object({ field: z.string(), message: z.string() })).optional() }),
+});
+
+const none = z.undefined().describe('no body');
+const raw = z.custom<Uint8Array>().describe('raw bytes (image upload)');
+const obj = z.looseObject({});
+const cardToken = z.object({ cardToken: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }).loose();
+const ok = z.object({ ok: z.literal(true) }).loose();
+const user = z.object({ id: z.string(), email: z.string(), displayName: z.string() });
+const shopRef = z.object({ tenantId: z.string(), role: z.string(), locationId: z.string().nullable(), name: z.string() });
+const memberJson = z.object({ id: z.string(), stamps: z.number().int() }).loose();
+
+export interface Contract { request: z.ZodType; response: z.ZodType; strict: boolean }
+const legacy = (request: z.ZodType = obj): Contract => ({ request, response: obj, strict: false });
+const strict = (request: z.ZodType, response: z.ZodType): Contract => ({ request, response, strict: true });
+
+export const CONTRACTS: Record<string, Contract> = {
+  'GET /api/config': strict(none, z.object({ env: z.string(), walletMode: z.string(), walletLabel: z.string(), appleWallet: z.string(), signupEnabled: z.boolean(), turnstileSiteKey: z.string().nullable(), auth: obj })),
+  'POST /api/auth/signup': strict(z.object({ email: z.string(), password: z.string(), displayName: z.string().optional(), turnstileToken: z.string().optional() }).loose(), z.object({ user, shops: z.array(shopRef) })),
+  'POST /api/auth/login': strict(z.object({ email: z.string(), password: z.string(), turnstileToken: z.string().optional() }).loose(), z.object({ user, shops: z.array(shopRef) })),
+  'POST /api/auth/logout': strict(obj, ok),
+  'GET /api/auth/me': strict(none, z.object({ user: user.nullable(), shops: z.array(shopRef) })),
+  'GET /api/auth/invite/{token}': legacy(none),
+  'POST /api/auth/invite/{token}/accept': legacy(),
+  'POST /api/auth/invite/describe': strict(z.object({ token: z.string() }), z.object({ shopName: z.string(), role: z.string(), expiresAt: z.number() })),
+  'POST /api/auth/invite/accept': strict(z.object({ token: z.string(), email: z.string().optional(), password: z.string().optional(), displayName: z.string().optional() }), z.object({ ok: z.literal(true), tenantId: z.string(), shops: z.array(shopRef) })),
+  'POST /api/auth/password': strict(z.object({ current: z.string(), next: z.string() }), ok),
+  'POST /api/auth/recovery-codes': strict(z.object({ current: z.string() }), z.object({ codes: z.array(z.string().regex(/^[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/)).length(8) })),
+  'POST /api/auth/reset': strict(z.object({ email: z.string(), code: z.string(), password: z.string(), turnstileToken: z.string().optional() }), z.object({ ok: z.literal(true), codesLeft: z.number().int() })),
+  'POST /api/auth/account/delete': strict(z.object({ current: z.string() }), z.object({ deleted: z.literal(true) })),
+  'GET /api/public/join/{code}': legacy(none),
+  'POST /api/public/join/{code}': legacy(cardToken),
+  'POST /api/public/card': legacy(cardToken),
+  'POST /api/public/card/save': strict(cardToken, z.object({ saveUrl: z.string(), mode: z.string(), label: z.string() })),
+  'POST /api/public/card/apple': strict(cardToken, raw),
+  'POST /api/public/card/redeem': legacy(cardToken),
+  'POST /api/public/card/feedback': legacy(cardToken),
+  'POST /api/public/card/booking': legacy(cardToken),
+  'POST /api/public/card/delete': legacy(cardToken),
+  'GET /api/public/mock-wallet/{objectId}': legacy(none),
+  'POST /api/public/station/stamp': legacy(),
+  'GET /api/station/code': legacy(none),
+  'POST /api/shops': legacy(),
+  'GET /api/t/{tid}/program': legacy(none),
+  'PUT /api/t/{tid}/program': legacy(),
+  'POST /api/t/{tid}/program/logo': legacy(raw),
+  'POST /api/t/{tid}/program/status': legacy(z.object({ status: z.enum(['test', 'live', 'paused']) })),
+  'GET /api/t/{tid}/locations': legacy(none),
+  'POST /api/t/{tid}/locations': legacy(),
+  'GET /api/t/{tid}/staff': legacy(none),
+  'POST /api/t/{tid}/invites': legacy(),
+  'POST /api/t/{tid}/invites/{id}/revoke': legacy(),
+  'POST /api/t/{tid}/staff/{userId}/revoke': legacy(),
+  'POST /api/t/{tid}/lookup': legacy(z.object({ code: z.string() }).loose()),
+  'PUT /api/t/{tid}/join-link': legacy(z.object({ slug: z.string() })),
+  'GET /api/t/{tid}/members/{id}/offers': legacy(none),
+  'POST /api/t/{tid}/members/{id}/offers/{oid}/use': legacy(),
+  'GET /api/t/{tid}/members/{id}/gift': legacy(none),
+  'POST /api/t/{tid}/members/{id}/gift/use': legacy(z.object({ giftId: z.string() })),
+  'POST /api/t/{tid}/visits': strict(
+    z.object({ memberId: z.string(), checkoutRef: z.string(), locationId: z.string().optional(), quantity: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), stampAgain: z.boolean().optional(), timing: obj.optional() }).loose(),
+    z.object({ visit: z.object({ id: z.string(), status: z.string(), createdAt: z.number(), checkoutRef: z.string(), quantity: z.number().int(), doubled: z.boolean() }), duplicate: z.boolean(), member: memberJson, friendBonus: z.boolean(), gift: z.unknown(), giftEarnedNow: z.boolean() }),
+  ),
+  'POST /api/t/{tid}/visits/{id}/reverse': legacy(z.object({ reason: z.string() })),
+  'POST /api/t/{tid}/redemptions': legacy(z.object({ memberId: z.string(), redemptionRef: z.string() }).loose()),
+  'POST /api/t/{tid}/redemptions/{id}/reverse': legacy(z.object({ reason: z.string() })),
+  'GET /api/t/{tid}/activity': legacy(none),
+  'GET /api/t/{tid}/dashboard': legacy(none),
+  'GET /api/t/{tid}/audit': legacy(none),
+  'GET /api/t/{tid}/export': legacy(none),
+  'POST /api/t/{tid}/members/{id}/delete': legacy(),
+  'POST /api/t/{tid}/wallet/retry': legacy(),
+  'GET /api/t/{tid}/settings': legacy(none),
+  'PUT /api/t/{tid}/settings/{section}': legacy(z.object({ value: z.unknown() })),
+  'PUT /api/t/{tid}/automations/{kind}': legacy(z.object({ enabled: z.boolean(), config: automationConfig })),
+  'GET /api/t/{tid}/today': legacy(none),
+  'GET /api/t/{tid}/members': legacy(none),
+  'GET /api/t/{tid}/members/{id}': legacy(none),
+  'GET /api/t/{tid}/numbers': legacy(none),
+  'GET /api/t/{tid}/campaigns': legacy(none),
+  'POST /api/t/{tid}/campaigns': legacy(campaignDraft.extend({ send: z.boolean().optional() })),
+  'POST /api/t/{tid}/campaigns/{id}/send': legacy(),
+  'POST /api/t/{tid}/campaigns/{id}/delete': legacy(),
+  'POST /api/t/{tid}/campaigns/{id}/cancel': legacy(),
+  'POST /api/t/{tid}/campaigns/{id}/withdraw': strict(obj, z.object({ withdrawn: z.literal(true), withdrawnAt: z.number(), removed: z.number().int(), failures: z.array(z.string()), pending: z.number().int() })),
+  'PUT /api/t/{tid}/locations/{id}': legacy(),
+  'GET /api/t/{tid}/locations/stats': legacy(none),
+  'GET /api/t/{tid}/feedback': legacy(none),
+  'POST /api/t/{tid}/feedback/{id}/reply': legacy(z.object({ text: z.string() })),
+  'GET /api/t/{tid}/growth': legacy(none),
+  'GET /api/t/{tid}/team': legacy(none),
+  'PUT /api/t/{tid}/staff/{userId}/permissions': legacy(),
+  'POST /api/t/{tid}/stations': legacy(),
+  'GET /api/t/{tid}/stations': legacy(none),
+  'POST /api/t/{tid}/stations/{id}/revoke': legacy(),
+  'GET /api/t/{tid}/events': strict(eventsQuery, eventsResponse),
+  'GET /api/t/{tid}/webhooks': strict(none, z.object({ available: z.boolean(), eventTypes: z.array(z.string()), endpoints: z.array(webhookEndpoint) })),
+  'POST /api/t/{tid}/webhooks': strict(webhookCreate, z.object({ endpoint: webhookEndpoint, secret: z.string().regex(/^whsec_[A-Za-z0-9_-]{43}$/) })),
+  'POST /api/t/{tid}/webhooks/{id}/rotate': strict(obj, z.object({ endpoint: webhookEndpoint, secret: z.string().regex(/^whsec_[A-Za-z0-9_-]{43}$/) })),
+  'POST /api/t/{tid}/webhooks/{id}/disable': strict(obj, z.object({ disabled: z.literal(true) })),
+  'GET /api/t/{tid}/webhooks/{id}/deliveries': strict(none, z.object({ deliveries: z.array(z.object({ id: z.string(), eventId: z.string(), status: z.enum(['pending', 'delivering', 'succeeded', 'dead']), attempts: z.number().int() }).loose()) })),
+  'GET /api/t/{tid}/integrations': strict(none, z.object({ shop: z.string().regex(/^shop_/), builtIn: z.array(z.object({ provider: z.string(), status: z.string() }).loose()), connected: z.array(obj) })),
+  'GET /api/t/{tid}/media': strict(none, z.object({ backend: z.literal('d1-eu'), maxBytes: z.number().int(), media: z.array(mediaMeta) })),
+  'POST /api/t/{tid}/media': strict(raw, z.object({ media: mediaMeta, url: z.string() })),
+  'GET /api/t/{tid}/media/{id}': strict(none, raw),
+  'POST /api/t/{tid}/media/{id}/delete': strict(obj, z.object({ deleted: z.literal(true) })),
+  'GET /api/t/{tid}/shop/close': strict(none, z.object({ exportedRecently: z.boolean(), purgeAfterDays: z.number() })),
+  'POST /api/t/{tid}/shop/close': strict(z.object({ confirmName: z.string() }), z.object({ closed: z.literal(true), purgeAfterDays: z.number() })),
+  'POST /api/t/{tid}/dev/mock-wallet-faults': legacy(z.object({ remaining: z.number().int() })),
+  'GET /api/t/{tid}/dev/wallet/{memberId}': legacy(none),
+  'POST /api/t/{tid}/wallet/process': legacy(),
+};
+
+/** JSON Schema for OpenAPI (raw bodies are described, not schema'd). */
+export function jsonSchemaOf(s: z.ZodType): Record<string, unknown> | null {
+  if (s.description?.startsWith('raw') || s.description === 'no body') return null;
+  try {
+    return z.toJSONSchema(s, { unrepresentable: 'any', io: 'input' }) as Record<string, unknown>;
+  } catch {
+    return { type: 'object' };
+  }
+}

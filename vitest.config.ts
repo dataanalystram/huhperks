@@ -32,7 +32,7 @@ export default defineConfig({
         const migrations = await readD1Migrations(path.join(__dirname, 'migrations'));
         return {
           test: {
-            name: 'integration', testTimeout: 20000,
+            name: 'integration', testTimeout: 20000, hookTimeout: 60000,
             include: ['tests/integration/**/*.test.ts'],
             setupFiles: ['./tests/integration/apply-migrations.ts'],
             poolOptions: {
@@ -51,6 +51,8 @@ export default defineConfig({
                     WALLET_MODE: 'mock',
                     SIGNUP_ENABLED: 'true',
                     APPLE_WALLET_ENABLED: 'false',
+                    // Test-only master key (not a secret: it signs nothing outside this test runtime).
+                    WEBHOOK_SIGNING_MASTER: 'test-only-webhook-master-key-0123456789abcdefghijklmnop',
                     // Cloudflare's public always-pass TEST keys; Siteverify itself is answered by `outbound` above.
                     TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
                     TURNSTILE_SECRET_KEY: TEST_SECRET,

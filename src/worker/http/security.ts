@@ -65,7 +65,8 @@ export const secureHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   h.set('Cross-Origin-Resource-Policy', 'same-origin');
   h.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
   if (c.env.APP_ORIGIN.startsWith('https://')) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  if (c.req.path.startsWith('/api/')) h.set('Cache-Control', 'no-store');
+  // API answers are never cached, except a tenant-scoped photo (v5 media), which sets its own private cache header.
+  if (c.req.path.startsWith('/api/') && !(c.req.method === 'GET' && /^\/api\/t\/[^/]+\/media\/med_/.test(c.req.path) && c.res.ok)) h.set('Cache-Control', 'no-store');
 };
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -83,7 +84,7 @@ export const originGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   const allowed = origin ? origin === c.env.APP_ORIGIN : site === 'same-origin';
   if (!allowed) return sendError(c, new ApiError(403, 'CSRF_REJECTED', 'Request origin not allowed'));
   const ct = (c.req.header('content-type') ?? '').toLowerCase();
-  const isLogo = /\/program\/logo$/.test(c.req.path);
+  const isLogo = /\/program\/logo$/.test(c.req.path) || /^\/api\/t\/[^/]+\/media$/.test(c.req.path);
   const okType = isLogo ? /^image\/(png|jpeg|webp)$/.test(ct) : ct.startsWith('application/json') || c.req.header('content-length') === '0';
   if (!okType) return sendError(c, new ApiError(415, 'UNSUPPORTED_MEDIA', isLogo ? 'Upload a PNG, JPEG or WebP image' : 'Send JSON'));
   return next();
