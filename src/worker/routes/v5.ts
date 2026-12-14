@@ -135,7 +135,8 @@ export const v5Routes = new Hono<AppEnv>()
   })
   // ------------------------------------------------------------ close the shop (owner only): export first
   .get('/shop/close', requireRole('owner-only'), async (c) => {
-    return c.json({ exportedRecently: await exportedRecently(c.env.DB, actor(c).tenantId), purgeAfterDays: PURGE_AFTER_MS / 86_400_000 });
+    const shop = await c.env.DB.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(actor(c).tenantId).first<{ name: string }>();
+    return c.json({ shopName: shop?.name ?? '', exportedRecently: await exportedRecently(c.env.DB, actor(c).tenantId), purgeAfterDays: PURGE_AFTER_MS / 86_400_000 });
   })
   .post('/shop/close', requireRole('owner-only'), async (c) => {
     const t = actor(c).tenantId;

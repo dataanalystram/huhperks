@@ -3,6 +3,8 @@
  * Camera scanning reuses the v1 counter's BarcodeDetector flow. Every stamp carries a checkout id so a
  * double tap or a retry never stamps twice.
  */
+import { UI } from '../../../shared/ui-ids';
+import { cooldownLabel } from '../../../shared/schemas/v5';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { A } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
@@ -151,9 +153,10 @@ export function StampPage() {
       if (!(f.retryable || f.code === 'COOLDOWN')) pendingRef.current = null;
       if (f.code === 'COOLDOWN') {
         const at = Number(f.fields?.find((x) => x.field === 'lastStampAt')?.message ?? Date.now());
-        const hours = f.fields?.find((x) => x.field === 'cooldownHours')?.message ?? '';
+        const mins = Number(f.fields?.find((x) => x.field === 'cooldownMinutes')?.message ?? Number(f.fields?.find((x) => x.field === 'cooldownHours')?.message ?? 0) * 60);
         const may = f.fields?.find((x) => x.field === 'mayOverride')?.message === 'true';
-        setBanner({ tone: 'warn', text: `${customerName(chosen.name, chosen.code)} was stamped ${ago(at)}, inside your ${hours}-hour wait between stamps.${may ? ' Stamp again?' : ' Ask the owner to stamp it again.'}`, again: may ? qty : undefined });
+        // D2: say plainly why, how long the wait is, and who can override (the override is logged in the shop's activity).
+        setBanner({ tone: 'warn', text: `${customerName(chosen.name, chosen.code)} was stamped ${ago(at)}. Your shop waits ${cooldownLabel(mins)} between stamps on the same card.${may ? ' Stamp again anyway? It will be noted in your activity log.' : ' Ask the owner or a manager to stamp it again.'} You can change or turn off the wait in Shop details.`, again: may ? qty : undefined });
       } else {
         setBanner({ tone: 'err', text: f.status === 401 ? 'Sign in again to continue.' : f.message });
       }
@@ -303,7 +306,7 @@ export function StampPage() {
               {banner && (
                 <p className={`k-banner k-banner--${banner.tone}`} role="status">
                   <span className="k-grow">{banner.text}</span>
-                  {banner.again && <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => give(banner.again as 1 | 2 | 3, true)}>Stamp again</button>}
+                  {banner.again && <button type="button" data-hp-id={UI.counter.stamp.again} className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => give(banner.again as 1 | 2 | 3, true)}>Stamp again</button>}
                 </p>
               )}
               {offers.map((o) => (
@@ -324,12 +327,12 @@ export function StampPage() {
                 </button>
               )}
               <span className="k-giverow">
-                <button type="button" className="k-btn k-btn--lime k-btn--block" disabled={busy} onClick={() => give(1)}>Give a stamp</button>
+                <button type="button" data-hp-id={UI.counter.stamp.give} className="k-btn k-btn--lime k-btn--block" disabled={busy} onClick={() => give(1)}>Give a stamp</button>
                 <button type="button" className="k-btn k-btn--round" disabled={busy} aria-label="Give 2 stamps" onClick={() => give(2)}>+2</button>
                 <button type="button" className="k-btn k-btn--round" disabled={busy} aria-label="Give 3 stamps" onClick={() => give(3)}>+3</button>
               </span>
               {lastVisit && Date.now() - lastVisit.at < 30 * 60_000 && (
-                <button type="button" className="k-link" onClick={undo} style={{ alignSelf: 'flex-start' }}>Undo the last stamp</button>
+                <button type="button" data-hp-id={UI.counter.stamp.undo} className="k-link" onClick={undo} style={{ alignSelf: 'flex-start' }}>Undo the last stamp</button>
               )}
               <section className="hp-counter-wallet" aria-labelledby="wallet-prev">
                 <span className="hp-counter-wallet-head">
@@ -507,7 +510,7 @@ function Scanner({ compact, onCode }: { compact: boolean; onCode: (code: string)
       <video ref={video} className="k-scanvideo" muted playsInline autoPlay aria-label="Camera view" hidden={cam !== 'on' && cam !== 'starting'} />
       {!open && (
         <>
-          <button type="button" className={`k-tile k-tile--lime k-scanbig${compact ? ' k-scanbig--compact' : ''}`} onClick={() => void start()} aria-label={compact ? 'Scan the next card' : 'Scan a card. It finds the card as soon as it reads the code.'}>
+          <button type="button" data-hp-id={UI.counter.scan.button} className={`k-tile k-tile--lime k-scanbig${compact ? ' k-scanbig--compact' : ''}`} onClick={() => void start()} aria-label={compact ? 'Scan the next card' : 'Scan a card. It finds the card as soon as it reads the code.'}>
             <span className="k-scanicon"><Icon name="scan" size={30} /></span>
             {compact ? <strong style={{ fontSize: '1.2rem', fontWeight: 900 }}>Scan the next card</strong> : (
               <span className="k-tile-foot">
@@ -516,7 +519,7 @@ function Scanner({ compact, onCode }: { compact: boolean; onCode: (code: string)
               </span>
             )}
           </button>
-          <button type="button" className="k-link k-scan-type" onClick={() => setCam('manual')}>Type a card code instead</button>
+          <button type="button" data-hp-id={UI.counter.scan.manual} className="k-link k-scan-type" onClick={() => setCam('manual')}>Type a card code instead</button>
         </>
       )}
       {open && (

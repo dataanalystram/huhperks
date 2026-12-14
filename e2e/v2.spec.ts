@@ -73,7 +73,7 @@ test('Stamp: cooldown asks "Stamp again"', async ({ page, context }) => {
   await page.goto('/app/stamp');
   await page.getByRole('button', { name: /^Cian/ }).click();
   await page.getByRole('button', { name: 'Give a stamp' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /inside your 4-hour wait/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /waits 4 hours between stamps/ })).toBeVisible();
   await page.getByRole('button', { name: 'Stamp again' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Cian got a stamp.' })).toBeVisible();
 });

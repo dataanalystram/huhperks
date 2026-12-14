@@ -119,7 +119,7 @@ export const CONTRACTS: Record<string, Contract> = {
   'POST /api/t/{tid}/media': strict(raw, z.object({ media: mediaMeta, url: z.string() })),
   'GET /api/t/{tid}/media/{id}': strict(none, raw),
   'POST /api/t/{tid}/media/{id}/delete': strict(obj, z.object({ deleted: z.literal(true) })),
-  'GET /api/t/{tid}/shop/close': strict(none, z.object({ exportedRecently: z.boolean(), purgeAfterDays: z.number() })),
+  'GET /api/t/{tid}/shop/close': strict(none, z.object({ shopName: z.string(), exportedRecently: z.boolean(), purgeAfterDays: z.number() })),
   'POST /api/t/{tid}/shop/close': strict(z.object({ confirmName: z.string() }), z.object({ closed: z.literal(true), purgeAfterDays: z.number() })),
   'POST /api/t/{tid}/dev/mock-wallet-faults': legacy(z.object({ remaining: z.number().int() })),
   'GET /api/t/{tid}/dev/wallet/{memberId}': legacy(none),
