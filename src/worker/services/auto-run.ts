@@ -38,7 +38,7 @@ const DAY = 86400_000;
 export const SEND_FROM_HOUR = AUTO_SEND_FROM_HOUR;
 const MAX_SENDS = 10;
 /** Message-id prefixes that count towards the weekly cap (campaign ids are counted by campaign_id). */
-const CAPPED = ['bday_', 'slip_', 'winb_', 'rev_'];
+const CAPPED = ['bday_', 'slip_', 'winb_', 'rev_', 'chal_']; // design-2: chal_ = Challenge evening reminders
 /** Automatic messages leave the pass after this many days (the composer's default "Hide this message after"). */
 export const AUTO_MESSAGE_DAYS = 7;
 
@@ -55,7 +55,7 @@ export const birthdayMessageId = (memberId: string, year: number) => `bday_${mem
 export const absenceMessageId = (kind: 'slipping_away' | 'win_back', memberId: string, lastVisitAt: number) => `${kind === 'slipping_away' ? 'slip' : 'winb'}_${memberId}_${lastVisitAt}`;
 export const reviewMessageId = (memberId: string) => `rev_${memberId}`;
 
-async function sentThisWeek(db: D1Database, objectId: string, now: number): Promise<number> {
+export async function sentThisWeek(db: D1Database, objectId: string, now: number): Promise<number> {
   const like = CAPPED.map(() => `message_id LIKE ?`).join(' OR ');
   // nosemgrep: huhperks-sql-template-interpolation -- reviewed: LIKE placeholders built from the constant CAPPED list; every value is a ? binding
   const r = await db

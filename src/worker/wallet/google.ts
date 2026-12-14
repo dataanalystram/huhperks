@@ -130,7 +130,7 @@ export class GoogleWalletProvider implements WalletProvider {
     const links = [...extra.filter((l) => LINK_SCHEME.test(l.uri)).slice(0, WALLET_LIMITS.linkUris - 1), { uri: p.privacyUrl, description: 'Privacy', id: 'privacy' }];
     // Text modules: exactly two on the whole pass (class: Reward + Terms; the object has none). Shop news goes in messages[].
     const text = [
-      { id: 'reward', header: x?.kind === 'spin' ? 'Prizes' : 'Reward', body: `${p.rewardText} after ${p.stampsRequired} paid visits` },
+      { id: 'reward', header: x?.kind === 'spin' ? 'Prizes' : 'Reward', body: x?.challenge ? `${x.challenge.reward} after ${x.challenge.days} days in a row` : `${p.rewardText} after ${p.stampsRequired} paid visits` },
       { id: 'terms', header: 'Terms', body: p.rewardTerms },
     ];
     const theme = this.theme(p);
@@ -203,7 +203,8 @@ export class GoogleWalletProvider implements WalletProvider {
     const hp = 'heroPattern' in d ? d.heroPattern : undefined;
     const hf = 'heroFace' in d ? d.heroFace : undefined;
     const face = hf ? { stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: p.shopName, logoAsset: logoAssetOf(p.logoUrl) } : {};
-    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, p.stampsRequired, filled);
+    const { challenge: _days, ...look } = d as typeof d & { challenge?: unknown }; // the one-badge hero never draws days
+    const spec = genSpecFor({ ...look, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, p.stampsRequired, filled);
     if (!spec) return null;
     const uri = genUrl(this.cfg.origin, spec);
     const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;
@@ -224,10 +225,44 @@ export class GoogleWalletProvider implements WalletProvider {
    * for insert. Structured fields only (no object text modules): loyaltyPoints "Stamps", secondaryLoyaltyPoints
    * "Rewards" when > 0, accountName = consented first name, accountId = barcode value = card code (never changes).
    */
+  /** design-2: the Challenge hero (v4: the day layout drawn for this card's days done, weekday of day 1 and closed days). */
+  challengeHero(p: ProgramSnapshot, m: MemberSnapshot) {
+    const x = p.wallet, ch = m.challenge;
+    if (!x?.challenge || !ch || x.kind !== 'challenge') return null;
+    if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
+    const hp = x.heroPattern, hf = x.heroFace;
+    const startWeekday = ch.startWeekday ?? 0;
+    const spec = genSpecFor({
+      kind: 'challenge', cardColor: x.heroColor || x.cardColor, stampColor: x.stampColor, symbol: x.symbol,
+      ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}),
+      ...(hf ? { stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: p.shopName, logoAsset: logoAssetOf(p.logoUrl) } : {}),
+      challenge: { layout: x.challenge.layout, startWeekday, closedWeekdays: x.challenge.closedWeekdays },
+    }, ch.days, ch.done);
+    if (!spec) return null;
+    return { sourceUri: { uri: genUrl(this.cfg.origin, spec) }, contentDescription: { defaultValue: { language: 'en', value: `Day ${ch.done} of ${ch.days}` } } };
+  }
+
   objectBody(p: ProgramSnapshot, m: MemberSnapshot) {
     const ready = m.view.rewardsReady;
     const theme = this.theme(p);
     const name = passFirstName(m.firstName);
+    const ch = p.wallet?.kind === 'challenge' && m.challenge ? m.challenge : null;
+    if (ch) {
+      // Challenge: "Day 12/30" and today's state as structured fields; the hero draws the days (no text on the hero).
+      const today = ch.status === 'ready' ? 'Reward ready' : ch.status === 'redeemed' ? 'Reward given' : ch.status === 'broken' ? 'Streak ended' : ch.status === 'closed' ? 'Closed today' : ch.countsAtText ? `Counts at ${ch.countsAtText}` : `${ch.toGo} to go`;
+      return {
+        id: this.objectId(m.tenantId, m.memberId),
+        classId: this.classId(p.tenantId, p.programId),
+        state: 'ACTIVE',
+        accountId: m.memberCode,
+        accountName: name ?? CLEAR,
+        barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
+        heroImage: this.challengeHero(p, m) ?? CLEAR,
+        loyaltyPoints: { label: 'Day', balance: { string: `${ch.done}/${ch.days}` } },
+        secondaryLoyaltyPoints: { label: 'Today', balance: { string: today } },
+        textModulesData: CLEAR,
+      };
+    }
     return {
       id: this.objectId(m.tenantId, m.memberId),
       classId: this.classId(p.tenantId, p.programId),

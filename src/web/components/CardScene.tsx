@@ -6,8 +6,8 @@
  */
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CardDesign } from '../../shared/schemas/design';
-import type { ProgramKind } from '../../shared/schemas/programs';
-import { cardScene, hexOf, initialsStrokes, sampleFilled, type FaceDraw, type Scene, type SceneSlot } from '../../shared/card-scene';
+import type { ChallengeLayout, ProgramKind } from '../../shared/schemas/programs';
+import { cardScene, hexOf, initialsStrokes, sampleFilled, type FaceDraw, type Scene, type SceneSlot, type Shape } from '../../shared/card-scene';
 import { patternSvg } from '../../shared/patterns';
 import { UI } from '../../shared/ui-ids';
 import { SYMBOLS, heroRoute } from '../app/pass';
@@ -24,12 +24,14 @@ export interface CardSceneProps {
   /** Tap a slot to preview that balance (designer only; never adds a stamp). */
   onSlot?: (n: number) => void;
   className?: string;
+  /** design-2: Challenge cards draw days: layout, weekday of day 1 (Monday = 0) and closed weekdays. */
+  challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] };
 }
 
 /** Everything a preview needs to draw: the route the pass takes and, for generated heroes, the scene itself. */
-export function previewModel(p: Pick<CardSceneProps, 'kind' | 'design' | 'total' | 'filled' | 'shopName' | 'logoUrl'>) {
+export function previewModel(p: Pick<CardSceneProps, 'kind' | 'design' | 'total' | 'filled' | 'shopName' | 'logoUrl' | 'challenge'>) {
   const filled = p.filled ?? sampleFilled(p.total);
-  const route = heroRoute(p.kind, p.design, p.total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
+  const route = heroRoute(p.kind, p.design, p.total, filled, { shopName: p.shopName, logoUrl: p.logoUrl, ...(p.challenge ? { challenge: p.challenge } : {}) });
   return { filled, route, scene: route?.spec ? cardScene(route.spec) : null };
 }
 
@@ -118,6 +120,18 @@ function Disc({ x, y, d }: { x: number; y: number; d: SceneSlot['discs'][number]
   return <circle cx={x} cy={y} r={rm} fill="none" stroke={hexOf(d.color)} strokeWidth={d.r1 - d.r0} strokeDasharray={dash} opacity={d.alpha} transform={`rotate(-90 ${x} ${y})`} />;
 }
 
+/** design-2: Challenge day shapes; a box stroke sits inside the box edge, exactly as hero-gen rasterises it. */
+function ShapeSvg({ sh }: { sh: Shape }) {
+  if (sh.t === 'line') return <line x1={sh.x0} y1={sh.y0} x2={sh.x1} y2={sh.y1} stroke={hexOf(sh.color)} strokeWidth={sh.w} strokeLinecap="round" opacity={sh.alpha} />;
+  const sw = sh.sw ?? 2;
+  return (
+    <>
+      {sh.fill && <rect x={sh.x} y={sh.y} width={sh.w} height={sh.h} rx={sh.r} fill={hexOf(sh.fill)} opacity={sh.alpha} />}
+      {sh.stroke && <rect x={sh.x + sw / 2} y={sh.y + sw / 2} width={Math.max(0, sh.w - sw)} height={Math.max(0, sh.h - sw)} rx={Math.max(0, sh.r - sw / 2)} fill="none" stroke={hexOf(sh.stroke)} strokeWidth={sw} opacity={sh.alpha} />}
+    </>
+  );
+}
+
 export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Scene; logoUrl?: string | null; onSlot?: (n: number) => void; className?: string }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '');
   const interactive = !!onSlot;
@@ -161,6 +175,7 @@ export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Sce
           <Face f={sc.badge.face} logoUrl={logoUrl} clip={`b${uid}`} />
         </g>
       )}
+      {(sc.shapes ?? []).map((sh, i) => <ShapeSvg key={i} sh={sh} />)}
       {sc.halo && <circle cx={sc.halo.x} cy={sc.halo.y} r={sc.halo.r} fill={`url(#h${uid})`} />}
       {(sc.rays ?? []).map((r, i) => <line key={i} x1={r.x0} y1={r.y0} x2={r.x1} y2={r.y1} stroke={hexOf(r.color)} strokeWidth={r.w} strokeLinecap="round" opacity={r.alpha} />)}
       {sc.slots.map((sl, i) => {

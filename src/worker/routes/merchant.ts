@@ -34,6 +34,8 @@ import { exportTenant } from '../services/export';
 import { loadSettings, shopZone } from './v2';
 import { effectiveCooldownMinutes } from '../../shared/schemas/v5';
 import { zoneParts } from '../../shared/tz';
+import { hourInQuiet } from '../../shared/challenge';
+import { challengeState, claimChallenge, recordCheckIn } from '../services/challenge';
 
 /** Per-person staff permissions set on the Team page (defaults: may redeem and sell, no bonus stamps, no reports). */
 async function staffPerms(c: Context<AppEnv>): Promise<{ redeem: boolean; bonus: boolean; sell: boolean; reports: boolean }> {
@@ -152,6 +154,12 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (v2) applyV2ToInput(raw, v2);
     const v = validateProgram(raw);
     if (!v.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', v.errors);
+    if (v2?.kind === 'challenge') {
+      // design-2: the evening reminder must sit outside the shop's quiet hours (Messages > Never too much)
+      const hour = (v2.config as KindConfig['challenge']).reminderHour;
+      const q = (await loadSettings(c.env.DB, actor(c).tenantId)).messaging;
+      if (hour != null && hourInQuiet(hour, q)) throw new ApiError(400, 'VALIDATION_FAILED', 'That reminder time is inside your quiet hours', [{ field: 'config.reminderHour', message: 'Pick an earlier time or change your quiet hours in Messages' }]);
+    }
     const logo = b.logoAssetId === null ? null : typeof b.logoAssetId === 'string' ? b.logoAssetId : (await currentLogo(c));
     await saveRevision(c.env.DB, { tenantId: actor(c).tenantId, userId: actor(c).userId, input: v.value, logoAssetId: logo, v2 });
     return c.json({ program: await programState(c, actor(c).tenantId) });
@@ -259,7 +267,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, m.program_id);
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
     const cu = await c.env.DB.prepare(`SELECT cu.first_name, m.visit_count FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, actor(c).tenantId).first<{ first_name: string | null; visit_count: number }>();
-    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id) } });
+    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id), challenge: await challengeState(c.env.DB, actor(c).tenantId, m.id) } });
   })
   // v3.2 custom join link: /j/<slug>; every slug used keeps working
   .put('/join-link', requireRole('owner'), rateLimit(LIMITS.staffWrite), async (c) => {
@@ -302,6 +310,24 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (!(await useGift(c.env.DB, actor(c).tenantId, id, giftId, actor(c).userId))) throw notFound('No gift waiting on this card');
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'gift.given', subjectType: 'member', subjectId: id, detail: { gift: giftId } });
     return c.json({ ok: true });
+  })
+  // ------------------------------------------------------------ design-2: Challenge cards at the counter
+  .post('/members/:id/checkin', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id');
+    const own = await c.env.DB.prepare(`SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'active'`).bind(id, actor(c).tenantId).first();
+    if (!own) throw notFound('No card with that id at this shop');
+    const r = await recordCheckIn(c.env.DB, { tenantId: actor(c).tenantId, memberId: id, actorUserId: actor(c).userId });
+    if (r.outcome !== 'closed' && r.outcome !== 'already' && r.outcome !== 'ready') kickOutbox(c, id);
+    return c.json({ outcome: r.outcome, restarted: r.restarted, challenge: r.state }, r.outcome === 'started' || r.outcome === 'counted' || r.outcome === 'pending' ? 201 : 200);
+  })
+  .post('/members/:id/claim', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id');
+    const own = await c.env.DB.prepare(`SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'active'`).bind(id, actor(c).tenantId).first();
+    if (!own) throw notFound('No card with that id at this shop');
+    if (actor(c).role === 'staff' && !(await staffPerms(c)).redeem) throw new ApiError(403, 'FORBIDDEN', 'You cannot give rewards. Ask the owner or a manager.');
+    const state = await claimChallenge(c.env.DB, { tenantId: actor(c).tenantId, memberId: id, actorUserId: actor(c).userId });
+    kickOutbox(c, id);
+    return c.json({ challenge: state });
   })
   .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
@@ -496,6 +522,7 @@ function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
   if (v2.kind === 'stamps' || v2.kind === 'spin') input.rewardText = (v2.config as KindConfig['stamps']).reward;
   if (v2.kind === 'spin') input.rewardText = (v2.config as KindConfig['spin']).line;
   if (v2.kind === 'coupon') input.rewardText = (v2.config as KindConfig['coupon']).offer;
+  if (v2.kind === 'challenge') input.rewardText = (v2.config as KindConfig['challenge']).reward;
   if (typeof input.rewardText === 'string' && input.rewardText.length < 3) input.rewardText = `${input.rewardText}   `.slice(0, 3);
   if (/^#[0-9a-fA-F]{6}$/.test(v2.design.stampColor)) input.accent = v2.design.stampColor;
   if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;

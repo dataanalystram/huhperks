@@ -15,13 +15,13 @@
 import { MASKS, MASK_SIZE } from './hero-masks.generated';
 import { decodePng } from './png-decode';
 import {
-  GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes,
-  cardScene, initialsStrokes, mix, type GenSpec, type RGB, type Scene, type FaceDraw, type Disc,
+  GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, GEN_ROOT_V4, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes,
+  cardScene, initialsStrokes, mix, type GenSpec, type RGB, type Scene, type FaceDraw, type Disc, type Shape,
 } from '../../shared/card-scene';
 
 // The spec, file names, layout and the whole scene live in src/shared/card-scene.ts (one model for the Wallet hero and
 // every web preview). This file only rasterises a scene and encodes the PNG.
-export { GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes, cardScene };
+export { GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, GEN_ROOT_V4, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes, cardScene };
 export type { GenSpec };
 export const GEN_VERSION = 'v1';
 
@@ -145,6 +145,22 @@ class Canvas {
       this.blend(x0 + x, y0 + y, [q(b.rgba[i]!), q(b.rgba[i + 1]!), q(b.rgba[i + 2]!)], a);
     }
   }
+  /**
+   * design-2: rounded box (Challenge days). Filled, or a stroke of width sw drawn INSIDE the box edge (the web draws
+   * the same stroke centred on a box inset by sw/2). Coverage from the signed distance to the rounded rectangle.
+   */
+  box(x: number, y: number, w: number, h: number, r: number, c: RGB, alpha = 1, sw?: number) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2)), hx = w / 2, hy = h / 2, cx = x + hx, cy = y + hy;
+    const x0 = Math.max(0, Math.floor(x - 1)), x1 = Math.min(GEN_W - 1, Math.ceil(x + w + 1));
+    const y0 = Math.max(0, Math.floor(y - 1)), y1 = Math.min(GEN_H - 1, Math.ceil(y + h + 1));
+    for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
+      const qx = Math.abs(px + 0.5 - cx) - (hx - rr), qy = Math.abs(py + 0.5 - cy) - (hy - rr);
+      const d = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rr;
+      let a = Math.min(1, Math.max(0, 0.5 - d));
+      if (sw !== undefined) a = Math.min(a, Math.min(1, Math.max(0, d + sw + 0.5)));
+      if (a > 0) this.blend(px, py, c, a * alpha);
+    }
+  }
   line(x0: number, y0: number, x1: number, y1: number, w: number, c: RGB, alpha = 1) {
     const minX = Math.floor(Math.min(x0, x1) - w), maxX = Math.ceil(Math.max(x0, x1) + w);
     const minY = Math.floor(Math.min(y0, y1) - w), maxY = Math.ceil(Math.max(y0, y1) + w);
@@ -179,6 +195,12 @@ function drawFace(cv: Canvas, f: FaceDraw, logos?: Map<string, LogoBitmap>) {
   else cv.glyph(f.face.fallback, f.cx, f.cy, f.size, f.color, f.alpha);
 }
 
+function drawShape(cv: Canvas, sh: Shape) {
+  if (sh.t === 'line') return cv.line(sh.x0, sh.y0, sh.x1, sh.y1, sh.w, sh.color, sh.alpha);
+  if (sh.fill) cv.box(sh.x, sh.y, sh.w, sh.h, sh.r, sh.fill, sh.alpha);
+  if (sh.stroke) cv.box(sh.x, sh.y, sh.w, sh.h, sh.r, sh.stroke, sh.alpha, sh.sw ?? 2);
+}
+
 /** Rasterise a scene (src/shared/card-scene.ts). Same order as the web SVG: base, linework, watermark, badge, halo, rays, slots. */
 export function drawScene(sc: Scene, logos?: Map<string, LogoBitmap>): { pal: RGB[]; px: Uint8Array } {
   const cv = new Canvas(sc.bg);
@@ -189,6 +211,7 @@ export function drawScene(sc: Scene, logos?: Map<string, LogoBitmap>): { pal: RG
     for (const d of sc.badge.discs) drawDisc(cv, sc.badge.cx, sc.badge.cy, d);
     drawFace(cv, sc.badge.face, logos);
   }
+  for (const sh of sc.shapes ?? []) drawShape(cv, sh);
   if (sc.halo) cv.halo(sc.halo.x, sc.halo.y, sc.halo.r, sc.halo.color, sc.halo.alpha);
   for (const r of sc.rays ?? []) cv.line(r.x0, r.y0, r.x1, r.y1, r.w, r.color, r.alpha);
   for (const sl of sc.slots) {
@@ -315,9 +338,9 @@ export async function renderHeroPng(s: GenSpec, logos?: Map<string, LogoBitmap>)
  * asset id; `loadLogo` reads those bytes (the same public file /media/<id> serves) and only PNGs are drawn.
  */
 export async function genHeroResponse(pathname: string, loadLogo?: (assetId: string) => Promise<Uint8Array | null>): Promise<Response | null> {
-  const version = pathname.startsWith(GEN_ROOT_V3) ? 'v3' : pathname.startsWith(GEN_ROOT_V2) ? 'v2' : pathname.startsWith(GEN_ROOT) ? 'v1' : null;
+  const version = pathname.startsWith(GEN_ROOT_V4) ? 'v4' : pathname.startsWith(GEN_ROOT_V3) ? 'v3' : pathname.startsWith(GEN_ROOT_V2) ? 'v2' : pathname.startsWith(GEN_ROOT) ? 'v1' : null;
   if (!version) return null;
-  const root = version === 'v3' ? GEN_ROOT_V3 : version === 'v2' ? GEN_ROOT_V2 : GEN_ROOT;
+  const root = version === 'v4' ? GEN_ROOT_V4 : version === 'v3' ? GEN_ROOT_V3 : version === 'v2' ? GEN_ROOT_V2 : GEN_ROOT;
   const spec = parseGenFile(pathname.slice(root.length), version);
   if (!spec) return null;
   const logos = new Map<string, LogoBitmap>();

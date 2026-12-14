@@ -24,6 +24,12 @@ const ok = z.object({ ok: z.literal(true) }).loose();
 const user = z.object({ id: z.string(), email: z.string(), displayName: z.string() });
 const shopRef = z.object({ tenantId: z.string(), role: z.string(), locationId: z.string().nullable(), name: z.string() });
 const memberJson = z.object({ id: z.string(), stamps: z.number().int() }).loose();
+/** design-2: a Challenge card's state (src/worker/services/challenge.ts stateOf). */
+const challengeJson = z.object({
+  status: z.enum(['none', 'active', 'pending', 'ready', 'broken', 'redeemed', 'closed']), day: z.number().int(), done: z.number().int(), days: z.number().int(), toGo: z.number().int(),
+  todayDone: z.boolean(), countsAt: z.number().nullable(), countsAtText: z.string().nullable(), restLeft: z.number().int(), endsTonight: z.boolean(), lastDay: z.string().nullable(),
+  layout: z.string(), reward: z.string(), closedWeekdays: z.array(z.number().int()), startWeekday: z.number().int().nullable(),
+}).loose();
 
 export interface Contract { request: z.ZodType; response: z.ZodType; strict: boolean }
 const legacy = (request: z.ZodType = obj): Contract => ({ request, response: obj, strict: false });
@@ -72,6 +78,8 @@ export const CONTRACTS: Record<string, Contract> = {
   'POST /api/t/{tid}/members/{id}/offers/{oid}/use': strict(obj, ok),
   'GET /api/t/{tid}/members/{id}/gift': strict(none, z.object({ gift: z.unknown() })),
   'POST /api/t/{tid}/members/{id}/gift/use': strict(z.object({ giftId: z.string() }), ok),
+  'POST /api/t/{tid}/members/{id}/checkin': strict(obj, z.object({ outcome: z.enum(['started', 'counted', 'pending', 'already', 'closed', 'ready']), restarted: z.boolean(), challenge: challengeJson })),
+  'POST /api/t/{tid}/members/{id}/claim': strict(obj, z.object({ challenge: challengeJson })),
   'POST /api/t/{tid}/visits': strict(
     z.object({ memberId: z.string(), checkoutRef: z.string(), locationId: z.string().optional(), quantity: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), stampAgain: z.boolean().optional(), timing: obj.optional() }).loose(),
     z.object({ visit: z.object({ id: z.string(), status: z.string(), createdAt: z.number(), checkoutRef: z.string(), quantity: z.number().int(), doubled: z.boolean() }), duplicate: z.boolean(), member: memberJson, friendBonus: z.boolean(), gift: z.unknown(), giftEarnedNow: z.boolean() }),

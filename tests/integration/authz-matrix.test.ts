@@ -111,6 +111,7 @@ function routes(tid: string, ids: { member: string; code: string; visit: string;
     ['POST', `${t}/lookup`, { code: ids.code }], ['PUT', `${t}/join-link`, { slug: `pwned-${Math.random().toString(36).slice(2, 8)}` }],
     ['GET', `${t}/members/${ids.member}/offers`], ['POST', `${t}/members/${ids.member}/offers/cof_abcdefghijkl/use`],
     ['GET', `${t}/members/${ids.member}/gift`], ['POST', `${t}/members/${ids.member}/gift/use`, { giftId: 'gft_abcdefghijkl' }],
+    ['POST', `${t}/members/${ids.member}/checkin`], ['POST', `${t}/members/${ids.member}/claim`],
     ['POST', `${t}/visits`, { memberId: ids.member, checkoutRef: `x-${Math.random().toString(36).slice(2, 9)}` }, true],
     ['POST', `${t}/visits/${ids.visit}/reverse`, { reason: 'pwned' }],
     ['POST', `${t}/redemptions`, { memberId: ids.member, redemptionRef: `x-${Math.random().toString(36).slice(2, 9)}` }, true],

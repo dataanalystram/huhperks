@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-export const PROGRAM_KINDS = ['stamps', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'] as const;
+export const PROGRAM_KINDS = ['stamps', 'challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'] as const;
 export type ProgramKind = (typeof PROGRAM_KINDS)[number];
 export const programKind = z.enum(PROGRAM_KINDS);
 
@@ -122,8 +122,48 @@ export const couponConfig = z.object({
   smallPrint: z.union([text(150, 0), z.literal('')]).default('Show this card at the counter.'),
 });
 
+/**
+ * design-2 (P8): Challenge. Come in every day for `days` days in a row; the last day earns `reward`. Closed weekdays
+ * and rest days still count as days. Rules engine: src/shared/challenge.ts. All limits live here (CHALLENGE) so the
+ * setup screens, the Worker and the tests read one source.
+ */
+export const CHALLENGE = {
+  days: { min: 7, max: 42, default: 30, ticks: [7, 14, 21, 30, 42] },
+  delays: [0, 15, 30, 45, 60, 90, 120] as const,
+  delayDefault: 60,
+  restPerWeek: [1, 2] as const,
+  restTotal: { min: 1, max: 10, default: 3 },
+  reminder: { min: 16, max: 20, default: 19 },
+  layouts: ['weeks', 'calendar', 'count', 'ring', 'stamps'] as const,
+  layoutDefault: 'count',
+  linkLabelMax: 40,
+  rewardMax: 60,
+} as const;
+export type ChallengeLayout = (typeof CHALLENGE.layouts)[number];
+const httpsUrl = z.string().trim().max(300).refine((v) => { try { const u = new URL(v); return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password; } catch { return false; } }, 'Use a full https:// link');
+export const challengeConfig = z
+  .object({
+    days: z.number().int().min(CHALLENGE.days.min).max(CHALLENGE.days.max).default(CHALLENGE.days.default),
+    reward: text(CHALLENGE.rewardMax).default('A free coffee'),
+    /** Optional link shown on the back of the card and on the card page from the last day (null = none). */
+    lastDayLink: z.object({ label: text(CHALLENGE.linkLabelMax), url: httpsUrl }).nullable().default(null),
+    /** Minutes after the scan before the day counts (0 = at the scan). */
+    countAfterMinutes: z.number().int().refine((n) => (CHALLENGE.delays as readonly number[]).includes(n), 'Pick one of the listed waits').default(CHALLENGE.delayDefault),
+    restPerWeek: z.number().int().refine((n) => (CHALLENGE.restPerWeek as readonly number[]).includes(n), 'One or two a week').default(1),
+    restTotal: z.number().int().min(CHALLENGE.restTotal.min).max(CHALLENGE.restTotal.max).default(CHALLENGE.restTotal.default),
+    /** Weekdays the shop is closed, Monday = 0 … Sunday = 6 (shop time). At least one day stays open. */
+    closedWeekdays: z.array(z.number().int().min(0).max(6)).max(6).default([]).transform((a) => [...new Set(a)].sort((x, y) => x - y)),
+    /** Evening reminder hour (shop time, 16–20) or null for none; must sit outside the shop's quiet hours. */
+    reminderHour: z.number().int().min(CHALLENGE.reminder.min).max(CHALLENGE.reminder.max).nullable().default(CHALLENGE.reminder.default),
+    layout: z.enum(CHALLENGE.layouts).default(CHALLENGE.layoutDefault),
+    moment: rewardMoment,
+  })
+  .refine((c) => c.restTotal < c.days, { path: ['restTotal'], message: 'Fewer rest days than days in the challenge' })
+  .refine((c) => c.closedWeekdays.length < 7, { path: ['closedWeekdays'], message: 'Keep at least one day open' });
+
 export const kindConfigSchemas = {
   stamps: stampsConfig,
+  challenge: challengeConfig,
   spin: spinConfig,
   points: pointsConfig,
   levels: levelsConfig,
@@ -135,6 +175,7 @@ export const kindConfigSchemas = {
 
 export type KindConfig = {
   stamps: z.infer<typeof stampsConfig>;
+  challenge: z.infer<typeof challengeConfig>;
   spin: z.infer<typeof spinConfig>;
   points: z.infer<typeof pointsConfig>;
   levels: z.infer<typeof levelsConfig>;
@@ -146,6 +187,7 @@ export type KindConfig = {
 export type AnyKindConfig = KindConfig[ProgramKind];
 export type EarnRules = z.infer<typeof earnRules>;
 export type RewardMoment = z.infer<typeof rewardMoment>;
+export type ChallengeConfig = z.infer<typeof challengeConfig>;
 
 /** Parse config for a kind; unknown keys are dropped, missing keys get defaults. */
 export function parseKindConfig<K extends ProgramKind>(kind: K, raw: unknown) {
@@ -171,6 +213,7 @@ export function defaultKindConfig<K extends ProgramKind>(kind: K): KindConfig[K]
 export function stampsRequiredFor(kind: ProgramKind, cfg: AnyKindConfig): number {
   if (kind === 'stamps' || kind === 'spin') return (cfg as KindConfig['stamps']).stamps;
   if (kind === 'visit_pack') return Math.max(3, Math.min(20, (cfg as KindConfig['visit_pack']).visits));
+  if (kind === 'challenge') return Math.max(3, Math.min(20, (cfg as KindConfig['challenge']).days)); // v1 column is 3..20; the run keeps the real length
   return 10;
 }
 
@@ -182,4 +225,4 @@ export function prizeChances(prizes: { title: string; odds: keyof typeof ODDS_WE
 }
 
 /** Kinds whose counter flow (stamping + reward) is fully wired in v2. Others are designed + saved, counter later. */
-export const COUNTER_READY_KINDS: readonly ProgramKind[] = ['stamps', 'spin'];
+export const COUNTER_READY_KINDS: readonly ProgramKind[] = ['stamps', 'challenge', 'spin'];
