@@ -696,6 +696,10 @@ test('CSRF: v4 writes from another origin, with no origin, or as a form are refu
 });
 
 test('rate limit: "process wallet updates now" stops at 6 a minute per user', async () => {
+  // The limit is a fixed one-minute window (window start = floor(now / 60 s)). Eight calls that straddle a minute
+  // boundary split across two windows and never reach 7 in one, so start just after a minute begins.
+  const into = Date.now() % 60_000;
+  if (into > 3_000) await new Promise((ok) => setTimeout(ok, 60_000 - into + 1_000));
   const codes = [];
   for (let i = 0; i < 8; i++) codes.push((await B.c.post(`/api/t/${B.tid}/wallet/process`)).status);
   assert.ok(codes.includes(429), `no 429 in ${codes}`);
@@ -899,11 +903,28 @@ test('XSS (browser): stored plain-text payloads never run on the owner app, the 
   void f;
 });
 
+/** Browser-widget double for Turnstile (same as e2e/turnstile-stub.ts): issues the always-pass test token. */
+const TURNSTILE_WIDGET_STUB = `(() => {
+  const widgets = new Map(); let n = 0;
+  const issue = (id) => setTimeout(() => { const o = widgets.get(id); if (o && o.callback) o.callback(${JSON.stringify(TURNSTILE_TEST_TOKEN)}); }, 30);
+  window.turnstile = {
+    render(el, opts) { const id = 'stub-' + (++n); widgets.set(id, opts); issue(id); return id; },
+    reset(id) { issue(id); },
+    remove(id) { widgets.delete(id); },
+    getResponse() { return ${JSON.stringify(TURNSTILE_TEST_TOKEN)}; },
+  };
+})();`;
+
 test('open redirects: next parameters only ever lead to this app', async (t) => {
   let pw;
   try { pw = await import('@playwright/test'); } catch { return t.skip('Playwright not installed'); }
   const browser = await launchBrowser(pw);
   const ctx = await browser.newContext();
+  // The sandbox Chromium never gets a token from the real Turnstile widget, so the sign-in posted no token and the
+  // Worker answered 400 HUMAN_CHECK_FAILED: the page stayed on /signin. Serve the same widget double the Playwright
+  // suite uses (e2e/turnstile-stub.ts): it hands the page Cloudflare's always-pass test token, and the Worker still
+  // checks it with the real Siteverify endpoint. Only the browser widget is replaced; no application code changes.
+  await ctx.route('https://challenges.cloudflare.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: TURNSTILE_WIDGET_STUB }));
   const page = await ctx.newPage();
   try {
     // Three real sign-ins (the sign-in limit is per IP and shared with the rest of this suite); all seven payloads are also checked against the app's own rule in tests/unit/safe-next.test.ts.
