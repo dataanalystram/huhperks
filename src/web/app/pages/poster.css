@@ -1,0 +1,15 @@
+/* Design pass 1 (P6) additions to the prototype poster studio (desk/proto.css, scoped under .hp-desk). */
+/* The studio caps at the prototype's own workbench width (1350px at 1920) and keeps gutters on the bleed page. */
+.hp-desk.hp-poster-page .hp-poster-studio { max-width: 1350px; margin: 0 auto; padding: 0 clamp(12px, 2.4vw, 30px) 48px; }
+/* Table tent on screen: the real A4 sheet with both faces, the top one upside down, and the fold line between them. */
+.hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] { position: relative; display: grid; gap: 0; aspect-ratio: 210 / 297; align-content: center; }
+.hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] .hp-poster-sheet[data-size='tent'] { aspect-ratio: 194 / 140; }
+.hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] .hp-poster-fold-back { display: grid !important; transform: rotate(180deg); }
+.hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent']::after { content: ''; position: absolute; left: 2%; right: 2%; top: 50%; border-top: 1px dashed #737773; pointer-events: none; }
+.hp-desk .hp-poster-fold-note { display: block; max-width: 46ch; margin-top: 12px; text-align: center; color: #3f4c45; font-size: 0.8rem; }
+@media print {
+  .hp-desk .hp-poster-fold-note { display: none !important; }
+  .hp-desk.hp-poster-page .hp-poster-studio { max-width: none; padding: 0; }
+  .hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] { aspect-ratio: auto; }
+  .hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent']::after { left: 3mm; right: 3mm; top: 148mm; }
+}

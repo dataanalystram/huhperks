@@ -154,7 +154,7 @@ export const v2Routes = new Hono<AppEnv>()
       rewards: await cnt(`SELECT COUNT(*) AS n FROM redemptions WHERE tenant_id = ? AND status = 'redeemed' AND created_at >= ?`),
     };
     const feed = await c.env.DB.prepare(
-      `SELECT le.id, le.kind, le.quantity, le.created_at, le.member_id, cu.first_name, substr(m.member_code, -4) AS tail FROM ledger_events le
+      `SELECT le.id, le.kind, le.quantity, le.created_at, le.member_id, cu.first_name, substr(m.member_code, -4) AS tail, json_extract(le.meta_json, '$.reason') AS reason FROM ledger_events le
        JOIN members m ON m.id = le.member_id AND m.tenant_id = le.tenant_id LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE le.tenant_id = ? AND le.created_at >= ? ORDER BY le.created_at DESC, le.rowid DESC LIMIT 15`,
     ).bind(t, day - 6 * DAY).all();
