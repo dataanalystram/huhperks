@@ -83,3 +83,30 @@ describe('manager role', () => {
     expect(red.status).toBe(403);
   });
 });
+
+describe('v4 round 5 audit regressions', () => {
+  it('HP-SEC-16: a manager cannot cancel the owner\'s pending manager invite, only staff invites; the owner can', async () => {
+    const o = await ownerWithShop('Invite Scope Barbers');
+    const { c } = await memberFor(o, 'manager');
+    const m = c!;
+    const mgrInvite = await o.c.post(`/api/t/${o.tid}/invites`, { label: 'next manager', role: 'manager' });
+    const staffInvite = await o.c.post(`/api/t/${o.tid}/invites`, { label: 'chair 3' });
+    expect((await m.post(`/api/t/${o.tid}/invites/${mgrInvite.json.id}/revoke`)).status).toBe(404);
+    expect((await m.post(`/api/t/${o.tid}/invites/${staffInvite.json.id}/revoke`)).status).toBe(200);
+    expect((await o.c.post(`/api/t/${o.tid}/invites/${mgrInvite.json.id}/revoke`)).status).toBe(200);
+  });
+
+  it('HP-SEC-17: free text sent through str() refuses angle brackets (locations, review replies, labels, names)', async () => {
+    const o = await ownerWithShop('Bracket Barbers');
+    const loc = (await o.c.get(`/api/t/${o.tid}/locations`)).json.locations[0].id;
+    const x = '"><img src=x onerror=alert(1)>';
+    expect((await o.c.put(`/api/t/${o.tid}/locations/${loc}`, { name: x })).status).toBe(400);
+    expect((await o.c.put(`/api/t/${o.tid}/locations/${loc}`, { name: 'Main', lockMessage: x })).status).toBe(400);
+    expect((await o.c.put(`/api/t/${o.tid}/locations/${loc}`, { name: 'Main', address: x })).status).toBe(400);
+    expect((await o.c.post(`/api/t/${o.tid}/locations`, { name: x })).status).toBe(400);
+    expect((await o.c.post(`/api/t/${o.tid}/invites`, { label: x })).status).toBe(400);
+    expect((await o.c.post(`/api/t/${o.tid}/stations`, { label: x })).status).toBe(400);
+    // plain text, quotes and ampersands are still fine
+    expect((await o.c.put(`/api/t/${o.tid}/locations/${loc}`, { name: `Tom's "Main" & Co`, lockMessage: 'Show this card' })).status).toBe(200);
+  });
+});
