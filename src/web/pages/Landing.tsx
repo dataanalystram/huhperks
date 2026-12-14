@@ -14,6 +14,8 @@ import { PRESETS, parseDesign, type CardDesign, type StampSymbol } from '../../s
 import { Pass } from '../app/pass';
 import { ArcadeCard, inkFor } from '../components/arcadeCard';
 import { kindDefaults } from '../app/cardState';
+import landing from '../../themes/landing.json' with { type: 'json' };
+import { SYMBOLS } from '../app/pass';
 
 const WIZARD_KEY = 'huhperks.wizard.v2';
 const PALETTE: [string, string][] = [['Cobalt', '#234dff'], ['Lime', '#d5ff39'], ['Coral', '#ff776c'], ['Cyan', '#2edaff'], ['Lilac', '#d47aff'], ['Gold', '#ffc849']];
@@ -215,6 +217,77 @@ function Kinds() {
   );
 }
 
+
+// ---- v4 sections from Ram's prototype (origin/main 91fe8c2): templates gallery, features, scoreboard, what's live
+type Tpl = { id: string; place: string; name: string; hint: string; art?: number[]; colour?: string; group: string };
+const TEMPLATES = landing.templates as Tpl[];
+function seedFromPlace(placeId: string) {
+  const pl = placeById(placeId);
+  const base = (parseDesign({}) as { value: CardDesign }).value;
+  const pr = PRESETS.find((p) => p.id === pl.preset)!;
+  const cfg = { ...(kindDefaults('stamps', pl.id) as Record<string, unknown>) };
+  const draft = { kind: 'stamps', config: cfg, design: { ...base, cardColor: pr.card, stampColor: pr.stamp, symbol: pl.symbol }, shopName: '', logoUrl: null, logoAssetId: null, placeType: pl.id, goal: null, address: '', walkby: 0, ownMessage: '', logoDataUrl: null, saveKey: null };
+  localStorage.setItem(WIZARD_KEY, JSON.stringify(draft)); // card design data only, no personal data
+  navigate('/create/goal');
+}
+function Templates() {
+  const [seg, setSeg] = useState('all');
+  const shown = TEMPLATES.filter((t) => seg === 'all' || t.group === seg);
+  return (
+    <section className="wrap section" id="templates" aria-labelledby="tpl-title">
+      <span className="badge">FIND A STARTING POINT</span>
+      <h2 id="tpl-title">Different shops. One simple rule.</h2>
+      <p>A template sets the artwork and a starting reward. You decide what counts.</p>
+      <div className="preset-row filters" role="group" aria-label="Filter templates">
+        {(landing.segments as [string, string][]).map(([id, n]) => <button key={id} type="button" className="filter" aria-pressed={id === seg} onClick={() => setSeg(id)}>{n}</button>)}
+      </div>
+      <div className="gallery">
+        {shown.map((t) => (
+          <button key={t.id} type="button" className="tile" aria-label={`${t.name} template`} onClick={() => seedFromPlace(t.place)}>
+            {t.art ? (
+              <svg viewBox={t.art.join(' ')} width={t.art[2]} height={t.art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
+            ) : (
+              <><span className="tile-new" style={{ ['--tile-accent' as string]: t.colour }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SYMBOLS[placeById(t.place).symbol]}</svg></span><strong className="tile-name">{t.name}</strong></>
+            )}
+            <small>{t.hint}</small>
+          </button>
+        ))}
+      </div>
+      <div className="custom-banner"><div><h3>Don’t see your trade?</h3><p>Choose your own paid-visit rule, stamps and reward.</p></div><button type="button" className="btn lime" onClick={() => seedFromPlace('other')}>Start from scratch</button></div>
+    </section>
+  );
+}
+function Features() {
+  return (
+    <section className="wrap section feature-index" id="features" aria-labelledby="features-title">
+      <div className="section-top"><div><span className="badge">PRODUCT DETAILS</span><h2 id="features-title">What works today.</h2></div><p>Open a row to see what is live and what comes later.</p></div>
+      <div className="feature-list">
+        {landing.features.map((f) => <details key={f.title}><summary><span>{f.title}</span><small>{f.status}</small></summary><p>{f.body}</p></details>)}
+      </div>
+    </section>
+  );
+}
+function Scoreboard() {
+  return (
+    <section className="wrap section game-frame" id="scoreboard" aria-labelledby="scores-title">
+      <div className="section-top"><div><span className="badge">SHOP SCOREBOARD · SAMPLE</span><h2 id="scores-title">See who came back.</h2></div><p>Sample counts. Your Numbers tab counts what really happened.</p></div>
+      <div className="score-grid">{(landing.scoreboard as [string, number, string][]).map(([l, n, s]) => <div key={l}><span>{l}</span><strong>{n}</strong><small>{s}</small></div>)}</div>
+    </section>
+  );
+}
+function LiveNow() {
+  return (
+    <section className="wrap section demo-details" id="demo-details" aria-labelledby="live-title">
+      <div><span className="badge">CLEAR ABOUT WHAT’S LIVE</span><h2 id="live-title">Try it with a made-up shop.</h2><p>Build a card and stamp it before anything reaches a customer.</p></div>
+      <div className="limits-list">
+        <p><strong>Works now:</strong> {landing.live.works}</p>
+        <p><strong>Not yet:</strong> {landing.live.notYet}</p>
+        <p><strong>Your customers:</strong> {landing.live.data}</p>
+      </div>
+    </section>
+  );
+}
+
 export function Landing() {
   useTitle('Stamp cards your regulars keep in their Wallet');
   useEffect(() => {
@@ -227,7 +300,7 @@ export function Landing() {
         <div className="top wrap">
           <A className="word" href="/" aria-label="HuhPerks home">Huh<span>Perks</span><i aria-hidden="true">✦</i></A>
           <nav aria-label="Primary">
-            <a href="#story">See it in action</a><a href="#cards">Cards</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><A href="/signin">Sign in</A>
+            <a href="#story">See it in action</a><a href="#features">Features</a><a href="#templates">Templates</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><A href="/signin">Sign in</A>
             <A className="btn mini lime" href="/create">Make your card</A>
           </nav>
           <details className="mobile-nav"><summary>Menu</summary><div><a href="#story">See it in action</a><a href="#cards">Cards</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><A href="/signin">Sign in</A><A href="/create">Make your card</A></div></details>
@@ -252,6 +325,7 @@ export function Landing() {
         </section>
         <div className="ticker" aria-label="One card, many reasons to come back"><span>COFFEE <b>✦</b> CUTS <b>✦</b> CLASSES <b>✦</b> NAILS <b>✦</b> LOCAL SHOPS <b>✦</b> YOUR IDEA</span></div>
         <Story />
+        <Features />
         <section className="wrap section how" id="how" aria-labelledby="how-title">
           <span className="badge">BEHIND THE TILL</span>
           <h2 id="how-title">A flow staff learn in one visit.</h2>
@@ -263,7 +337,9 @@ export function Landing() {
           <A className="btn lime" href="/create">Start your setup</A>
         </section>
         <Lab />
+        <Templates />
         <Kinds />
+        <Scoreboard />
         <section className="wrap section game-frame" id="counter-kit" aria-labelledby="kit-title">
           <div className="section-top"><div><span className="badge">AT THE COUNTER</span><h2 id="kit-title">A sign worth scanning.</h2></div><p>Print it, or show it on a tablet.</p></div>
           <div className="kit-grid">
@@ -278,6 +354,7 @@ export function Landing() {
             <article className="pilot-plan"><span className="frame-status">PILOT</span><h3>One shop</h3><p className="plan-price">€0</p><p>Your card, counter QR, staff stamping and rewards. Google Wallet first; Apple later.</p><A className="btn lime" href="/create">Make your card</A></article>
           </div>
         </section>
+        <LiveNow />
         <section className="wrap section faq" id="faq" aria-labelledby="faq-title">
           <span className="badge">QUESTIONS AT THE COUNTER</span>
           <h2 id="faq-title">Know before you build.</h2>
