@@ -31,7 +31,7 @@ import type { WalletProvider } from '../wallet/provider';
 import { loadAutomations } from './wallet-auto';
 import { inQuietHours, MESSAGE_CONSENT_SQL, notifyBudgetLeft, record } from './wallet-messages';
 import { shopLocale } from '../routes/v2';
-import { AUTO_SEND_FROM_HOUR } from '../../shared/schemas/settings';
+import { AUTO_SEND_FROM_HOUR, BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 /** Automatic messages go out from 10:00 shop time (as the Shop details page says). */
@@ -86,7 +86,37 @@ export async function grantBonus(db: D1Database, a: { tenantId: string; memberId
   return (res[0]?.meta.changes ?? 0) > 0;
 }
 
-interface Candidate { member_id: string; tenant_id: string; program_id: string; object_id: string; class_id: string; last_visit_at: number | null; shop: string }
+interface Candidate { member_id: string; customer_id: string | null; tenant_id: string; program_id: string; object_id: string; class_id: string; last_visit_at: number | null; shop: string }
+
+/**
+ * D3 (decided 14 Dec 2026): at most ONE birthday bonus stamp per customer per year, and only with consent.
+ * - quantity is fixed at BIRTHDAY_BONUS_MAX (a shop setting above 1 is clamped, the API refuses it);
+ * - the ledger ref is per customer and year (`bday:<customer>:<year>`), and ledger_events has UNIQUE(tenant_id, ref),
+ *   so a second card of the same customer in the same shop, a retry or an overlapping cron run cannot add another;
+ * - the insert itself checks consent (customers.consent_at set, not deleted), so no caller can skip it.
+ */
+export { BIRTHDAY_BONUS_MAX };
+export const birthdayBonusRef = (customerId: string, year: number) => `bday:${customerId}:${year}`;
+export async function grantBirthdayBonus(db: D1Database, a: { tenantId: string; memberId: string; customerId: string; year: number; now: number }): Promise<boolean> {
+  const lid = newId('led');
+  const ref = birthdayBonusRef(a.customerId, a.year);
+  const res = await db.batch([
+    db.prepare(
+      `INSERT INTO ledger_events (id, tenant_id, program_id, member_id, customer_id, location_id, kind, quantity, ref, source_type, source_id, actor_user_id, meta_json, created_at)
+       SELECT ?, m.tenant_id, m.program_id, m.id, m.customer_id, NULL, 'bonus', ?, ?, 'automation', ?, NULL, json_object('reason', 'birthday'), ?
+       FROM members m JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
+       WHERE m.id = ? AND m.tenant_id = ? AND m.customer_id = ? AND m.status = 'active' AND cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL
+       ON CONFLICT(tenant_id, ref) DO NOTHING`,
+    ).bind(lid, BIRTHDAY_BONUS_MAX, ref, ref, a.now, a.memberId, a.tenantId, a.customerId),
+    db.prepare(`UPDATE members SET stamps = stamps + ?, version = version + 1 WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`)
+      .bind(BIRTHDAY_BONUS_MAX, a.memberId, a.tenantId, lid),
+    db.prepare(
+      `INSERT INTO outbox (id, tenant_id, member_id, kind, target_version, status, attempts, next_attempt_at, created_at, updated_at)
+       SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`,
+    ).bind(newId('obx'), a.now, a.now, a.now, a.memberId, lid),
+  ]);
+  return (res[0]?.meta.changes ?? 0) > 0;
+}
 
 export async function runAutomations(db: D1Database, provider: WalletProvider, now = Date.now()): Promise<AutoRunReport> {
   const report: AutoRunReport = { considered: 0, sent: 0, skipped: {} };
@@ -112,7 +142,7 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
     for (const kind of kinds) {
       if (report.sent >= MAX_SENDS) break;
       const cfg = autos[kind]!.config as { message?: string; bonusStamps?: number; afterDays?: number };
-      const base = `SELECT m.id AS member_id, m.tenant_id, m.program_id, w.object_id, w.class_id, m.last_visit_at, t.name AS shop
+      const base = `SELECT m.id AS member_id, m.customer_id, m.tenant_id, m.program_id, w.object_id, w.class_id, m.last_visit_at, t.name AS shop
         FROM members m JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ? JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
         JOIN tenants t ON t.id = m.tenant_id
         WHERE m.tenant_id = ? AND m.status = 'active' AND ${MESSAGE_CONSENT_SQL}`;
@@ -146,7 +176,11 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
         const phase = (v: string) => db.prepare(`UPDATE auto_sends SET phase = ?, updated_at = ? WHERE slot = ?`).bind(v, now, messageId).run();
         if ((cfg.bonusStamps ?? 0) > 0) {
           try {
-            await grantBonus(db, { tenantId: tid, memberId: c.member_id, quantity: Math.min(5, cfg.bonusStamps!), ref: `auto:${messageId}`, sourceId: messageId, reason: kind, now });
+            if (kind === 'birthday') {
+              if (c.customer_id) await grantBirthdayBonus(db, { tenantId: tid, memberId: c.member_id, customerId: c.customer_id, year: local.year, now });
+            } else {
+              await grantBonus(db, { tenantId: tid, memberId: c.member_id, quantity: Math.min(5, cfg.bonusStamps!), ref: `auto:${messageId}`, sourceId: messageId, reason: kind, now });
+            }
             await phase('stamped');
           } catch {
             await phase('stamp_uncertain');
