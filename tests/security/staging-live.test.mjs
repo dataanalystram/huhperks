@@ -659,12 +659,12 @@ test('sessions: a planted cookie is never adopted; sign-in rotates; logout kills
   c.cookie = planted;
   assert.equal((await c.get('/api/auth/me')).json.user, null, 'planted session accepted');
   const pw = `pw-${RUN}-A-long`;
-  const l1 = await c.post('/api/auth/login', { email: A.email, password: pw });
+  const l1 = await past429(() => c.post('/api/auth/login', { email: A.email, password: pw }));
   assert.equal(l1.status, 200, l1.text);
   assert.notEqual(c.cookie, planted, 'session id not rotated on sign-in (fixation)');
   assert.match(c.setCookieRaw, /Max-Age=1209600/i, 'session lifetime is not 14 days');
   const first = c.cookie;
-  const l2 = await c.post('/api/auth/login', { email: A.email, password: pw });
+  const l2 = await past429(() => c.post('/api/auth/login', { email: A.email, password: pw }));
   assert.equal(l2.status, 200);
   assert.notEqual(c.cookie, first, 'second sign-in kept the same session id');
   const stale = new Client(); stale.cookie = first;
@@ -843,8 +843,19 @@ test('XSS: free-text fields refuse markup or store it as plain text (never as HT
     const html = await (await fetch(`${BASE}${p}`)).text();
     assert.ok(!html.includes('window.__hpxss'), `${p} reflects the payload`);
   }
-  const api = await fetch(`${BASE}/api/public/join/${A.joinCode}?src=${encodeURIComponent(XSS[0])}`);
-  assert.ok(!(await api.text()).includes('__hpxss'), 'join API reflects src');
+  // Reflected via the join API: shop A's join page now holds this test's own bracket-free payloads as stored plain text
+  // (welcome = XSS[2], served as JSON with nosniff), so a plain "__hpxss" search would find the stored text, not a
+  // reflection. Use a marker that exists only in the query string, and require the answer to be byte-identical to the
+  // answer without ?src= / ?ref= (the query only feeds the source counter, an enum).
+  const marker = `hpsrc${RUN}`;
+  const plainApi = await (await fetch(`${BASE}/api/public/join/${A.joinCode}`)).text();
+  const srcApi = await fetch(`${BASE}/api/public/join/${A.joinCode}?src=${encodeURIComponent(`"><img src=x onerror=window.${marker}=1>`)}&ref=${encodeURIComponent(`<script>${marker}</script>`)}`);
+  const srcText = await srcApi.text();
+  assert.equal(srcApi.headers.get('content-type')?.split(';')[0], 'application/json');
+  assert.equal(srcApi.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok(!srcText.includes(marker), 'join API reflects src/ref');
+  assert.ok(!/<img|<script/i.test(srcText), 'join API returns markup');
+  assert.equal(srcText, plainApi, 'join API answer changes with ?src= / ?ref=');
 });
 
 test('XSS (browser): stored plain-text payloads never run on the owner app, the join page or the card page', async (t) => {
@@ -900,7 +911,21 @@ test('open redirects: next parameters only ever lead to this app', async (t) => 
       await page.goto(`${BASE}/signin?next=${encodeURIComponent(next)}`);
       await page.getByLabel(/email/i).first().fill(A.email);
       await page.getByLabel(/password/i).first().fill(`pw-${RUN}-A-long`);
-      await page.getByRole('button', { name: /^sign in( and continue)?$/i }).first().click();
+      // The sign-in limit (10 per 15 minutes per IP) is shared with the rest of this suite and anything else on this
+      // IP: if the sign-in answers 429, wait out its Retry-After and press the button again (at most three times).
+      for (let attempt = 0; ; attempt++) {
+        const [res] = await Promise.all([
+          page.waitForResponse((r) => r.url().includes('/api/auth/login') && r.request().method() === 'POST', { timeout: 20000 }),
+          page.getByRole('button', { name: /^sign in( and continue)?$/i }).first().click(),
+        ]);
+        if (res.status() !== 429 || attempt >= 3) {
+          assert.equal(res.status(), 200, `sign-in for next=${next} -> ${res.status()}`);
+          break;
+        }
+        const ms = retryAfterMs({ headers: { get: (k) => res.headers()[k.toLowerCase()] } });
+        console.log(`# sign-in 429, waiting ${Math.round(ms / 1000)} s (Retry-After)`);
+        await page.waitForTimeout(ms);
+      }
       await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 20000 });
       const u = new URL(page.url());
       assert.equal(u.origin, BASE, `next=${next} left the app: ${page.url()}`);
