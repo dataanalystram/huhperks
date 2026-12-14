@@ -146,3 +146,5 @@ body.arc-body { background: #111116; }
 .arc .tile-new.cobalt{color:white}
 .arc .tile-new:before{content:'';position:absolute;inset:0;background:repeating-conic-gradient(from 6deg at 88% 40%,transparent 0 23deg,#fff5 24deg 30deg,transparent 31deg 44deg)}
 .arc .tile-new svg{height:clamp(38px,7vw,80px);width:auto;position:relative;filter:drop-shadow(3px 4px 0 #1113)}
+.arc .top nav a{white-space:nowrap}@media(max-width:980px) and (min-width:681px){.arc .top nav{gap:14px}.arc .top nav a{font-size:.92rem}}
+.arc details:not([open])>:not(summary){display:none}
