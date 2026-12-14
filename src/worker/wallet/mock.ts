@@ -20,15 +20,17 @@ export class MockWalletProvider implements WalletProvider {
   objectId(tenantId: string, memberId: string) {
     return this.shape.objectId(tenantId, memberId);
   }
-  private async fault(): Promise<ProviderResult | null> {
-    const r = await this.db.prepare(`UPDATE mock_wallet_faults SET remaining = remaining - 1 WHERE id = 1 AND remaining > 0`).run();
+  /** HP-SEC-02 (v5): faults are per shop (mock_wallet_faults_t); the global row 1 stays for local test fixtures only. */
+  private async fault(tenantId?: string): Promise<ProviderResult | null> {
+    const own = tenantId ? await this.db.prepare(`UPDATE mock_wallet_faults_t SET remaining = remaining - 1 WHERE tenant_id = ? AND remaining > 0`).bind(tenantId).run() : null;
+    const r = own && own.meta.changes > 0 ? own : await this.db.prepare(`UPDATE mock_wallet_faults SET remaining = remaining - 1 WHERE id = 1 AND remaining > 0`).run();
     return r.meta.changes > 0 ? { ok: false, retryable: true, detail: 'mock 503 (injected)' } : null;
   }
   async verifyIssuer(): Promise<ProviderResult> {
     return { ok: true, retryable: false, detail: 'mock issuer' };
   }
   async ensureClass(p: ProgramSnapshot): Promise<ProviderResult> {
-    const f = await this.fault();
+    const f = await this.fault(p.tenantId);
     if (f) return f;
     const body = dropNulls(this.shape.classBody(p)); // a cleared field (null) is simply absent, as on Google
     await this.db
@@ -39,7 +41,7 @@ export class MockWalletProvider implements WalletProvider {
     return { ok: true, retryable: false, detail: 'mock class saved' };
   }
   async upsertObject(p: ProgramSnapshot, m: MemberSnapshot): Promise<ProviderResult> {
-    const f = await this.fault();
+    const f = await this.fault(m.tenantId);
     if (f) return f;
     const body = dropNulls(this.shape.objectBody(p, m));
     await this.db

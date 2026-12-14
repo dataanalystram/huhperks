@@ -5,6 +5,7 @@
 import { isCurrency, isTimeZone } from '../tz';
 import { z } from 'zod';
 import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
+import { counterSection } from './v5';
 
 const clean = (max: number, min = 0) =>
   z
@@ -78,6 +79,7 @@ export const SETTINGS_SECTIONS = {
   messaging: messagingSection,
   friends: friendsSection,
   reviews: reviewsSection,
+  counter: counterSection,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 export type Settings = { [K in SettingsSection]: z.infer<(typeof SETTINGS_SECTIONS)[K]> };
@@ -123,6 +125,9 @@ export const campaignOffer = z.object({
   lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date'),
 });
 export const campaignDraft = z.object({
+  /** D7 (14 Dec 2026): 'service' = a service notice (terms change, closure, opening hours) to every saved pass, no
+   *  consent tick needed, never an offer, at most one per 30 days per shop. Everything else is 'marketing'. */
+  kind: z.enum(['marketing', 'service']).default('marketing'),
   audience: z.enum(AUDIENCES).default('everyone'),
   message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
   offer: campaignOffer.nullable().default(null),
@@ -139,6 +144,11 @@ export type CampaignDraft = z.infer<typeof campaignDraft>;
 
 /** The message plus the offer line is the notification body Google shows: it must stay under 80 characters. */
 export const campaignDraftChecked = campaignDraft.superRefine((d, ctx) => {
+  if (d.kind === 'service') {
+    if (d.offer) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['offer'], message: 'A service notice cannot carry an offer.' });
+    if (d.audience !== 'everyone') ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['audience'], message: 'A service notice goes to everyone with the card.' });
+    if (d.repeatRule) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['repeatRule'], message: 'A service notice cannot repeat.' });
+  }
   const n = notificationBody(d.message, d.offer).length;
   if (n >= WALLET_LIMITS.notifyExpanded) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['message'], message: `Keep the message and offer under ${WALLET_LIMITS.notifyExpanded} characters together (now ${n}).` });

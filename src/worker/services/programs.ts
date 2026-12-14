@@ -1,6 +1,7 @@
 import type { ProgramInput, WalletMode } from '../../shared/program';
 import { ApiError, notFound } from '../lib/errors';
 import { humanCode, id as newId, sha256Hex } from '../lib/crypto';
+import { COOLDOWN_DEFAULT_MINUTES } from '../../shared/schemas/v5';
 import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
@@ -101,6 +102,10 @@ export async function createTenantWithOwner(
     db
       .prepare(`INSERT INTO tenant_users (tenant_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`)
       .bind(tenantId, a.userId, now),
+    // D2 (14 Dec 2026): new shops start with the 4-hour wait between stamps; the owner can turn it off in Shop details.
+    db
+      .prepare(`INSERT INTO tenant_settings (tenant_id, section, json, updated_by, updated_at) VALUES (?, 'counter', ?, ?, ?)`)
+      .bind(tenantId, JSON.stringify({ cooldownMinutes: COOLDOWN_DEFAULT_MINUTES }), a.userId, now),
   ]);
   return { tenantId, locationId };
 }
@@ -413,7 +418,7 @@ export async function memberByCode(db: D1Database, tenantId: string, code: strin
 }
 
 /** Customer deletes their card: scrub link + code, keep pseudonymous ledger rows for the shop's records. */
-export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner' | 'manager'; actorUserId: string | null; now?: number }) {
+export async function deleteMember(db: D1Database, a: { tenantId: string; memberId: string; actorRole: 'customer' | 'owner' | 'manager' | 'system'; actorUserId: string | null; now?: number }) {
   const now = a.now ?? Date.now();
   const scrub = `deleted-${newId('x')}`;
   const res = await db.batch([
