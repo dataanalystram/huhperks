@@ -96,7 +96,8 @@ const program = (shopName) => ({
 async function ownerWithShop(label) {
   const c = new Client();
   const email = `sec-${label}-${RUN}@huhperks-sectest.invalid`;
-  const s = await c.post('/api/auth/signup', { email, password: `pw-${RUN}-${label}-long`, displayName: `SECTEST ${label}` });
+  // sign-up is 5 an hour per IP (fixed window): a 429 waits out its Retry-After like the public limits
+  const s = await past429(() => c.post('/api/auth/signup', { email, password: `pw-${RUN}-${label}-long`, displayName: `SECTEST ${label}` }));
   assert.equal(s.status, 201, `signup ${label}: ${s.status} ${s.text}`);
   const shop = await c.post('/api/shops', { program: program(`SECTEST ${label} ${RUN}`.slice(0, 40)) }, idem());
   assert.equal(shop.status, 201, `shop ${label}: ${shop.status} ${shop.text}`);
@@ -108,10 +109,10 @@ async function ownerWithShop(label) {
 
 /**
  * Public join, save and feedback share per-IP limits (edge RL_JOIN 20 a minute; D1 `join` bucket 20 per 10 minutes).
- * This suite joins many customers from one IP, so a 429 here is the limit doing its job, not a finding: wait as long
+ * This suite joins many customers from one IP (and signs up and signs in), so a 429 here is the limit doing its job, not a finding: wait as long
  * as the response's Retry-After header says (plus a small margin) and try again, at most three times.
  */
-const MAX_WAIT_S = 16 * 60;
+const MAX_WAIT_S = 61 * 60; // longest window is sign-up's hour
 function retryAfterMs(r) {
   const raw = r.headers?.get?.('retry-after');
   let s = Number(raw);
