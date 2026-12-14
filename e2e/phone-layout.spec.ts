@@ -42,7 +42,7 @@ test('no route overflows sideways at 360/390/412', async ({ page, context }) => 
       await page.waitForLoadState('networkidle').catch(() => {});
       const m = await rightEdge(page);
       if (m.W !== w || m.sw > w || m.right > w + 1) bad.push(`${w} ${r}: innerWidth=${m.W} scrollWidth=${m.sw} widest=${Math.round(m.right)} ${m.what}`);
-      if (r.startsWith('/app')) await expect(page.getByRole('navigation', { name: 'Main (phone)' }), `${w} ${r} bottom nav`).toBeInViewport();
+      if (r.startsWith('/app')) await expect(page.getByRole('navigation', { name: 'Workspace (phone)' }), `${w} ${r} phone nav`).toBeInViewport();
     }
   }
   expect(bad, bad.join('\n')).toEqual([]);
