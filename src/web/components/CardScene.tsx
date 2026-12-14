@@ -134,7 +134,7 @@ export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Sce
             key={i}
             data-slot={n}
             data-state={sl.state}
-            {...(interactive ? { role: 'button', tabIndex: 0, 'aria-label': `Preview ${n} of ${total} stamps`, 'data-studio-slot': n, 'data-hp-id': UI.card.preview.slot, onClick: () => onSlot!(n), onKeyDown: (e: KeyboardEvent) => key(e, n), style: { cursor: 'pointer' } } : {})}
+            {...(interactive ? { role: 'button', tabIndex: 0, 'aria-label': `Preview ${n} of ${total} stamps`, 'data-studio-slot': n, 'data-hp-id': `${UI.card.preview.slot}-${n}`, onClick: () => onSlot!(n), onKeyDown: (e: KeyboardEvent) => key(e, n), style: { cursor: 'pointer' } } : {})}
           >
             {sl.discs.map((d, j) => <Disc key={j} x={sl.x} y={sl.y} d={d} />)}
             {sl.face && <Face f={sl.face} logoUrl={logoUrl} clip={`s${uid}${i}`} />}

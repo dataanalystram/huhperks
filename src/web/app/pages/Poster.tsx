@@ -192,10 +192,10 @@ export function PosterPage() {
               <p data-poster-feedback role="status">{feedback}</p>
             </section>
             <div className="hp-poster-stage">
-              <div className="hp-poster-print-area" data-size={cfg.format}>
+              <figure className={`hp-poster-print-area k-poster--${cfg.format}`} data-size={cfg.format} aria-label="Poster preview">
                 {cfg.format === 'tent' && <PosterFace cfg={cfg} back />}
                 <PosterFace cfg={cfg} />
-              </div>
+              </figure>
               {cfg.format === 'tent' && <small className="hp-poster-fold-note">Fold along the dashed line. The top face prints upside down so both sides read the right way up.</small>}
             </div>
           </div>

@@ -581,12 +581,8 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-postergrid { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.6fr); gap: var(--k-gap); align-items: start; }
 .k-posterstage { grid-row: span 3; background: var(--k-mint); border-radius: var(--k-radius); padding: 28px; display: grid; place-items: center; min-height: 560px; }
 .k-poster { margin: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 28px 24px; border-radius: 16px; box-shadow: 0 16px 40px rgba(17, 17, 17, 0.18); position: relative; overflow: hidden; font-family: var(--k-font); }
-.k-poster--a4 { width: min(100%, 400px); aspect-ratio: 210 / 297; }
-.k-poster--a5 { width: min(100%, 320px); aspect-ratio: 148 / 210; }
-.k-poster--tent { width: min(100%, 440px); aspect-ratio: 4 / 3; padding: 18px; }
 .k-poster-shop { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .k-poster-h { font-size: clamp(1.4rem, 3vw, 2.1rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; }
-.k-poster--tent .k-poster-h { font-size: 1.3rem; }
 .k-poster-line { font-size: 0.95rem; opacity: 0.85; }
 .k-poster-qr { background: #fff; padding: 10px; border-radius: 14px; margin-top: auto; }
 .k-poster-foot { font-size: 0.7rem; opacity: 0.75; margin-top: auto; }
