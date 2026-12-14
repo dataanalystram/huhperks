@@ -113,8 +113,11 @@ export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Sce
       {sc.pattern && (
         <g opacity={sc.pattern.alpha} fill="none" stroke={hexOf(sc.pattern.line)} color={hexOf(sc.pattern.line)}>
           {sc.pattern.offsets.map((oy) => (
-            // patternSvg builds markup from constants only (src/shared/patterns.ts), never from user input
-            <g key={oy} transform={`translate(0 ${oy}) scale(${sc.pattern!.scale})`} strokeWidth={sc.pattern!.stroke / sc.pattern!.scale} dangerouslySetInnerHTML={{ __html: patternSvg(sc.pattern!.gen) }} />
+            <g
+              key={oy} transform={`translate(0 ${oy}) scale(${sc.pattern!.scale})`} strokeWidth={sc.pattern!.stroke / sc.pattern!.scale}
+              // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: patternSvg() builds markup only from constants in src/shared/patterns.ts (no user input)
+              dangerouslySetInnerHTML={{ __html: patternSvg(sc.pattern!.gen) }}
+            />
           ))}
         </g>
       )}
