@@ -23,6 +23,8 @@ import { settleGift } from '../services/gifts';
 import { joinPath } from '../services/join-links';
 import { earnFor, kickOutbox } from './merchant';
 import { cardView } from '../../shared/rules';
+import { loadSettings } from './v2';
+import { effectiveCooldownMinutes } from '../../shared/schemas/v5';
 
 export const STATION_WINDOW_MS = 20_000;
 /** Even with no cooldown set, the tablet gives one stamp per card per hour ("scanning again does nothing"). */
@@ -75,7 +77,7 @@ export const stationDeviceRoutes = new Hono<AppEnv>()
     const s = await c.env.DB.prepare(`SELECT id, tenant_id, location_id, secret, created_by, revoked_at FROM stations WHERE token_hash = ?`).bind(await sha256Hex(t)).first<StationRow>();
     if (!s || s.revoked_at) throw new ApiError(401, 'UNAUTHENTICATED', 'This tablet was switched off. Set it up again from Counter tablet.');
     const now = Date.now();
-    await c.env.DB.prepare(`UPDATE stations SET last_seen_at = ? WHERE id = ?`).bind(now, s.id).run();
+    await c.env.DB.prepare(`UPDATE stations SET last_seen_at = ? WHERE id = ? AND tenant_id = ?`).bind(now, s.id, s.tenant_id).run();
     const p = await c.env.DB.prepare(
       `SELECT t.name, p.id, p.join_code, p.status, pr.stamps_required, pr.reward_text, pr.design_json FROM tenants t JOIN programs p ON p.tenant_id = t.id
        JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE t.id = ? ORDER BY p.created_at LIMIT 1`,
@@ -119,7 +121,7 @@ export const stationPublicRoutes = new Hono<AppEnv>()
     if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
     const rules = await earnFor(c.env.DB, s.tenant_id, card.id);
     if (!rules) throw new ApiError(409, 'COUNTER_ONLY', 'Show your card to the staff, they will take care of it.');
-    const gap = Math.max(STATION_MIN_GAP_MS, rules.cooldownHours * 3600_000);
+    const gap = Math.max(STATION_MIN_GAP_MS, effectiveCooldownMinutes((await loadSettings(c.env.DB, s.tenant_id)).counter, rules) * 60_000);
     const last = await c.env.DB.prepare(`SELECT created_at FROM visits WHERE tenant_id = ? AND member_id = ? AND status = 'recorded' ORDER BY created_at DESC LIMIT 1`).bind(s.tenant_id, card.id).first<{ created_at: number }>();
     if (last && now - last.created_at < gap) {
       throw new ApiError(409, 'COOLDOWN', 'You already got a stamp on this visit. See you next time!', [{ field: 'lastStampAt', message: String(last.created_at) }]);
@@ -130,10 +132,10 @@ export const stationPublicRoutes = new Hono<AppEnv>()
     if (!r.duplicate) {
       const f = await settleReferral(c.env.DB, s.tenant_id, card.id).catch(() => ({ rewarded: false, referrerMemberId: undefined }));
       if (f.referrerMemberId) kickOutbox(c, f.referrerMemberId);
-      if (f.rewarded) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(card.id).first()) as typeof r.member;
+      if (f.rewarded) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ? AND tenant_id = ?`).bind(card.id, card.tenant_id).first()) as typeof r.member;
       await settleGift(c.env.DB, s.tenant_id, card.id).catch(() => null);
     }
     kickOutbox(c, card.id);
-    const req = await c.env.DB.prepare(`SELECT pr.stamps_required FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ?`).bind(card.program_id).first<{ stamps_required: number }>();
+    const req = await c.env.DB.prepare(`SELECT pr.stamps_required FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ? AND p.tenant_id = ?`).bind(card.program_id, card.tenant_id).first<{ stamps_required: number }>();
     return c.json({ ok: true, duplicate: r.duplicate, stamps: r.member.stamps, view: cardView(r.member.stamps, req?.stamps_required ?? 8), memberCode: card.member_code }, r.duplicate ? 200 : 201);
   });

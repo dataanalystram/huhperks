@@ -1,0 +1,75 @@
+/**
+ * Stable analytics / test ids for the UI (v5): `data-hp-id="page.section.element"`, lower-case, dot-separated,
+ * words joined by '-'. docs/ANALYTICS-IDS.md explains the convention.
+ *
+ * Two sources, one scheme:
+ *  1. UI (below): typed constants for the elements people and analytics care about most. JSX uses these, never a
+ *     string literal: `data-hp-id={UI.counter.scan.button}`.
+ *  2. Every other interactive element gets its id from ONE rule (`deriveHpId`), applied by src/web/lib/hp-ids.ts:
+ *     page key (src/shared/routes.ts) + section (nearest `data-hp-section`, landmark or labelled region) + element
+ *     (its accessible name, slugged). Same label, same id, across releases.
+ * Analytics events use the same id (`ui.click` / `ui.change` with `id`), so a dashboard query and a Playwright
+ * locator name the same thing.
+ */
+export const HP_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*){2,}$/;
+
+export const UI = {
+  nav: {
+    brand: { home: 'nav.brand.home' },
+    tabs: { today: 'nav.tabs.today', counter: 'nav.tabs.counter', customers: 'nav.tabs.customers', messages: 'nav.tabs.messages', card: 'nav.tabs.card', numbers: 'nav.tabs.numbers', shop: 'nav.tabs.shop' },
+    actions: { openCounter: 'nav.actions.open-counter', more: 'nav.actions.more' },
+  },
+  counter: {
+    scan: { button: 'counter.scan.button', manual: 'counter.scan.manual-code' },
+    stamp: { give: 'counter.stamp.give', again: 'counter.stamp.again', undo: 'counter.stamp.undo' },
+    cooldown: { notice: 'counter.cooldown.notice' },
+    reward: { redeem: 'counter.reward.redeem' },
+  },
+  card: {
+    designer: {
+      publish: 'card.designer.publish',
+      colourPrimary: 'card.designer.colour.primary',
+      colourStamp: 'card.designer.colour.stamp',
+      previewGoogle: 'card.designer.preview.google',
+      previewApple: 'card.designer.preview.apple',
+    },
+  },
+  settings: {
+    counter: { off: 'settings.counter.off', amount: 'settings.counter.amount', unit: 'settings.counter.unit', save: 'settings.counter.save' },
+    photos: { upload: 'settings.photos.upload' },
+    close: { exportJson: 'settings.close.export-json', confirmName: 'settings.close.confirm-name', button: 'settings.close.button' },
+  },
+  messages: {
+    composer: { serviceNotice: 'messages.composer.service-notice', send: 'messages.composer.send' },
+    history: { newer: 'messages.history.newer', older: 'messages.history.older' },
+  },
+  account: {
+    recovery: { make: 'account.recovery.make' },
+    delete: { button: 'account.delete.button' },
+  },
+  notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' } },
+} as const;
+
+export function slugPart(s: string, max = 40): string {
+  const x = s
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, max)
+    .replace(/-+$/g, '');
+  return x || 'item';
+}
+
+/** The single rule for elements without an explicit id. */
+export function deriveHpId(page: string, section: string, element: string): string {
+  return `${slugPart(page, 30)}.${slugPart(section, 30)}.${slugPart(element)}`;
+}
+
+/** Flatten UI to a list (for tests and docs). */
+export function allUiIds(o: unknown = UI): string[] {
+  if (typeof o === 'string') return [o];
+  return Object.values(o as Record<string, unknown>).flatMap((v) => allUiIds(v));
+}

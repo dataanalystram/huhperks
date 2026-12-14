@@ -1,10 +1,11 @@
 // Worker entry that serves the SPA from embedded files (see scripts/embed-assets.mjs).
 import type { Env } from './env';
-import { app, runMaintenance } from './index';
+import { handle, runMaintenance } from './index';
 import { EMBEDDED } from './embedded-assets.generated';
 import { cspFor } from './http/security';
 import { errorPage } from './http/error-page';
 import { resolveThemeAsset } from './wallet/artwork';
+import { isKnownPage } from '../shared/routes';
 
 const decoded = new Map<string, Uint8Array>();
 function bytes(path: string): Uint8Array {
@@ -28,9 +29,9 @@ const SEC: Record<string, string> = {
   'cross-origin-opener-policy': 'same-origin',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
 };
-const WORKER_PATHS = /^\/(api\/|media\/|brand\/wallet\/gen\/|openapi\.json$|healthz$)/;
+const WORKER_PATHS = /^\/(api\/|apple\/|media\/|brand\/wallet\/gen\/|openapi\.json$|healthz$)/;
 
-function serve(path: string, req: Request, env: Env, alias = false): Response {
+function serve(path: string, req: Request, env: Env, alias = false, status = 200): Response {
   const f = EMBEDDED[path]!;
   const headers = new Headers({
     'content-type': f.type,
@@ -45,7 +46,7 @@ function serve(path: string, req: Request, env: Env, alias = false): Response {
     'cross-origin-opener-policy': 'same-origin',
     'strict-transport-security': 'max-age=31536000; includeSubDomains',
   });
-  return new Response(req.method === 'HEAD' ? null : bytes(path), { headers });
+  return new Response(req.method === 'HEAD' ? null : bytes(path), { status, headers });
 }
 
 export default {
@@ -55,13 +56,15 @@ export default {
       if (EMBEDDED[url.pathname] && url.pathname !== '/index.html') return serve(url.pathname, req, env);
       const alias = resolveThemeAsset(url.pathname); // saved passes keep older theme folders working
       if (alias && EMBEDDED[alias]) return serve(alias, req, env, true);
-      if (!url.pathname.startsWith('/assets/') && !url.pathname.startsWith('/brand/')) return serve('/index.html', req, env); // SPA routes
+      // SPA routes: a known page gets 200; anything else still gets the app shell (it draws the not-found page) but with
+      // HTTP 404, so crawlers, monitors and tests see a real 404 (v5, src/shared/routes.ts).
+      if (!url.pathname.startsWith('/assets/') && !url.pathname.startsWith('/brand/')) return serve('/index.html', req, env, false, isKnownPage(url.pathname) ? 200 : 404);
       const r = errorPage(404, req.method);
       for (const [k, v] of Object.entries(SEC)) r.headers.set(k, v);
       r.headers.set('content-security-policy', cspFor(env));
       return r;
     }
-    return app.fetch(req, env, ctx);
+    return handle(req, env, ctx);
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runMaintenance(env));

@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError } from '../lib/errors';
-import { hashPassword, id as newId, sha256Hex, verifyPassword } from '../lib/crypto';
+import { hashPassword, humanCode, id as newId, sha256Hex, verifyPassword } from '../lib/crypto';
 import { createSession, destroySession, requireUser } from '../http/session';
-import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
+import { LIMITS, edgeLimit, hit, ipKey, rateLimit } from '../http/ratelimit';
+import type { Context } from 'hono';
 import { requireHuman } from '../http/turnstile';
 import { readJson, str } from '../http/security';
 import { authProviderName } from '../auth/adapter';
@@ -67,6 +68,7 @@ export const authRoutes = new Hono<AppEnv>()
     await requireHuman(c, b, 'login');
     const email = (typeof b.email === 'string' ? b.email : '').trim().toLowerCase();
     const password = typeof b.password === 'string' ? b.password : '';
+    await accountLimit(c, email);
     const row = await c.env.DB.prepare(`SELECT id, password_hash, display_name FROM users WHERE email = ? AND disabled_at IS NULL`)
       .bind(email)
       .first<{ id: string; password_hash: string; display_name: string }>();
@@ -90,12 +92,103 @@ export const authRoutes = new Hono<AppEnv>()
     const inv = await findInvite(c.env.DB, c.req.param('token'));
     return c.json({ shopName: inv.shop_name, role: inv.role, expiresAt: inv.expires_at });
   })
-  .post('/invite/:token/accept', rateLimit(LIMITS.invite), async (c) => {
-    const inv = await findInvite(c.env.DB, c.req.param('token'));
+  .post('/invite/:token/accept', rateLimit(LIMITS.invite), async (c) => acceptInvite(c, c.req.param('token'), await readJson(c.req.raw).catch(() => ({}))))
+  // HP-SEC-06 (v5): the token travels in the JSON body, not the URL path (paths reach logs and Referer headers).
+  // The SPA uses these; the path forms above stay for invite links already sent and are removed next release.
+  .post('/invite/describe', rateLimit(LIMITS.invite), async (c) => {
+    const b = await readJson(c.req.raw);
+    const inv = await findInvite(c.env.DB, typeof b.token === 'string' ? b.token : '');
+    return c.json({ shopName: inv.shop_name, role: inv.role, expiresAt: inv.expires_at });
+  })
+  .post('/invite/accept', rateLimit(LIMITS.invite), async (c) => {
+    const b = await readJson(c.req.raw);
+    return acceptInvite(c, typeof b.token === 'string' ? b.token : '', b);
+  })
+  .post('/password', requireUser, rateLimit(LIMITS.login), async (c) => {
+    const u = c.get('user')!;
+    const b = await readJson(c.req.raw);
+    const row = await c.env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(u.id).first<{ password_hash: string }>();
+    if (!row || !(await verifyPassword(typeof b.current === 'string' ? b.current : '', row.password_hash))) {
+      throw new ApiError(403, 'FORBIDDEN', 'Current password is not right');
+    }
+    const next = validatePassword(b.next);
+    await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(next), u.id),
+      c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(u.id),
+    ]);
+    await createSession(c, u.id);
+    return c.json({ ok: true });
+  })
+  /**
+   * Password reset without email (v5, free): the signed-in owner makes 8 one-time recovery codes (shown once, stored as
+   * SHA-256). Making new codes voids the old ones. Requires the current password.
+   */
+  .post('/recovery-codes', requireUser, rateLimit(LIMITS.login), async (c) => {
+    const u = c.get('user')!;
+    const b = await readJson(c.req.raw);
+    const row = await c.env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(u.id).first<{ password_hash: string }>();
+    if (!row || !(await verifyPassword(typeof b.current === 'string' ? b.current : '', row.password_hash))) throw new ApiError(403, 'FORBIDDEN', 'Current password is not right');
+    const now = Date.now();
+    const codes = Array.from({ length: RECOVERY_CODES }, () => humanCode(12));
+    await c.env.DB.batch([
+      c.env.DB.prepare(`DELETE FROM user_recovery_codes WHERE user_id = ?`).bind(u.id),
+      ...(await Promise.all(codes.map(async (k) => c.env.DB.prepare(`INSERT INTO user_recovery_codes (id, user_id, code_hash, hash_alg, created_at) VALUES (?, ?, ?, 'sha256', ?)`).bind(newId('rcv'), u.id, await sha256Hex(`rcv:${k}`), now)))),
+    ]);
+    return c.json({ codes: codes.map((k) => `${k.slice(0, 4)}-${k.slice(4, 8)}-${k.slice(8)}`) }, 201);
+  })
+  /** Reset a forgotten password with email + one unused recovery code. Ends every session of that account. */
+  .post('/reset', edgeLimit('RL_AUTH', ipKey), rateLimit(LIMITS.login), async (c) => {
+    const b = await readJson(c.req.raw);
+    await requireHuman(c, b, 'login');
+    const email = (typeof b.email === 'string' ? b.email : '').trim().toLowerCase();
+    await accountLimit(c, email);
+    const code = typeof b.code === 'string' && RECOVERY_RE.test(b.code.trim().toUpperCase()) ? normCode(b.code) : '';
+    const password = validatePassword(b.password);
+    const h = await sha256Hex(`rcv:${code || 'x'}`);
+    const row = await c.env.DB.prepare(
+      `SELECT r.id, r.user_id FROM user_recovery_codes r JOIN users u ON u.id = r.user_id WHERE r.code_hash = ? AND r.used_at IS NULL AND u.email = ? AND u.disabled_at IS NULL`,
+    ).bind(h, email).first<{ id: string; user_id: string }>();
+    if (!row || !code) throw new ApiError(401, 'UNAUTHENTICATED', 'That email and recovery code do not match');
+    const now = Date.now();
+    const res = await c.env.DB.batch([
+      c.env.DB.prepare(`UPDATE user_recovery_codes SET used_at = ? WHERE id = ? AND used_at IS NULL`).bind(now, row.id),
+      c.env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND EXISTS (SELECT 1 FROM user_recovery_codes WHERE id = ? AND used_at = ?)`).bind(await hashPassword(password), row.user_id, row.id, now),
+      c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND EXISTS (SELECT 1 FROM user_recovery_codes WHERE id = ? AND used_at = ?)`).bind(row.user_id, row.id, now),
+    ]);
+    if ((res[0]?.meta.changes ?? 0) === 0) throw new ApiError(401, 'UNAUTHENTICATED', 'That email and recovery code do not match');
+    const left = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL`).bind(row.user_id).first<{ n: number }>())?.n ?? 0;
+    await createSession(c, row.user_id);
+    return c.json({ ok: true, codesLeft: left });
+  })
+  /**
+   * Delete my account (v5). An owner of an open shop must close the shop first (export, then close). Staff and
+   * managers leave every shop. The email is scrubbed so it can sign up again; sessions and recovery codes go.
+   */
+  .post('/account/delete', requireUser, rateLimit(LIMITS.login), async (c) => {
+    const u = c.get('user')!;
+    const b = await readJson(c.req.raw);
+    const row = await c.env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(u.id).first<{ password_hash: string }>();
+    if (!row || !(await verifyPassword(typeof b.current === 'string' ? b.current : '', row.password_hash))) throw new ApiError(403, 'FORBIDDEN', 'Current password is not right');
+    const owns = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM tenant_users tu JOIN tenants t ON t.id = tu.tenant_id WHERE tu.user_id = ? AND tu.role = 'owner' AND tu.revoked_at IS NULL AND t.deleted_at IS NULL`).bind(u.id).first<{ n: number }>();
+    if ((owns?.n ?? 0) > 0) throw new ApiError(409, 'CONFLICT', 'You own a shop. Download its data and close the shop first (Shop > Close shop).');
+    const now = Date.now();
+    await c.env.DB.batch([
+      // nosemgrep: huhperks-tenant-write-without-tenant-id -- reviewed: account deletion ends the signed-in user's OWN memberships in every shop (user_id = the session user); no other user's rows are touched
+      c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`).bind(now, u.id),
+      c.env.DB.prepare(`UPDATE users SET disabled_at = ?, email = ?, display_name = 'Deleted account', password_hash = 'disabled' WHERE id = ?`).bind(now, `deleted-${newId('x')}@deleted.invalid`, u.id),
+      c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(u.id),
+      c.env.DB.prepare(`DELETE FROM user_recovery_codes WHERE user_id = ?`).bind(u.id),
+    ]);
+    await destroySession(c);
+    return c.json({ deleted: true });
+  });
+
+async function acceptInvite(c: Context<AppEnv>, tokenIn: string, bodyIn: Record<string, unknown>) {
+    const inv = await findInvite(c.env.DB, tokenIn);
     let user = c.get('user');
     if (!user && authProviderName(c.env) !== 'native') throw new ApiError(401, 'UNAUTHENTICATED', 'Sign in first, then open the invite again.');
     if (!user) {
-      const b = await readJson(c.req.raw);
+      const b = bodyIn;
       const email = str(b.email, 'email', { max: 254, pattern: EMAIL_RE }).toLowerCase();
       const password = validatePassword(b.password);
       const displayName = str(b.displayName, 'displayName', { max: 60 });
@@ -128,22 +221,21 @@ export const authRoutes = new Hono<AppEnv>()
     ]);
     if ((res[0]?.meta.changes ?? 0) === 0) throw new ApiError(410, 'INVITE_INVALID', 'This invite was already used or has expired. Ask the owner for a new one.');
     return c.json({ ok: true, tenantId: inv.tenant_id, shops: await myShops(c.env.DB, user.id) });
-  })
-  .post('/password', requireUser, rateLimit(LIMITS.login), async (c) => {
-    const u = c.get('user')!;
-    const b = await readJson(c.req.raw);
-    const row = await c.env.DB.prepare(`SELECT password_hash FROM users WHERE id = ?`).bind(u.id).first<{ password_hash: string }>();
-    if (!row || !(await verifyPassword(typeof b.current === 'string' ? b.current : '', row.password_hash))) {
-      throw new ApiError(403, 'FORBIDDEN', 'Current password is not right');
-    }
-    const next = validatePassword(b.next);
-    await c.env.DB.batch([
-      c.env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(next), u.id),
-      c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(u.id),
-    ]);
-    await createSession(c, u.id);
-    return c.json({ ok: true });
-  });
+}
+
+/** HP-SEC-08 (v5): sign-in attempts per account (hashed email), on top of the per-IP limit: 10 per 15 minutes. */
+async function accountLimit(c: Context<AppEnv>, email: string) {
+  if (!email) return;
+  const r = await hit(c.env.DB, `login-acct:${(await sha256Hex(`acct:${email}`)).slice(0, 32)}`, LIMITS.login.max, LIMITS.login.windowMs);
+  if (!r.ok) {
+    c.header('Retry-After', String(r.retryAfter));
+    throw new ApiError(429, 'RATE_LIMITED', 'Too many attempts. Please wait a moment and try again.', undefined, true);
+  }
+}
+
+export const RECOVERY_CODES = 8;
+const RECOVERY_RE = /^[A-Z0-9]{4}-?[A-Z0-9]{4}-?[A-Z0-9]{4}$/;
+const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 async function findInvite(db: D1Database, token: string) {
   if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new ApiError(410, 'INVITE_INVALID', 'This invite link is not valid.');

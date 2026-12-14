@@ -73,7 +73,7 @@ test('Stamp: cooldown asks "Stamp again"', async ({ page, context }) => {
   await page.goto('/app/stamp');
   await page.getByRole('button', { name: /^Cian/ }).click();
   await page.getByRole('button', { name: 'Give a stamp' }).click();
-  await expect(page.getByRole('status').filter({ hasText: /inside your 4-hour wait/ })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /waits 4 hours between stamps/ })).toBeVisible();
   await page.getByRole('button', { name: 'Stamp again' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Cian got a stamp.' })).toBeVisible();
 });
@@ -147,9 +147,12 @@ for (const [i, [kind, name]] of KINDS.entries()) {
     await signIn(context, s.api);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    // v5 deep links: the older ?part= link still opens the part
+    await page.goto('/app/card/design?part=kind');
+    await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
     await page.goto('/app/card/design');
     await page.getByRole('button', { name: /^Kind of card/ }).click();
-    await expect(page).toHaveURL(/part=kind/);
+    await expect(page).toHaveURL(/\/app\/card\/design\/kind$/); // v5: each part has its own path
     await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
     for (let n = 0; n < 8; n++) {
       if ((await page.locator('.k-flow-meta h2').textContent()) === name) break;

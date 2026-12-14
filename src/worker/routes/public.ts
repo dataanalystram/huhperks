@@ -6,6 +6,7 @@
  * with a swipe, which shows a live ticket the staff check. It never grants any staff action (no stamps, no other card).
  */
 import { Hono } from 'hono';
+import { appleModeOf, issueApplePass } from './apple';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId } from '../lib/crypto';
@@ -72,7 +73,7 @@ async function publicV2(db: D1Database, tenantId: string) {
 async function cardExtras(db: D1Database, origin: string, m: CardRow, program: { stampsRequired: number; rewardText: string; config?: unknown; kind?: string }) {
   const [firstName, row, cycle, moment, last, note, rated] = await Promise.all([
     consentedFirstName(db, m.tenant_id, m.id),
-    db.prepare(`SELECT visit_count FROM members WHERE id = ?`).bind(m.id).first<{ visit_count: number }>(),
+    db.prepare(`SELECT visit_count FROM members WHERE id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ visit_count: number }>(),
     db.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed'`).bind(m.id, m.tenant_id).first<{ n: number }>(),
     momentFor(db, m.tenant_id, m.program_id),
     db.prepare(`SELECT reward_text, created_at, bonus_stamps FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed' AND source = 'customer' AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
@@ -92,7 +93,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
   let invite: { url: string; extraStamps: number } | null = null;
   const settings = await loadSettings(db, m.tenant_id);
   if (settings.friends.on) {
-    const cid = await db.prepare(`SELECT m.customer_id, p.join_code FROM members m JOIN programs p ON p.id = m.program_id WHERE m.id = ?`).bind(m.id).first<{ customer_id: string | null; join_code: string }>();
+    const cid = await db.prepare(`SELECT m.customer_id, p.join_code FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, m.tenant_id).first<{ customer_id: string | null; join_code: string }>();
     if (cid?.customer_id) invite = { url: `${origin}/j/${cid.join_code}?ref=${await inviteCode(db, m.tenant_id, cid.customer_id)}`, extraStamps: settings.friends.extraStamps };
   }
   return {
@@ -112,7 +113,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
 
 async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
   const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, m.tenant_id, m.program_id);
-  const ref = await c.env.DB.prepare(`SELECT provider, saved_at FROM wallet_refs WHERE member_id = ?`).bind(m.id).first<{ provider: string; saved_at: number | null }>();
+  const ref = await c.env.DB.prepare(`SELECT provider, saved_at FROM wallet_refs WHERE member_id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ provider: string; saved_at: number | null }>();
   const provider = walletProvider(c.env);
   return {
     card: {
@@ -145,7 +146,8 @@ export const publicRoutes = new Hono<AppEnv>()
   .get('/join/:code', rateLimit(LIMITS.publicCard), async (c) => {
     const code = await resolveJoinCode(c.env.DB, c.req.param('code'));
     if (!code) throw notFound('This join link is not valid.');
-    const row = await c.env.DB.prepare(`SELECT id, tenant_id, status FROM programs WHERE join_code = ?`).bind(code).first<{ id: string; tenant_id: string; status: string }>();
+    // v5: a closed shop's join link is gone (tenants.deleted_at), like every other route of that shop.
+    const row = await c.env.DB.prepare(`SELECT p.id, p.tenant_id, p.status FROM programs p JOIN tenants t ON t.id = p.tenant_id WHERE p.join_code = ? AND t.deleted_at IS NULL`).bind(code).first<{ id: string; tenant_id: string; status: string }>();
     if (!row) throw notFound('This join link is not valid.');
     const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, row.tenant_id, row.id);
     if (!program) throw notFound('This join link is not valid.');
@@ -177,7 +179,7 @@ export const publicRoutes = new Hono<AppEnv>()
     }
     if (r.created) {
       // v3.2: where they came from, and the friend who invited them (Bring a friend)
-      const cust = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ?`).bind(r.memberId).first<{ customer_id: string | null }>();
+      const cust = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?`).bind(r.memberId, r.tenantId).first<{ customer_id: string | null }>();
       if (cust?.customer_id) {
         await c.env.DB.prepare(`UPDATE customers SET source = ? WHERE id = ? AND tenant_id = ?`).bind(sourceOf(b.src), cust.customer_id, r.tenantId).run();
         if (typeof b.ref === 'string' && b.ref.length <= 12) await linkReferral(c.env.DB, r.tenantId, cust.customer_id, b.ref.toUpperCase());
@@ -198,6 +200,17 @@ export const publicRoutes = new Hono<AppEnv>()
     if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
     const url = await prepareSave(c.env.DB, provider, c.env.APP_ORIGIN, m);
     return c.json({ saveUrl: url, mode: provider.mode, label: provider.label });
+  })
+  /**
+   * v5 Apple Wallet (OFF unless APPLE_WALLET_ENABLED): issue this card's .pkpass. Simulated (unsigned by Apple) until
+   * the Pass Type ID certificate exists; the response says so in x-huhperks-apple-mode. Re-issuing rotates the token.
+   */
+  .post('/card/apple', rateLimit(LIMITS.join), async (c) => {
+    if (appleModeOf(c.env) === 'off') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    const b = await issueApplePass(c.env, m.tenant_id, m.id);
+    if (!b) throw new ApiError(404, 'NOT_FOUND', 'Card not found');
+    return new Response(b.bytes as BufferSource, { headers: { 'content-type': 'application/vnd.apple.pkpass', 'content-disposition': 'attachment; filename="card.pkpass"', 'cache-control': 'no-store', 'x-huhperks-apple-mode': appleModeOf(c.env) } });
   })
   /**
    * v3.2: the customer spends their OWN ready reward with a swipe on the card page (shop setting moment.selfRedeem,
@@ -229,7 +242,7 @@ export const publicRoutes = new Hono<AppEnv>()
     const recent = await c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first();
     if (recent) throw new ApiError(409, 'ALREADY_RATED', 'Thanks, you already rated this visit.');
     const [cu, settings, asked] = await Promise.all([
-      c.env.DB.prepare(`SELECT customer_id, visit_count FROM members WHERE id = ?`).bind(m.id).first<{ customer_id: string | null; visit_count: number }>(),
+      c.env.DB.prepare(`SELECT customer_id, visit_count FROM members WHERE id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ customer_id: string | null; visit_count: number }>(),
       loadSettings(c.env.DB, m.tenant_id),
       c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND google_prompted_at IS NOT NULL LIMIT 1`).bind(m.id, m.tenant_id).first(),
     ]);

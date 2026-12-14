@@ -5,6 +5,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { navigate, useLocation } from '../../lib/router';
+import { UI } from '../../../shared/ui-ids';
 import { useCash, useCurrency, useShop, useShopZone } from '../shell';
 import { ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import '../desk/proto.css';
@@ -42,8 +44,9 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; withdrawnAt?: number | null; delivered: number; offersUsed?: number }[];
+  campaigns: { id: string; status: string; kind?: 'marketing' | 'service'; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; withdrawnAt?: number | null; delivered: number; offersUsed?: number }[];
   history?: { page: number; pageSize: number; total: number; pages: number };
+  serviceNotice?: { allowed: boolean; nextAllowedAt: number | null; everyDays: number };
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number; afterDays?: number } }>;
   messaging: Settings['messaging'];
   sending: { live: boolean; mode: 'google' | 'mock' | 'off'; savedPasses: number; note: string };
@@ -74,7 +77,10 @@ export function MessagesPage() {
   const cash = useCash();
   const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
-  const [page, setPage] = useState(1);
+  // v5: the history page is in the URL (/app/messages/history?page=2), so back/forward and links work.
+  const loc = useLocation();
+  const page = Math.max(1, Number.parseInt(loc.search.get('page') ?? '1', 10) || 1);
+  const setPage = (n: number) => navigate(n <= 1 && loc.path !== '/app/messages/history' ? loc.path : `/app/messages/history?page=${n}`);
   const [histStatus, setHistStatus] = useState('');
   const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns?page=${page}`, [page]);
   const [aud, setAud] = useState<Audience>('everyone');
@@ -83,14 +89,17 @@ export function MessagesPage() {
   const [offer, setOffer] = useState<Offer | null>(null);
   const [later, setLater] = useState<string | null>(null);
   const [keep, setKeep] = useState(7);
+  // D7: a service notice (terms, closure, opening hours) goes to every saved pass, no offer, one per 30 days.
+  const [service, setService] = useState(false);
   const saver = useSaver();
   const confirm = useConfirm();
-  const n = data?.audiences[aud] ?? 0;
+  const n = service ? data?.sending.savedPasses ?? 0 : data?.audiences[aud] ?? 0;
+  const notice = data?.serviceNotice;
   const body = notificationBody(msg, offer, currencyCode);
   const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
   const preview = body || 'Your message appears here.';
   const reset = () => { setMsg(''); setOffer(null); setLater(null); };
-  const payload = () => ({ audience: aud, message: msg, offer, keepDays: keep, sendAt: later ? new Date(later).getTime() : null });
+  const payload = () => (service ? { kind: 'service', audience: 'everyone', message: msg, offer: null, keepDays: keep, sendAt: later ? new Date(later).getTime() : null } : { audience: aud, message: msg, offer, keepDays: keep, sendAt: later ? new Date(later).getTime() : null });
   const save = () =>
     saver.run(async () => {
       await api('POST', `/api/t/${tid}/campaigns`, payload());
@@ -107,7 +116,7 @@ export function MessagesPage() {
     const when = later ? new Date(later).getTime() : null;
     const ok = await confirm.ask(
       when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
-      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It goes only to customers who agreed to messages when they joined, and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
+      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : service ? 'Service notice: it goes to everyone who saved your card, without the marketing consent tick. Use it only for real service news (terms, closures, opening hours), never for offers. You can send one every 30 days.' : 'It goes only to customers who agreed to messages when they joined, and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
       when ? 'Schedule' : 'Send now',
     );
     if (!ok) return;
@@ -143,9 +152,13 @@ export function MessagesPage() {
             <form id="hp-campaign-form" className="desk-panel" onSubmit={(e) => { e.preventDefault(); void send(); }}>
               <div className="hp-campaign-title"><h1 id="msg-title">New message</h1><span className="hp-compose-practice"><span />{data?.sending.mode === 'google' ? 'Google Wallet' : data?.sending.mode === 'mock' ? 'Test mode' : 'Drafts only'}</span></div>
               <div className="hp-campaign-composer">
+                <label className="hp-service-toggle" data-hp-section="service-notice">
+                  <input type="checkbox" data-hp-id={UI.messages.composer.serviceNotice} checked={service} disabled={!service && notice?.allowed === false} onChange={(e) => { setService(e.target.checked); if (e.target.checked) { setAud('everyone'); setOffer(null); } }} />
+                  <span><strong>Service notice</strong> — terms change, closure or opening hours. Goes to everyone with the card, no offer, one every 30 days.{notice?.allowed === false && notice.nextAllowedAt ? ` Next one from ${new Date(notice.nextAllowedAt).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' })}.` : ''}</span>
+                </label>
                 <div className="hp-compose-audience-top"><span>Audience</span><span id="hp-compose-recipients">{plural(n, 'recipient')}</span></div>
                 <div className="hp-choose-audience">
-                  <div className="hp-campaign-audiences" role="group" aria-label="Choose an audience">
+                  <div className="hp-campaign-audiences" role="group" aria-label="Choose an audience" hidden={service}>
                     {FIRST.map(audienceBtn)}
                     <button type="button" aria-expanded={more || rest.includes(aud)} aria-controls="hp-more-audiences" onClick={() => setMore((x) => !x)}>More <span aria-hidden="true">⌄</span></button>
                   </div>
@@ -190,8 +203,8 @@ export function MessagesPage() {
                   <small>It stays in your message history.</small>
                 </div>
                 <div className="hp-campaign-buttons hp-campaign-actions">
-                  <button type="submit" className="desk-btn" disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
-                  {!offer && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
+                  <button type="submit" className="desk-btn" data-hp-id={UI.messages.composer.send} disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
+                  {!offer && !service && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
                   <button type="button" className="hp-compose-inline" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Schedule' : 'Send now instead'}</button>
                   <button type="button" className="desk-btn desk-btn-alt" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save draft</button>
                 </div>
@@ -227,7 +240,7 @@ export function MessagesPage() {
                   <li key={c.id} data-hp-history-row={c.id}>
                     <span className="hp-archive-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg></span>
                     <div className="hp-archive-copy">
-                      <strong>{AUD_LABEL[c.audience]}</strong>
+                      <strong>{c.kind === 'service' ? 'Service notice · everyone with the card' : AUD_LABEL[c.audience]}</strong>
                       <p>{c.message}</p>
                       {c.offer && <p className="hp-practice-offer-line">{offerLine(c.offer, cash)} · <span data-testid="offers-used">{c.offersUsed ?? 0} used the offer</span></p>}
                       <span>{c.delivered} got it</span>
@@ -273,8 +286,8 @@ export function MessagesPage() {
               <div className="customer-pagination">
                 <p role="status">Page {hist.page} of {hist.pages}</p>
                 <div>
-                  <button type="button" className="desk-btn desk-btn-alt" disabled={hist.page <= 1} onClick={() => setPage(hist.page - 1)}>Newer</button>
-                  <button type="button" className="desk-btn desk-btn-alt" disabled={hist.page >= hist.pages} onClick={() => setPage(hist.page + 1)}>Older</button>
+                  <button type="button" data-hp-id={UI.messages.history.newer} className="desk-btn desk-btn-alt" disabled={hist.page <= 1} onClick={() => setPage(hist.page - 1)}>Newer</button>
+                  <button type="button" data-hp-id={UI.messages.history.older} className="desk-btn desk-btn-alt" disabled={hist.page >= hist.pages} onClick={() => setPage(hist.page + 1)}>Older</button>
                 </div>
               </div>
             )}
@@ -317,7 +330,7 @@ function AutoTile({ tid, kind, title, copy, initial }: { tid: string; kind: Auto
       <label className="hp-auto-wording">Message<textarea maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby={`${id}-count`} value={a.config.message} onChange={(e) => setA({ ...a, config: { ...a.config, message: e.target.value } })} /></label>
       <NotifyCounter id={`${id}-count`} text={a.config.message} />
       {(kind === 'birthday' || kind === 'slipping_away' || kind === 'win_back') && (
-        <label className="hp-auto-bonus">Bonus stamps<input type="number" min={0} max={5} value={a.config.bonusStamps ?? 0} onChange={(e) => setA({ ...a, config: { ...a.config, bonusStamps: Math.max(0, Math.min(5, Number(e.target.value) || 0)) } })} /></label>
+        <label className="hp-auto-bonus">Bonus stamps<input type="number" min={0} max={kind === 'birthday' ? 1 : 5} value={a.config.bonusStamps ?? 0} onChange={(e) => setA({ ...a, config: { ...a.config, bonusStamps: Math.max(0, Math.min(kind === 'birthday' ? 1 : 5, Number(e.target.value) || 0)) } })} /></label>
       )}
       {(kind === 'win_back' || kind === 'review_request') && (
         <label className="hp-auto-bonus">{kind === 'win_back' ? 'After days away' : 'Days after the visit'}<input type="number" min={1} max={365} value={a.config.afterDays ?? (kind === 'win_back' ? 30 : 1)} onChange={(e) => setA({ ...a, config: { ...a.config, afterDays: Math.max(1, Math.min(365, Number(e.target.value) || 1)) } })} /></label>

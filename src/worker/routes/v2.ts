@@ -3,6 +3,7 @@
  * sections, automations, campaign drafts, locations, feedback, team permissions.
  * Same rules as merchant.ts: requireRole first, tenant_id in every statement, foreign ids are 404.
  */
+import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
@@ -12,7 +13,7 @@ import { requireRole } from '../http/session';
 import { readJson, str } from '../http/security';
 import { audit } from '../services/ledger';
 import { walletProvider } from '../wallet';
-import { MESSAGE_CONSENT_SQL, sendCampaign } from '../services/wallet-messages';
+import { MESSAGE_CONSENT_SQL, sendCampaign, serviceNoticeWindow, withdrawBatch } from '../services/wallet-messages';
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
 import { loadAutomations } from '../services/wallet-auto';
@@ -116,6 +117,8 @@ export const v2Routes = new Hono<AppEnv>()
     const b = await readJson(c.req.raw);
     const cfg = automationConfig.safeParse(b.config);
     if (!cfg.success) throw zodFail(cfg.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
+    // D3: one birthday bonus stamp per customer per year, at most.
+    if (kind === 'birthday' && cfg.data.bonusStamps > BIRTHDAY_BONUS_MAX) throw zodFail([{ field: 'config.bonusStamps', message: `A birthday adds at most ${BIRTHDAY_BONUS_MAX} bonus stamp` }]);
     const t = actor(c).tenantId;
     await c.env.DB.prepare(
       `INSERT INTO automations (id, tenant_id, kind, enabled, config_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -284,7 +287,7 @@ export const v2Routes = new Hono<AppEnv>()
     const page = Math.min(1000, Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
     const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM campaigns WHERE tenant_id = ?`).bind(t).first<{ n: number }>())?.n ?? 0;
     const rows = await c.env.DB.prepare(
-      `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at, c.withdrawn_at,
+      `SELECT c.id, c.status, c.kind, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at, c.withdrawn_at,
               (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
               (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
@@ -294,10 +297,11 @@ export const v2Routes = new Hono<AppEnv>()
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, kind: r.kind ?? 'marketing', audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),
       history: { page, pageSize: PAGE, total, pages: Math.max(1, Math.ceil(total / PAGE)) },
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
+      serviceNotice: await serviceNoticeWindow(c.env.DB, t),
       sending: provider
         ? {
             live: true,
@@ -320,8 +324,8 @@ export const v2Routes = new Hono<AppEnv>()
     const id = newId('cmp');
     const now = Date.now();
     await c.env.DB.prepare(
-      `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
+      `INSERT INTO campaigns (id, tenant_id, status, kind, audience, message, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, t, p.data.kind, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
     if (!sendNow) return c.json({ id, status: 'draft' }, 201);
     const report = await sendNowOrSchedule(c, id);
@@ -353,18 +357,10 @@ export const v2Routes = new Hono<AppEnv>()
     const claim = await c.env.DB.prepare(`UPDATE campaigns SET withdrawn_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ? AND status IN ('sent','sending') AND withdrawn_at IS NULL`).bind(now, now, id, t).run();
     if (claim.meta.changes === 0) throw notFound('No sent message to withdraw');
     await c.env.DB.prepare(`UPDATE campaign_deliveries SET status = 'skipped', error = 'withdrawn' WHERE campaign_id = ? AND tenant_id = ? AND status = 'queued'`).bind(id, t).run();
-    const provider = walletProvider(c.env);
-    const targets = await c.env.DB.prepare(`SELECT DISTINCT target_type, target_id, message_id FROM wallet_messages WHERE tenant_id = ? AND campaign_id = ? AND status = 'sent'`).bind(t, id).all<{ target_type: 'class' | 'object'; target_id: string; message_id: string }>();
-    let removed = 0;
-    const failures: string[] = [];
-    for (const r of targets.results) {
-      if (!provider) break;
-      const res = await provider.removeMessage({ type: r.target_type, id: r.target_id }, r.message_id);
-      if (res.ok) removed++;
-      else failures.push(res.detail.slice(0, 120));
-    }
-    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.withdrawn', subjectType: 'campaign', subjectId: id, detail: { removed, failed: failures.length } });
-    return c.json({ withdrawn: true, withdrawnAt: now, removed, failures });
+    // Y2 (v5): at most WITHDRAW_BATCH provider calls now; the cron takes the rest off.
+    const { removed, failures, left } = await withdrawBatch(c.env.DB, walletProvider(c.env), { tenantId: t, campaignId: id });
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.withdrawn', subjectType: 'campaign', subjectId: id, detail: { removed, failed: failures.length, left } });
+    return c.json({ withdrawn: true, withdrawnAt: now, removed, failures, pending: left });
   })
   // ------------------------------------------------------------ locations (edit)
   .put('/locations/:id', requireRole('owner'), async (c) => {

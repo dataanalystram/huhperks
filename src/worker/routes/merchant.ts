@@ -31,7 +31,8 @@ import { storeLogo, MAX_LOGO_BYTES } from '../services/assets';
 import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
-import { shopZone } from './v2';
+import { loadSettings, shopZone } from './v2';
+import { effectiveCooldownMinutes } from '../../shared/schemas/v5';
 import { zoneParts } from '../../shared/tz';
 
 /** Per-person staff permissions set on the Team page (defaults: may redeem and sell, no bonus stamps, no reports). */
@@ -55,7 +56,7 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
   if (!p) return null;
   const rev = p.current_revision_id ? await getRevision(c.env.DB, p.current_revision_id) : null;
   const provider = walletProvider(c.env);
-  const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google'`).bind(p.id).first<{ verified_at: number | null }>();
+  const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google' AND tenant_id = ?`).bind(p.id, tenantId).first<{ verified_at: number | null }>();
   const loc = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM locations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ n: number }>();
   const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: walletModeOf(c.env), issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
   return {
@@ -310,22 +311,28 @@ export const tenantRoutes = new Hono<AppEnv>()
     const asked = b.quantity === undefined ? 1 : b.quantity;
     if (asked !== 1 && asked !== 2 && asked !== 3) throw new ApiError(400, 'VALIDATION_FAILED', 'quantity must be 1, 2 or 3', [{ field: 'quantity', message: '1, 2 or 3' }]);
     const rules = await earnFor(c.env.DB, actor(c).tenantId, memberId);
-    // Cooldown: a second stamp inside the wait window needs an explicit "Stamp again" from someone allowed to.
+    // Cooldown (D2): the shop's wait between stamps (Shop details > Counter; 0 = off), else the card's own. A second
+    // stamp inside it needs an explicit "Stamp again" from someone allowed to; every override is audited.
+    // The checkout-ref replay guard below runs whatever the cooldown is: a retried checkout never stamps twice.
     const replay = await c.env.DB.prepare(`SELECT 1 FROM visits WHERE tenant_id = ? AND location_id = ? AND checkout_ref = ?`).bind(actor(c).tenantId, locationId, checkoutRef).first();
     let reason: 'double_day' | 'override_cooldown' | null = null;
-    if (!replay && rules && rules.cooldownHours > 0) {
+    const coolMin = rules ? effectiveCooldownMinutes((await loadSettings(c.env.DB, actor(c).tenantId)).counter, rules) : 0;
+    let overrideOf: number | null = null;
+    if (!replay && rules && coolMin > 0) {
       const last = await c.env.DB.prepare(`SELECT created_at FROM visits WHERE tenant_id = ? AND member_id = ? AND status = 'recorded' ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, memberId).first<{ created_at: number }>();
-      if (last && Date.now() - last.created_at < rules.cooldownHours * 3600_000) {
+      if (last && Date.now() - last.created_at < coolMin * 60_000) {
         // Owner and managers may always stamp again; staff when the shop lets anyone, or when Team gave them bonus stamps.
         const mayOverride = actor(c).role !== 'staff' || rules.restampBy === 'anyone' || (await staffPerms(c)).bonus;
         if (b.stampAgain !== true || !mayOverride) {
-          throw new ApiError(409, 'COOLDOWN', mayOverride ? 'Stamped recently. Confirm to stamp again.' : 'Stamped recently. Ask the owner to stamp it again.', [
+          throw new ApiError(409, 'COOLDOWN', mayOverride ? 'Stamped recently. Confirm to stamp again.' : 'Stamped recently. Ask the owner or a manager to stamp it again.', [
             { field: 'lastStampAt', message: String(last.created_at) },
-            { field: 'cooldownHours', message: String(rules.cooldownHours) },
+            { field: 'cooldownHours', message: String(Math.round((coolMin / 60) * 10) / 10) },
+            { field: 'cooldownMinutes', message: String(coolMin) },
             { field: 'mayOverride', message: String(mayOverride) },
           ]);
         }
         reason = 'override_cooldown';
+        overrideOf = last.created_at;
       }
     }
     const shopDay = zoneParts(await shopZone(c.env.DB, actor(c).tenantId), Date.now()).weekday;
@@ -333,6 +340,9 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (doubled) reason = reason ?? 'double_day';
     const quantity = asked * (doubled ? 2 : 1);
     const r = await recordVisit(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, checkoutRef, staffUserId: actor(c).userId, actorRole: actor(c).role, quantity, reason });
+    if (!r.duplicate && overrideOf !== null) {
+      await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'visit.cooldown_override', subjectType: 'visit', subjectId: r.visit.id, detail: { member: memberId, cooldownMinutes: coolMin, lastStampAt: overrideOf } });
+    }
     const t = b.timing as { msScanToConfirm?: unknown; method?: unknown } | undefined;
     if (!r.duplicate && t && Number.isInteger(t.msScanToConfirm) && (t.method === 'camera' || t.method === 'manual')) {
       const ms = Math.min(Math.max(Number(t.msScanToConfirm), 0), 600_000);
@@ -350,7 +360,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     const giftNow = r.duplicate ? null : await settleGift(c.env.DB, actor(c).tenantId, memberId).catch(() => null);
     const gift = giftNow ?? (await openGift(c.env.DB, actor(c).tenantId, memberId));
-    if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(memberId).first()) as typeof r.member;
+    if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ? AND tenant_id = ?`).bind(memberId, actor(c).tenantId).first()) as typeof r.member;
     return c.json({ friendBonus: friend, gift, giftEarnedNow: Boolean(giftNow), visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/visits/:id/reverse', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
