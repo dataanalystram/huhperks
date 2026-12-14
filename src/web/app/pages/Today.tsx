@@ -12,6 +12,8 @@ import { useShop, useShopZone } from '../shell';
 import { useApi } from '../ui';
 import { useQr } from '../../components/cards';
 import { ArcadeCard } from '../../components/arcadeCard';
+import { CardScene } from '../../components/CardScene';
+import { sampleFilled } from '../../../shared/card-scene';
 import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
 import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
 import type { StampSymbol } from '../../../shared/schemas/design';
@@ -132,6 +134,9 @@ export function TodayPage() {
   const design = rev.design;
   const kind = brandKind(design.symbol, rev.placeType);
   const total = Math.max(1, rev.stampsRequired || 1);
+  // The shelf shows the same card and sample balance as the Card tab and the designer (src/shared/card-scene.ts).
+  const shelfTotal = Math.min(12, Math.max(1, Number((rev.config as { stamps?: number }).stamps ?? total)));
+  const shelfN = sampleFilled(shelfTotal);
   const totals = data?.totals ?? { members: 0, repeats: 0, rewards: 0 };
   const staff = role === 'staff';
   const time = (ms: number) => new Intl.DateTimeFormat('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(ms));
@@ -189,7 +194,16 @@ export function TodayPage() {
                 <h2>Your card</h2>
                 <A className="desk-btn desk-btn-alt" href={staff ? '/app/stamp' : '/app/card'}>Preview</A>
               </div>
-              <ArcadeCard name={shopName} reward={rev.rewardText} color={design.stampColor} symbol={design.symbol as StampSymbol} n={0} count={Math.min(12, total)} note="Your card as customers first see it" />
+              <ArcadeCard
+                name={shopName}
+                reward={rev.rewardText}
+                color={design.stampColor}
+                symbol={design.symbol as StampSymbol}
+                n={shelfN}
+                count={shelfTotal}
+                note="Your card with a sample balance, as Google Wallet shows it"
+                art={<CardScene className="stamp-panel" kind={rev.kind} design={design} total={shelfTotal} filled={shelfN} shopName={shopName} logoUrl={rev.logoUrl} />}
+              />
             </article>
           </div>
         </div>

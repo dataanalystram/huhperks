@@ -1,0 +1,9 @@
+/* The shared card picture (CardScene.tsx). It keeps the Wallet hero's 1032x812 shape on every screen. */
+.hp-card-scene { display: block; width: 100%; height: auto; aspect-ratio: 1032 / 812; line-height: 0; }
+svg.hp-card-scene { overflow: hidden; }
+span.hp-card-scene img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hp-card-scene-step { display: block; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; }
+.hp-card-scene-step:focus-visible { outline: 3px solid var(--merchant-ink, #d5ff39); outline-offset: 3px; }
+.hp-card-scene [data-studio-slot]:focus-visible circle:first-child { stroke: currentColor; stroke-width: 6; }
+.k-pass-strip .k-pass-scene { width: 86%; margin: 0 auto; border-radius: 10px; overflow: hidden; }
+.k-gw-hero .hp-card-scene { border-radius: inherit; }

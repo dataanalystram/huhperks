@@ -68,7 +68,30 @@ export async function publish(tid: string, program: ProgramView, d: CardDraft): 
 export async function uploadLogo(tid: string, file: File): Promise<{ assetId: string; url: string }> {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Use a PNG, JPG or WebP image.');
   if (file.size > 256 * 1024) throw new Error('The image must be 256 KB or smaller.');
-  return api('POST', `/api/t/${tid}/program/logo`, undefined, { raw: file, contentType: file.type });
+  const png = await asPng(file).catch(() => null);
+  const body = png ?? file;
+  return api('POST', `/api/t/${tid}/program/logo`, undefined, { raw: body, contentType: body.type });
+}
+
+/**
+ * Design pass 1 (P5): the Wallet hero draws "Your logo" stamps in the Worker, which reads PNG only, so a logo is
+ * stored as a PNG of at most 512px (smaller again if that is over 256 KB). Null when the browser cannot convert it:
+ * the original file is uploaded and the hero shows the stamp symbol for it.
+ */
+async function asPng(file: Blob): Promise<Blob | null> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return null;
+  const bmp = await createImageBitmap(file);
+  for (const max of [512, 384, 256]) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const w = Math.max(64, Math.round(bmp.width * k)), h = Math.max(64, Math.round(bmp.height * k));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
+    const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+    if (out && out.size <= 256 * 1024) return out;
+  }
+  return null;
 }
 
 export const isStampKind = (k: ProgramKind): k is 'stamps' | 'spin' => k === 'stamps' || k === 'spin';
@@ -81,7 +104,8 @@ async function dataUrlToBlob(u: string): Promise<Blob> {
 
 export async function pushLogo(tid: string, logoDataUrl: string | null): Promise<string | null> {
   if (!logoDataUrl) return null;
-  const blob = await dataUrlToBlob(logoDataUrl);
+  const raw = await dataUrlToBlob(logoDataUrl);
+  const blob = (await asPng(raw).catch(() => null)) ?? raw;
   const r = await api<{ assetId: string }>('POST', `/api/t/${tid}/program/logo`, undefined, { raw: blob, contentType: blob.type });
   return r.assetId;
 }

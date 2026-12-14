@@ -24,6 +24,8 @@ export interface WalletExtras {
   /** v3.2 hero layering: the designer's line pattern (generator id), line colour and intensity for the generated hero.
    *  Absent for photo backgrounds, which keep the v1 hero. */
   heroPattern?: { generator: string; line: string; opacity: number };
+  /** Design pass 1 (P5): the stamp face (design.stampStyle) and the faint watermark, drawn into the generated hero. */
+  heroFace?: { stampStyle: 'symbol' | 'seal' | 'logo'; watermark: boolean };
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
   /** Square PNG used when the shop has not uploaded a logo. */

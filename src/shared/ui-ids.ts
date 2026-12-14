@@ -26,6 +26,7 @@ export const UI = {
     reward: { redeem: 'counter.reward.redeem' },
   },
   card: {
+    preview: { scene: 'card.preview.scene', slot: 'card.preview.slot', step: 'card.preview.step' },
     designer: {
       publish: 'card.designer.publish',
       colourPrimary: 'card.designer.colour.primary',

@@ -17,7 +17,6 @@ import type { Settings } from '../../../shared/schemas/settings';
 import { RewardMoment as MomentSheet, Burst, type Effect } from '../../components/celebrate';
 import { celebrationColours } from '../../../shared/schemas/design';
 import { StudioFrame } from '../desk/studio';
-import { walletHero } from '../pass';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -338,7 +337,7 @@ export function RewardPage() {
                         count={visits}
                         member="Lena M."
                         code="Q7K2ZD"
-                        hero={walletHero(rev.kind, rev.design, visits, mo.effect === 'foil' ? visits - 1 : visits)}
+                        kind={rev.kind}
                         notices={notices}
                       />
                     </div>
