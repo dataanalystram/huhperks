@@ -108,7 +108,8 @@ async function waitForCron(after) {
   log(`waiting for the cron run at ${iso(boundary)}`);
   await sleep(Math.max(0, boundary - Date.now()) + 20_000);
   for (let i = 0; i < 22; i++) {
-    const r = cronRuns().find((x) => Date.parse(x.scheduledTime) === boundary && x.autoRun);
+    // Cloudflare's scheduledTime can sit a few seconds off the boundary (and this machine's clock may drift)
+    const r = cronRuns().find((x) => Math.abs(Date.parse(x.scheduledTime) - boundary) < 120_000 && x.autoRun);
     if (r) { await sleep(5000); return r; }
     await sleep(10_000);
   }
