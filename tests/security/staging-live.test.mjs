@@ -908,6 +908,20 @@ test('security headers on v4 pages, media and generated Wallet art', async () =>
   assert.match(m.headers.get('content-type') ?? '', /^image\//);
 });
 
+test('onboarding + templates: one shop per owner, templates and names validated, no shop without a session or from another origin', async () => {
+  const body = { program: program(`SECTEST second ${RUN}`.slice(0, 40)) };
+  assert.equal((await B.c.post('/api/shops', body, idem())).status, 409, 'owner made a second shop');
+  assert.equal((await new Client().post('/api/shops', body, idem())).status, 401, 'signed-out shop');
+  assert.equal((await B.c.post('/api/shops', body, { ...idem(), origin: 'https://evil.example' })).status, 403, 'cross-origin shop');
+  assert.equal((await staffA.post('/api/shops', { program: { ...program('SECTEST x'), template: 'evil' } }, idem())).status, 400, 'unknown template accepted');
+  assert.equal((await staffA.post('/api/shops', { program: { ...program('SECTEST x'), shopName: '"><svg onload=alert(1)>' } }, idem())).status, 400, 'markup shop name accepted');
+  assert.equal((await staffA.post('/api/shops', { program: program('SECTEST x'), v2: { kind: 'evil' } }, idem())).status, 400, 'unknown card kind accepted');
+  assert.equal((await staffA.post('/api/shops', { program: program('SECTEST x'), locationName: '<b>x</b>' }, idem())).status, 400, 'markup location name accepted');
+  // the public template + config data carries no tenant ids
+  const cfg = await (await fetch(`${BASE}/api/config`)).text();
+  assert.ok(!/ten_[A-Za-z0-9_-]{22}/.test(cfg));
+});
+
 // The login burst spends this IP's sign-in budget (10 per 15 minutes); keep it last.
 test('rate limit: repeated wrong sign-ins are throttled (runs last)', async () => {
   const c = new Client();
