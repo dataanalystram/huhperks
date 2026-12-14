@@ -5,14 +5,9 @@ import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
-import { patternById, photoHeroPath, photoTone } from '../../shared/schemas/design';
+import { heroColorOf, heroPatternOf, photoHeroPath } from '../../shared/schemas/design';
 
-/** The line art the generated Wallet hero layers under the stamps: same generator, colour and intensity as the card. */
-export function heroPatternOf(d: CardDesign): { generator: string; line: string; opacity: number } {
-  const pat = patternById(d.pattern);
-  const line = pat.fixed?.line ?? (d.lineSame || !d.lineColor ? d.stampColor : d.lineColor);
-  return { generator: pat.generator, line, opacity: d.lineOpacity };
-}
+export { heroPatternOf } from '../../shared/schemas/design';
 
 export interface RevisionV2 {
   kind: ProgramKind;
@@ -319,7 +314,7 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     symbol: d.symbol,
     fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
     heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
-    heroColor: d.background === 'photo' ? photoTone(d.photo) ?? d.cardColor : patternById(d.pattern).fixed?.base ?? d.cardColor,
+    heroColor: heroColorOf(d),
     heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,

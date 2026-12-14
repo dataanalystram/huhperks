@@ -111,3 +111,14 @@ export function celebrationColours(cardColor: string, stampColor: string): strin
   const light = mixHex(stampColor, '#FFFFFF', 0.45);
   return [stampColor, light, mixHex(stampColor, cardColor, 0.35), rotateHue(light, 40), rotateHue(light, -40), mixHex(cardColor, stampColor, 0.5)];
 }
+
+/** The line art the generated Wallet hero layers under the stamps: same generator, colour and intensity as the card. */
+export function heroPatternOf(d: CardDesign): { generator: string; line: string; opacity: number } {
+  const pat = patternById(d.pattern);
+  const line = pat.fixed?.line ?? (d.lineSame || !d.lineColor ? d.stampColor : d.lineColor);
+  return { generator: pat.generator, line, opacity: d.lineOpacity };
+}
+/** The colour behind the generated hero: the photo's tone, the fixed pattern's own card colour, or the card colour. */
+export function heroColorOf(d: CardDesign): string {
+  return d.background === 'photo' ? photoTone(d.photo) ?? d.cardColor : patternById(d.pattern).fixed?.base ?? d.cardColor;
+}
