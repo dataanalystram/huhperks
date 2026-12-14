@@ -406,3 +406,12 @@
 .hp-wallet-test-list li>div:last-child{text-align:right}
 .hp-wallet-test-panel[data-profile-wallet-test] h3{margin:18px 0 6px;font-size:1rem}
 @media(max-width:420px){.hp-wallet-test-actions button{width:100%}.hp-wallet-test-list li{grid-template-columns:minmax(0,1fr)}.hp-wallet-test-list li>div:last-child{text-align:left}}
+.hp-cleanup-panel{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:6px 12px;align-items:center;margin:14px 0;padding:12px 14px;border:1px solid #536278;border-radius:14px;background:#233249;color:#f5f7fb}
+.hp-cleanup-panel>label{font-weight:700}
+.hp-cleanup-panel select{min-height:44px;width:100%;margin:0}
+.hp-cleanup-panel p,.hp-cleanup-panel small{grid-column:1/-1;margin:0}
+.hp-cleanup-panel p{font-size:.875rem}
+.hp-cleanup-panel small{color:#d5dce7;font-size:.81rem}
+.hp-cleanup-setting{border-top:1px solid #53627855;margin-top:16px;padding-top:12px}
+.hp-cleanup-setting select{margin-block:5px 8px;display:block;width:100%;min-height:44px}
+@media(max-width:420px){.hp-cleanup-panel{grid-template-columns:1fr}}

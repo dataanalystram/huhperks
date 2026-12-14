@@ -11,8 +11,8 @@ In the private HuhPerks preview, open **Messages → Message history → Open cu
 | Ordinary confirmed visit | The stamp count changes; no new message. |
 | Final stamp | A single current reward notice shows the reward and how to use it. It is derived from the current practice balance, not appended on every refresh. |
 | Reward redeemed or balance corrected below the goal | The ready notice clears. The existing checkout/activity ledger still records those events. |
-| New shop promotion | Only the latest eligible promotion appears; its expiry is the earlier of seven days after simulated delivery and the end of the offer day. Quiet hours and the chosen weekly cap still apply. The test default is one promotion per week. |
-| Promotion expires or is withdrawn | The promotion disappears without resurfacing a previously superseded promotion. A scheduled promotion withdrawn before it starts does not replace the current one. |
+| New shop promotion | Only the latest eligible promotion appears; its expiry is the earlier of the selected 1-, 3- or 7-day lifetime after simulated delivery and midnight after the offer’s last day. Quiet hours and the chosen weekly cap still apply. The test default is one promotion per week. |
+| Promotion expires or is withdrawn | The promotion disappears without resurfacing a previously superseded promotion. A scheduled promotion canceled before it starts does not replace the current one. |
 | Customer turns off promotions | The current promotion disappears for that practice customer; reward notices still work. New practice sends also exclude them. |
 
 The customer view checks expiry while open. Other preview surfaces redraw using current time when opened or refreshed. Date and time for practice campaign scheduling/expiry use the browser's local time zone.
@@ -34,3 +34,5 @@ References: [Google Wallet loyalty notifications](https://developers.google.com/
 ## Ram’s two-minute test
 
 Messages and Ram’s profile share one private test log. The owner can run a two-minute practice test without credentials. A separate pair of Google test controls is available only with a valid temporary server credential and the existing saved demo pass pin. This is not a campaign sender. Native messages use a fixed title and body, a two-minute Google display interval, and at most one alert request in a rolling 24-hour window for this app. Google acceptance and device delivery are different facts. A test remains in history after it expires; an already-shown phone notification is not recalled. Composer practice history is shown for Ram only when he was a recorded recipient, and remains local to the browser. Direct API tests from outside HuhPerks are not retroactively included.
+
+In the practice composer, **Hide this message after** and the computed date are shown before queueing. Offers require a last day. The browser-local default is seven days; a merchant can save one, three or seven days under **Never too much** and override it for each message. Changing the default never rewrites an existing record. Use **Cancel scheduled test** before simulated delivery or **Hide from customer view** afterward; the audit entry is retained.

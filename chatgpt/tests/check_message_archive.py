@@ -40,7 +40,7 @@ with ns["sync_playwright"]() as pw:
         archive.get_by_role("link",name="Open customer view").click()
         e(page.locator("[data-hp-current]")).to_contain_text("Come today")
         page.get_by_role("link",name="Back to practice Messages").click()
-        archive.get_by_role("listitem").filter(has_text="Come today").get_by_role("button",name="Withdraw from preview").click()
+        archive.get_by_role("listitem").filter(has_text="Come today").get_by_role("button",name="Hide from customer view").click()
         e(archive.get_by_role("status")).to_be_focused()
         e(archive.get_by_role("status")).to_contain_text("history entry stays")
         e(archive.locator("dd")).to_have_text(["5","0","1"])
