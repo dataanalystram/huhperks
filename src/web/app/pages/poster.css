@@ -1,6 +1,8 @@
 /* Design pass 1 (P6) additions to the prototype poster studio (desk/proto.css, scoped under .hp-desk). */
 /* The studio caps at the prototype's own workbench width (1350px at 1920) and keeps gutters on the bleed page. */
 .hp-desk.hp-poster-page .hp-poster-studio { max-width: 1350px; margin: 0 auto; padding: 0 clamp(12px, 2.4vw, 30px) 48px; }
+/* The print area is a <figure> (named "Poster preview"); drop the browser's default figure margin so the sheet sits as before. */
+.hp-desk .hp-poster-studio figure.hp-poster-print-area { margin: 0; }
 /* Table tent on screen: the real A4 sheet with both faces, the top one upside down, and the fold line between them. */
 .hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] { position: relative; display: grid; gap: 0; aspect-ratio: 210 / 297; align-content: center; }
 .hp-desk .hp-poster-studio .hp-poster-print-area[data-size='tent'] .hp-poster-sheet[data-size='tent'] { aspect-ratio: 194 / 140; }
