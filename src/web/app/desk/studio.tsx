@@ -12,6 +12,8 @@ import { inkOn, patternById, photoUrl, type CardDesign, type StampSymbol, STAMP_
 import { patternSvg } from '../../../shared/patterns';
 import { SYMBOLS, SYMBOL_LABEL } from '../pass';
 import { useQr } from '../../components/cards';
+import { CardScene } from '../../components/CardScene';
+import type { ProgramKind } from '../../../shared/schemas/programs';
 
 /** Prototype cardTextInk (WCAG luminance pick), lower-case like the prototype. */
 export const cardTextInk = (hex: string) => (inkOn(hex) === '#111111' ? '#08080c' : '#ffffff');
@@ -134,6 +136,8 @@ function StudioQr({ value, code, note }: { value: string; code: string; note?: s
 
 export interface StudioFrameProps {
   platform: 'apple' | 'google';
+  /** Card kind: picks the stamp slots or the single badge of the shared card scene. */
+  kind?: ProgramKind;
   design: CardDesign;
   shopName: string;
   title: string;
@@ -145,8 +149,6 @@ export interface StudioFrameProps {
   redeemed?: boolean;
   member: string;
   code: string;
-  /** Google face: the real pass hero for this design and balance (walletHero). */
-  hero?: { png: string; alt: string } | null;
   onSlot?: (n: number) => void;
   /** Extra Google pass rows (messages) under the fields, as the details screen lists them. */
   notices?: ReactNode;
@@ -165,7 +167,8 @@ export function StudioFrame(p: StudioFrameProps) {
   const badge = <div className="studio-logo">{p.logoUrl ? <img alt="" src={p.logoUrl} /> : <span aria-hidden="true"><Glyph24 s={p.design.symbol} width={1.6} /></span>}</div>;
   const score = <div className="studio-balance"><span>Stamps</span><b className="studio-score" aria-label={`${p.n} of ${p.count} stamps`}>{p.n}<span> / {p.count}</span></b></div>;
   const reward = <div className="studio-reward" data-ready={String(ready)}><span>Reward</span><strong>{p.reward}</strong></div>;
-  const art = p.body ?? <StampArt design={p.design} label={p.shopName} logoUrl={p.logoUrl} n={p.n} count={p.count} redeemed={p.redeemed} onSlot={p.onSlot} />;
+  // Both faces draw the ONE card scene the Wallet hero is drawn from (src/shared/card-scene.ts via <CardScene>).
+  const art = p.body ?? <CardScene className="stamp-panel" kind={p.kind ?? 'stamps'} design={p.design} total={p.count} filled={p.n} shopName={p.shopName} logoUrl={p.logoUrl} onSlot={p.onSlot} />;
   const label = `${p.shopName} loyalty card`;
   const qrValue = `HUHPERKS-PREVIEW-${p.code}`;
   if (p.platform === 'apple') {
@@ -180,16 +183,7 @@ export function StudioFrame(p: StudioFrameProps) {
       </div>
     );
   }
-  const step = () => p.onSlot?.(p.n >= p.count ? 0 : p.n + 1);
-  const hero = p.body ? null : p.hero ? (
-    p.onSlot ? (
-      <button type="button" className="hp-studio-hero" onClick={step} aria-label={`${p.hero.alt}. Preview the next stamp`}>
-        <img src={p.hero.png} alt="" width={1032} height={812} />
-      </button>
-    ) : (
-      <span className="hp-studio-hero"><img src={p.hero.png} alt={p.hero.alt} width={1032} height={812} /></span>
-    )
-  ) : art;
+  const hero = p.body ? null : <span className="hp-studio-hero hp-studio-scene">{art}</span>;
   const face = (
     <>
       {!p.compact && (

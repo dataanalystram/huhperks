@@ -250,7 +250,7 @@ function WizardPreview({ d, lock, msg, filled }: { d: WDraft; lock: boolean; msg
       <div className="handset">
         <div className="device"><span>9:41</span><b aria-hidden="true" /><span aria-hidden="true">● ▰</span></div>
         <div className="screen-title">{shown === 'wallet' ? 'Google Wallet' : shown === 'join' ? 'Customer join' : shown === 'checkout' ? 'Staff checkout' : 'Lock screen'}</div>
-        {shown === 'wallet' && <Pass kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoDataUrl} member="Ana R." filled={filled} />}
+        {shown === 'wallet' && <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoDataUrl} member="Ana R." filled={filled} />}
         {shown === 'join' && (
           <div className="pass-body" style={{ ['--accent' as string]: d.design.stampColor }}>
             <div className="pass-head">{shop}</div>

@@ -343,7 +343,7 @@ export function StampPage() {
                   </span>
                 </span>
                 <span className="hp-counter-phone">
-                  <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
+                  <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
                 </span>
                 <small className="k-help">{walletTab === 'apple' ? 'Apple Wallet is not switched on yet; this shows how the same card would look.' : 'This card with your saved design. Looking here changes no pass.'}</small>
               </section>

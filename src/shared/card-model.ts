@@ -8,6 +8,7 @@ import type { ProgramKind, KindConfig, AnyKindConfig } from './schemas/programs'
 import { prizeChances } from './schemas/programs';
 import type { PresetId, StampSymbol } from './schemas/design';
 import type { TemplateId } from './program';
+import { sampleFilled } from './card-scene';
 
 export const KIND_META: Record<ProgramKind, { name: string; blurb: string; preset: PresetId }> = {
   stamps: { name: 'Stamps', blurb: 'One stamp per visit. Fill the card and the reward is theirs.', preset: 'black' },
@@ -129,7 +130,7 @@ export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: 
     case 'stamps':
     case 'spin': {
       const c = cfg as KindConfig['stamps'] & Partial<KindConfig['spin']>;
-      const filled = Math.min(o.filled ?? Math.min(3, c.stamps - 1), c.stamps);
+      const filled = Math.min(o.filled ?? sampleFilled(c.stamps), c.stamps);
       const toGo = c.stamps - filled;
       const fields: PassField[] = [
         kind === 'spin' ? { label: 'Prizes', value: c.line ?? 'Spin the wheel for a prize' } : { label: 'Reward', value: c.reward },

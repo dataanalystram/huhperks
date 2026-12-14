@@ -10,9 +10,11 @@ import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schema
 import { patternSvg } from '../../shared/patterns';
 import { passModel } from '../../shared/card-model';
 import { useQr } from '../components/cards';
+import { CardScene } from '../components/CardScene';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
 import { heroFile, stripFile, themeFor } from '../../worker/wallet/artwork';
-import { genSpecFor, genUrl } from '../../worker/wallet/hero-gen';
+import { genSpecFor, genUrl, STAMP_LIKE } from '../../worker/wallet/hero-gen';
+import { logoAssetOf, plainHero, type GenSpec } from '../../shared/card-scene';
 import { heroColorOf, heroPatternOf } from '../../shared/schemas/design';
 
 export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
@@ -131,6 +133,8 @@ export interface PassProps {
   details?: { terms?: string; messages?: { header: string; body: string }[]; links?: string[] };
   /** Google Wallet layout only: the consented first name shown on row 2 (hidden when absent, like the real pass). */
   firstName?: string | null;
+  /** Design pass 1: draw the card picture with the shared card scene (<CardScene>, the Wallet hero model) on both faces. */
+  scene?: boolean;
 }
 
 /**
@@ -139,20 +143,38 @@ export interface PassProps {
  * so the preview shows none either. The animated GIF is only used once it has been confirmed on a device
  * (HERO_MOTION_CONFIRMED_ON_DEVICE), and never with prefers-reduced-motion.
  */
-export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null): { png: string; gif: string | null; alt: string } | null {
-  if (design.background === 'photo') return { png: photoHeroPath(design.photo), gif: null, alt: '' };
-  if (total == null || filled == null) return null;
-  const theme = themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total);
-  if (!theme) {
-    // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2/…
-    const hp = heroPatternOf(design);
-    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity }, total, filled);
-    if (!spec) return null;
-    return { png: genUrl('', spec), gif: null, alt: spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : '' };
-  }
-  const f = Math.max(0, Math.min(filled, total));
+export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null, who: HeroWho = {}): { png: string; gif: string | null; alt: string } | null {
+  const r = heroRoute(kind, design, total, filled, who);
+  if (!r) return null;
+  if (r.photo) return { png: r.photo, gif: null, alt: '' };
+  if (r.spec) return { png: genUrl('', r.spec), gif: null, alt: r.spec.mode === 's' ? `${r.spec.filled} of ${r.spec.total} stamps` : '' };
+  const theme = r.theme!, f = Math.max(0, Math.min(filled!, total!));
   const motion = HERO_MOTION_CONFIRMED_ON_DEVICE && heroFile(theme, f, true) !== stripFile(f);
   return { png: `${theme.path}/${stripFile(f)}`, gif: motion ? `${theme.path}/${heroFile(theme, f, true)}` : null, alt: `${f} of ${total} ${theme.unit}` };
+}
+
+/** Who the card belongs to, for the stamp face: the shop name (initials) and its logo URL (/media/<asset>). */
+export interface HeroWho { shopName?: string; logoUrl?: string | null }
+
+/**
+ * Which picture the pass carries for this design + balance, the same decision google.ts makes: a photo banner
+ * (photo backgrounds; the server keeps it for non-stamp kinds), a pre-rendered theme (plain symbol stamps only), or the
+ * generated scene (src/shared/card-scene.ts) that <CardScene> draws on screen.
+ */
+export function heroRoute(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null, who: HeroWho = {}): { photo?: string; theme?: NonNullable<ReturnType<typeof themeFor>>; spec?: GenSpec } | null {
+  const photo = design.background === 'photo';
+  // Photo cards: non-stamp kinds show the class photo banner; stamp kinds carry the stamps hero in the photo's tone.
+  if (photo && !STAMP_LIKE.has(kind)) return { photo: photoHeroPath(design.photo) };
+  if (total == null || filled == null) return null;
+  const face = { stampStyle: design.stampStyle, watermark: design.watermark, shopName: who.shopName, logoAsset: logoAssetOf(who.logoUrl) };
+  const theme = plainHero(face) ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
+  if (theme) return { theme };
+  {
+    // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2|v3/…
+    const hp = photo ? null : heroPatternOf(design);
+    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, total, filled);
+    return spec ? { spec } : null;
+  }
 }
 
 function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code: string }) {
@@ -165,7 +187,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
   const filled = stampKind ? m.slots?.filled ?? null : null;
   const ready = stampKind && total != null && filled != null && filled >= total ? 1 : 0;
   const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? 0, shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind } });
-  const hero = walletHero(p.kind, p.design, total, filled);
+  const hero = walletHero(p.kind, p.design, total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
   const d = p.details;
   return (
     <figure className="k-gphone" aria-label={`${title} in Google Wallet, ${m.headLabel}: ${m.headValue}${ready ? ', reward ready' : ''}`} style={{ margin: 0 }}>
@@ -189,7 +211,9 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
             {ready > 0 && <span style={{ textAlign: 'right' }}><small>{p.kind === 'spin' ? 'Spins' : 'Rewards'}</small><b>{ready}</b></span>}
           </span>
           {p.firstName && <span className="k-gw-row"><span><b>{p.firstName}</b></span></span>}
-          {hero ? (
+          {p.scene && stampKind && total != null ? (
+            <span className="k-gw-hero"><CardScene kind={p.kind} design={p.design} total={total} filled={filled ?? undefined} shopName={p.shopName} logoUrl={p.logoUrl} /></span>
+          ) : hero ? (
             <span className="k-gw-hero">
               {hero.gif ? (
                 <picture>
@@ -234,7 +258,11 @@ export function Pass(p: PassProps) {
     <>
       {m.slots && (
         <span className="k-pass-strip">
-          <Slots m={m.slots} design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
+          {p.scene ? (
+            <CardScene className="k-pass-scene" kind={p.kind} design={p.design} total={m.slots.total} filled={m.slots.filled} shopName={p.shopName} logoUrl={p.logoUrl} />
+          ) : (
+            <Slots m={m.slots} design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
+          )}
         </span>
       )}
       {m.block && (

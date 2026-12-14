@@ -304,6 +304,7 @@ export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: str
     heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
     heroColor: heroColorOf(d),
     heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
+    heroFace: { stampStyle: d.stampStyle, watermark: d.watermark },
   };
 }
 
