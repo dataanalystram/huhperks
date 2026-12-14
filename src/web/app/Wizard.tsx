@@ -6,6 +6,9 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './theme.css';
+import '../pages/arcade.css';
+import './wizard-arcade.css';
+import landing from '../../themes/landing.json';
 import { A, navigate, useTitle } from '../lib/router';
 import { api, newKey } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -14,7 +17,7 @@ import { Glyph, Pass, Seal } from './pass';
 import { Icon, Options } from './ui';
 import { KindPicker, PartEditor } from './pages/Card';
 import { kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
-import { KIND_META, PARTS, PLACES, SEGMENTS, placeById, type PartId } from '../../shared/card-model';
+import { KIND_META, PARTS, PART_LABEL, PLACES, SEGMENTS, placeById, type PartId } from '../../shared/card-model';
 import { PRESETS, inkOn, parseDesign, type CardDesign } from '../../shared/schemas/design';
 import type { ProgramKind } from '../../shared/schemas/programs';
 
@@ -114,8 +117,8 @@ export function Wizard({ step }: { step: string }) {
   } else if (cur === 'place') {
     body = (
       <>
-        <h1 ref={heading} tabIndex={-1}>Made for your kind of shop.</h1>
-        <p className="k-wiz-sub">Pick the one closest to yours. Your card, reward and colours start from it, and you can change any of them.</p>
+        <h1 ref={heading} tabIndex={-1}>What kind of shop is it?</h1>
+        <p className="k-wiz-sub">Pick a starting look. You can change the name, colours and reward later.</p>
         <TemplateGallery value={d.placeType ?? null} onPick={(id) => { setD((x) => applyPlace(x, id)); go('kind'); }} />
         <p className="k-help">Already have a card with us? <A href="/signin">Sign in</A></p>
       </>
@@ -180,66 +183,126 @@ export function Wizard({ step }: { step: string }) {
     body = <PartEditor part={cur as PartId} d={d} set={set} headingRef={heading} tid={null} />;
   }
 
+  const crumb = (s: string) => STEP_LABEL[s] ?? PART_LABEL[s as PartId] ?? s;
+  const wide = cur === 'kind';
+  const nextLabel = cur === 'message' ? 'Make my card' : cur === 'where' && !d.address.trim() ? 'Skip this' : 'Next';
   return (
-    <main className="k-app k-wiz" id="main">
-      <section className="k-wiz-main" aria-label="Make your card">
-        <span className="k-wiz-top">
-          <button type="button" className="k-roundbtn" style={{ background: 'var(--k-paper)' }} onClick={back} aria-label={i === 0 ? 'Back to the home page' : 'Back'}><Icon name="back" /></button>
-          <span className="k-steps" role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={i + 1} aria-valuetext={`Step ${i + 1} of ${list.length}`}>
-            {list.map((s, j) => <i key={s} data-on={j <= i} />)}
-          </span>
-          <span className="k-help">{i + 1} / {list.length}</span>
-          <button type="button" className="k-btn k-btn--sm k-wiz-exit" onClick={exit} aria-label={user ? 'Save and go to your dashboard' : 'Save and go to the home page'}><Icon name="home" size={16} /> Save &amp; exit</button>
-        </span>
-        {body}
-        {!['place', 'kind', 'designing', 'save'].includes(cur) && (
-          <span className="k-actions">
-            <button type="button" className="k-btn k-btn--lime" disabled={!canNext} onClick={next}>
-              {cur === 'message' ? 'Make my card' : cur === 'where' && !d.address.trim() ? 'Skip this' : 'Next'} <Icon name="next" size={18} />
-            </button>
-          </span>
-        )}
-      </section>
-      {cur !== 'kind' && cur !== 'place' && (
-        <aside className="k-wiz-side" aria-label="Your card">
-          {lock ? (
-            <>
-              <span className="k-phone"><span className="k-phone-screen k-lock" style={{ minHeight: 420 }}><span className="k-lock-time">9:41</span><span className="k-notif" style={{ ['--pass-stamp' as string]: d.design.stampColor }}><Seal design={d.design} shopName={d.shopName || 'Y'} logoUrl={d.logoDataUrl} /><span><b>{d.shopName || 'Your business'}</b><p>{d.walkby === 3 ? d.ownMessage || 'Your own words' : msgs[d.walkby]![1]}</p></span></span></span></span>
-              <p className="k-help" style={{ color: 'var(--k-ink-2)' }}>What a customer&apos;s phone can show outside your shop.</p>
-            </>
-          ) : (
-            <>
-              <Pass kind={d.kind} config={d.config} design={d.design} shopName={d.shopName || 'Your business'} logoUrl={d.logoDataUrl} member="Ana R." filled={sampleFilled} />
-              <p className="k-help" style={{ color: 'var(--k-ink-2)', textAlign: 'center' }}>The card your customers add to their Wallet. It changes as you answer.</p>
-            </>
+    <main className="arc arc-wiz k-wiz-arc" id="main">
+      <section className="wizard wrap" aria-label="Make your card">
+        <div className="wizard-banner">
+          <A className="wizard-home" href="/">HUH<span>PERKS</span></A>
+          <span>YOUR SHOP SETUP</span>
+          <strong>STEP {i + 1} / {list.length}</strong>
+        </div>
+        <div className="wizard-progress" role="progressbar" aria-label="Progress" aria-valuemin={1} aria-valuemax={list.length} aria-valuenow={i + 1} aria-valuetext={`Step ${i + 1} of ${list.length}`}>
+          <i style={{ ['--done' as string]: `${((i + 1) / list.length) * 100}%` }} />
+        </div>
+        <ol className="crumbs" aria-label="Setup steps">
+          {list.map((s, j) => (
+            <li key={s} aria-current={j === i ? 'step' : undefined} data-done={j < i}>
+              {j < i ? <button type="button" className="crumb-back" onClick={() => go(s)}>{crumb(s)}</button> : crumb(s)}
+            </li>
+          ))}
+        </ol>
+        <div className={`wizard-grid${wide ? ' wizard-wide' : ''}`}>
+          <div className="question k-wiz-q">
+            <p className="q-step">{crumb(cur)} · {i + 1} / {list.length}</p>
+            {body}
+            <div className="q-actions">
+              <button type="button" className="text-btn" onClick={back} aria-label={i === 0 ? 'Back to the home page' : 'Back'}>{i === 0 ? 'Back to home' : 'Back'}</button>
+              <button type="button" className="text-btn k-wiz-exit" onClick={exit} aria-label={user ? 'Save and go to your dashboard' : 'Save and go to the home page'}>Save &amp; exit</button>
+              {!['place', 'kind', 'designing', 'save'].includes(cur) && (
+                <button type="button" className="btn lime" disabled={!canNext} onClick={next}>{nextLabel}</button>
+              )}
+            </div>
+          </div>
+          {!wide && (
+            <aside className="preview" aria-label="Your card">
+              <WizardPreview d={d} lock={lock} msg={d.walkby === 3 ? d.ownMessage || 'Your own words' : msgs[d.walkby]![1]} filled={sampleFilled} />
+            </aside>
           )}
-        </aside>
-      )}
+        </div>
+      </section>
     </main>
   );
 }
 
-/** 01 Template (ported from the chatgpt/ prototype's template gallery): filter chips + a scrollable grid of shop types. */
+const STEP_LABEL: Record<string, string> = { place: 'Template', kind: 'Card', name: 'Name', goal: 'Goal', look: 'Brand', where: 'Location', message: 'Walk-by', designing: 'Review', save: 'Signup' };
+
+/** The prototype's live phone preview (Join / Wallet / Checkout tabs) on the draft's real design and rules. */
+function WizardPreview({ d, lock, msg, filled }: { d: WDraft; lock: boolean; msg: string; filled?: number }) {
+  const [tab, setTab] = useState<'join' | 'wallet' | 'checkout'>('wallet');
+  const shown = lock ? 'lock' : tab;
+  const shop = d.shopName || 'Your business';
+  const c = d.config as any;
+  const place = placeById(d.placeType);
+  return (
+    <>
+      <div className="preview-kicker"><span>LIVE PHONE PREVIEW</span><span>YOUR DRAFT</span></div>
+      {!lock && (
+        <div className="preview-tabs" role="group" aria-label="Phone preview">
+          {([['join', 'Join'], ['wallet', 'Wallet'], ['checkout', 'Checkout']] as const).map(([v, l]) => (
+            <button key={v} type="button" className="p-tab" aria-pressed={tab === v} onClick={() => setTab(v)}>{l}</button>
+          ))}
+        </div>
+      )}
+      <div className="handset">
+        <div className="device"><span>9:41</span><b aria-hidden="true" /><span aria-hidden="true">● ▰</span></div>
+        <div className="screen-title">{shown === 'wallet' ? 'Google Wallet' : shown === 'join' ? 'Customer join' : shown === 'checkout' ? 'Staff checkout' : 'Lock screen'}</div>
+        {shown === 'wallet' && <Pass kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoDataUrl} member="Ana R." filled={filled} />}
+        {shown === 'join' && (
+          <div className="pass-body" style={{ ['--accent' as string]: d.design.stampColor }}>
+            <div className="pass-head">{shop}</div>
+            <p className="pass-stamps">Join the rewards club</p>
+            <p className="pass-rule">{d.kind === 'stamps' || d.kind === 'spin' ? `${c.stamps} paid visits for: ${c.reward ?? c.line ?? place.rewards[0]}` : KIND_META[d.kind].blurb}</p>
+            <p className="pass-rule">No app or password. Name, birthday and email are optional.</p>
+            <p className="screen-note">Your counter QR opens a page like this.</p>
+          </div>
+        )}
+        {shown === 'checkout' && (
+          <div className="pass-body" style={{ ['--accent' as string]: d.design.stampColor }}>
+            <div className="pass-head">Staff checkout</div>
+            <div className="scan-frame" aria-hidden="true"><Glyph s={d.design.symbol} /></div>
+            <p className="pass-stamps">Ready to scan</p>
+            <p className="pass-rule">{shop}</p>
+            <p className="screen-note">A scan finds the card. Only confirming a paid visit adds a stamp.</p>
+          </div>
+        )}
+        {shown === 'lock' && (
+          <span className="k-phone-screen k-lock" style={{ minHeight: 360 }}><span className="k-lock-time">9:41</span><span className="k-notif" style={{ ['--pass-stamp' as string]: d.design.stampColor }}><Seal design={d.design} shopName={shop.slice(0, 1)} logoUrl={d.logoDataUrl} /><span><b>{shop}</b><p>{msg}</p></span></span></span>
+        )}
+      </div>
+      <p className="preview-note">{lock ? 'What a phone can show outside your shop.' : 'It changes as you answer. No pass is issued yet.'}</p>
+    </>
+  );
+}
+
+/** 01 Template (the chatgpt/ prototype's sticker gallery): filter chips + sticker tiles; trades without sticker art get the icon tile. */
+type Sticker = { place: string; art?: [number, number, number, number] };
+const STICKERS = new Map((landing.templates as Sticker[]).filter((x) => x.art).map((x) => [x.place, x.art!]));
 function TemplateGallery({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
   const [seg, setSeg] = useState<string>('all');
   const shown = PLACES.filter((p) => seg === 'all' || p.group === seg);
   return (
     <>
-      <span className="k-chips" role="group" aria-label="Kinds of shop">
+      <div className="preset-row filters" role="group" aria-label="Kinds of shop">
         {SEGMENTS.map(([id, label]) => (
-          <button key={id} type="button" className="k-chip" aria-pressed={seg === id} onClick={() => setSeg(id)}>{label}</button>
+          <button key={id} type="button" className="filter" aria-pressed={seg === id} onClick={() => setSeg(id)}>{label}</button>
         ))}
-      </span>
-      <ul className="k-tpl-grid" aria-label="Templates">
+      </div>
+      <ul className="gallery wiz-gallery" aria-label="Templates">
         {shown.map((p) => {
           const pr = PRESETS.find((x) => x.id === p.preset)!;
+          const art = STICKERS.get(p.id);
           return (
             <li key={p.id}>
-              <button type="button" className="k-tpl" data-testid={`tpl-${p.id}`} aria-pressed={value === p.id} onClick={() => onPick(p.id)} style={{ background: pr.card, color: inkOn(pr.card) }}>
-                <span className="k-tpl-icon" style={{ background: pr.stamp, color: inkOn(pr.stamp) }}><Glyph s={p.symbol} /></span>
-                <strong>{p.label}</strong>
+              <button type="button" className="tile" data-testid={`tpl-${p.id}`} aria-pressed={value === p.id} aria-label={`${p.label}: ${p.hint}`} onClick={() => onPick(p.id)}>
+                {art ? (
+                  <svg viewBox={art.join(' ')} width={art[2]} height={art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
+                ) : (
+                  <><span className="tile-new" style={{ ['--tile-accent' as string]: pr.stamp }}><Glyph s={p.symbol} /></span><strong className="tile-name">{p.label}</strong></>
+                )}
                 <small>{p.hint}</small>
-                <span className="k-tpl-row" aria-hidden="true">{Array.from({ length: 5 }, (_, k) => <i key={k} style={{ background: k < 3 ? pr.stamp : 'transparent', borderColor: pr.stamp }} />)}</span>
               </button>
             </li>
           );
