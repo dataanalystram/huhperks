@@ -16,7 +16,7 @@ export interface VisitInput {
   memberId: string;
   checkoutRef: string;
   staffUserId: string;
-  actorRole: 'owner' | 'staff';
+  actorRole: 'owner' | 'manager' | 'staff';
   /** stamps for this visit, 1..6 (+2/+3 at the counter, doubled on double-stamp days). Default 1. */
   quantity?: number;
   reason?: 'double_day' | 'bonus' | 'override_cooldown' | null;
@@ -48,6 +48,9 @@ export interface RedemptionRow {
   status: 'redeemed' | 'reversed';
   member_version: number;
   created_at: number;
+  /** v3.2: thank-you stamps put on the next card with this redemption */
+  bonus_stamps?: number;
+  source?: 'staff' | 'customer';
 }
 
 export interface MemberState {
@@ -155,7 +158,7 @@ export interface ReverseInput {
   tenantId: string;
   id: string;
   actorUserId: string;
-  actorRole: 'owner' | 'staff';
+  actorRole: 'owner' | 'manager' | 'staff';
   reason: string;
   /** staff may only reverse visits at their own location */
   locationScope?: string | null;
@@ -213,12 +216,18 @@ export interface RedeemInput {
   locationId: string;
   memberId: string;
   redemptionRef: string;
+  /** the staff user, or CUSTOMER_ACTOR for the customer's own swipe on the card page */
   staffUserId: string;
-  actorRole: 'owner' | 'staff';
+  actorRole: 'owner' | 'manager' | 'staff' | 'customer';
+  /** v3.2: the shop's thank-you stamps (moment.thankYouStamps), capped at stamps_required - 1 by the SQL */
+  bonusStamps?: number;
   now?: number;
 }
 
-/** Spend `stamps_required` stamps on one reward. Same redemption_ref twice = one redemption. */
+/** staff_user_id of a redemption the customer made themselves (card page swipe); there is no users row for it. */
+export const CUSTOMER_ACTOR = 'customer';
+
+/** Spend `stamps_required` stamps on one reward (plus the shop's thank-you stamps on the next card). Same redemption_ref twice = one redemption. */
 export async function redeemReward(
   db: D1Database,
   r: RedeemInput,
@@ -229,18 +238,18 @@ export async function redeemReward(
     const res = await db.batch([
       db
         .prepare(
-          `INSERT INTO redemptions (id, tenant_id, location_id, member_id, redemption_ref, stamps_used, reward_text, staff_user_id, status, member_version, created_at)
-           SELECT ?, m.tenant_id, l.id, m.id, ?, pr.stamps_required, pr.reward_text, ?, 'redeemed', m.version + 1, ?
+          `INSERT INTO redemptions (id, tenant_id, location_id, member_id, redemption_ref, stamps_used, reward_text, staff_user_id, status, member_version, created_at, bonus_stamps, source)
+           SELECT ?, m.tenant_id, l.id, m.id, ?, pr.stamps_required, pr.reward_text, ?, 'redeemed', m.version + 1, ?, MIN(?, pr.stamps_required - 1), ?
            FROM members m
            JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
            JOIN program_revisions pr ON pr.id = p.current_revision_id
            JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = ? AND l.archived_at IS NULL
            WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND m.stamps >= pr.stamps_required`,
         )
-        .bind(rid, r.redemptionRef, r.staffUserId, now, r.locationId, r.memberId, r.tenantId),
+        .bind(rid, r.redemptionRef, r.staffUserId, now, Math.max(0, Math.min(5, Math.floor(r.bonusStamps ?? 0))), r.actorRole === 'customer' ? 'customer' : 'staff', r.locationId, r.memberId, r.tenantId),
       db
         .prepare(
-          `UPDATE members SET stamps = stamps - (SELECT stamps_used FROM redemptions WHERE id = ?), version = version + 1
+          `UPDATE members SET stamps = stamps - (SELECT stamps_used - bonus_stamps FROM redemptions WHERE id = ?), version = version + 1
            WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM redemptions WHERE id = ?)`,
         )
         .bind(rid, r.memberId, r.tenantId, rid),
@@ -306,7 +315,7 @@ export async function reverseRedemption(
       .bind(now, r.actorUserId, rid, r.id, r.tenantId),
     db
       .prepare(
-        `UPDATE members SET stamps = stamps + (SELECT stamps_used FROM redemptions WHERE reversal_id = ?), version = version + 1
+        `UPDATE members SET stamps = MAX(0, stamps + (SELECT stamps_used - bonus_stamps FROM redemptions WHERE reversal_id = ?)), version = version + 1
          WHERE id = (SELECT member_id FROM redemptions WHERE reversal_id = ?) AND tenant_id = ?`,
       )
       .bind(rid, rid, r.tenantId),

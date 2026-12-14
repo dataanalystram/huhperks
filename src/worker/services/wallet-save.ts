@@ -15,10 +15,15 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
   if (!program) throw new ApiError(404, 'NOT_FOUND', 'Card not found');
   const r = await syncClass(db, provider, program);
   if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', `${provider.mode === 'google' ? 'Google Wallet' : 'The simulated wallet'} is not reachable right now. Your card still works — show this page at the counter.`, undefined, r.retryable);
+  // v3.2 fix: a card first prepared while the server ran the SIMULATED wallet kept its mock ref (fake issuer ids) after
+  // the server switched to real Google Wallet, so its stamps went to an object id whose class never existed
+  // ("object insert 404", dead jobs). A ref from another provider is now re-pointed to this provider's ids.
   await db
     .prepare(
       `INSERT INTO wallet_refs (member_id, tenant_id, provider, class_id, object_id, created_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(member_id) DO NOTHING`,
+       ON CONFLICT(member_id) DO UPDATE SET provider = excluded.provider, class_id = excluded.class_id, object_id = excluded.object_id,
+         created_at = excluded.created_at, saved_at = NULL
+       WHERE wallet_refs.provider <> excluded.provider OR wallet_refs.object_id <> excluded.object_id`,
     )
     .bind(m.id, m.tenant_id, provider.mode, provider.classId(m.tenant_id, m.program_id), provider.objectId(m.tenant_id, m.id), Date.now())
     .run();

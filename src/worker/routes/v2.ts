@@ -3,6 +3,7 @@
  * sections, automations, campaign drafts, locations, feedback, team permissions.
  * Same rules as merchant.ts: requireRole first, tenant_id in every statement, foreign ids are 404.
  */
+import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -24,18 +25,19 @@ async function sendNowOrSchedule(c: Context<AppEnv>, campaignId: string) {
   if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Wallet is not set up on this server, so messages cannot be sent yet. Your message is saved as a draft.');
   const a = actor(c);
   const report = await sendCampaign(c.env.DB, provider, c.env.APP_ORIGIN, a.tenantId, campaignId);
-  await audit(c.env.DB, { tenantId: a.tenantId, actorUserId: a.userId, actorRole: 'owner', action: report.status === 'scheduled' ? 'campaign.scheduled' : 'campaign.sent', subjectType: 'campaign', subjectId: campaignId });
+  await audit(c.env.DB, { tenantId: a.tenantId, actorUserId: a.userId, actorRole: a.role, action: report.status === 'scheduled' ? 'campaign.scheduled' : 'campaign.sent', subjectType: 'campaign', subjectId: campaignId });
   return report;
 }
 const zodFail = (errors: { field: string; message: string }[]) => new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', errors);
 
-/** Start of today in Europe/Dublin, as epoch ms. */
-export function dublinDayStart(now = Date.now()): number {
-  const d = new Date(now);
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).formatToParts(d);
-  const g = (t: string) => Number(parts.find((p) => p.type === t)!.value);
-  const sinceMidnight = ((g('hour') % 24) * 3600 + g('minute') * 60 + g('second')) * 1000 + d.getMilliseconds();
-  return now - sinceMidnight;
+/** The shop's own time zone and currency (tenants row), used when Shop details leaves them on "the shop's own". */
+export async function shopLocale(db: D1Database, tenantId: string): Promise<{ timezone: string; currency: string }> {
+  const t = await db.prepare(`SELECT timezone, currency FROM tenants WHERE id = ?`).bind(tenantId).first<{ timezone: string; currency: string }>();
+  return { timezone: t && isTimeZone(t.timezone) ? t.timezone : 'UTC', currency: t && isCurrency(t.currency) ? t.currency : 'EUR' };
+}
+/** The time zone a shop runs on: Shop details, else the tenants row. */
+export async function shopZone(db: D1Database, tenantId: string): Promise<string> {
+  return (await loadSettings(db, tenantId)).money.timezone;
 }
 
 export async function loadSettings(db: D1Database, tenantId: string): Promise<Settings> {
@@ -46,17 +48,22 @@ export async function loadSettings(db: D1Database, tenantId: string): Promise<Se
     const p = parseSection(r.section as SettingsSection, JSON.parse(r.json));
     if (p.ok) (s as Record<string, unknown>)[r.section] = p.value;
   }
+  if (!s.money.timezone || !s.money.currency) {
+    const own = await shopLocale(db, tenantId);
+    s.money = { ...s.money, timezone: s.money.timezone || own.timezone, currency: s.money.currency || own.currency };
+  }
   return s;
 }
 
 async function audienceCounts(db: D1Database, tenantId: string) {
   const now = Date.now();
-  const day = dublinDayStart(now);
+  const tz = await shopZone(db, tenantId);
+  const day = dayStartIn(tz, now);
   const out: Record<string, number> = {};
   for (const a of AUDIENCES) {
     const q = audienceSql(a);
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day)).first<{ n: number }>())?.n ?? 0;
+    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
   }
   return out;
 }
@@ -74,7 +81,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/settings', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const loc = await c.env.DB.prepare(`SELECT id, name, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1`).bind(t).first();
-    return c.json({ settings: await loadSettings(c.env.DB, t), automations: actor(c).role === 'owner' ? await loadAutomations(c.env.DB, t) : null, location: loc ?? null });
+    return c.json({ settings: await loadSettings(c.env.DB, t), automations: actor(c).role !== 'staff' ? await loadAutomations(c.env.DB, t) : null, location: loc ?? null });
   })
   .put('/settings/:section', requireRole('owner'), async (c) => {
     const section = c.req.param('section');
@@ -92,7 +99,14 @@ export const v2Routes = new Hono<AppEnv>()
       await c.env.DB.prepare(`UPDATE locations SET address = ?, hours_text = ? WHERE id = (SELECT id FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1) AND tenant_id = ?`)
         .bind(d.address || null, d.hours || null, t, t).run();
     }
-    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: 'owner', action: 'settings.saved', subjectType: 'settings', subjectId: section });
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'settings.saved', subjectType: 'settings', subjectId: section });
+    // Money: a saved time zone / currency also becomes the shop's own (tenants row); '' answers with the shop's own.
+    if (section === 'money') {
+      const m = p.value as Settings['money'];
+      if (m.timezone) await c.env.DB.prepare(`UPDATE tenants SET timezone = ? WHERE id = ?`).bind(m.timezone, t).run();
+      if (m.currency) await c.env.DB.prepare(`UPDATE tenants SET currency = ? WHERE id = ?`).bind(m.currency, t).run();
+      return c.json({ section, value: (await loadSettings(c.env.DB, t)).money });
+    }
     return c.json({ section, value: p.value });
   })
   .put('/automations/:kind', requireRole('owner'), async (c) => {
@@ -112,7 +126,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/today', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const now = Date.now();
-    const day = dublinDayStart(now);
+    const day = dayStartIn(await shopZone(c.env.DB, t), now);
     const inToday = await c.env.DB.prepare(
       `SELECT m.id, cu.first_name, m.member_code FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE m.tenant_id = ? AND m.status = 'active' AND m.last_visit_at >= ? ORDER BY m.last_visit_at DESC LIMIT 6`,
@@ -146,7 +160,7 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/members', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const now = Date.now();
-    const day = dublinDayStart(now);
+    const day = dayStartIn(await shopZone(c.env.DB, t), now);
     const status = c.req.query('status') ?? 'everyone';
     const q = (c.req.query('q') ?? '').trim().slice(0, 40);
     let where = '1=1';
@@ -225,7 +239,7 @@ export const v2Routes = new Hono<AppEnv>()
     const broughtBack = await one(`SELECT COUNT(*) AS n FROM campaign_deliveries WHERE tenant_id = ? AND came_back_at >= ?`, t, since);
     const weeks: { weekStart: number; visits: number; afterMessage: number }[] = [];
     const nWeeks = Math.ceil(days / 7);
-    const today = dublinDayStart(now);
+    const today = dayStartIn(await shopZone(c.env.DB, t), now);
     for (let i = nWeeks - 1; i >= 0; i--) {
       const from = today - (i * 7 + 6) * DAY;
       const v = await one(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ? AND created_at < ?`, t, from, from + 7 * DAY);
@@ -249,7 +263,8 @@ export const v2Routes = new Hono<AppEnv>()
     const t = actor(c).tenantId;
     const rows = await c.env.DB.prepare(
       `SELECT c.id, c.status, c.audience, c.message, c.offer_json, c.send_at, c.repeat_rule, c.created_at, c.updated_at, c.sent_at,
-              (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered
+              (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
+              (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC LIMIT 50`,
     ).bind(t).all<Record<string, any>>();
     const provider = walletProvider(c.env);
@@ -257,7 +272,7 @@ export const v2Routes = new Hono<AppEnv>()
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, delivered: r.delivered, offersUsed: r.offers_used })),
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
       sending: provider
@@ -284,7 +299,7 @@ export const v2Routes = new Hono<AppEnv>()
     await c.env.DB.prepare(
       `INSERT INTO campaigns (id, tenant_id, status, audience, message, offer_json, send_at, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, t, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.repeatRule, actor(c).userId, now, now).run();
-    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: 'owner', action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
     if (!sendNow) return c.json({ id, status: 'draft' }, 201);
     const report = await sendNowOrSchedule(c, id);
     return c.json({ id, ...report }, 201);
@@ -322,7 +337,7 @@ export const v2Routes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE locations SET name = ?, address = ?, lock_message = ?, lat = ?, lng = ? WHERE id = ? AND tenant_id = ? AND archived_at IS NULL`)
       .bind(name, address, lock, lat, lng, c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Location not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'location.updated', subjectType: 'location', subjectId: c.req.param('id') });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'location.updated', subjectType: 'location', subjectId: c.req.param('id') });
     return c.json({ id: c.req.param('id'), name, address, lockMessage: lock, lat, lng });
   })
   .get('/locations/stats', requireRole('owner'), async (c) => {
@@ -341,7 +356,11 @@ export const v2Routes = new Hono<AppEnv>()
       `SELECT f.id, f.rating, f.comment, f.reply_text, f.replied_at, f.created_at, f.member_id, cu.first_name FROM feedback f LEFT JOIN customers cu ON cu.id = f.customer_id AND cu.tenant_id = f.tenant_id
        WHERE f.tenant_id = ? AND f.hidden_at IS NULL ORDER BY f.created_at DESC LIMIT 100`,
     ).bind(actor(c).tenantId).all();
-    return c.json({ reviews: rows.results, reviewsSettings: (await loadSettings(c.env.DB, actor(c).tenantId)).reviews });
+    const monthStart = (() => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); })();
+    const stats = await c.env.DB.prepare(
+      `SELECT SUM(google_prompted_at >= ?) AS asked, AVG(CASE WHEN replied_at IS NOT NULL THEN replied_at - created_at END) AS reply_ms FROM feedback WHERE tenant_id = ? AND hidden_at IS NULL`,
+    ).bind(monthStart, actor(c).tenantId).first<{ asked: number | null; reply_ms: number | null }>();
+    return c.json({ reviews: rows.results, reviewsSettings: (await loadSettings(c.env.DB, actor(c).tenantId)).reviews, askedGoogleThisMonth: stats?.asked ?? 0, avgReplyMs: stats?.reply_ms ?? null });
   })
   .post('/feedback/:id/reply', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);
@@ -349,6 +368,29 @@ export const v2Routes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE feedback SET reply_text = ?, replied_at = ?, replied_by = ? WHERE id = ? AND tenant_id = ?`).bind(text, Date.now(), actor(c).userId, c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Review not found');
     return c.json({ ok: true });
+  })
+  // ------------------------------------------------------------ v3.2: bring a friend + where customers come from
+  .get('/growth', requireRole('owner'), async (c) => {
+    const t = actor(c).tenantId;
+    const since = new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10);
+    const settings = await loadSettings(c.env.DB, t);
+    const [views, joins, fr, top, fv] = await Promise.all([
+      c.env.DB.prepare(`SELECT source, SUM(n) AS n FROM join_views WHERE tenant_id = ? AND day >= ? GROUP BY source`).bind(t, since).all<{ source: string; n: number }>(),
+      c.env.DB.prepare(`SELECT source, COUNT(*) AS n FROM customers WHERE tenant_id = ? AND deleted_at IS NULL AND created_at >= ? GROUP BY source`).bind(t, Date.parse(since)).all<{ source: string; n: number }>(),
+      c.env.DB.prepare(`SELECT SUM(status IN ('joined','visited','rewarded')) AS took, SUM(status IN ('visited','rewarded')) AS came FROM referrals WHERE tenant_id = ? AND referred_customer_id IS NOT NULL`).bind(t).first<{ took: number | null; came: number | null }>(),
+      c.env.DB.prepare(`SELECT cu.first_name, COUNT(*) AS n FROM referrals r LEFT JOIN customers cu ON cu.id = r.referrer_customer_id WHERE r.tenant_id = ? AND r.referred_customer_id IS NOT NULL AND r.status IN ('visited','rewarded') GROUP BY r.referrer_customer_id ORDER BY n DESC LIMIT 5`).bind(t).all<{ first_name: string | null; n: number }>(),
+      c.env.DB.prepare(`SELECT COUNT(*) AS n FROM visits v JOIN members m ON m.id = v.member_id AND m.tenant_id = v.tenant_id JOIN referrals r ON r.tenant_id = m.tenant_id AND r.referred_customer_id = m.customer_id WHERE v.tenant_id = ? AND v.status = 'recorded' AND r.status IN ('visited','rewarded')`).bind(t).first<{ n: number }>(),
+    ]);
+    const label: Record<string, string> = { poster: 'Poster', website: 'Your website', story: 'Instagram story', station: 'Counter tablet', friend: 'A friend', direct: 'Direct link', join: 'Direct link' };
+    const rows = new Map<string, { source: string; label: string; scans: number; joined: number }>();
+    const row = (k: string) => { const key = k === 'join' ? 'direct' : k; if (!rows.has(key)) rows.set(key, { source: key, label: label[key] ?? key, scans: 0, joined: 0 }); return rows.get(key)!; };
+    for (const v of views.results) row(v.source).scans += v.n;
+    for (const j of joins.results) row(j.source).joined += j.n;
+    return c.json({
+      friends: { tookInvite: fr?.took ?? 0, cameIn: fr?.came ?? 0, visits: fv?.n ?? 0, spentCents: (fv?.n ?? 0) * settings.money.avgSpendCents, currency: settings.money.currency, top: top.results.map((x) => ({ name: x.first_name ?? 'A customer', friends: x.n })) },
+      days: 90,
+      sources: [...rows.values()].sort((a, b) => b.scans + b.joined - (a.scans + a.joined)),
+    });
   })
   // ------------------------------------------------------------ team (stamps this month + permissions)
   .get('/team', requireRole('owner'), async (c) => {
@@ -360,7 +402,7 @@ export const v2Routes = new Hono<AppEnv>()
          (SELECT MAX(created_at) FROM visits v WHERE v.tenant_id = tu.tenant_id AND v.staff_user_id = tu.user_id) AS last_stamp_at
        FROM tenant_users tu JOIN users u ON u.id = tu.user_id WHERE tu.tenant_id = ? AND tu.revoked_at IS NULL ORDER BY tu.created_at`,
     ).bind(monthStart, t).all<Record<string, any>>();
-    return c.json({ members: rows.results.map((r) => ({ userId: r.user_id, role: r.role, name: r.display_name, email: r.email, you: r.user_id === actor(c).userId, stampsThisMonth: r.stamps_month, lastStampAt: r.last_stamp_at, permissions: { redeem: true, bonus: false, sell: true, reports: false, ...JSON.parse(r.permissions_json) } })) });
+    return c.json({ members: rows.results.map((r) => ({ userId: r.user_id, role: r.role, name: r.display_name, email: r.email, you: r.user_id === actor(c).userId, stampsThisMonth: r.stamps_month, lastStampAt: r.last_stamp_at, permissions: r.role === 'staff' ? { redeem: true, bonus: false, sell: true, reports: false, ...JSON.parse(r.permissions_json) } : { redeem: true, bonus: true, sell: true, reports: true } })), viewerRole: actor(c).role });
   })
   .put('/staff/:userId/permissions', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);
@@ -368,6 +410,6 @@ export const v2Routes = new Hono<AppEnv>()
     for (const k of ['redeem', 'bonus', 'sell', 'reports']) perms[k] = b[k] === true;
     const r = await c.env.DB.prepare(`UPDATE tenant_users SET permissions_json = ? WHERE tenant_id = ? AND user_id = ? AND role = 'staff' AND revoked_at IS NULL`).bind(JSON.stringify(perms), actor(c).tenantId, c.req.param('userId')).run();
     if (r.meta.changes === 0) throw notFound('Staff member not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'staff.permissions', subjectType: 'user', subjectId: c.req.param('userId'), detail: perms });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'staff.permissions', subjectType: 'user', subjectId: c.req.param('userId'), detail: perms });
     return c.json({ permissions: perms });
   });

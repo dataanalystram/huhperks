@@ -332,7 +332,7 @@ export function Landing() {
           <details><summary>Do my customers need an app?</summary><p>No. They scan your QR and save the card to Wallet or the web.</p></details>
           <details><summary>Does scanning give a stamp?</summary><p>No. Staff confirm each paid visit.</p></details>
           <details><summary>What do you ask my customers?</summary><p>Nothing. Name, birthday or email are optional, behind a separate consent tick.</p></details>
-          <details><summary>Is Google Wallet live?</summary><p>Not yet. It waits for Google’s approval; test cards use a simulated wallet.</p></details>
+          <details><summary>Is Google Wallet live?</summary><p>Cards are real Google Wallet passes. Until Google approves publishing, only test accounts on the issuer can save them; everyone else keeps the web card, which works the same at the counter.</p></details>
         </section>
         <section className="wrap final-panel" aria-labelledby="final-title">
           <div><span className="badge">YOUR SHOP. YOUR RULES.</span><h2 id="final-title">Make something<br />worth coming back for.</h2></div>

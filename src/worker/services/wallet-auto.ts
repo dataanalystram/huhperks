@@ -13,6 +13,7 @@ import { AUTOMATION_DEFAULTS, AUTOMATION_KINDS, parseSection } from '../../share
 import { notificationTitle } from '../../shared/wallet-rules';
 import type { MemberSnapshot, ProgramSnapshot, WalletProvider } from '../wallet/provider';
 import { inQuietHours, notifyBudgetLeft, record } from './wallet-messages';
+import { shopZone } from '../routes/v2';
 
 export type AutomationMap = Record<string, { enabled: boolean; config: Record<string, unknown> }>;
 
@@ -54,7 +55,7 @@ export async function sendAutoMessages(
     if (wantNotify) {
       const row = await db.prepare(`SELECT json FROM tenant_settings WHERE tenant_id = ? AND section = 'messaging'`).bind(m.tenantId).first<{ json: string }>();
       const messaging = parseSection('messaging', row ? JSON.parse(row.json) : {});
-      const quiet = messaging.ok ? inQuietHours(messaging.value, now) : false;
+      const quiet = messaging.ok ? inQuietHours(messaging.value, now, await shopZone(db, m.tenantId)) : false;
       notify = !quiet && (await notifyBudgetLeft(db, [objectId, provider.classId(m.tenantId, program.programId)], now));
     }
     try {

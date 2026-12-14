@@ -6,7 +6,8 @@
 import type { ReactNode } from 'react';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
-import { inkOn } from '../../shared/schemas/design';
+import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schemas/design';
+import { patternSvg } from '../../shared/patterns';
 import { passModel } from '../../shared/card-model';
 import { useQr } from '../components/cards';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
@@ -25,10 +26,13 @@ export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
   drop: <path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z" />,
   flower: <path d="M12 14c-6 2-9-4-4-6-2-5 5-7 6-2 5-3 8 3 3 5 1 4-4 5-5 3Zm0 0v8m0-4c-3-3-6-2-7-1 2 3 5 4 7 1Z" />,
   bolt: <path d="M13 2 4 14h7l-1 8 10-13h-7z" />,
+  bag: <path d="M5 7h14l2 14H3L5 7Zm4 2V5a3 3 0 1 1 6 0v4" />,
+  cloche: <path d="M3 16h18v2H3zM5 15a7 7 0 1 1 14 0M12 6V3" />,
+  car: <path d="M3 17v3m18-3v3M5 10l2-5h10l2 5M3 11h18v6H3zM6 14h2m8 0h2" />,
   gift: <path d="M4 10h16v11H4zM3 6h18v4H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z" />,
   wheel: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" /></>,
 };
-export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt' };
+export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt', bag: 'Shopping bag', gift: 'Gift', cloche: 'Cloche', car: 'Car' };
 
 export function Glyph({ s, size }: { s: keyof typeof SYMBOLS; size?: number }) {
   return (
@@ -38,33 +42,25 @@ export function Glyph({ s, size }: { s: keyof typeof SYMBOLS; size?: number }) {
   );
 }
 
-function patternPaths(mode: CardDesign['pattern']): ReactNode {
-  const list = (n: number, f: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => f(i));
-  switch (mode) {
-    case 'rings': return list(19, (i) => <ellipse key={i} cx="437" cy="107" rx={13 + i * 19} ry={11 + i * 16} />);
-    case 'contours': return list(15, (i) => { const y = 12 * i - 65; return <path key={i} d={`M-16 ${y} C70 ${y + 70} 128 ${y - 28} 239 ${y + 35} S411 ${y + 112} 503 ${y + 21}`} />; });
-    case 'pinstripe': return list(32, (i) => <path key={i} d={`M${i * 25 - 260} 188 l215 -200`} />);
-    case 'grid': return [...list(19, (i) => <path key={`v${i}`} d={`M${i * 27} 0 v185`} />), ...list(9, (i) => <path key={`h${i}`} d={`M0 ${i * 24} H480`} />)];
-    case 'halftone': return <g fill="currentColor" stroke="none">{list(14, (j) => list(42, (i) => <circle key={`${i}-${j}`} cx={i * 12} cy={j * 15} r={Math.round((0.5 + 3 * (i / 41) ** 1.7) * 10) / 10} />))}</g>;
-    default: return null;
-  }
-}
-
 export function CardArt({ design, tall }: { design: CardDesign; tall?: boolean }) {
   if (design.background === 'photo') {
+    const pos = design.photoCrop <= 0 ? 'left center' : design.photoCrop >= 100 ? 'right center' : 'center';
     return (
       <span className="k-pass-art" aria-hidden="true">
-        <img src={`/brand/bg/${design.photo}.webp`} alt="" loading="lazy" style={{ opacity: 0.85 }} />
+        <img src={photoUrl(design.photo)} alt="" loading="lazy" style={{ objectPosition: pos }} />
+        <i className="k-pass-tint" style={{ background: design.cardColor, opacity: design.photoShade / 100 }} />
       </span>
     );
   }
   const ink = inkOn(design.cardColor);
+  const pat = patternById(design.pattern);
+  const line = pat.fixed?.line ?? (design.lineSame || !design.lineColor ? design.stampColor : design.lineColor);
   return (
     <span className="k-pass-art" aria-hidden="true">
       <svg viewBox={tall ? '0 0 480 700' : '0 0 480 185'} preserveAspectRatio="xMidYMid slice">
-        <g fill="none" stroke={design.stampColor} color={design.stampColor} strokeWidth="1.25" opacity={design.pattern === 'plain' ? 0 : 0.32}>
-          {patternPaths(design.pattern)}
-        </g>
+        {pat.fixed && <rect width="480" height={tall ? 700 : 185} fill={pat.fixed.base} />}
+        {/* patternSvg builds markup from constants only (src/shared/patterns.ts) */}
+        <g fill="none" stroke={line} color={line} strokeWidth="1.25" opacity={design.lineOpacity / 100} dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator) }} />
         {design.watermark && (
           <g transform="translate(300 40) scale(7)" fill="none" stroke={ink} strokeWidth="1.2" opacity="0.07">
             {SYMBOLS[design.symbol]}
@@ -77,13 +73,14 @@ export function CardArt({ design, tall }: { design: CardDesign; tall?: boolean }
 
 export function Seal({ design, shopName, logoUrl, size }: { design: CardDesign; shopName: string; logoUrl?: string | null; size?: number }) {
   const st = { width: size, height: size };
-  if (design.stampStyle === 'logo' && logoUrl) return <span className="k-seal" style={st}><img src={logoUrl} alt="" /></span>;
+  // The shop's logo fills the header seal whenever there is one (FV parity); stamps carry it only with "Your logo".
+  if (logoUrl) return <span className="k-seal k-seal--logo" style={st}><img src={logoUrl} alt="" /></span>;
   if (design.stampStyle === 'seal') return <span className="k-seal" style={{ ...st, fontWeight: 900, fontSize: size ? size * 0.42 : 14 }}>{(shopName.trim()[0] ?? 'H').toUpperCase()}</span>;
   return <span className="k-seal" style={st}><Glyph s={design.symbol} /></span>;
 }
 
 function StampFace({ design, shopName, logoUrl }: { design: CardDesign; shopName: string; logoUrl?: string | null }) {
-  if (design.stampStyle === 'logo' && logoUrl) return <img src={logoUrl} alt="" style={{ width: '70%', height: '70%', borderRadius: '50%', objectFit: 'cover' }} />;
+  if (design.stampStyle === 'logo' && logoUrl) return <img src={logoUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />;
   if (design.stampStyle === 'seal') return <span style={{ fontWeight: 900 }}>{(shopName.trim()[0] ?? 'H').toUpperCase()}</span>;
   return <Glyph s={design.symbol} />;
 }
@@ -141,7 +138,7 @@ export interface PassProps {
  * (HERO_MOTION_CONFIRMED_ON_DEVICE), and never with prefers-reduced-motion.
  */
 export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null): { png: string; gif: string | null; alt: string } | null {
-  if (design.background === 'photo') return { png: `/brand/wallet/hero-${design.photo}.jpg`, gif: null, alt: '' };
+  if (design.background === 'photo') return { png: photoHeroPath(design.photo), gif: null, alt: '' };
   if (total == null || filled == null) return null;
   const theme = themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total);
   if (!theme) return null;

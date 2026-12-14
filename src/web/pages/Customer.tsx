@@ -1,5 +1,5 @@
 // Customer pages: join (from the counter QR), my card, simulated wallet. No accounts, no PII.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
 import { Text } from '@astryxdesign/core/Text';
@@ -15,7 +15,8 @@ import { api, ApiFailure } from '../lib/api';
 import { useTurnstile } from '../lib/turnstile';
 import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
-import { inkOn } from '../../shared/schemas/design';
+import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
+import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
 const PENDING_KEY = 'huhperks.pendingJoin.v1';
@@ -25,7 +26,7 @@ function token(): string {
   crypto.getRandomValues(b);
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
-function cards(): Record<string, string> {
+export function cards(): Record<string, string> {
   try {
     return JSON.parse(localStorage.getItem(CARDS_KEY) ?? '{}');
   } catch {
@@ -34,6 +35,11 @@ function cards(): Record<string, string> {
 }
 function remember(code: string, t: string) {
   localStorage.setItem(CARDS_KEY, JSON.stringify({ ...cards(), [code]: t }));
+}
+function forgetCode(code: string) {
+  const c = cards();
+  delete c[code];
+  localStorage.setItem(CARDS_KEY, JSON.stringify(c));
 }
 function forget(t: string) {
   const c = cards();
@@ -68,8 +74,21 @@ function PoweredBy() {
   );
 }
 
+/** v3.2: where this visit came from (?src=poster|website|story|station) and the friend who invited them (?ref=CODE). */
+function joinOrigin(): { src?: string; ref?: string } {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    const src = q.get('src') ?? undefined;
+    const ref = q.get('ref')?.toUpperCase().slice(0, 12) ?? undefined;
+    return { ...(src ? { src } : {}), ...(ref ? { ref } : {}) };
+  } catch {
+    return {};
+  }
+}
+
 export function JoinPage({ code }: { code: string }) {
   useTitle('Join');
+  const origin = useMemo(joinOrigin, []);
   const [data, setData] = useState<{ accepting: boolean; mode: string; program: PublicProgram; wallet: { mode: string; label: string }; turnstileSiteKey?: string | null } | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,11 +99,12 @@ export function JoinPage({ code }: { code: string }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setData(await api('GET', `/api/public/join/${encodeURIComponent(code)}`));
+      const qs = new URLSearchParams(origin).toString();
+      setData(await api('GET', `/api/public/join/${encodeURIComponent(code)}${qs ? `?${qs}` : ''}`));
     } catch (e) {
       setError(e as ApiFailure);
     }
-  }, [code]);
+  }, [code, origin]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -98,7 +118,7 @@ export function JoinPage({ code }: { code: string }) {
     localStorage.setItem(PENDING_KEY, JSON.stringify({ ...pending, [code]: t }));
     try {
       const turnstileToken = await human.getToken();
-      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : {} });
+      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : {}, ...origin });
       remember(code, t);
       delete pending[code];
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
@@ -131,11 +151,11 @@ export function JoinPage({ code }: { code: string }) {
   }
   const p = data.program as PublicProgram & PublicV2;
   const jp = p.joinPage ?? { headline: 'Get your stamp card', welcome: '', welcomeStamp: true, askBirthday: true, askEmail: false };
-  const design = p.design ?? { cardColor: '#111111', stampColor: p.accent, background: 'pattern', pattern: 'rings', photo: 'topography', watermark: false, stampStyle: 'symbol', symbol: 'cup' };
+  const design = p.design ?? { ...cardDesign.parse({}), stampColor: p.accent };
   const ink = inkOn(design.cardColor);
   const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
   return (
-    <main className="k-public" style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink }}>
+    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
       <section className="k-public-in" aria-labelledby="join-h">
         <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
@@ -155,6 +175,10 @@ export function JoinPage({ code }: { code: string }) {
           <span className="k-form">
             <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => navigate(`/card#${existing}`)}>Open my card</button>
             <span className="k-help">You already joined on this phone.</span>
+            {data.mode !== 'live' && (
+              // Test cards only: lets the owner try the counter with several customers from one phone.
+              <button type="button" className="k-btn k-btn--block" onClick={() => { forgetCode(code); window.location.reload(); }}>Test card: start another customer on this phone</button>
+            )}
           </span>
         ) : (
           <form className="k-form" onSubmit={(e) => { e.preventDefault(); void join(); }} aria-label="Get your card">
@@ -208,9 +232,36 @@ interface PublicV2 {
   visit?: { hours: string; address: string; instagram: string };
 }
 
+interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number }
 interface CardResp {
-  card: { memberCode: string; stamps: number; view: CardView; wallet: { mode: string; label: string; prepared: boolean; syncPending: boolean } };
+  card: {
+    memberCode: string; stamps: number; view: CardView; wallet: { mode: string; label: string; prepared: boolean; syncPending: boolean; testMode?: boolean };
+    // v3.2 extras (older servers omit them)
+    firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
+    moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
+    ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
+    invite?: { url: string; extraStamps: number } | null;
+    gift?: { text: string; atStamp: number } | null;
+    offers?: { title: string; expiresAt: number | null }[];
+  };
   program: PublicProgram;
+}
+
+/** Once per reward: the automatic celebration is remembered per card + reward cycle on this device. */
+const momentKey = (code: string, cycle: number) => `huhperks.moment.${code}.${cycle}`;
+const seen = (k: string) => { try { return localStorage.getItem(k) === '1'; } catch { return false; } };
+const markSeen = (k: string) => { try { localStorage.setItem(k, '1'); } catch { /* private mode */ } };
+function redeemRef(code: string, cycle: number) {
+  const k = `huhperks.redeemRef.${code}.${cycle}`;
+  try {
+    const have = sessionStorage.getItem(k);
+    if (have) return have;
+    const r = `cr-${token().slice(0, 32)}`;
+    sessionStorage.setItem(k, r);
+    return r;
+  } catch {
+    return `cr-${token().slice(0, 32)}`;
+  }
 }
 
 export function CardPage({ t }: { t: string }) {
@@ -221,21 +272,57 @@ export function CardPage({ t }: { t: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleted, setDeleted] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  // v3.2 (web-only): live updates, stamp toast, reward moment (once per reward), self-redeem ticket, rating.
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const [moment, setMoment] = useState<{ celebrate: boolean } | null>(null);
+  const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [redeeming, setRedeeming] = useState(false);
+  const [redeemErr, setRedeemErr] = useState<string | null>(null);
+  const [bump, setBump] = useState(0);
+  const prev = useRef<CardResp | null>(null);
+
+  const react = useCallback((next: CardResp) => {
+    const before = prev.current;
+    prev.current = next;
+    const c = next.card;
+    const cycle = c.rewardCycle ?? 0;
+    if (before && c.stamps > before.card.stamps && c.view.rewardsReady === 0) {
+      const left = Math.max(0, c.view.required - c.view.filled);
+      setToast({ id: Date.now(), text: left === 1 ? 'Stamp added. One more and it is yours.' : `Stamp added. ${left} to go.` });
+      setBump((n) => n + 1);
+    }
+    if (c.view.rewardsReady > 0 && c.moment) {
+      const k = momentKey(c.memberCode, cycle);
+      if (!seen(k)) {
+        markSeen(k);
+        setMoment({ celebrate: true });
+      }
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
-      setData(await api('POST', '/api/public/card', { cardToken: t }));
+      const r = await api<CardResp>('POST', '/api/public/card', { cardToken: t });
+      setData(r);
+      react(r);
       setError(null);
     } catch (e) {
       setError(e as ApiFailure);
     }
-  }, [t]);
+  }, [t, react]);
   useEffect(() => {
     void load();
     const onVis = () => document.visibilityState === 'visible' && void load();
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    // While the page is open and visible, check every 4 s so a stamp at the counter shows up on its own.
+    const iv = setInterval(() => { if (document.visibilityState === 'visible') void load(); }, 4000);
+    return () => { document.removeEventListener('visibilitychange', onVis); clearInterval(iv); };
   }, [load]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 3300);
+    return () => clearTimeout(id);
+  }, [toast]);
 
   if (deleted || !data) {
     return (
@@ -265,7 +352,7 @@ export function CardPage({ t }: { t: string }) {
   }
   const { card } = data;
   const p = data.program as PublicProgram & PublicV2;
-  const design = p.design ?? { cardColor: '#111111', stampColor: p.accent, background: 'pattern', pattern: 'rings', photo: 'topography', watermark: false, stampStyle: 'symbol', symbol: 'cup' };
+  const design = p.design ?? { ...cardDesign.parse({}), stampColor: p.accent };
   const ink = inkOn(design.cardColor);
   const stampKind = !p.kind || p.kind === 'stamps' || p.kind === 'spin';
   const save = async () => {
@@ -280,33 +367,62 @@ export function CardPage({ t }: { t: string }) {
     }
   };
   const left = Math.max(0, card.view.required - card.view.filled);
+  const redeem = async () => {
+    setRedeeming(true);
+    setRedeemErr(null);
+    try {
+      const r = await api<CardResp & { ticket: Ticket }>('POST', '/api/public/card/redeem', { cardToken: t, ref: redeemRef(card.memberCode, card.rewardCycle ?? 0) });
+      prev.current = r;
+      setData(r);
+      setMoment(null);
+      setTicket(r.ticket);
+    } catch (e) {
+      setRedeemErr((e as ApiFailure).message);
+    } finally {
+      setRedeeming(false);
+    }
+  };
+  const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
   return (
-    <main className="k-public" style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink }}>
+    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
       <section className="k-public-in" aria-labelledby="card-h">
         <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
           <strong>{p.shopName}</strong>
         </span>
+        {stampKind && <small style={{ fontWeight: 700, color: ink, opacity: 0.85 }}>{card.view.required} stamps earn {p.rewardText.charAt(0).toLowerCase() + p.rewardText.slice(1)}</small>}
         <h1 id="card-h">{stampKind ? (card.view.rewardsReady > 0 ? 'Your reward is ready.' : `${left} to go.`) : 'Your card.'}</h1>
         {stampKind && <p>{card.view.rewardsReady > 0 ? 'Show this card at the counter to use it.' : `${card.view.filled} of ${card.view.required} stamps. ${p.rewardText} when it is full.`}</p>}
-        <span style={{ display: 'grid', placeItems: 'center' }}>
+        <span style={{ display: 'grid', placeItems: 'center' }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined}>
           {p.kind && Boolean(p.config) ? (
-            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member="You" code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : undefined} />
+            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : undefined} />
           ) : (
             <WebStampCard program={{ ...p, bookingUrl: null }} stamps={card.stamps} logoUrl={p.logoUrl} memberCode={card.memberCode} />
           )}
         </span>
+        {card.level && (
+          <span className="hp-level" data-testid="level-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z" /></svg>{card.level.name} member · {card.level.perk}</span>
+        )}
+        {stampKind && card.view.rewardsReady > 0 && card.moment && (
+          <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => setMoment({ celebrate: false })}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
+        )}
+        {liveTicket && !ticket && (
+          <button type="button" className="k-btn k-btn--block" onClick={() => setTicket(liveTicket)}>Show my reward ticket again</button>
+        )}
         {card.wallet.syncPending && (
           <p className="k-banner" role="status">Your latest stamp is recorded. Your Wallet pass will catch up shortly.</p>
         )}
         <section className="k-form" aria-label="Save to your phone">
-          {card.wallet.mode === 'google' && isAndroid() && (
-            <button type="button" className="hp-gwallet" onClick={() => void save()} disabled={saving} aria-label="Add to Google Wallet">
-              <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={60} />
-            </button>
-          )}
-          {card.wallet.mode === 'google' && !isAndroid() && (
-            <p>Google Wallet works on Android phones. On this device, keep this page: bookmark it or add it to your home screen, and show the code at the counter.</p>
+          {card.wallet.mode === 'google' && (
+            <>
+              <button type="button" className="hp-gwallet" onClick={() => void save()} disabled={saving} aria-label="Add to Google Wallet" data-testid="gwallet-save">
+                <img src="/brand/google-wallet/add-to-google-wallet-en.svg" alt="Add to Google Wallet" height={60} />
+              </button>
+              {!isAndroid() && <small className="k-help">On a computer, Google saves the pass to your account and it appears in Wallet on your Android phone.</small>}
+              {card.wallet.testMode && (
+                <small className="k-help" data-testid="wallet-test-note">This shop is in test mode: Google only lets the shop&apos;s test accounts save the pass for now. If Google says the pass can&apos;t be added, keep this page and show the code at the counter. Your stamps still count.</small>
+              )}
+            </>
           )}
           {card.wallet.mode === 'mock' && (
             <button type="button" className="k-btn k-btn--lime k-btn--block" disabled={saving} onClick={() => void save()}>Save to simulated wallet (test)</button>
@@ -331,6 +447,20 @@ export function CardPage({ t }: { t: string }) {
           )}
         </section>
         {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
+        {card.gift && (
+          <p className="k-banner" role="status" data-testid="card-gift"><strong>A gift for you: {card.gift.text}.</strong> Show this card at the counter to get it.</p>
+        )}
+        {card.offers?.map((o, i) => (
+          <p key={i} className="k-banner" role="status" data-testid="card-offer"><strong>Your offer: {o.title}.</strong> Show this card at the counter to use it, once.</p>
+        ))}
+        {card.invite && <InviteFriend invite={card.invite} shopName={p.shopName} />}
+        {!card.ratedRecently && <RateVisit t={t} shopName={p.shopName} />}
+        {card.shopNote && (
+          <section className="k-form" aria-labelledby="note-h">
+            <span id="note-h" className="hp-note-from">A note from {p.shopName}</span>
+            <p style={{ margin: 0 }}>{card.shopNote.text}</p>
+          </section>
+        )}
         <span className="k-form k-public-more">
           <details>
             <summary>If you lose this link</summary>
@@ -375,9 +505,76 @@ export function CardPage({ t }: { t: string }) {
             }
           }}
         />
+        <p className="k-foot">One stamp per paid visit: show your code at the counter. <button type="button" className="k-linkbtn" onClick={() => setConfirmDelete(true)}>Delete my card</button></p>
         <p className="k-foot">Stamp card by HuhPerks · <A href="/privacy">Privacy</A></p>
       </section>
+      {moment && card.moment && card.view.rewardsReady > 0 && (
+        <RewardMoment
+          shopName={p.shopName}
+          reward={p.rewardText}
+          name={card.firstName ?? null}
+          visits={card.visits ?? card.view.required}
+          moment={card.moment}
+          celebrate={moment.celebrate}
+          colours={{ bg: design.cardColor, ink, accent: design.stampColor, accentInk: inkOn(design.stampColor) }}
+          busy={redeeming}
+          error={redeemErr}
+          onRedeem={redeem}
+          onClose={() => { setMoment(null); setRedeemErr(null); }}
+        />
+      )}
+      {ticket && <LiveTicket shopName={p.shopName} name={card.firstName ?? null} reward={ticket.reward} redeemedAt={ticket.redeemedAt} thankYouStamps={ticket.thankYouStamps} onDone={() => setTicket(null)} cardColor={design.cardColor} stampColor={design.stampColor} />}
+      {toast && <p key={toast.id} className="hp-toast" role="status" data-testid="stamp-toast">{toast.text}</p>}
     </main>
+  );
+}
+
+/** "How was your visit?" — 1 to 5 stars and an optional line; goes only to the shop (Reviews page). */
+function RateVisit({ t, shopName }: { t: string; shopName: string }) {
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState('');
+  const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
+  const [err, setErr] = useState<string | null>(null);
+  const [google, setGoogle] = useState<string | null>(null);
+  if (state === 'sent' && google)
+    return (
+      <section className="k-form" role="status" aria-labelledby="g-ask-h">
+        <h2 id="g-ask-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>Glad it went well!</h2>
+        <small className="k-help">Would you say it on Google too? It helps {shopName} more than anything. We only ask once.</small>
+        <a className="k-btn k-btn--lime k-btn--block" href={google} target="_blank" rel="noopener noreferrer">Write a Google review</a>
+        <button type="button" className="k-link" onClick={() => setGoogle(null)}>Not now</button>
+      </section>
+    );
+  if (state === 'sent') return <p className="k-form" role="status">Thank you. Only {shopName} sees your rating.</p>;
+  return (
+    <form className="k-form" aria-labelledby="rate-h" onSubmit={async (e) => {
+      e.preventDefault();
+      if (!stars) return;
+      setState('busy');
+      setErr(null);
+      try {
+        const r = await api<{ ok: true; google?: { url: string } }>('POST', '/api/public/card/feedback', { cardToken: t, rating: stars, comment });
+        // only an https link from the shop's own settings (validated server-side as optHttps) is ever shown
+        setGoogle(r.google?.url && /^https:\/\//.test(r.google.url) ? r.google.url : null);
+        setState('sent');
+      } catch (x) {
+        setErr((x as ApiFailure).message);
+        setState('idle');
+      }
+    }}>
+      <h2 id="rate-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>How did today go?</h2>
+      <small className="k-help">Your stars go straight to {shopName}, nobody else. It helps them do better next time.</small>
+      <span className="hp-stars" role="group" aria-label="Your rating">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" aria-pressed={n <= stars} aria-label={`${n} star${n === 1 ? '' : 's'}`} onClick={() => setStars(n)}>
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="currentColor" aria-hidden="true"><path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z" /></svg>
+          </button>
+        ))}
+      </span>
+      {stars > 0 && <textarea className="k-input" rows={2} maxLength={500} aria-label="Anything to add? (optional)" placeholder="Anything to add? (optional)" value={comment} onChange={(e) => setComment(e.target.value)} />}
+      <button type="submit" className="k-btn k-btn--dark k-btn--block" disabled={!stars || state === 'busy'}>Send to {shopName}</button>
+      {err && <small className="k-help" role="alert">{err}</small>}
+    </form>
   );
 }
 
@@ -432,5 +629,32 @@ export function MockWalletPage({ objectId }: { objectId: string }) {
       <Button label="Refresh" onClick={() => void load()} />
       <Button label="Back" variant="ghost" onClick={() => history.back()} />
     </main>
+  );
+}
+
+/** v3.2 Bring a friend: the customer's own invite link (only shown while the shop has it on). */
+function InviteFriend({ invite, shopName }: { invite: { url: string; extraStamps: number }; shopName: string }) {
+  const [copied, setCopied] = useState(false);
+  const n = invite.extraStamps;
+  const share = async () => {
+    try {
+      if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+        await navigator.share({ title: shopName, text: `Get a ${shopName} stamp card with me`, url: invite.url });
+        return;
+      }
+      await navigator.clipboard.writeText(invite.url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      /* share sheet closed */
+    }
+  };
+  return (
+    <section className="k-form" aria-labelledby="friend-h" data-testid="invite-friend">
+      <strong id="friend-h">Bring a friend</strong>
+      <p style={{ margin: 0 }}>{`Send a friend your link. When they get their first stamp, you both get ${n} extra stamp${n === 1 ? '' : 's'}.`}</p>
+      <input className="k-input" readOnly aria-label="Your invite link" value={invite.url} onFocus={(e) => e.target.select()} />
+      <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => void share()}>{copied ? 'Link copied' : 'Share my link'}</button>
+    </section>
   );
 }

@@ -1,13 +1,15 @@
 /** App shell for signed-in pages: shop context, sticky top nav, phone bottom nav with the Stamp button. */
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import './theme.css';
 import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import { AuthPanel } from '../components/AuthPanel';
-import { Icon } from './ui';
+import { Icon, money } from './ui';
+import { NEW_SHOP_CURRENCY } from '../../shared/locale-defaults';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign } from '../../shared/schemas/design';
+import { inkOn, photoTone, photoUrl } from '../../shared/schemas/design';
 import type { Settings } from '../../shared/schemas/settings';
 
 export interface Revision {
@@ -33,13 +35,14 @@ export interface ProgramView {
   status: 'draft' | 'test' | 'live' | 'paused';
   statusText: string;
   joinUrl: string;
+  joinSlug?: string | null;
   joinCode: string;
   revision: Revision | null;
   wallet: { mode: string; label: string };
 }
 interface ShopCtx {
   tid: string;
-  role: 'owner' | 'staff';
+  role: 'owner' | 'manager' | 'staff';
   shopName: string;
   program: ProgramView | null;
   settings: Settings | null;
@@ -92,7 +95,7 @@ export function AppFrame({ children, title }: { children: ReactNode; title: stri
       </main>
     );
   }
-  const shop = me.shops.find((s) => s.role === 'owner') ?? me.shops[0];
+  const shop = me.shops.find((s) => s.role === 'owner') ?? me.shops.find((s) => s.role === 'manager') ?? me.shops[0];
   if (!shop) {
     return (
       <main className="k-app" id="main">
@@ -113,7 +116,7 @@ export function AppFrame({ children, title }: { children: ReactNode; title: stri
   );
 }
 
-function ShopProvider({ tid, role, name, children }: { tid: string; role: 'owner' | 'staff'; name: string; children: ReactNode }) {
+function ShopProvider({ tid, role, name, children }: { tid: string; role: 'owner' | 'manager' | 'staff'; name: string; children: ReactNode }) {
   const [program, setProgram] = useState<ProgramView | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -142,9 +145,9 @@ function Shell({ children }: { children: ReactNode }) {
   const { path } = useLocation();
   const { shopName, program, role } = useShop();
   const active = activeFor(path);
-  const nav = role === 'owner' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
+  const nav = role !== 'staff' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
   return (
-    <div className="k-app">
+    <div className="k-app" style={appTheme(program?.revision?.design ?? null)}>
       {program?.status === 'test' && (
         <p className="k-test-ribbon">
           {program.wallet.mode === 'google'
@@ -185,7 +188,46 @@ function Shell({ children }: { children: ReactNode }) {
 export function OwnerOnly({ children }: { children: ReactNode }) {
   const { role } = useShop();
   useEffect(() => {
-    if (role !== 'owner') navigate('/app/stamp', { replace: true });
+    if (role === 'staff') navigate('/app/stamp', { replace: true });
   }, [role]);
-  return role === 'owner' ? <>{children}</> : null;
+  return role !== 'staff' ? <>{children}</> : null;
+}
+
+/** Money in this shop's currency (Shop details), and the shop's time zone. */
+export function useCash() {
+  const { code } = useCurrency();
+  return (cents: number) => money(cents, code);
+}
+/** The shop's currency code + symbol. Outside a shop (the first-run wizard) it is the tenants default the new shop gets. */
+export function useCurrency(): { code: string; symbol: string } {
+  const c = useContext(Ctx);
+  const code = c?.settings?.money.currency || NEW_SHOP_CURRENCY;
+  return { code, symbol: currencySymbol(code) };
+}
+export function currencySymbol(code: string): string {
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find((p) => p.type === 'currency')?.value ?? code;
+  } catch {
+    return code;
+  }
+}
+export function useShopZone(): string {
+  const { settings } = useShop();
+  return settings?.money.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/**
+ * The dashboard takes the card's colours (FV: "Your dashboard takes them too"): the stamp colour is the accent, the
+ * card colour the dark tiles, and a photo background tints them with its own tone. Nothing here is a fixed palette.
+ */
+export function appTheme(design: CardDesign | null): CSSProperties | undefined {
+  if (!design) return undefined;
+  const tile = design.background === 'photo' ? photoTone(design.photo) ?? design.cardColor : design.cardColor;
+  return {
+    ['--k-lime' as string]: design.stampColor,
+    ['--k-lime-ink' as string]: inkOn(design.stampColor),
+    ['--k-navy' as string]: tile,
+    ['--k-navy-ink' as string]: inkOn(tile),
+    ...(design.background === 'photo' ? { ['--k-photo' as string]: `url(${photoUrl(design.photo)})` } : {}),
+  };
 }

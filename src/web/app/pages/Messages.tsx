@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
-import { useShop } from '../shell';
+import { useCash, useCurrency, useShop, useShopZone } from '../shell';
 import { Seal } from '../pass';
 import { Field, Status, Stepper, Switch, ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import type { Audience, Settings } from '../../../shared/schemas/settings';
@@ -41,7 +41,7 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number }[];
+  campaigns: { id: string; status: string; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; updatedAt: number; sentAt: number | null; delivered: number; offersUsed?: number }[];
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number } }>;
   messaging: Settings['messaging'];
   sending: { live: boolean; mode: 'google' | 'mock' | 'off'; savedPasses: number; note: string };
@@ -50,18 +50,21 @@ interface Data {
 const STATUS_LABEL: Record<string, string> = { draft: 'Draft', scheduled: 'Scheduled', sending: 'Sending', sent: 'Sent', cancelled: 'Cancelled' };
 interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; queued: number; notify: boolean; failures: string[] }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-function offerLine(o: Offer): string {
+function offerLine(o: Offer, cash: (cents: number) => string): string {
   const until = new Date(`${o.lastDay}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
-  const what = o.kind === 'percent_off' ? `${o.value}% off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'amount_off' ? `€${o.value} off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'free_item' ? `${o.onWhat || 'something'} free` : `${plural(o.value, 'bonus stamp')}`;
+  const what = o.kind === 'percent_off' ? `${o.value}% off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'amount_off' ? `${cash(o.value * 100)} off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'free_item' ? `${o.onWhat || 'something'} free` : `${plural(o.value, 'bonus stamp')}`;
   return `${what}, until ${until}`;
 }
-function inQuiet(m: Settings['messaging'], d = new Date()): boolean {
-  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(d));
+function inQuiet(m: Settings['messaging'], tz: string, d = new Date()): boolean {
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: 'numeric', hour12: false }).format(d)) % 24;
   return m.quietFrom > m.quietUntil ? h >= m.quietFrom || h < m.quietUntil : h >= m.quietFrom && h < m.quietUntil;
 }
 
 export function MessagesPage() {
   const { tid, shopName, program } = useShop();
+  const tz = useShopZone();
+  const cash = useCash();
+  const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
   const { data, reload } = useApi<Data>(`/api/t/${tid}/campaigns`);
   const [aud, setAud] = useState<Audience>('everyone');
@@ -72,7 +75,7 @@ export function MessagesPage() {
   const saver = useSaver();
   const confirm = useConfirm();
   const n = data?.audiences[aud] ?? 0;
-  const body = notificationBody(msg, offer);
+  const body = notificationBody(msg, offer, currencyCode);
   const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
   const preview = body || 'Your message shows here.';
   const save = () =>
@@ -156,7 +159,7 @@ export function MessagesPage() {
                 <input className="k-input" type="date" value={offer.lastDay} min={isoDay(Date.now())} onChange={(e) => setOffer({ ...offer, lastDay: e.target.value })} />
               </Field>
             </span>
-            <p className="k-help">It goes on their card, for one use: {offerLine(offer)}.</p>
+            <p className="k-help">It goes on their card, for one use: {offerLine(offer, cash)}.</p>
           </section>
         )}
         {later !== null && (
@@ -171,7 +174,7 @@ export function MessagesPage() {
           <button type="button" className="k-link" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Send it later' : 'Send it now instead'}</button>
           <button type="button" className="k-link" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save it</button>
         </span>
-        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
+        <p className="k-help">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging, tz) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
         <Status text={saver.status?.text ?? null} error={saver.status?.error} />
       </article>
       <article className="k-tile k-tile--dark k-msg-preview" aria-label="Lock screen preview">
@@ -198,6 +201,7 @@ export function MessagesPage() {
                 <span className="k-muted">{STATUS_LABEL[c.status] ?? c.status} · {AUD_LABEL[c.audience]}{c.sendAt && c.status !== 'sent' ? ` · for ${new Date(c.sendAt).toLocaleString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''} · {c.sentAt ? `sent ${ago(c.sentAt)}` : `saved ${ago(c.updatedAt)}`}</span>
               </span>
               <span className="k-badge">{c.delivered} got it</span>
+              {c.offer && <span className="k-badge" data-testid="offers-used">{c.offersUsed ?? 0} used the offer</span>}
               {c.status === 'draft' && data.sending.live && (
                 <button type="button" className="k-link" disabled={saver.busy} onClick={async () => {
                   if (!(await confirm.ask('Send this message now?', data.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card. You cannot unsend it.', 'Send now'))) return;

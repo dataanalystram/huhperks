@@ -8,6 +8,10 @@ import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId, sha256Hex, token } from '../lib/crypto';
 import { requireRole, requireUser } from '../http/session';
+import { settleReferral } from '../services/referrals';
+import { openGift, settleGift, useGift } from '../services/gifts';
+import { openOffers, useOffer } from '../services/offers';
+import { currentSlug, joinPath, slugProblem } from '../services/join-links';
 import { idempotent } from '../http/idempotency';
 import { LIMITS, edgeLimit, rateLimit, userKey } from '../http/ratelimit';
 import { REF_RE, readJson, str } from '../http/security';
@@ -18,6 +22,7 @@ import {
   createTenantWithOwner, deleteMember, getProgramForTenant, getRevision, memberByCode, publishChecks, revisionToInput, revisionV2, saveRevision, setStatus,
   type RevisionV2,
 } from '../services/programs';
+import { momentFor } from '../services/programs';
 import { PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
 import { parseDesign } from '../../shared/schemas/design';
 import type { ProgramInput } from '../../shared/program';
@@ -26,6 +31,17 @@ import { storeLogo, MAX_LOGO_BYTES } from '../services/assets';
 import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
+import { shopZone } from './v2';
+import { zoneParts } from '../../shared/tz';
+
+/** Per-person staff permissions set on the Team page (defaults: may redeem and sell, no bonus stamps, no reports). */
+async function staffPerms(c: Context<AppEnv>): Promise<{ redeem: boolean; bonus: boolean; sell: boolean; reports: boolean }> {
+  const a = actor(c);
+  const d = { redeem: true, bonus: false, sell: true, reports: false };
+  if (a.role !== 'staff') return { redeem: true, bonus: true, sell: true, reports: true };
+  const r = await c.env.DB.prepare(`SELECT permissions_json FROM tenant_users WHERE tenant_id = ? AND user_id = ?`).bind(a.tenantId, a.userId).first<{ permissions_json: string }>();
+  try { return { ...d, ...(JSON.parse(r?.permissions_json ?? '{}') as object) }; } catch { return d; }
+}
 
 export const STAFF_UNDO_WINDOW_MS = 30 * 60_000;
 export const INVITE_TTL_MS = 72 * 3600_000;
@@ -46,7 +62,8 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
     id: p.id,
     status: p.status,
     statusText: statusCopy(p.status, walletModeOf(c.env)),
-    joinUrl: `${c.env.APP_ORIGIN}/j/${p.join_code}`,
+    joinUrl: `${c.env.APP_ORIGIN}${await joinPath(c.env.DB, p)}`,
+    joinSlug: await currentSlug(c.env.DB, p.id),
     joinCode: p.join_code,
     revision: rev ? { id: rev.id, number: rev.revision, ...revisionToInput(rev), ...revisionV2(rev), logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id } : null,
     checks: { test: publishChecks({ ...base, target: 'test' }), live: publishChecks({ ...base, target: 'live' }) },
@@ -86,7 +103,7 @@ async function resolveLocation(c: Context<AppEnv>, requested: unknown): Promise<
   return first.id;
 }
 
-function kickOutbox(c: Context<AppEnv>, memberId: string) {
+export function kickOutbox(c: Context<AppEnv>, memberId: string) {
   const provider = walletProvider(c.env);
   if (!provider) return;
   c.executionCtx.waitUntil(processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId, limit: 3 }).then(() => undefined, () => undefined));
@@ -171,7 +188,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const address = str(b.address, 'address', { max: 160, optional: true }) || null;
     const id = newId('loc');
     await c.env.DB.prepare(`INSERT INTO locations (id, tenant_id, name, address, created_at) VALUES (?, ?, ?, ?, ?)`).bind(id, actor(c).tenantId, name, address, Date.now()).run();
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'location.created', subjectType: 'location', subjectId: id });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'location.created', subjectType: 'location', subjectId: id });
     return c.json({ id, name, address }, 201);
   })
   .get('/staff', requireRole('owner'), async (c) => {
@@ -189,13 +206,16 @@ export const tenantRoutes = new Hono<AppEnv>()
     const b = await readJson(c.req.raw);
     const loc = await resolveLocation(c, b.locationId);
     const label = str(b.label, 'label', { max: 40, optional: true }) || null;
+    // v3.2: Staff or Manager. Only the owner can make managers.
+    const role = b.role === 'manager' ? 'manager' : 'staff';
+    if (role === 'manager' && actor(c).role !== 'owner') throw new ApiError(403, 'FORBIDDEN', 'Only the shop owner can add a manager');
     const t = token();
     const id = newId('inv');
     const now = Date.now();
     await c.env.DB.prepare(
-      `INSERT INTO invites (id, tenant_id, token_hash, role, location_id, label, created_by, created_at, expires_at) VALUES (?, ?, ?, 'staff', ?, ?, ?, ?, ?)`,
-    ).bind(id, actor(c).tenantId, await sha256Hex(t), loc, label, actor(c).userId, now, now + INVITE_TTL_MS).run();
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'invite.created', subjectType: 'invite', subjectId: id });
+      `INSERT INTO invites (id, tenant_id, token_hash, role, location_id, label, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, actor(c).tenantId, await sha256Hex(t), role, loc, label, actor(c).userId, now, now + INVITE_TTL_MS).run();
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'invite.created', subjectType: 'invite', subjectId: id, detail: { role } });
     // The token is shown once to the owner and stored only as a hash.
     return c.json({ id, inviteUrl: `${c.env.APP_ORIGIN}/invite#${t}`, expiresAt: now + INVITE_TTL_MS }, 201);
   })
@@ -203,16 +223,18 @@ export const tenantRoutes = new Hono<AppEnv>()
     const r = await c.env.DB.prepare(`UPDATE invites SET revoked_at = ? WHERE id = ? AND tenant_id = ? AND accepted_at IS NULL AND revoked_at IS NULL`)
       .bind(Date.now(), c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Invite not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'invite.revoked', subjectType: 'invite', subjectId: c.req.param('id') });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'invite.revoked', subjectType: 'invite', subjectId: c.req.param('id') });
     return c.json({ ok: true });
   })
   .post('/staff/:userId/revoke', requireRole('owner'), async (c) => {
     const uid = c.req.param('userId');
     if (uid === actor(c).userId) throw new ApiError(409, 'CONFLICT', 'You cannot remove yourself');
-    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND role = 'staff' AND revoked_at IS NULL`)
+    // Managers remove staff; the owner removes staff and managers. Nobody removes the owner.
+    const removable = actor(c).role === 'owner' ? `role IN ('staff','manager')` : `role = 'staff'`;
+    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND ${removable} AND revoked_at IS NULL`) // nosemgrep: constant SQL fragment
       .bind(Date.now(), actor(c).tenantId, uid).run();
     if (r.meta.changes === 0) throw notFound('Staff member not found');
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'staff.revoked', subjectType: 'user', subjectId: uid });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'staff.revoked', subjectType: 'user', subjectId: uid });
     return c.json({ ok: true });
   })
   // ------------------------------------------------------------ counter (owner + staff)
@@ -225,7 +247,45 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, m.program_id);
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
     const cu = await c.env.DB.prepare(`SELECT cu.first_name, m.visit_count FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, actor(c).tenantId).first<{ first_name: string | null; visit_count: number }>();
-    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0 } });
+    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id) } });
+  })
+  // v3.2 custom join link: /j/<slug>; every slug used keeps working
+  .put('/join-link', requireRole('owner'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const b = await readJson(c.req.raw);
+    const slug = typeof b.slug === 'string' ? b.slug.trim().toLowerCase() : '';
+    const bad = slugProblem(slug);
+    if (bad) throw new ApiError(400, 'VALIDATION_FAILED', bad, [{ field: 'slug', message: bad }]);
+    const t = actor(c).tenantId;
+    const p = await c.env.DB.prepare(`SELECT id, join_code FROM programs WHERE tenant_id = ? ORDER BY created_at LIMIT 1`).bind(t).first<{ id: string; join_code: string }>();
+    if (!p) throw notFound('Make your card first');
+    const owner = await c.env.DB.prepare(`SELECT tenant_id FROM join_slugs WHERE slug = ?`).bind(slug).first<{ tenant_id: string }>();
+    if (owner && owner.tenant_id !== t) throw new ApiError(409, 'CONFLICT', 'Another shop has that link. Pick another.');
+    // Re-using one of your own old slugs makes it current again.
+    await c.env.DB.prepare(`INSERT INTO join_slugs (slug, tenant_id, program_id, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET created_at = excluded.created_at WHERE join_slugs.tenant_id = excluded.tenant_id`).bind(slug, t, p.id, Date.now()).run();
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'join_link.set', subjectType: 'program', subjectId: p.id, detail: { slug } });
+    return c.json({ joinUrl: `${c.env.APP_ORIGIN}/j/${slug}`, slug });
+  })
+  // v3.2 tracked offers: open offers on a card; staff mark one used (once, before its last day)
+  .get('/members/:id/offers', requireRole('owner', 'staff'), async (c) => c.json({ offers: await openOffers(c.env.DB, actor(c).tenantId, c.req.param('id')) }))
+  .post('/members/:id/offers/:oid/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id'), oid = c.req.param('oid');
+    if (!/^cof_[A-Za-z0-9_-]{10,40}$/.test(oid) || !(await useOffer(c.env.DB, actor(c).tenantId, id, oid))) throw notFound('No open offer like that on this card');
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'offer.used', subjectType: 'member', subjectId: id, detail: { offer: oid } });
+    return c.json({ ok: true });
+  })
+  // v3.2 A gift on the way: the gift waiting on a card, and giving it at the counter (once)
+  .get('/members/:id/gift', requireRole('owner', 'staff'), async (c) => {
+    const id = c.req.param('id');
+    if (!/^mbr_[A-Za-z0-9_-]{22}$/.test(id)) throw notFound('Card not found');
+    return c.json({ gift: await openGift(c.env.DB, actor(c).tenantId, id) });
+  })
+  .post('/members/:id/gift/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id');
+    const b = await readJson(c.req.raw);
+    const giftId = str(b.giftId, 'giftId', { max: 64, pattern: /^gft_[A-Za-z0-9_-]{10,40}$/ });
+    if (!(await useGift(c.env.DB, actor(c).tenantId, id, giftId, actor(c).userId))) throw notFound('No gift waiting on this card');
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'gift.given', subjectType: 'member', subjectId: id, detail: { gift: giftId } });
+    return c.json({ ok: true });
   })
   .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
@@ -241,7 +301,8 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (!replay && rules && rules.cooldownHours > 0) {
       const last = await c.env.DB.prepare(`SELECT created_at FROM visits WHERE tenant_id = ? AND member_id = ? AND status = 'recorded' ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, memberId).first<{ created_at: number }>();
       if (last && Date.now() - last.created_at < rules.cooldownHours * 3600_000) {
-        const mayOverride = actor(c).role === 'owner' || rules.restampBy === 'anyone';
+        // Owner and managers may always stamp again; staff when the shop lets anyone, or when Team gave them bonus stamps.
+        const mayOverride = actor(c).role !== 'staff' || rules.restampBy === 'anyone' || (await staffPerms(c)).bonus;
         if (b.stampAgain !== true || !mayOverride) {
           throw new ApiError(409, 'COOLDOWN', mayOverride ? 'Stamped recently. Confirm to stamp again.' : 'Stamped recently. Ask the owner to stamp it again.', [
             { field: 'lastStampAt', message: String(last.created_at) },
@@ -252,8 +313,8 @@ export const tenantRoutes = new Hono<AppEnv>()
         reason = 'override_cooldown';
       }
     }
-    const dublinDay = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Dublin' })).getDay();
-    const doubled = Boolean(rules?.doubleDays.includes(dublinDay));
+    const shopDay = zoneParts(await shopZone(c.env.DB, actor(c).tenantId), Date.now()).weekday;
+    const doubled = Boolean(rules?.doubleDays.includes(shopDay));
     if (doubled) reason = reason ?? 'double_day';
     const quantity = asked * (doubled ? 2 : 1);
     const r = await recordVisit(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, checkoutRef, staffUserId: actor(c).userId, actorRole: actor(c).role, quantity, reason });
@@ -263,9 +324,19 @@ export const tenantRoutes = new Hono<AppEnv>()
       await c.env.DB.prepare(`INSERT INTO checkout_timings (id, tenant_id, visit_id, ms_scan_to_confirm, method, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
         .bind(newId('tim'), actor(c).tenantId, r.visit.id, ms, t.method, Date.now()).run();
     }
+    // v3.2 Bring a friend: a referred customer's first stamp gives both cards the extra stamps
+    let friend = false;
+    if (!r.duplicate) {
+      const f = await settleReferral(c.env.DB, actor(c).tenantId, memberId).catch(() => ({ rewarded: false, referrerMemberId: undefined }));
+      friend = f.rewarded;
+      if (f.referrerMemberId) kickOutbox(c, f.referrerMemberId);
+    }
     kickOutbox(c, memberId);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
-    return c.json({ visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
+    const giftNow = r.duplicate ? null : await settleGift(c.env.DB, actor(c).tenantId, memberId).catch(() => null);
+    const gift = giftNow ?? (await openGift(c.env.DB, actor(c).tenantId, memberId));
+    if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(memberId).first()) as typeof r.member;
+    return c.json({ friendBonus: friend, gift, giftEarnedNow: Boolean(giftNow), visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/visits/:id/reverse', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
     const b = await readJson(c.req.raw);
@@ -286,15 +357,18 @@ export const tenantRoutes = new Hono<AppEnv>()
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const redemptionRef = str(b.redemptionRef, 'redemptionRef', { max: 64, pattern: REF_RE });
     const locationId = await resolveLocation(c, b.locationId);
-    const r = await redeemReward(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, redemptionRef, staffUserId: actor(c).userId, actorRole: actor(c).role });
+    if (actor(c).role === 'staff' && !(await staffPerms(c)).redeem) throw new ApiError(403, 'FORBIDDEN', 'You cannot give rewards. Ask the owner or a manager.');
+    const pid = await c.env.DB.prepare(`SELECT program_id FROM members WHERE id = ? AND tenant_id = ?`).bind(memberId, actor(c).tenantId).first<{ program_id: string }>();
+    const moment = pid ? await momentFor(c.env.DB, actor(c).tenantId, pid.program_id) : null;
+    const r = await redeemReward(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, redemptionRef, staffUserId: actor(c).userId, actorRole: actor(c).role, bonusStamps: moment?.thankYouStamps ?? 0 });
     kickOutbox(c, memberId);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
-    return c.json({ redemption: { id: r.redemption.id, rewardText: r.redemption.reward_text, stampsUsed: r.redemption.stamps_used, createdAt: r.redemption.created_at }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
+    return c.json({ redemption: { id: r.redemption.id, rewardText: r.redemption.reward_text, stampsUsed: r.redemption.stamps_used, bonusStamps: r.redemption.bonus_stamps ?? 0, createdAt: r.redemption.created_at }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/redemptions/:id/reverse', requireRole('owner'), async (c) => {
     const b = await readJson(c.req.raw);
     const reason = str(b.reason, 'reason', { max: 120 });
-    const r = await reverseRedemption(c.env.DB, { tenantId: actor(c).tenantId, id: c.req.param('id'), actorUserId: actor(c).userId, actorRole: 'owner', reason });
+    const r = await reverseRedemption(c.env.DB, { tenantId: actor(c).tenantId, id: c.req.param('id'), actorUserId: actor(c).userId, actorRole: actor(c).role, reason });
     kickOutbox(c, r.member.id);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     return c.json({ redemption: { id: r.redemption.id, status: 'reversed' }, member: memberJson(r.member, required) });
@@ -310,8 +384,8 @@ export const tenantRoutes = new Hono<AppEnv>()
        WHERE v.tenant_id = ? AND (? IS NULL OR v.location_id = ?) ORDER BY v.created_at DESC LIMIT 50`,
     ).bind(a.tenantId, loc, loc).all();
     const redemptions = await c.env.DB.prepare(
-      `SELECT r.id, r.member_id, r.reward_text, r.status, r.created_at, u.display_name AS staff_name, substr(m.member_code, -4) AS card_tail
-       FROM redemptions r JOIN users u ON u.id = r.staff_user_id JOIN members m ON m.id = r.member_id
+      `SELECT r.id, r.member_id, r.reward_text, r.status, r.created_at, COALESCE(u.display_name, 'Customer (own card)') AS staff_name, substr(m.member_code, -4) AS card_tail
+       FROM redemptions r LEFT JOIN users u ON u.id = r.staff_user_id JOIN members m ON m.id = r.member_id
        WHERE r.tenant_id = ? AND (? IS NULL OR r.location_id = ?) ORDER BY r.created_at DESC LIMIT 50`,
     ).bind(a.tenantId, loc, loc).all();
     return c.json({ visits: visits.results, redemptions: redemptions.results });
@@ -351,7 +425,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   })
   .get('/export', requireRole('owner'), async (c) => {
     const data = await exportTenant(c.env.DB, actor(c).tenantId);
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
     if (c.req.query('format') === 'csv') {
       const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc']];
       for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString()]);
@@ -361,14 +435,14 @@ export const tenantRoutes = new Hono<AppEnv>()
     return c.json(data, 200, { 'content-disposition': 'attachment; filename="huhperks-export.json"' });
   })
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
-    await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: 'owner', actorUserId: actor(c).userId });
+    await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: actor(c).role as 'owner' | 'manager', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
     if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {
     const n = await requeueDead(c.env.DB, actor(c).tenantId);
-    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: 'owner', action: 'wallet.retry', subjectType: 'tenant', subjectId: actor(c).tenantId, detail: { requeued: n } });
+    await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'wallet.retry', subjectType: 'tenant', subjectId: actor(c).tenantId, detail: { requeued: n } });
     return c.json({ requeued: n });
   });
 
@@ -402,7 +476,7 @@ function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
   if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;
 }
 
-async function earnFor(db: D1Database, tenantId: string, memberId: string) {
+export async function earnFor(db: D1Database, tenantId: string, memberId: string) {
   const row = await db.prepare(
     `SELECT pr.* FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id JOIN program_revisions pr ON pr.id = p.current_revision_id
      WHERE m.id = ? AND m.tenant_id = ?`,

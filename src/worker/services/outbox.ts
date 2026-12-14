@@ -8,6 +8,7 @@
  *  - Retry is bounded: MAX_ATTEMPTS with exponential backoff, then `dead` (visible on the dashboard).
  *  - A crashed worker's lease expires after LEASE_MS, so a stale job can be picked up again safely.
  */
+import { syncClass } from './wallet-class';
 import { cardView } from '../../shared/rules';
 import type { MemberSnapshot, ProgramSnapshot, WalletProvider } from '../wallet/provider';
 import { consentedFirstName, loadProgramSnapshot } from './programs';
@@ -93,7 +94,7 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
     const m = await db
       .prepare(
         `SELECT m.id, m.tenant_id, m.program_id, m.member_code, m.stamps, m.version, m.wallet_synced_version, m.status,
-                w.object_id
+                w.object_id, w.provider AS ref_provider
          FROM members m LEFT JOIN wallet_refs w ON w.member_id = m.id
          WHERE m.id = ? AND m.tenant_id = ?`,
       )
@@ -108,7 +109,16 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
         wallet_synced_version: number;
         status: string;
         object_id: string | null;
+        ref_provider: string | null;
       }>();
+    // v3.2: a ref made by another provider (card prepared while the server ran the simulated wallet) has no pass on
+    // this provider yet; the next save re-points it and pushes the current state. Never push to it (that was the
+    // "object insert 404" dead-job loop on staging).
+    if (m && m.object_id && m.ref_provider && m.ref_provider !== provider.mode) {
+      await db.prepare(`UPDATE outbox SET status = 'done', last_error = ?, updated_at = ? WHERE id = ?`)
+        .bind(`pass not saved in ${provider.mode} yet (ref from ${m.ref_provider})`, now, job.id).run();
+      return 'done';
+    }
     if (!m || m.status !== 'active' || !m.object_id) {
       // No pass saved yet (or deleted): nothing to push. The save flow creates the object with current state.
       await db.prepare(`UPDATE outbox SET status = 'done', last_error = ?, updated_at = ? WHERE id = ?`)
@@ -126,7 +136,10 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
       version: m.version,
       view: cardView(m.stamps, program.stampsRequired),
     };
-    const r = await provider.upsertObject(program, snap);
+    // The class must exist before the object can be written (Google answers 404 otherwise). Cheap: no API call
+    // when the stored class hash is unchanged.
+    const cls = await syncClass(db, provider, program, { now });
+    const r = cls.ok ? await provider.upsertObject(program, snap) : cls;
     if (r.ok) {
       await db.batch([
         db
