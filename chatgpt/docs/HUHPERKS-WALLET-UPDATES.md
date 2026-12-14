@@ -42,3 +42,9 @@ The customer profile shows five composer messages at a time, newest first. The e
 ## Composer QA, 14 December 2026
 
 An isolated practice browser queued a welcome message at approximately 02:30:15 UTC for 02:31 UTC. The history changed from Scheduled to Current at 02:31, the customer view displayed it, and opt-out hid it without losing history. Also verified all six audience groups, all three templates, draft reload, immediate practice delivery, four offer types with expiry validation, scheduled cancellation, withdrawal without reviving older notes, weekly cap, quiet hours, default lifetime and per-message override. Birthday and win-back controls saved and loaded their drafts without adding any history row or sending anything. These are simulation outcomes, not live Wallet delivery.
+
+### Birthday and offer follow-up
+
+The practice customer profile can save an optional birthday as day and month only. Invalid dates are rejected and a valid date survives refresh without changing the stamp balance. The offer expiry input aligns with the other inputs for all four offer types on desktop, stacks cleanly on a narrow phone, and retains the calendar picker.
+
+With a sample member's birthday set to that day, saving the enabled birthday and win-back drafts produced no automatic queue entry or bonus stamp. A separately queued, single-recipient birthday simulation reached Current and appeared in both the profile and customer preview. Quiet hours were also verified to hold a practice message until 08:00. No native push or bonus stamp was sent or awarded. A live birthday trigger, exactly-once bonus award, and Wallet delivery from the Messages tab are not implemented.

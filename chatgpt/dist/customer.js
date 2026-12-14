@@ -49,7 +49,7 @@ function deskCustomer(d,p){
  else if(n===count)stamps='<button type="button" class="desk-btn" data-profile-action="redeem">Redeem reward</button>';
  const till='<section class="desk-panel profile-till"><h2>At the till</h2>'+stamps+'<div class="profile-till-hint"><p>'+(blocked?'Finish the other open checkout first.':m.redeemed?'Reward already redeemed.':n===count?'Reward ready.':'Review after payment.')+'</p><button class="profile-plain" type="button" data-profile-action="view">View card</button></div><button class="profile-delete" type="button" data-profile-action="delete">Delete card</button></section>';
  const metrics='<div class="profile-kpis" aria-label="Customer activity shortcuts">'+style.map(([k,label,value,act])=>'<button type="button" data-profile-filter="'+k+'" data-profile-kpi aria-pressed="'+(k===profileFilter)+'"><span class="profile-kpi-icon">'+profileIcon(k)+'</span><span class="profile-kpi-text"><span>'+label+'</span><strong>'+esc(value)+'</strong></span><small>'+act+'<span aria-hidden="true">'+profileIcon('arrow')+'</span></small></button>').join('')+'</div>';
- const detail=(key,value,symbol)=>'<div>'+profileIcon(symbol)+'<dl><dt>'+key+'</dt><dd>'+esc(value)+'</dd></dl></div>';
+ const detail=(key,value,symbol)=>'<div>'+profileIcon(symbol)+'<dl><dt>'+key+'</dt><dd>'+esc(value)+'</dd>'+(symbol==='birthday'?'<dd><button class="profile-plain profile-birthday-edit" type="button" data-profile-action="birthday" aria-label="Edit birthday">Edit</button></dd>':'')+'</dl></div>';
  const member='<section class="desk-panel profile-details"><h2>Member details</h2><div>'+detail('Joined',joined?savedDate(joined.time):'Not recorded','joined')+detail('Birthday',m.birthday||'Not shared','birthday')+detail('Wallet',m.wallet||'Not connected','wallet')+'</div></section>';
  const history='<section class="desk-panel profile-history"><div><div><h2 tabindex="-1" id="profile-activity-heading">What happened</h2><p>'+(last?'Last visit '+(deskDay(last.time)===deskDay()?'today':esc(savedDate(last.time,true))):'No paid visits yet.')+'</p></div><div class="desk-filter" role="group" aria-label="Filter customer activity">'+profileFilters.map(([k,l])=>'<button type="button" data-profile-filter="'+k+'" aria-pressed="'+(k===profileFilter)+'">'+l+'</button>').join('')+'</div></div><div id="profile-activity" aria-live="polite">'+profileHistory(events,p)+'</div></section>';
  return '<section class="hp-ops hp-ops-profile">'+sectionHeader+'<div class="profile-bento"><div class="profile-left">'+card+till+'</div><div class="profile-right">'+metrics+member+history+(id==='ram'&&globalThis.huhProfileMessageHistory?globalThis.huhProfileMessageHistory(person.name):'')+'</div></div><dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-dialog-title"><div id="profile-dialog-body"></div></dialog></section>';
@@ -72,6 +72,14 @@ function profileDialog(action,qty=0){
  if(!m||!person||!dialog||!box)return;
  if(action==='stamp'&&(![1,2,3].includes(qty)||m.redeemed||m.balance+qty>p.count||d.open?.status==='ready'&&d.open.id!==id))return;
  profilePending={id,action,qty,balance:m.balance,cycle:m.cycle,count:p.count,currency:deskRegion()[1],serial:d.open?.serial??null};
+ if(action==='birthday'){
+  const today=new Date(),months=Array.from({length:12},(_,i)=>new Intl.DateTimeFormat('en-IE',{month:'long',timeZone:'UTC'}).format(Date.UTC(2000,i,1)));
+  const old=months.map((month,i)=>[i+1,month]).find(([,month])=>String(m.birthday||'').endsWith(' '+month));
+  const options=(values,current)=>values.map(([value,label])=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+label+'</option>').join('');
+  box.innerHTML='<form id="profile-form"><h2 id="profile-dialog-title">Edit birthday</h2><p>Day and month only. Saved in this browser’s practice workspace.</p><div class="profile-birthday-fields"><label>Day<select name="birthdayDay" aria-label="Day" data-native-select>'+options(Array.from({length:31},(_,i)=>[i+1,i+1]),old?Number(m.birthday.split(' ')[0]):today.getDate())+'</select></label><label>Month<select name="birthdayMonth" aria-label="Month" data-native-select>'+options(months.map((month,i)=>[i+1,month]),old?old[0]:today.getMonth()+1)+'</select></label></div><p role="status" id="profile-birthday-status"></p><div class="desk-actions"><button type="button" class="desk-btn desk-btn-alt" data-profile-action="close">Cancel</button><button type="submit" class="desk-btn">Save birthday</button></div></form>';
+  dialog.showModal();
+  return;
+ }
  const title={stamp:'Review '+qty+' '+(qty===1?'stamp':'stamps'),delete:'Delete this practice card?',view:'Customer card preview',redeem:'Confirm reward redemption',cycle:'Start the next reward cycle?'}[action];
  const content={stamp:'<p>'+esc(person.name)+' · <strong>'+m.balance+' of '+p.count+' → '+(m.balance+qty)+' of '+p.count+' stamps</strong></p><p>This records one paid visit. Confirm only after payment.</p><label>Purchase amount, optional ('+profilePending.currency+')<input name="amount" inputmode="decimal" type="number" min="0" max="99999.99" step="0.01" placeholder="Not recorded"></label>',
  delete:'<p>Remove '+esc(person.name)+'’s practice card and its practice activity from this browser. No real card or Wallet pass is affected.</p>',
@@ -108,13 +116,27 @@ document.addEventListener('click',e=>{
  const action=b.dataset.profileAction;
  if(action==='copy')profileCopy();
  else if(action==='close'){profilePending=null;root.querySelector('#profile-dialog')?.close();}
- else if(['view','delete','redeem','cycle'].includes(action))profileDialog(action);
+ else if(['view','delete','redeem','cycle','birthday'].includes(action))profileDialog(action);
 });
 document.addEventListener('submit',e=>{
  if(e.target.id!=='profile-form')return;
  e.preventDefault();
  const review=profilePending,d=getDesk(),p=deskProgram(),id=profileId(),m=d.members[id];
  if(!review||!m||review.id!==id)return;
+ if(review.action==='birthday'){
+  const fields=new FormData(e.target),day=Number(fields.get('birthdayDay')),month=Number(fields.get('birthdayMonth'));
+  const date=new Date(Date.UTC(2000,month-1,day));
+  if(!Number.isInteger(day)||!Number.isInteger(month)||month<1||month>12||date.getUTCDate()!==day||date.getUTCMonth()!==month-1){
+   root.querySelector('#profile-birthday-status').textContent='Choose a valid day for this month.';return;
+  }
+  profilePending=null;
+  m.birthday=new Intl.DateTimeFormat('en-IE',{day:'numeric',month:'long',timeZone:'UTC'}).format(date);
+  putDesk();
+  root.querySelector('#profile-dialog')?.close();
+  drawDesk(true);
+  root.querySelector('[data-profile-action="birthday"]')?.focus({preventScroll:true});
+  return;
+ }
  profilePending=null;
  const valid=review.balance===m.balance&&review.cycle===m.cycle&&review.count===p.count&&review.currency===deskRegion()[1]&&review.serial===(d.open?.serial??null);
  if(!valid){deskNotice='This card changed while you were reviewing. Nothing was added.';drawDesk(true);return;}

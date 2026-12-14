@@ -381,7 +381,13 @@
 .hp-campaign .hp-offer-kinds{gap:7px}
 .hp-campaign .hp-offer-kinds label span{display:flex;align-items:center;min-height:44px;padding:8px 13px;background:#e6ebe7;border:0;border-radius:11px;font-size:.83rem}
 .hp-campaign .hp-offer-kinds input:checked+span{background:#1b2b42;color:#fff}
-.hp-campaign .hp-offer-detail-grid{gap:10px}
+/* Keep the labelled date wrapper on the same grid as the native text fields. */
+.hp-campaign .hp-offer-detail-grid{gap:10px;align-items:start}
+.hp-campaign .hp-offer-detail-grid > :is(label,.hp-offer-expiry){display:grid;min-width:0;gap:5px}
+.hp-campaign .hp-offer-detail-grid :is(label,label > span){line-height:1.3}
+.dark-desk .hp-campaign #hp-campaign-form .hp-offer-detail-grid input{box-sizing:border-box;height:44px;min-height:44px}
+.dark-desk .hp-campaign #hp-campaign-form .hp-offer-detail-grid .hp-offer-date-field input{padding-inline-end:46px}
+@media(max-width:520px){.hp-campaign #hp-campaign-form .hp-offer-detail-grid{grid-template-columns:minmax(0,1fr)}}
 .hp-campaign .hp-offer-detail-grid:has(#hp-offer-value-row[hidden]){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 .hp-campaign #hp-campaign-form .hp-compose-extras input:not([type=radio]){border:0;background:#e6ebe7;border-radius:10px}
 .hp-campaign .hp-offer-date-field .hp-date-trigger{border-inline-start:0;background:transparent}

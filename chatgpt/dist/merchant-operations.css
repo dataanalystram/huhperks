@@ -338,3 +338,10 @@
 @media(max-width:430px){.hp-num-editorial .hp-num-hero-copy{max-width:100%}.dark-desk .hp-num-editorial .hp-ops-wheel{right:-82px;opacity:.22}.hp-num-editorial .hp-num-tools{gap:6px}.hp-num-editorial .hp-ops-period button{font-size:.81rem;padding-inline:8px}.hp-num-editorial .hp-num-tools .hp-ops-download{padding-inline:9px;min-height:42px;font-size:.82rem}.hp-num-editorial .hp-num-key-metrics .hp-ops-number>strong{font-size:clamp(1.8rem,8vw,2.8rem)}.hp-num-editorial .hp-num-key-metrics .hp-ops-number:first-child>strong{font-size:2.9rem}}
 .dark-desk .hp-num-editorial[data-numbers-mode=sample] .hp-ops-report-head h1{font-size:clamp(2.13rem,4.1vw,3.68rem)}
 @media(min-width:761px){.hp-num-editorial .hp-num-hero-copy{max-width:calc(100% - clamp(173px,25vw,348px))}}
+
+/* Optional month/day editing for a practice member. */
+.hp-ops-profile .profile-birthday-edit{color:#263d51;font-size:.81rem;text-underline-offset:.18em;min-height:28px;padding:0 6px;margin-inline-start:-6px}
+.profile-dialog .profile-birthday-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px}
+.profile-dialog .profile-birthday-fields label{display:grid;gap:6px;min-width:0}
+.profile-dialog .profile-birthday-fields select{width:100%;min-height:44px}
+.profile-dialog #profile-birthday-status:empty{display:none}
