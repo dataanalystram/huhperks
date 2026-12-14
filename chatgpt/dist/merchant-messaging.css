@@ -346,3 +346,13 @@
  .hp-campaign .hp-campaign-audiences button{font-size:.79rem;margin-inline-end:6px;min-height:44px}
  .hp-campaign .hp-compose-extras :is(#hp-campaign-offer,#hp-campaign-timing){padding:11px}
 }
+
+/* Quiet system-style feedback: ordinary information is not a warning banner. */
+.hp-campaign #hp-campaign-form #hp-compose-preflight{color:#cbd6e3;margin:0;font-size:.81rem;line-height:1.35}
+.hp-campaign #hp-campaign-form #hp-campaign-feedback:not(:empty){border-radius:8px;background:#263a51}
+.dark-desk .hp-campaign .hp-campaign-phone{background:radial-gradient(ellipse at 92% 98%,#44663d 0%,transparent 55%),#132237}
+.hp-campaign .hp-campaign-sender>span{display:none}
+.dark-desk .hp-campaign .hp-campaign-phone .desk-lock>section{
+ background:#12262ccc;border-color:#acc19638;box-shadow:0 6px 26px #0f172737
+}
+.hp-campaign .hp-campaign-sender b{font-size:.84rem}
