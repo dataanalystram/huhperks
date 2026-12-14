@@ -1007,6 +1007,195 @@ test('onboarding + templates: one shop per owner, templates and names validated,
   assert.ok(!/ten_[A-Za-z0-9_-]{22}/.test(cfg));
 });
 
+// ---------------------------------------------------------------- v5 (2026-12-14)
+const toPublic = (id) => id.replace(/^ten_/, 'shop_').replace(/^mbr_/, 'crd_');
+const V5 = {};
+async function v5Fixtures() {
+  if (V5.ready) return V5;
+  const wh = await A.c.post(`/api/t/${A.tid}/webhooks`, { url: 'https://webhook-sectest.huhbyteai.com/in', description: 'SECTEST', events: ['*'] });
+  assert.equal(wh.status, 201, `webhook create ${wh.status} ${wh.text}`);
+  assert.match(wh.json.secret, /^whsec_[A-Za-z0-9_-]{43}$/);
+  V5.webhookA = wh.json.endpoint.id;
+  const up = await fetch(`${BASE}/api/t/${A.tid}/media`, { method: 'POST', headers: { origin: BASE, cookie: A.c.cookie, 'content-type': 'image/png' }, body: png64() });
+  assert.equal(up.status, 201, `media upload ${up.status} ${await up.clone().text()}`);
+  V5.mediaA = (await up.json()).media.id;
+  V5.ready = true;
+  return V5;
+}
+
+test('v5: shop B gets 404 on every v5 route of shop A, by internal id AND by public id', async () => {
+  const f = await v5Fixtures();
+  for (const tid of [A.tid, toPublic(A.tid)]) {
+    const t = `/api/t/${tid}`;
+    const routes = [
+      ['GET', `${t}/events`], ['GET', `${t}/events?after=0`], ['GET', `${t}/webhooks`], ['POST', `${t}/webhooks`, { url: 'https://evil.example/in', events: ['*'] }],
+      ['POST', `${t}/webhooks/${f.webhookA}/rotate`], ['POST', `${t}/webhooks/${f.webhookA}/disable`], ['GET', `${t}/webhooks/${f.webhookA}/deliveries`],
+      ['GET', `${t}/integrations`], ['GET', `${t}/media`], ['GET', `${t}/media/${f.mediaA}`], ['POST', `${t}/media/${f.mediaA}/delete`],
+      ['GET', `${t}/shop/close`], ['POST', `${t}/shop/close`, { confirmName: 'x' }],
+      ['PUT', `${t}/settings/counter`, { value: { cooldownMinutes: 0 } }],
+      ['POST', `${t}/campaigns`, { kind: 'service', audience: 'everyone', message: 'hijack notice', offer: null }],
+    ];
+    for (const [m, p, b] of routes) {
+      const r = await B.c.req(m, p, b, m === 'GET' ? undefined : idem());
+      assert.equal(r.status, 404, `${m} ${p} -> ${r.status} ${r.text.slice(0, 160)}`);
+    }
+  }
+  // B's own path with A's object ids reaches nothing either
+  const tb = `/api/t/${B.tid}`;
+  for (const [m, p] of [['GET', `${tb}/media/${f.mediaA}`], ['POST', `${tb}/media/${f.mediaA}/delete`], ['POST', `${tb}/webhooks/${f.webhookA}/rotate`], ['GET', `${tb}/webhooks/${f.webhookA}/deliveries`], ['GET', `${tb}/members/${toPublic(memberA)}`]]) {
+    const r = await B.c.req(m, p, m === 'GET' ? undefined : {}, m === 'GET' ? undefined : idem());
+    assert.equal(r.status, 404, `${m} ${p} -> ${r.status}`);
+  }
+  // A's webhook and photo are untouched
+  const list = (await A.c.get(`/api/t/${A.tid}/webhooks`)).json.endpoints;
+  assert.ok(list.some((e) => e.id === f.webhookA && e.status === 'active'), "A's webhook changed");
+  const img = await fetch(`${BASE}/api/t/${A.tid}/media/${f.mediaA}`, { headers: { cookie: A.c.cookie } });
+  assert.equal(img.status, 200);
+  assert.match(img.headers.get('cache-control') ?? '', /private/);
+  assert.match(img.headers.get('content-security-policy') ?? '', /sandbox/);
+});
+
+test('v5: events carry public ids only; webhook secrets are shown once and never listed', async () => {
+  const f = await v5Fixtures();
+  const ev = await A.c.get(`/api/t/${A.tid}/events?after=0`);
+  assert.equal(ev.status, 200, ev.text);
+  const txt = JSON.stringify(ev.json);
+  assert.ok(ev.json.events.length > 0, 'no events');
+  assert.ok(!/\b(ten|mbr|usr|red|wms)_[A-Za-z0-9_-]{16,}/.test(txt), 'internal ids in events');
+  assert.ok(!/@huhperks-sectest\.invalid|Secta|Sectb/.test(txt), 'personal data in events');
+  const list = await A.c.get(`/api/t/${A.tid}/webhooks`);
+  assert.ok(!/whsec_/.test(list.text), 'webhook secret listed');
+  const d = await A.c.get(`/api/t/${A.tid}/webhooks/${f.webhookA}/deliveries`);
+  assert.equal(d.status, 200);
+  // http:// and private targets are refused
+  for (const url of ['http://hooks.example.com/in', 'https://127.0.0.1/in', 'https://localhost/in', 'https://169.254.169.254/latest']) {
+    const r = await A.c.post(`/api/t/${A.tid}/webhooks`, { url, events: ['*'] });
+    assert.equal(r.status, 400, `${url} -> ${r.status}`);
+  }
+  // switch the synthetic endpoint off again so staging's cron stops retrying it
+  assert.equal((await A.c.post(`/api/t/${A.tid}/webhooks/${f.webhookA}/disable`, {}, idem())).status, 200);
+});
+
+test('v5: staff and managers cannot reach owner-only webhooks, shop close or photo delete', async () => {
+  const f = await v5Fixtures();
+  const t = `/api/t/${A.tid}`;
+  for (const who of [staffA, managerA]) {
+    for (const [m, p, b] of [['GET', `${t}/webhooks`], ['POST', `${t}/webhooks`, { url: 'https://x.example/in', events: ['*'] }], ['POST', `${t}/webhooks/${f.webhookA}/disable`], ['GET', `${t}/shop/close`], ['POST', `${t}/shop/close`, { confirmName: 'x' }]]) {
+      const r = await who.req(m, p, b, m === 'GET' ? undefined : idem());
+      assert.equal(r.status, 403, `${m} ${p} -> ${r.status}`);
+    }
+  }
+  assert.equal((await staffA.post(`${t}/media/${f.mediaA}/delete`, {}, idem())).status, 403, 'staff deleted a photo');
+  assert.equal((await staffA.put(`${t}/settings/counter`, { value: { cooldownMinutes: 0 } })).status, 403, 'staff changed the cooldown');
+});
+
+test('v5: photo upload refuses wrong bytes, wrong type and oversize', async () => {
+  const t = `${BASE}/api/t/${A.tid}/media`;
+  const h = (ct) => ({ origin: BASE, cookie: A.c.cookie, 'content-type': ct });
+  const html = new TextEncoder().encode('<html><script>alert(1)</script></html>');
+  assert.equal((await fetch(t, { method: 'POST', headers: h('image/png'), body: html })).status, 415, 'html as png');
+  assert.equal((await fetch(t, { method: 'POST', headers: h('image/svg+xml'), body: new TextEncoder().encode('<svg/>') })).status, 415, 'svg');
+  const big = new Uint8Array(210_000); big.set(png64().subarray(0, 24));
+  assert.equal((await fetch(t, { method: 'POST', headers: h('image/png'), body: big })).status, 413, 'oversize');
+  assert.equal((await fetch(t, { method: 'POST', headers: { ...h('image/png'), origin: 'https://evil.example' }, body: png64() })).status, 403, 'cross-origin upload');
+});
+
+test('v5: Apple Wallet routes are off (404) on staging; no pass is issued', async () => {
+  const cfg = await (await fetch(`${BASE}/api/config`)).json();
+  assert.equal(cfg.appleWallet, 'design-preview-only');
+  const serial = `apl${'0'.repeat(32)}`;
+  const tok = 'A'.repeat(43);
+  const probes = [
+    ['POST', `/apple/v1/devices/abcdef123456/registrations/pass.com.huhbyte.perks/${serial}`],
+    ['DELETE', `/apple/v1/devices/abcdef123456/registrations/pass.com.huhbyte.perks/${serial}`],
+    ['GET', '/apple/v1/devices/abcdef123456/registrations/pass.com.huhbyte.perks'],
+    ['GET', `/apple/v1/passes/pass.com.huhbyte.perks/${serial}`],
+    ['POST', '/apple/v1/log'],
+  ];
+  for (const [m, p] of probes) {
+    const r = await fetch(`${BASE}${p}`, { method: m, headers: { authorization: `ApplePass ${tok}`, 'content-type': 'application/json' }, body: m === 'GET' ? undefined : '{}' });
+    assert.ok([401, 404].includes(r.status), `${m} ${p} -> ${r.status}`);
+  }
+  const r = await past429(() => custA.cust.post('/api/public/card/apple', { cardToken: custA.token }));
+  assert.equal(r.status, 404, `card/apple -> ${r.status}`);
+});
+
+test('v5: cooldown setting — off, custom, owner override logged, staff refused, out of range 400, idempotent retry', async () => {
+  const t = `/api/t/${A.tid}`;
+  assert.equal((await A.c.put(`${t}/settings/counter`, { value: { cooldownMinutes: -1 } })).status, 400);
+  assert.equal((await A.c.put(`${t}/settings/counter`, { value: { cooldownMinutes: 7 * 24 * 60 + 1 } })).status, 400);
+  const cust = await joinedCustomer(A.joinCode); extraCards.push(cust);
+  const mid = (await A.c.post(`${t}/lookup`, { code: cust.code })).json.member.id;
+  // off: two different checkouts back to back both count
+  assert.equal((await A.c.put(`${t}/settings/counter`, { value: { cooldownMinutes: 0 } })).status, 200);
+  assert.equal((await A.c.post(`${t}/visits`, { memberId: mid, checkoutRef: `cd-${RUN}-1` }, idem())).status, 201);
+  const second = await A.c.post(`${t}/visits`, { memberId: mid, checkoutRef: `cd-${RUN}-2` }, idem());
+  assert.equal(second.status, 201, `off: ${second.status} ${second.text}`);
+  // idempotent retry: same checkout again with a new key is a duplicate, not a stamp
+  const retry = await A.c.post(`${t}/visits`, { memberId: mid, checkoutRef: `cd-${RUN}-2` }, idem());
+  assert.equal(retry.json.duplicate, true);
+  assert.equal(retry.json.member.stamps, second.json.member.stamps);
+  // custom 30 min: staff are told to ask; owner may override, and it is audited
+  assert.equal((await A.c.put(`${t}/settings/counter`, { value: { cooldownMinutes: 30 } })).status, 200);
+  const blocked = await staffA.post(`${t}/visits`, { memberId: mid, checkoutRef: `cd-${RUN}-3`, stampAgain: true }, idem());
+  assert.equal(blocked.status, 409, `staff override: ${blocked.status}`);
+  const owner = await A.c.post(`${t}/visits`, { memberId: mid, checkoutRef: `cd-${RUN}-4` }, idem());
+  assert.equal(owner.status, 409);
+  const over = await A.c.post(`${t}/visits`, { memberId: mid, checkoutRef: `cd-${RUN}-5`, stampAgain: true }, idem());
+  assert.equal(over.status, 201, `owner override: ${over.status} ${over.text}`);
+  const aud = await A.c.get(`${t}/audit`);
+  assert.ok(JSON.stringify(aud.json).includes('visit.cooldown_override'), 'override not audited');
+  assert.equal((await A.c.put(`${t}/settings/counter`, { value: { cooldownMinutes: 240 } })).status, 200);
+});
+
+test('v5: service notices are limited to one per 30 days and never carry an offer', async () => {
+  const t = `/api/t/${A.tid}`;
+  const offer = { kind: 'free_item', value: 1, onWhat: 'coffee', lastDay: '2099-01-01' };
+  assert.equal((await A.c.post(`${t}/campaigns`, { kind: 'service', audience: 'everyone', message: 'SECTEST hours', offer })).status, 400, 'offer on a service notice');
+  const n1 = await A.c.post(`${t}/campaigns`, { kind: 'service', audience: 'everyone', message: `SECTEST closed Monday ${RUN}`.slice(0, 60), offer: null, send: true });
+  assert.ok([201, 429].includes(n1.status), `first notice ${n1.status} ${n1.text}`);
+  const n2 = await A.c.post(`${t}/campaigns`, { kind: 'service', audience: 'everyone', message: 'SECTEST second notice', offer: null, send: true });
+  assert.equal(n2.status, 429, `second notice inside 30 days: ${n2.status} ${n2.text}`);
+  const list = await A.c.get(`${t}/campaigns`);
+  assert.equal(list.json.serviceNotice.allowed, false);
+});
+
+test('v5: shop close needs the owner, an export and the exact name; a closed shop is gone', async () => {
+  const t = `/api/t/${B.tid}`;
+  const name = (await B.c.get(`${t}/shop/close`)).json.shopName;
+  assert.ok(name);
+  assert.equal((await A.c.post(`${t}/shop/close`, { confirmName: name }, idem())).status, 404, 'A closed B');
+  const ex = await B.c.get(`${t}/export`);
+  assert.equal(ex.status, 200);
+  assert.equal((await B.c.post(`${t}/shop/close`, { confirmName: `${name} x` }, idem())).status, 400, 'wrong name accepted');
+  const cl = await B.c.post(`${t}/shop/close`, { confirmName: name }, idem());
+  assert.equal(cl.status, 200, `close: ${cl.status} ${cl.text}`);
+  assert.equal(cl.json.purgeAfterDays, 30);
+  assert.equal((await B.c.get(`${t}/program`)).status, 404, 'closed shop still answers');
+  assert.notEqual((await new Client().get(`/api/public/join/${B.joinCode}`)).status, 200, 'closed shop still takes joins');
+});
+
+test('v5: an unknown path is a real 404 page', async () => {
+  const r = await fetch(`${BASE}/no-such-page-${RUN}`);
+  assert.equal(r.status, 404);
+  assert.match(await r.text(), /<html/i);
+  const a = await fetch(`${BASE}/app/no-such-page-${RUN}`);
+  assert.ok([200, 404].includes(a.status), `app deep path ${a.status}`); // the app shell renders its own not-found screen
+});
+
+test('v5: recovery-code guessing is throttled (per IP and per account)', async () => {
+  const codes = [];
+  for (let i = 0; i < 13; i++) {
+    const r = await new Client().post('/api/auth/reset', { email: A.email, code: `ABCD-EFGH-${String(1000 + i).slice(-4)}`, password: `new-pw-${RUN}-long`, turnstileToken: TURNSTILE_TEST_TOKEN });
+    codes.push(r.status);
+    if (r.status === 429) break;
+  }
+  assert.ok(codes.includes(429), `no 429 after ${codes.length} wrong recovery codes: ${codes}`);
+  assert.ok(codes.every((x) => x === 401 || x === 429), `unexpected codes ${codes}`);
+  // A's owner can still use their session (a guessing attack does not end it)
+  assert.equal((await A.c.get('/api/auth/me')).status, 200);
+});
+
 // The login burst spends this IP's sign-in budget (10 per 15 minutes); keep it last.
 test('rate limit: repeated wrong sign-ins are throttled (runs last)', async () => {
   const c = new Client();
