@@ -4,7 +4,7 @@
  * rasterises into the Google Wallet hero (src/worker/wallet/hero-gen.ts), so the preview is the pass. Designs with a
  * pre-rendered theme or a photo banner show that exact file instead (heroRoute decides, like google.ts does).
  */
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CardDesign } from '../../shared/schemas/design';
 import type { ProgramKind } from '../../shared/schemas/programs';
 import { cardScene, hexOf, initialsStrokes, sampleFilled, type FaceDraw, type Scene, type SceneSlot } from '../../shared/card-scene';
@@ -55,13 +55,46 @@ export function CardScene(p: CardSceneProps) {
   return <SceneSvg scene={scene} logoUrl={p.logoUrl} onSlot={p.onSlot} className={cls} />;
 }
 
+/**
+ * design-2: the Worker draws "Your logo" stamps from PNG logos only (hero-gen decodes PNG); an older JPEG or WebP logo
+ * gets the stamp symbol on the pass. The preview asks the logo's type once (cached per URL) and does the same, so the
+ * screen and the Wallet hero always show the same stamp face.
+ */
+const logoKind = new Map<string, Promise<boolean>>();
+export function logoIsPng(url: string): Promise<boolean> {
+  if (url.startsWith('data:')) return Promise.resolve(url.startsWith('data:image/')); // signed-out wizard: pushLogo converts it to PNG on upload
+  let p = logoKind.get(url);
+  if (!p) {
+    p = fetch(url, { credentials: 'same-origin' })
+      .then(async (r) => {
+        if (!r.ok) return false;
+        const b = new Uint8Array(await r.arrayBuffer(), 0, 8);
+        return b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+      })
+      .catch(() => false);
+    logoKind.set(url, p);
+  }
+  return p;
+}
+function useLogoPng(url: string | null | undefined): boolean {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setOk(false);
+    if (url) void logoIsPng(url).then((v) => live && setOk(v));
+    return () => { live = false; };
+  }, [url]);
+  return ok;
+}
+
 function Face({ f, logoUrl, clip }: { f: FaceDraw; logoUrl?: string | null; clip: string }) {
   const { face } = f;
+  const png = useLogoPng(face.type === 'logo' ? logoUrl : null);
   if (face.type === 'initials') {
     const { lines, width } = initialsStrokes(face.text, f.cx, f.cy, f.size);
     return <path d={lines.map((pl) => `M${pl.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`).join('')} fill="none" stroke={hexOf(f.color)} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" opacity={f.alpha} />;
   }
-  if (face.type === 'logo' && logoUrl) {
+  if (face.type === 'logo' && logoUrl && png) {
     const r = f.size / 2;
     return (
       <>

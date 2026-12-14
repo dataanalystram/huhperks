@@ -219,7 +219,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
         <article className="k-tile k-cd-timeline" aria-labelledby="tl-title">
           <h2 id="tl-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>What happened</h2>
           <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {data.timeline.map((e) => {
+            {data.timeline.map((e, i) => {
               const t = eventText(e, c.required);
               return (
                 <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
@@ -227,7 +227,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     <strong>{t.text}</strong>
                     {e.by && <span className="k-muted">by {e.by}</span>}
                   </span>
-                  {t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': UI.activity.override, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}
+                  {t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': `${UI.activity.override}-${i + 1}`, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}
                   <span className="k-muted">{ago(e.at)}</span>
                 </li>
               );

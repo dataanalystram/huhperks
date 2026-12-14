@@ -234,12 +234,12 @@ export function StampPage() {
             <h3 className="hp-counter-sub">Recent activity</h3>
             <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
               {(today.data?.feed ?? []).length === 0 && <li className="k-empty">Stamps and new cards show up here.</li>}
-              {(today.data?.feed ?? []).slice(0, 8).map((e) => {
+              {(today.data?.feed ?? []).slice(0, 8).map((e, i) => {
                 const [label, tone] = FEED_LABEL[e.kind] ?? [e.kind, ''];
                 return (
                   <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
                     <span className="k-grow"><strong>{customerName(e.first_name, e.tail)}</strong></span>
-                    {e.reason === 'override_cooldown' && <span className="k-badge k-badge--warn" data-hp-id={UI.activity.override}>{OVERRIDE_LABEL}</span>}
+                    {e.reason === 'override_cooldown' && <span className="k-badge k-badge--warn" data-hp-id={`${UI.activity.override}-${i + 1}`}>{OVERRIDE_LABEL}</span>}
                     <span className={`k-badge${tone ? ` k-badge--${tone}` : ''}`}>{e.kind === 'stamp' && e.quantity > 1 ? `+${e.quantity} stamps` : label}</span>
                     <span className="k-muted">{ago(e.created_at)}</span>
                   </li>

@@ -223,12 +223,3 @@ export function CreditsPage() {
   );
 }
 
-export function NotFound() {
-  useTitle('Not found');
-  return (
-    <Page narrow>
-      <Heading level={1}>We couldn't find that page</Heading>
-      <Button label="Go home" onClick={() => navigate('/')} />
-    </Page>
-  );
-}
