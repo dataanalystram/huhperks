@@ -30,10 +30,11 @@ export async function runChallengeJobs(db: D1Database, provider: WalletProvider 
     if (!provider) { skip('no_wallet'); continue; }
     const settings = await loadSettings(db, row.tenant_id);
     if (inQuietHours(settings.messaging, now, ctx.tz)) { skip('quiet_hours'); continue; }
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: MESSAGE_CONSENT_SQL is a constant SQL fragment; every value is a ? binding
     const pass = await db.prepare(
       `SELECT w.object_id, w.class_id, t.name AS shop FROM members m JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ?
        JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id JOIN tenants t ON t.id = m.tenant_id
-       WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND ${MESSAGE_CONSENT_SQL}`, // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
+       WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND ${MESSAGE_CONSENT_SQL}`,
     ).bind(provider.mode, row.member_id, row.tenant_id).first<{ object_id: string; class_id: string; shop: string }>();
     if (!pass) { skip('no_consent_or_pass'); continue; }
     if ((await sentThisWeek(db, pass.object_id, now)) >= settings.messaging.maxPerWeek) { skip('weekly_cap'); continue; }
