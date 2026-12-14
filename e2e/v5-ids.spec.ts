@@ -6,6 +6,13 @@
 import { expect, test } from '@playwright/test';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { seedShop, signIn } from './v2-seed';
+import { stubTurnstile } from './turnstile-stub';
+
+/** Settle without waiting for 'networkidle' forever (sign-in pages keep the Turnstile widget polling). */
+async function settle(page: import('@playwright/test').Page) {
+  await page.waitForLoadState('load');
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
+}
 
 const APP = ['/app', '/app/stamp', '/app/customers', '/app/messages', '/app/messages/history?page=1', '/app/card', '/app/card/design', '/app/card/design/stamps', '/app/card/design/colours', '/app/programs', '/app/reward', '/app/join-page', '/app/poster', '/app/numbers', '/app/shop', '/app/settings', '/app/settings/counter', '/app/feedback', '/app/station', '/app/friends', '/app/team', '/app/locations', '/app/account', '/app/billing', '/app/no-such-page'];
 const PUBLIC = ['/', '/create', '/signin', '/reset', '/privacy', '/credits', '/no-such-page'];
@@ -26,10 +33,11 @@ async function audit(page: import('@playwright/test').Page) {
 
 test('every interactive element on every tab has a unique, well-formed data-hp-id', async ({ page, context }, info) => {
   test.setTimeout(300_000);
+  await stubTurnstile(context);
   const counts: Record<string, { total: number; explicit: number }> = {};
   for (const p of PUBLIC) {
     await page.goto(p);
-    await page.waitForLoadState('networkidle');
+    await settle(page);
     const r = await audit(page);
     expect(r.missing, `${p} missing ids`).toEqual([]);
     expect(r.dupes, `${p} duplicate ids`).toEqual([]);
@@ -41,7 +49,7 @@ test('every interactive element on every tab has a unique, well-formed data-hp-i
   for (const p of APP) {
     await page.goto(p);
     await expect(page.locator('main#main')).not.toHaveAttribute('aria-busy', 'true');
-    await page.waitForLoadState('networkidle');
+    await settle(page);
     const r = await audit(page);
     expect(r.missing, `${p} missing ids`).toEqual([]);
     expect(r.dupes, `${p} duplicate ids`).toEqual([]);
