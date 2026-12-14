@@ -40,7 +40,7 @@ export default function AppRoutes({ path }: { path: string }) {
     case sub === 'card/design' || /^card\/design\/[a-z]+$/.test(sub):
       page = <OwnerOnly><DesignPage /></OwnerOnly>;
       break;
-    case /^card\/setup\/[a-z_]+(\/[a-z]+)?$/.test(sub):
+    case /^card\/setup\/[a-z_]+(\/([a-z]+|[0-9]+))?$/.test(sub):
       page = <OwnerOnly><Suspense fallback={<p aria-busy="true">Loading…</p>}><ProgramSetupPage /></Suspense></OwnerOnly>;
       break;
     case sub === 'programs':
