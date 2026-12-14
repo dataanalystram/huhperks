@@ -277,12 +277,16 @@ for (const c of CASES) {
   }
   verdicts.push({ case: c.key, pass: ok, ...checks });
 }
-const offerOk = fin.offer?.status === 'sent' && (fin.messages ?? []).filter((m) => m.campaign_id && m.type === 'class').length === 1;
+// v4 round 5: a campaign goes per pass to consenting customers only, never as a class message.
+const offerObjects = (fin.messages ?? []).filter((m) => m.campaign_id && m.type === 'object');
+const noconObject = CASES.filter((c) => !c.consent).map((c) => c.objectId).filter(Boolean);
+const offerOk = fin.offer?.status === 'sent' && (fin.messages ?? []).filter((m) => m.campaign_id && m.type === 'class').length === 0
+  && offerObjects.length === CASES.filter((c) => c.consent).length && !offerObjects.some((m) => noconObject.includes(m.target_id));
 const sentByPhase = evidence.phases.map((p) => ({ phase: p.phase, autoSends: p.after.autoSends?.length ?? null, walletMessages: p.after.messages?.length ?? null, bonusRows: p.after.bonus?.length ?? null }));
 const noRepeat = (fin.dupMessages ?? []).length === 0 && JSON.stringify((fin.autoSends ?? []).map((r) => r.slot)) === JSON.stringify((sendRun.autoSends ?? []).map((r) => r.slot)) && (fin.messages ?? []).length === (sendRun.messages ?? []).length;
 evidence.summary = {
   verdicts,
-  offer: { pass: offerOk, status: fin.offer?.status, scheduledFor: iso(fin.offer?.send_at), sentAt: iso(fin.offer?.sent_at), classMessages: (fin.messages ?? []).filter((m) => m.campaign_id && m.type === 'class').map((m) => ({ notify: !!m.notify, status: m.status, at: iso(m.created_at) })), cardOffersIssued: fin.offersIssued },
+  offer: { pass: offerOk, status: fin.offer?.status, scheduledFor: iso(fin.offer?.send_at), sentAt: iso(fin.offer?.sent_at), classMessages: (fin.messages ?? []).filter((m) => m.campaign_id && m.type === 'class').map((m) => ({ notify: !!m.notify, status: m.status, at: iso(m.created_at) })), objectMessages: offerObjects.length, cardOffersIssued: fin.offersIssued },
   quietHoursDeferred: { pass: (p1.autoSends ?? []).length === 0, note: 'quiet hours covered the run: nothing reserved, nothing sent; the same customers were sent to once quiet hours were lifted' },
   nothingSentTwice: { pass: noRepeat, duplicateRows: fin.dupMessages ?? [], byPhase: sentByPhase },
   cronRunsSeen: LOCAL ? null : cronRuns(),
@@ -292,7 +296,7 @@ if (tail) try { process.kill(-tail.pid); } catch { /* already gone */ }
 const out = redact(evidence);
 if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(out, null, 2));
 for (const v of out.summary.verdicts) log(`${v.pass ? 'PASS' : 'FAIL'} ${v.case}: sent ${JSON.stringify(v.sentKinds)} (expected ${JSON.stringify(v.expected)}), bonus rows ${v.bonusLedgerRows}, stamps ${v.stampsBefore}->${v.stampsAfter}${v.messageEndDays !== undefined ? `, message ends after ${v.messageEndDays} days` : ''}`);
-log(`${out.summary.offer.pass ? 'PASS' : 'FAIL'} offer: ${out.summary.offer.status}, class messages ${out.summary.offer.classMessages.length}`);
+log(`${out.summary.offer.pass ? 'PASS' : 'FAIL'} offer: ${out.summary.offer.status}, class messages ${out.summary.offer.classMessages.length} (must be 0), pass messages ${out.summary.offer.objectMessages} (consenting cards only)`);
 log(`${out.summary.quietHoursDeferred.pass ? 'PASS' : 'FAIL'} quiet hours deferred`);
 log(`${out.summary.nothingSentTwice.pass ? 'PASS' : 'FAIL'} nothing sent twice: ${JSON.stringify(out.summary.nothingSentTwice.byPhase)}`);
 log(out.allPass ? 'ALL PASS' : 'SOME CHECKS FAILED');

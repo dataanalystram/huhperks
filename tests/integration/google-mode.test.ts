@@ -182,7 +182,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect((await call('POST', '/api/public/card', { cardToken: t })).json.card.wallet.syncPending).toBe(false);
   });
 
-  it('Messages: "everyone" = addMessage on the class (TEXT_AND_NOTIFY); a shop edit PATCHes the class', async () => {
+  it('Messages: "everyone" = addMessage on each consenting pass (TEXT_AND_NOTIFY), never on the class; a shop edit PATCHes the class', async () => {
     const google = fetchMock.get('https://walletobjects.googleapis.com');
     cookie = '';
     await call('POST', '/api/auth/signup', { email: 'g3@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
@@ -191,18 +191,19 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } });
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
-    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true } });
     google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
     welcomeIntercept(google);
     await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const classId = `3388000000022222222.huhperks_${tid}_${st.json.program.id}`;
     let added: any;
-    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}`, method: 'GET' }).reply(200, { id: classId, messages: [] });
-    google.intercept({ path: `/walletobjects/v1/loyaltyClass/${encodeURIComponent(classId)}/addMessage`, method: 'POST', body: (b) => ((added = JSON.parse(b)), true) }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\/[^/]+$/, method: 'GET' }).reply(200, { messages: [] });
+    google.intercept({ path: /\/loyaltyObject\/[^/]+\/addMessage$/, method: 'POST', body: (b) => ((added = JSON.parse(b)), true) }).reply(200, {});
     const sent = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Open late Friday.', send: true });
     expect(sent.status).toBe(201);
-    expect(sent.json).toMatchObject({ status: 'sent', classMessages: 1, reachedPasses: 1, notify: true });
+    expect(sent.json).toMatchObject({ status: 'sent', classMessages: 0, reachedPasses: 1, skippedNoConsent: 0, notify: true });
+    expect(sent.json.failures).toEqual([]); // no class addMessage is intercepted, so one would have failed here
     expect(added.message).toMatchObject({ id: sent.json.id, body: 'Open late Friday.', messageType: 'TEXT_AND_NOTIFY' });
     // Shop details change -> class PATCH carrying the new address as a "Find Us" map link (after the response, via waitUntil)
     let patched: any;

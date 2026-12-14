@@ -24,6 +24,8 @@ export const WALLET_LIMITS = {
   infoModules: 2,
   linkUris: 4,
   imageModules: 1,
+  /** Google: at most 3 notifying (TEXT_AND_NOTIFY) messages per pass in 24 h; later ones are added as TEXT */
+  notifyPerDay: 3,
 } as const;
 
 /** Clamp to the "< limit" rule, adding an ellipsis when cut. */

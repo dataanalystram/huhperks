@@ -12,7 +12,7 @@ import { requireRole } from '../http/session';
 import { readJson, str } from '../http/security';
 import { audit } from '../services/ledger';
 import { walletProvider } from '../wallet';
-import { sendCampaign } from '../services/wallet-messages';
+import { MESSAGE_CONSENT_SQL, sendCampaign } from '../services/wallet-messages';
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
 import { loadAutomations } from '../services/wallet-auto';
@@ -63,7 +63,8 @@ async function audienceCounts(db: D1Database, tenantId: string) {
   for (const a of AUDIENCES) {
     const q = audienceSql(a);
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
+    // Only customers who may get messages (consent) are counted: the number the composer shows is who can receive it.
+    out[a] = (await db.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${MESSAGE_CONSENT_SQL} AND ${q.where}`).bind(tenantId, ...q.binds(now, day, tz)).first<{ n: number }>())?.n ?? 0;
   }
   return out;
 }

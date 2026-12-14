@@ -63,10 +63,11 @@ export function cardToken(): string {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function joinedCustomer(joinCode: string) {
+/** details: e.g. { firstName: 'Ana', consent: true } to join with the consent box ticked (messages need it). */
+export async function joinedCustomer(joinCode: string, details?: Record<string, unknown>) {
   const cust = new Client();
   const t = cardToken();
-  const j = await cust.post(`/api/public/join/${joinCode}`, { cardToken: t });
+  const j = await cust.post(`/api/public/join/${joinCode}`, { cardToken: t, ...(details ? { details } : {}) });
   if (j.status !== 201) throw new Error(`join ${j.status} ${j.text}`);
   return { cust, token: t, code: j.json.card.memberCode as string };
 }

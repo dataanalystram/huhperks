@@ -214,57 +214,88 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     const o = await ownerWithShop();
     // not quiet hours, whatever the clock says
     expect((await o.c.put(`/api/t/${o.tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } })).status).toBe(200);
-    const cards = [];
-    for (let i = 0; i < n; i++) {
-      const j = await joinedCustomer(o.joinCode);
+    const save = async (j: Awaited<ReturnType<typeof joinedCustomer>>) => {
       const s = await j.cust.post('/api/public/card/save', { cardToken: j.token });
       expect(s.status).toBe(200);
-      cards.push({ ...j, objectId: decodeURIComponent(s.json.saveUrl.split('object=')[1]) });
-    }
-    const unsaved = await joinedCustomer(o.joinCode); // joined, never saved: cannot be reached
-    return { o, cards, unsaved };
+      return { ...j, objectId: decodeURIComponent(s.json.saveUrl.split('object=')[1]) };
+    };
+    const cards = [];
+    for (let i = 0; i < n; i++) cards.push(await save(await joinedCustomer(o.joinCode, { firstName: `Ana${i}`, consent: true })));
+    const unsaved = await joinedCustomer(o.joinCode, { firstName: 'Una', consent: true }); // consented, never saved: cannot be reached
+    const noConsent = await save(await joinedCustomer(o.joinCode)); // saved the pass, never ticked consent: must get nothing
+    return { o, cards, unsaved, noConsent };
   }
   const classMsgs = async (tid: string) => {
     const r = await env.DB.prepare(`SELECT body_json FROM mock_wallet_classes WHERE class_id LIKE ?`).bind(`%huhperks_${tid}_%`).first<{ body_json: string }>();
     return (JSON.parse(r!.body_json).messages ?? []) as { id: string; messageType: string; body: string; header: string }[];
   };
+  // campaign messages on one pass (each saved pass may also carry its one-time welcome note, id welcome_<member>)
+  const objMsgs = async (objectId: string) =>
+    ((JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(objectId).first<{ body_json: string }>())!.body_json).messages ?? []) as { id: string; messageType: string; body: string; header: string }[]).filter((m) => !m.id.startsWith('welcome_'));
 
-  it('everyone: one class message reaches every saved pass; offer text included; sending twice is refused', async () => {
-    const { o, cards } = await shopWithPasses(2);
+  it('everyone: one message per consenting saved pass, never a class-wide message; offer only for consenting cards; sending twice is refused', async () => {
+    const { o, cards, noConsent } = await shopWithPasses(2);
     const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Double stamps this Saturday.', offer: { kind: 'percent_off', value: 20, onWhat: '', lastDay: '2027-01-31' }, send: true });
     expect(r.status).toBe(201);
-    expect(r.json).toMatchObject({ status: 'sent', classMessages: 1, reachedPasses: 2, skippedNoPass: 1, notify: true });
-    const msgs = await classMsgs(o.tid);
-    expect(msgs).toHaveLength(1);
-    expect(msgs[0]).toMatchObject({ id: r.json.id, messageType: 'TEXT_AND_NOTIFY', header: 'Synthetic Barbers' });
-    expect(msgs[0]!.body).toContain('Double stamps this Saturday.');
-    expect(msgs[0]!.body).toBe('Double stamps this Saturday. 20% off your visit, until 31 Jan'); // < 80 characters (Google notification limit)
+    expect(r.json).toMatchObject({ status: 'sent', classMessages: 0, reachedPasses: 2, skippedNoPass: 1, skippedNoConsent: 1, notify: true });
+    expect(await classMsgs(o.tid)).toHaveLength(0);
+    for (const card of cards) {
+      const msgs = await objMsgs(card.objectId);
+      expect(msgs).toHaveLength(1);
+      expect(msgs[0]).toMatchObject({ id: r.json.id, messageType: 'TEXT_AND_NOTIFY', header: 'Synthetic Barbers' });
+      expect(msgs[0]!.body).toBe('Double stamps this Saturday. 20% off your visit, until 31 Jan'); // < 80 characters (Google notification limit)
+    }
+    expect(await objMsgs(noConsent.objectId)).toHaveLength(0);
+    // the tracked offer sits only on consenting cards (2 saved + 1 unsaved), never on the no-consent card
+    const offers = await env.DB.prepare(`SELECT member_id FROM customer_rewards WHERE tenant_id = ? AND source_type = 'campaign' AND source_id = ?`).bind(o.tid, r.json.id).all<{ member_id: string }>();
+    expect(offers.results).toHaveLength(3);
+    const ncMember = await env.DB.prepare(`SELECT id FROM members WHERE tenant_id = ? AND member_code = ?`).bind(o.tid, noConsent.code).first<{ id: string }>();
+    expect(offers.results.map((x) => x.member_id)).not.toContain(ncMember!.id);
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${r.json.id}/send`)).status).toBe(409);
     const g = await o.c.get(`/api/t/${o.tid}/campaigns`);
     expect(g.json.campaigns[0]).toMatchObject({ status: 'sent', delivered: 2 });
-    expect(g.json.sending.savedPasses).toBe(2);
-    // a stamp after the message keeps the class message (PATCH never wipes messages)
+    expect(g.json.sending.savedPasses).toBe(3);
+    // the composer counts only the people a message can reach (consent): 2 saved + 1 unsaved
+    expect(g.json.audiences.everyone).toBe(3);
+    // a stamp after the message keeps it (PATCH never wipes messages)
     await stamp(o, cards[0]!.code);
     await o.c.post(`/api/t/${o.tid}/wallet/process`);
-    expect(await classMsgs(o.tid)).toHaveLength(1);
+    expect(await objMsgs(cards[0]!.objectId)).toHaveLength(1);
+  });
+
+  it('consent is re-checked when a queued message goes out: a customer who deleted their card meanwhile is skipped', async () => {
+    const { o, cards } = await shopWithPasses(2);
+    const d = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Queued then consent gone' });
+    // queue by hand (as a large send would) then withdraw consent for card 0 before the cron runs
+    const m0 = await env.DB.prepare(`SELECT id, customer_id FROM members WHERE tenant_id = ? AND member_code = ?`).bind(o.tid, cards[0]!.code).first<{ id: string; customer_id: string }>();
+    const m1 = await env.DB.prepare(`SELECT id, customer_id FROM members WHERE tenant_id = ? AND member_code = ?`).bind(o.tid, cards[1]!.code).first<{ id: string; customer_id: string }>();
+    await env.DB.prepare(`UPDATE campaigns SET status = 'sending' WHERE id = ?`).bind(d.json.id).run();
+    for (const [i, m] of [m0!, m1!].entries())
+      await env.DB.prepare(`INSERT INTO campaign_deliveries (id, tenant_id, campaign_id, customer_id, member_id, channel, status, queued_at) VALUES (?, ?, ?, ?, ?, 'wallet', 'queued', ?)`).bind(`dlv_t${i}_${d.json.id}`, o.tid, d.json.id, m.customer_id, m.id, Date.now()).run();
+    await env.DB.prepare(`UPDATE customers SET consent_at = NULL WHERE id = ?`).bind(m0!.customer_id).run();
+    const { runMaintenance } = await import('../../src/worker/index');
+    await runMaintenance(env as never, Date.now()); // the cron sends queued deliveries
+    expect((await objMsgs(cards[0]!.objectId)).filter((x) => x.id === d.json.id)).toHaveLength(0);
+    expect((await objMsgs(cards[1]!.objectId)).filter((x) => x.id === d.json.id)).toHaveLength(1);
+    const st = await env.DB.prepare(`SELECT status, error FROM campaign_deliveries WHERE member_id = ? AND campaign_id = ?`).bind(m0!.id, d.json.id).first<{ status: string; error: string }>();
+    expect(st).toMatchObject({ status: 'skipped', error: 'no consent' });
   });
 
   it('a segment gets per-pass messages; others get nothing', async () => {
     const { o, cards } = await shopWithPasses(2);
-    await stamp(o, cards[0]!.code); // visit_count 2 vs 1? both joined (1); stamp moves card 0 out of "new"
+    await stamp(o, cards[0]!.code); // stamps move card 0 out of "new"
     await stamp(o, cards[0]!.code, 'seg-2');
     const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'new', message: 'Welcome back soon!', send: true });
     expect(r.status).toBe(201);
     expect(r.json.status).toBe('sent');
-    // campaign messages only (each saved pass also carries its one-time welcome note, id welcome_<member>)
-    const objMsgs = async (id: string) => (JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(id).first<{ body_json: string }>())!.body_json).messages ?? []).filter((m: { id: string }) => !m.id.startsWith('welcome_'));
+    expect(r.json.skippedNoConsent).toBe(1); // the no-consent card is "new" too
     expect(await objMsgs(cards[1]!.objectId)).toHaveLength(1);
     expect(await objMsgs(cards[0]!.objectId)).toHaveLength(0);
     expect(await classMsgs(o.tid)).toHaveLength(0);
   });
 
   it('Google limit: the 4th alert in 24 h is added as plain text', async () => {
-    const { o } = await shopWithPasses(1);
+    const { o, cards } = await shopWithPasses(1);
     const types: string[] = [];
     for (let i = 0; i < 4; i++) {
       const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: `Note ${i}`, send: true });
@@ -272,61 +303,60 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
       types.push(r.json.notify ? 'notify' : 'text');
     }
     expect(types).toEqual(['notify', 'notify', 'notify', 'text']);
-    // the class keeps the newest MAX_MESSAGES (3) messages, which the details template shows
-    expect((await classMsgs(o.tid)).map((m) => m.messageType)).toEqual(['TEXT_AND_NOTIFY', 'TEXT_AND_NOTIFY', 'TEXT']);
+    expect((await objMsgs(cards[0]!.objectId)).map((m) => m.messageType).slice(-1)).toEqual(['TEXT']);
   });
 
   it('a scheduled message can be cancelled before it goes; the cron then sends nothing; a sent one cannot be cancelled', async () => {
-    const { o } = await shopWithPasses(1);
+    const { o, cards } = await shopWithPasses(1);
     const later = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Not this one', sendAt: Date.now() + 3600_000, send: true });
     expect(later.json.status).toBe('scheduled');
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${later.json.id}/cancel`, {})).status).toBe(200);
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${later.json.id}/cancel`, {})).status).toBe(404);
     const { runMaintenance } = await import('../../src/worker/index');
     await runMaintenance(env as never, Date.now() + 2 * 3600_000);
-    expect(await classMsgs(o.tid)).toHaveLength(0);
+    expect(await objMsgs(cards[0]!.objectId)).toHaveLength(0);
     const now = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Sent one', send: true });
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${now.json.id}/cancel`, {})).status).toBe(404);
   });
 
-  it('v4 withdraw: a sent message comes off the class and the segment passes, once; the history row stays; drafts cannot be withdrawn', async () => {
+  it('v4 withdraw: a sent message comes off every pass that got it, once; the history row stays; drafts cannot be withdrawn', async () => {
     const { o, cards } = await shopWithPasses(2);
     const keep = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Stays on the card', send: true });
     const gone = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Wrong price, sorry', send: true });
-    expect((await classMsgs(o.tid)).map((m) => m.id)).toEqual([keep.json.id, gone.json.id]);
+    expect((await objMsgs(cards[0]!.objectId)).map((m) => m.id)).toEqual([keep.json.id, gone.json.id]);
     const w = await o.c.post(`/api/t/${o.tid}/campaigns/${gone.json.id}/withdraw`, {});
     expect(w.status).toBe(200);
-    expect(w.json).toMatchObject({ withdrawn: true, removed: 1, failures: [] });
-    expect((await classMsgs(o.tid)).map((m) => m.id)).toEqual([keep.json.id]);
+    expect(w.json).toMatchObject({ withdrawn: true, removed: 2, failures: [] });
+    for (const card of cards) expect((await objMsgs(card.objectId)).map((m) => m.id)).toEqual([keep.json.id]);
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${gone.json.id}/withdraw`, {})).status).toBe(404);
     const g = await o.c.get(`/api/t/${o.tid}/campaigns`);
     const row = g.json.campaigns.find((c: { id: string }) => c.id === gone.json.id);
     expect(row).toMatchObject({ status: 'sent', delivered: 2 });
     expect(typeof row.withdrawnAt).toBe('number');
-    // per-pass (segment) messages are taken off each object
+    // segment messages too
     await stamp(o, cards[0]!.code);
     await stamp(o, cards[0]!.code, 'wd-2');
     const seg = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'new', message: 'Segment note', send: true });
-    const objMsgs = async (id: string) => (JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(id).first<{ body_json: string }>())!.body_json).messages ?? []).filter((m: { id: string }) => m.id === seg.json.id);
-    expect(await objMsgs(cards[1]!.objectId)).toHaveLength(1);
+    const segMsgs = async (id: string) => (await objMsgs(id)).filter((m) => m.id === seg.json.id);
+    expect(await segMsgs(cards[1]!.objectId)).toHaveLength(1);
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${seg.json.id}/withdraw`, {})).json.removed).toBe(1);
-    expect(await objMsgs(cards[1]!.objectId)).toHaveLength(0);
+    expect(await segMsgs(cards[1]!.objectId)).toHaveLength(0);
     const draft = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Only a draft' });
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${draft.json.id}/withdraw`, {})).status).toBe(404);
   });
 
   it('quiet hours: no alert; later sends are scheduled and the cron sends them', async () => {
-    const { o } = await shopWithPasses(1);
+    const { o, cards } = await shopWithPasses(1);
     expect((await o.c.put(`/api/t/${o.tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 23, maxPerWeek: 3 } })).status).toBe(200);
     const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Dublin', hour: 'numeric', hour12: false }).format(new Date())) % 24;
     const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Quiet one', send: true });
     expect(r.json.notify).toBe(h === 23); // 0..22 is quiet
     const later = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Later one', sendAt: Date.now() + 3600_000, send: true });
     expect(later.json.status).toBe('scheduled');
-    expect((await classMsgs(o.tid)).map((m) => m.body)).toEqual(['Quiet one']);
+    expect((await objMsgs(cards[0]!.objectId)).map((m) => m.body)).toEqual(['Quiet one']);
     const { runMaintenance } = await import('../../src/worker/index');
     await runMaintenance(env as never, Date.now() + 2 * 3600_000);
-    expect((await classMsgs(o.tid)).map((m) => m.body)).toEqual(['Quiet one', 'Later one']);
+    expect((await objMsgs(cards[0]!.objectId)).map((m) => m.body)).toEqual(['Quiet one', 'Later one']);
   });
 
   it('staff cannot send; another shop cannot send this shop\'s message', async () => {

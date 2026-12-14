@@ -17,6 +17,7 @@ import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
 import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
 import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
+import { joinConsentText } from '../../shared/messaging-policy';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
 const PENDING_KEY = 'huhperks.pendingJoin.v1';
@@ -199,7 +200,7 @@ export function JoinPage({ code }: { code: string }) {
             )}
             <label className="k-check-row">
               <input type="checkbox" id="join-consent" checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} />
-              <span>{p.shopName} may keep these details and my visits to run my card. I can delete it any time. <A href="/privacy">Privacy</A></span>
+              <span>{joinConsentText(p.shopName)} <A href="/privacy">Privacy</A></span>
             </label>
             <div ref={human.ref} className="hp-humancheck" />
             <button type="submit" className="k-btn k-btn--lime k-btn--block" disabled={busy || (needsConsent && !details.consent)}>Get my card</button>

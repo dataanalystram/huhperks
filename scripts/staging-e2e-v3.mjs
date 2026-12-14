@@ -133,8 +133,9 @@ step('redeem -> reset', `0/8, Rewards cleared, hero ${file(g.object.heroImage.so
 
 // ---------------------------------------------------------------- messages
 const now1 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Late opening Friday till 9. See you then.', send: true });
-// notify depends on the class's alerts in the last 24 h (Google: 3 per pass), so a re-run the same day may get TEXT
-must(now1.status === 'sent' && now1.classMessages === 1 && now1.failures.length === 0, `send now (${JSON.stringify(now1)})`);
+// v4 round 5: campaigns go per pass, only to customers with consent (this one ticked it), never as a class message.
+// notify depends on the pass's alerts in the last 24 h (Google: 3 per pass), so a re-run the same day may get TEXT
+must(now1.status === 'sent' && now1.classMessages === 0 && now1.reachedPasses === 1 && now1.skippedNoConsent === 0 && now1.failures.length === 0, `send now (${JSON.stringify(now1)})`);
 const sched = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Scheduled test, cancelled before it goes.', sendAt: Date.now() + 3 * 3600_000, send: true });
 must(sched.status === 'scheduled', 'scheduled');
 await call('POST', `/api/t/${tid}/campaigns/${sched.id}/cancel`);
@@ -148,15 +149,15 @@ const n2 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone',
 const n3 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Limit test three.', send: true });
 const n4 = await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'Limit test four, no alert.', send: true });
 // Out-of-quiet-hours sends: once one goes out as plain text, every later one does too; never more than 3 alerts; the
-// 4th send in a row is always plain text. Every send must reach the class (no failures).
+// 4th send in a row is always plain text. Every send must reach the consenting pass (no failures).
 const seq = [now1, n2, n3, n4].map((x) => x.notify);
-must([now1, n2, n3, n4].every((x) => x.status === 'sent' && x.classMessages === 1 && x.failures.length === 0), `every send reached the class (${JSON.stringify([now1, n2, n3, n4].map((x) => x.failures))})`);
+must([now1, n2, n3, n4].every((x) => x.status === 'sent' && x.classMessages === 0 && x.reachedPasses === 1 && x.failures.length === 0), `every send reached the consenting pass (${JSON.stringify([now1, n2, n3, n4].map((x) => x.failures))})`);
 must(seq.filter(Boolean).length <= 3 && n4.notify === false && seq.every((v, i) => !(v && i > 0 && !seq[i - 1])), `3 alerts per 24 h then plain text (${seq})`);
 let tooLong = null;
 try { await call('POST', `/api/t/${tid}/campaigns`, { audience: 'everyone', message: 'x'.repeat(80), send: false }); } catch (e) { tooLong = String(e.message); }
 must(tooLong && / -> 400 /.test(tooLong) && /VALIDATION/.test(tooLong), `80-character message refused (${String(tooLong).replace(/^.* -> /, '').slice(0, 120)})`);
 g = await read();
-step('messages: quiet hours + Google limit + length', `quiet -> notify ${quiet.notify}; alerts in order ${seq.join(',')} (4th plain text); 80 chars refused; class keeps ${(g.class.messages ?? []).length} messages: ${(g.class.messages ?? []).map(mt).join(', ')}`);
+step('messages: quiet hours + Google limit + length', `quiet -> notify ${quiet.notify}; alerts in order ${seq.join(',')} (4th plain text); 80 chars refused; class messages ${(g.class.messages ?? []).length} (campaigns never go on the class); pass keeps ${(g.object.messages ?? []).length}: ${(g.object.messages ?? []).map(mt).join(', ')}`);
 
 // ---------------------------------------------------------------- settings / locations -> class
 await call('PUT', `/api/t/${tid}/locations/${locationId}`, { name: 'Main shop', address: "O'Connell Street, Limerick", mapPoint: '52.6640, -8.6270', lockMessage: 'Your HuhPerks test card is here' });
