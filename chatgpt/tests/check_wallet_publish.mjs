@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {decodeArtwork,publicArtworkURL,publishPreparedArtwork} from '../scripts/publish-wallet-art.mjs';
+const png=Buffer.alloc(40);Buffer.from('89504e470d0a1a0a','hex').copy(png);
+png.write('IHDR',12);png.writeUInt32BE(1032,16);png.writeUInt32BE(352,20);
+const pkg={schema:'huhperks-wallet-art-v1',scope:'single-test-pass-artwork-only',total:9,balance:2,heroPng:'data:image/png;base64,'+png.toString('base64')};
+const art=decodeArtwork(pkg);
+assert.throws(()=>decodeArtwork({...pkg,balance:10}));assert.throws(()=>decodeArtwork({...pkg,total:6}));
+for(const bad of ['http://assets.example.com','https://temp.trycloudflare.com','https://user@assets.example.com','https://assets.example.com/?auth=123'])assert.throws(()=>publicArtworkURL(bad,art.name));
+const objectId='12345678.test',classId='12345678.demo';
+let patches=0;
+const original={id:objectId,classId,state:'ACTIVE',loyaltyPoints:{balance:{int:2}},barcode:{type:'QR_CODE',value:'fixture'},heroImage:{sourceUri:{uri:'https://assets.example.com/old.png'}}};
+let pass=structuredClone(original);
+const cfg={art,base:'https://assets.example.com/wallet/',objectId,classId,get:async()=>structuredClone(pass),patch:async body=>{
+ patches++;assert.deepEqual(Object.keys(body),['heroImage']);Object.assign(pass,body);
+},fetchAsset:async()=>png};
+await assert.rejects(publishPreparedArtwork({...cfg,fetchAsset:async()=>Buffer.from('wrong')}),/does not match/);assert.equal(patches,0);
+pass.loyaltyPoints.balance.int=3;await assert.rejects(publishPreparedArtwork(cfg),/differs/);assert.equal(patches,0);
+pass=structuredClone(original);
+const first=await publishPreparedArtwork(cfg),retry=await publishPreparedArtwork(cfg);
+assert.equal(first.status,'verified-by-google');assert.equal(retry.status,'already-current');assert.equal(patches,1);
+assert.deepEqual(pass.loyaltyPoints,original.loyaltyPoints);assert.deepEqual(pass.barcode,original.barcode);
+pass=structuredClone(original);let reads=0;
+await assert.rejects(publishPreparedArtwork({...cfg,get:async()=>{if(++reads===2)pass.loyaltyPoints.balance.int=3;return structuredClone(pass);}}),/changed before/);
+assert.equal(patches,1);
+console.log('PASS: artifact integrity, durable host, exact pinned pass, no writes on mismatches, artwork-only payload and repeat safety.');

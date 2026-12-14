@@ -789,3 +789,7 @@ img, svg, video, canvas { max-width: 100%; }
 }
 @media (max-width: 380px) { .hp-deck-mobile > a, .hp-deck-more summary { font-size: 0.72rem; } .hp-deck-cta { padding: 8px 10px; } }
 @media print { .hp-deck { display: none !important; } }
+
+/* v4 Today: the prototype's dark arcade body runs edge to edge under the shared light nav. */
+.k-app[data-tab='today'] .k-main { max-width: none; padding: 0; }
+.hp-today-page .desk-shell { min-height: calc(100svh - var(--k-header)); }

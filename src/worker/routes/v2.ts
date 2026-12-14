@@ -154,7 +154,13 @@ export const v2Routes = new Hono<AppEnv>()
        JOIN members m ON m.id = le.member_id AND m.tenant_id = le.tenant_id LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE le.tenant_id = ? AND le.created_at >= ? ORDER BY le.created_at DESC, le.rowid DESC LIMIT 15`,
     ).bind(t, day - 6 * DAY).all();
-    return c.json({ counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
+    // v4 Today snapshot (prototype deskTodaySnapshot): cards saved, repeat guests (2+ paid visits), rewards used.
+    const totals = await c.env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM members WHERE tenant_id = ?1 AND status = 'active') AS members,
+              (SELECT COUNT(*) FROM members WHERE tenant_id = ?1 AND status = 'active' AND visit_count >= 2) AS repeats,
+              (SELECT COUNT(*) FROM redemptions WHERE tenant_id = ?1 AND status = 'redeemed') AS rewards`,
+    ).bind(t).first<{ members: number; repeats: number; rewards: number }>();
+    return c.json({ totals: totals ?? { members: 0, repeats: 0, rewards: 0 }, counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
   })
   // ------------------------------------------------------------ Customers
   .get('/members', requireRole('owner', 'staff'), async (c) => {

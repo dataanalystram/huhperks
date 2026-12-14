@@ -1,0 +1,21 @@
+.hp-shop-hub[data-shop-page=tablet] .hp-tablet-sim{
+ display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(14px,3vw,34px);
+ align-items:center;margin-top:18px;border:1px solid #d5dfd3;border-radius:22px;padding:clamp(12px,2.4vw,27px);background:#f4f7ed;color:#17263d
+}
+.hp-shop-hub[data-shop-page=tablet] .hp-tablet-sim :is(p,h2){color:inherit;margin:0}
+.hp-tablet-instructions{display:grid;justify-items:start;gap:12px}
+.hp-tablet-tag{display:inline-block;border-radius:99px;background:#dce7d7;padding:5px 10px;color:#31493c;font-size:.73rem;font-weight:800;text-transform:uppercase;letter-spacing:.045em}
+.hp-tablet-sim dl{display:flex;flex-wrap:wrap;gap:10px 24px;margin:0}
+.hp-tablet-sim dt{font-size:.76rem;font-weight:750;color:#475c54}.hp-tablet-sim dd{margin:2px 0 0;font-weight:750;overflow-wrap:anywhere}
+.hp-tablet-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hp-shop-hub[data-shop-page=tablet] .hp-tablet-toggle{min-height:44px;background:#d8f746;color:#17263d;border-color:transparent}
+.hp-shop-hub[data-shop-page=tablet] .hp-tablet-feedback{color:#425c50;font-size:.82rem}
+.hp-tablet-screen{min-height:305px;display:grid;place-items:center;padding:clamp(10px,2vw,20px);border-radius:18px;background:#17263d;color:#f6faf1;text-align:center}
+.hp-tablet-screen [hidden]{display:none!important}.hp-tablet-screen>div{display:grid;justify-items:center;gap:9px}
+.hp-tablet-screen p{font-size:.79rem;max-width:31ch}.hp-tablet-screen [data-hp-tablet-idle] b{color:#d8f746}
+.hp-tablet-screen img{display:block;width:min(100%,216px);height:auto;border-radius:8px;background:#fff}
+.hp-tablet-screen a:focus-visible,.hp-tablet-actions :is(a,button):focus-visible{outline:2px solid #3159bc;outline-offset:3px}
+.hp-tablet-screen a:focus-visible{outline-color:#d8f746}
+.hp-tablet-time{font-size:.9rem;font-weight:800;font-variant-numeric:tabular-nums;color:#d8f746}
+.hp-tablet-screen progress{width:min(100%,216px);height:7px;accent-color:#d8f746}
+@media(max-width:720px){.hp-shop-hub[data-shop-page=tablet] .hp-tablet-sim{grid-template-columns:minmax(0,1fr)}.hp-tablet-screen{min-height:156px}}
