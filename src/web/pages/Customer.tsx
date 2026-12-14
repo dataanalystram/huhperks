@@ -1,4 +1,5 @@
 // Customer pages: join (from the counter QR), my card, simulated wallet. No accounts, no PII.
+import { UI } from '../../shared/ui-ids';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -233,6 +234,29 @@ interface PublicV2 {
   visit?: { hours: string; address: string; instagram: string };
 }
 
+/** design-2: the Challenge fields the customer page reads (the server sends more). */
+interface CustomerChallenge {
+  status: 'none' | 'active' | 'pending' | 'ready' | 'broken' | 'redeemed' | 'closed';
+  done: number; days: number; toGo: number; todayDone: boolean; restLeft: number; endsTonight: boolean;
+  countsAtText: string | null; lastDay: string | null; reward: string; startWeekday: number | null;
+}
+
+/** The headline and one line for a Challenge card, in the customer's words. */
+export function challengeCopy(ch: CustomerChallenge): { title: string; line: string } {
+  const rest = ch.restLeft === 1 ? '1 rest day' : `${ch.restLeft} rest days`;
+  switch (ch.status) {
+    case 'none': return { title: `${ch.days} days to go.`, line: `Check in at the counter to begin. Keep it up for ${ch.days} days and ${ch.reward.charAt(0).toLowerCase() + ch.reward.slice(1)} is yours.` };
+    case 'pending': return { title: `Day ${ch.done + 1} of ${ch.days}.`, line: `You checked in. Today goes on your card at ${ch.countsAtText ?? 'closing'}.` };
+    case 'ready': return { title: 'Your reward is ready.', line: `All ${ch.days} days done. Show this card at the counter for ${ch.reward.charAt(0).toLowerCase() + ch.reward.slice(1)}.` };
+    case 'redeemed': return { title: 'Reward collected.', line: 'Nice work. Your next check-in starts a new challenge.' };
+    case 'broken': return { title: 'Your streak ended.', line: 'No harm done. Your next check-in starts a fresh one.' };
+    case 'closed': return { title: `Day ${ch.done} of ${ch.days}.`, line: 'The shop is closed today, so you have nothing to do.' };
+    default:
+      if (ch.todayDone) return { title: `Day ${ch.done} of ${ch.days}.`, line: `Today is on your card. ${ch.toGo} to go${ch.lastDay ? `, finishing on ${ch.lastDay}` : ''}.` };
+      return { title: `Day ${ch.done} of ${ch.days}.`, line: ch.endsTonight ? 'Check in today. You have no rest days left, so missing today ends the streak.' : `Check in today to keep going. You have ${rest} left.` };
+  }
+}
+
 interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number }
 interface CardResp {
   card: {
@@ -244,6 +268,8 @@ interface CardResp {
     invite?: { url: string; extraStamps: number } | null;
     gift?: { text: string; atStamp: number } | null;
     offers?: { title: string; expiresAt: number | null }[];
+    /** design-2: a Challenge card's days (null for other kinds) */
+    challenge?: CustomerChallenge | null;
   };
   program: PublicProgram;
 }
@@ -383,6 +409,8 @@ export function CardPage({ t }: { t: string }) {
       setRedeeming(false);
     }
   };
+  const challenge = p.kind === 'challenge' ? card.challenge ?? null : null;
+  const chCopy = challenge ? challengeCopy(challenge) : null;
   const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
   return (
     <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
@@ -392,11 +420,14 @@ export function CardPage({ t }: { t: string }) {
           <strong>{p.shopName}</strong>
         </span>
         {stampKind && <small style={{ fontWeight: 700, color: ink, opacity: 0.85 }}>{card.view.required} stamps earn {p.rewardText.charAt(0).toLowerCase() + p.rewardText.slice(1)}</small>}
-        <h1 id="card-h">{stampKind ? (card.view.rewardsReady > 0 ? 'Your reward is ready.' : `${left} to go.`) : 'Your card.'}</h1>
+        <h1 id="card-h">{stampKind ? (card.view.rewardsReady > 0 ? 'Your reward is ready.' : `${left} to go.`) : chCopy ? chCopy.title : 'Your card.'}</h1>
+        {chCopy && challenge && (
+          <p data-hp-id={UI.customerCard.challenge.line} data-status={challenge.status}>{chCopy.line}</p>
+        )}
         {stampKind && <p>{card.view.rewardsReady > 0 ? 'Show this card at the counter to use it.' : `${card.view.filled} of ${card.view.required} stamps. ${p.rewardText} when it is full.`}</p>}
-        <span style={{ display: 'grid', placeItems: 'center' }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined}>
+        <span style={{ display: 'grid', placeItems: 'center' }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined} {...(challenge ? { 'data-hp-id': UI.customerCard.challenge.state, 'data-status': challenge.status } : {})}>
           {p.kind && Boolean(p.config) ? (
-            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : undefined} />
+            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : challenge ? challenge.done : undefined} startWeekday={challenge?.startWeekday ?? undefined} />
           ) : (
             <WebStampCard program={{ ...p, bookingUrl: null }} stamps={card.stamps} logoUrl={p.logoUrl} memberCode={card.memberCode} />
           )}

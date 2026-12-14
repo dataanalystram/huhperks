@@ -27,6 +27,8 @@ export const UI = {
     stamp: { give: 'counter.stamp.give', again: 'counter.stamp.again', undo: 'counter.stamp.undo' },
     cooldown: { notice: 'counter.cooldown.notice' },
     reward: { redeem: 'counter.reward.redeem' },
+    /** design-2: Challenge cards at the counter */
+    challenge: { state: 'counter.challenge.state', checkin: 'counter.challenge.checkin', claim: 'counter.challenge.claim' },
   },
   card: {
     preview: { scene: 'card.preview.scene', slot: 'card.preview.slot', step: 'card.preview.step' },
@@ -70,6 +72,8 @@ export const UI = {
     recovery: { make: 'account.recovery.make' },
     delete: { button: 'account.delete.button' },
   },
+  /** design-2: the customer's own card page (/c/<token>) */
+  customerCard: { challenge: { state: 'customer-card.challenge.state', line: 'customer-card.challenge.line' } },
   notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' }, public: { brand: 'not-found.public.brand', home: 'not-found.public.home', app: 'not-found.public.app' } },
 } as const;
 

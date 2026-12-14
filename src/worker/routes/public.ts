@@ -6,6 +6,7 @@
  * with a swipe, which shows a live ticket the staff check. It never grants any staff action (no stamps, no other card).
  */
 import { Hono } from 'hono';
+import { challengeState } from '../services/challenge';
 import { appleModeOf, issueApplePass } from './apple';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -122,6 +123,8 @@ async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
       view: cardView(m.stamps, program!.stampsRequired),
       joinedAt: m.created_at,
       ...(await cardExtras(c.env.DB, c.env.APP_ORIGIN, m, program!)),
+      // design-2: a Challenge card's days (null for other kinds)
+      challenge: await challengeState(c.env.DB, m.tenant_id, m.id),
       wallet: {
         mode: provider?.mode ?? 'off',
         label: provider?.label ?? 'Wallet not available on this server',

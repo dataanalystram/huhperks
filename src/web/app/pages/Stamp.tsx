@@ -5,7 +5,7 @@
  */
 import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { cooldownLabel } from '../../../shared/schemas/v5';
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { A } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
 import { useShop } from '../shell';
@@ -18,6 +18,9 @@ import { REGULAR } from '../shared';
 import { Burst, buzz, type Effect } from '../../components/celebrate';
 import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch, preflight, PROBLEM_TEXT, type CamProblem, type QrDetector } from '../../lib/scan';
 import { celebrationColours } from '../../../shared/schemas/design';
+
+// design-2: Challenge cards check in at the counter (own chunk)
+const ChallengeCounter = lazy(() => import('./ChallengeCounter'));
 
 /** Uniform [0, 1) from the Web Crypto RNG. */
 const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
@@ -281,6 +284,12 @@ export function StampPage() {
                 <A className="k-roundbtn" style={{ background: 'var(--k-bg)' }} href={`/app/customers/${chosen.id}`} aria-label={`Open ${customerName(chosen.name, chosen.code)}'s page`}><Icon name="next" /></A>
                 <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" onClick={() => { setChosen(null); setBanner(null); pendingRef.current = null; }}><Icon name="close" /></button>
               </header>
+              {kind === 'challenge' ? (
+                <Suspense fallback={<p className="k-help" aria-busy="true">Loading…</p>}>
+                  <ChallengeCounter memberId={chosen.id} who={customerName(chosen.name, chosen.code)} code={chosen.code} wallet={walletTab} onDone={refreshLists} />
+                </Suspense>
+              ) : (
+                <>
               <section className="k-minicard" style={style} role="group" aria-label="Their card">
                 <span className="k-minicard-top">
                   <span><small>Stamps</small><b>{shown}/{chosen.required}</b></span>
@@ -348,6 +357,8 @@ export function StampPage() {
                 </span>
                 <small className="k-help">{walletTab === 'apple' ? 'Apple Wallet is not switched on yet; this shows how the same card would look.' : 'This card with your saved design. Looking here changes no pass.'}</small>
               </section>
+                </>
+              )}
             </article>
           )}
           {!chosen && (
