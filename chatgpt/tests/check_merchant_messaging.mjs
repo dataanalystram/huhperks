@@ -101,3 +101,17 @@ try {
  delete globalThis.localStorage;
 }
 console.log('PASS: an active birthday promotion stays out of design previews without hiding earned rewards or changing other views.');
+
+const shop={name:'Open Shelf Books'};
+globalThis.localStorage={getItem:()=>null};
+try {
+ for(const [audience,selection] of [['all',''],['regulars','Regulars'],['new','New members'],['ready','Reward waiting']]){
+  localStorage.getItem=k=>k==='hp:merchant-messages:v1'?JSON.stringify({draft:{audience,text:'My draft'}}):null;
+  const html=globalThis.huhMerchantMessages({},shop);
+  assert.match(html,/data-hp-more aria-expanded="false" aria-controls="hp-more-audiences"/);
+  assert.match(html,/id="hp-more-audiences" role="group" aria-label="More audiences" hidden/);
+  assert.ok(html.includes('name="audience" value="'+audience+'"'));
+  assert.ok(html.includes(selection?'data-hp-more-selection > · '+selection+'</span>':'data-hp-more-selection hidden></span>'));
+ }
+} finally { delete globalThis.localStorage; }
+console.log('PASS: More starts collapsed without hiding the saved audience choice or changing recipients.');
