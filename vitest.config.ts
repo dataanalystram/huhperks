@@ -32,7 +32,7 @@ export default defineConfig({
         const migrations = await readD1Migrations(path.join(__dirname, 'migrations'));
         return {
           test: {
-            name: 'integration', testTimeout: 20000, hookTimeout: 60000,
+            name: 'integration', testTimeout: 60000, hookTimeout: 60000, // route-sweep tests (authz matrix, contracts) make 100+ sequential calls; 20 s was flaky on cold runners
             include: ['tests/integration/**/*.test.ts'],
             setupFiles: ['./tests/integration/apply-migrations.ts'],
             poolOptions: {

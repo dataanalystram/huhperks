@@ -173,6 +173,7 @@ export const authRoutes = new Hono<AppEnv>()
     if ((owns?.n ?? 0) > 0) throw new ApiError(409, 'CONFLICT', 'You own a shop. Download its data and close the shop first (Shop > Close shop).');
     const now = Date.now();
     await c.env.DB.batch([
+      // nosemgrep: huhperks-tenant-write-without-tenant-id -- reviewed: account deletion ends the signed-in user's OWN memberships in every shop (user_id = the session user); no other user's rows are touched
       c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`).bind(now, u.id),
       c.env.DB.prepare(`UPDATE users SET disabled_at = ?, email = ?, display_name = 'Deleted account', password_hash = 'disabled' WHERE id = ?`).bind(now, `deleted-${newId('x')}@deleted.invalid`, u.id),
       c.env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(u.id),

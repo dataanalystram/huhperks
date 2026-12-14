@@ -163,7 +163,7 @@ describe('settings, automations, campaigns, locations, team', () => {
   });
   it('automations + campaign drafts; a draft is not sent', async () => {
     const o = await ownerWithShop();
-    expect((await o.c.put(`/api/t/${o.tid}/automations/birthday`, { enabled: false, config: { message: 'Happy birthday!', bonusStamps: 2 } })).status).toBe(200);
+    expect((await o.c.put(`/api/t/${o.tid}/automations/birthday`, { enabled: false, config: { message: 'Happy birthday!', bonusStamps: 1 } })).status).toBe(200); // D3: at most 1 (above 1 is refused, tested in automations-run)
     expect((await o.c.put(`/api/t/${o.tid}/automations/lottery`, { enabled: true, config: { message: 'x' } })).status).toBe(404);
     const d = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Rainy day? Double stamps till Sunday.', offer: { kind: 'percent_off', value: 20, lastDay: '2026-12-26' } });
     expect(d.status).toBe(201);
@@ -172,7 +172,7 @@ describe('settings, automations, campaigns, locations, team', () => {
     expect(g.json.campaigns[0].status).toBe('draft');
     expect(g.json.sending).toMatchObject({ live: true, mode: 'mock', savedPasses: 0 });
     expect(g.json.campaigns[0].delivered).toBe(0);
-    expect(g.json.automations.birthday.config.bonusStamps).toBe(2);
+    expect(g.json.automations.birthday.config.bonusStamps).toBe(1);
     expect(typeof g.json.audiences.everyone).toBe('number');
     const other = await ownerWithShop('Other');
     expect((await other.c.post(`/api/t/${other.tid}/campaigns/${d.json.id}/delete`)).status).toBe(404);
