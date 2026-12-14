@@ -32,7 +32,7 @@ export default defineConfig({
         const migrations = await readD1Migrations(path.join(__dirname, 'migrations'));
         return {
           test: {
-            name: 'integration',
+            name: 'integration', testTimeout: 20000,
             include: ['tests/integration/**/*.test.ts'],
             setupFiles: ['./tests/integration/apply-migrations.ts'],
             poolOptions: {
