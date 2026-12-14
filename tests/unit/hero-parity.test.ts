@@ -70,3 +70,85 @@ describe('D1: designer preview hero === Wallet hero', () => {
     expect(walletHero('points', d, 8, 3)?.png).toBe(cls.heroImage?.sourceUri?.uri.slice(ORIGIN.length));
   });
 });
+
+// ------------------------------------------------------------------------------------------------ design pass 1 (P2–P5)
+// One card picture everywhere: every screen draws <CardScene>, which draws cardScene(spec) for the SAME spec the Wallet
+// object's hero URL carries, and the Worker rasterises that same scene (drawScene). Stamp faces (name initials, logo)
+// and the watermark are part of the scene, so preview = Wallet for them too.
+import { renderToStaticMarkup } from 'react-dom/server';
+import { createElement } from 'react';
+import { cardScene, parseGenFile as parseAny, sampleFilled, genVersion } from '../../src/shared/card-scene';
+import { previewModel, CardScene } from '../../src/web/components/CardScene';
+import { StudioFrame } from '../../src/web/app/desk/studio';
+import { Pass } from '../../src/web/app/pass';
+import { ArcadeCard } from '../../src/web/components/arcadeCard';
+import { kindDefaults } from '../../src/web/app/cardState';
+
+const LOGO = `${ORIGIN}/media/ast_AAAAAAAAAAAAAAAAAAAAAA`;
+function snapshotWho(kind: ProgramKind, d: CardDesign, stamps: number, shopName: string, logoUrl: string | null): ProgramSnapshot {
+  return { ...snapshot(kind, d, stamps), shopName, logoUrl };
+}
+function walletHeroOf(kind: ProgramKind, d: CardDesign, stamps: number, filled: number, shopName: string, logoUrl: string | null): string | null {
+  const o = provider.objectBody(snapshotWho(kind, d, stamps, shopName, logoUrl), { tenantId: 'ten_a', memberId: 'mbr_c', memberCode: 'HPABCDEFGHJK', stamps: filled, version: 1, view: cardView(filled, stamps) }) as { heroImage: { sourceUri?: { uri: string } } | null };
+  const uri = o.heroImage?.sourceUri?.uri;
+  return uri ? uri.slice(ORIGIN.length) : null;
+}
+const sceneSvg = (html: string) => (/<svg[^>]*data-hp-id="card\.preview\.scene"[\s\S]*?<\/svg>(?=<\/|$|<(?!svg|g|path|circle|ellipse|rect|line|image|clipPath|defs|stop|radialGradient|\/))/.exec(html)?.[0] ?? '').replace(/(clip-path="url\(#|id=")[a-zA-Z0-9]+/g, '$1X').replace(/url\(#h[a-zA-Z0-9]+\)/g, 'url(#hX)').replace(/^<svg class="[^"]*"/, '<svg');
+
+describe('design pass 1: every screen previews the Wallet hero scene', () => {
+  const faces: Array<Partial<CardDesign>> = [{}, { stampStyle: 'seal' }, { stampStyle: 'logo' }, { watermark: true }, { stampStyle: 'seal', watermark: true }];
+  it('preview model = Wallet object hero for faces, watermark, patterns, photos and kinds', () => {
+    let compared = 0;
+    for (const kind of PROGRAM_KINDS) for (const pr of PRESETS.slice(0, 3)) for (const pattern of PATTERNS.slice(0, 4)) for (const f of faces) for (const logoUrl of [null, LOGO]) for (const photo of [false, true]) {
+      const d = cardDesign.parse({ cardColor: pr.card, stampColor: pr.stamp, background: photo ? 'photo' : 'pattern', pattern, symbol: 'scissors', ...f });
+      for (const stamps of [6, 10]) for (const filled of [0, sampleFilled(stamps), stamps]) {
+        const wallet = walletHeroOf(kind, d, stamps, filled, 'Parity Barbers', logoUrl);
+        const m = previewModel({ kind, design: d, total: stamps, filled, shopName: 'Parity Barbers', logoUrl });
+        const preview = m.route?.photo ?? (m.route?.theme ? `${m.route.theme.path}/huhperks-rings-${String(filled).padStart(2, '0')}.png` : m.route?.spec ? walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl })!.png : null);
+        if (photo && !['stamps', 'spin'].includes(kind)) {
+          expect(wallet, 'photo banner shows through').toBeNull();
+          expect(preview).toMatch(/^\/brand\/wallet\/hero-/);
+        } else {
+          expect(preview, `${kind} ${pr.id} ${pattern} ${JSON.stringify(f)} ${logoUrl} ${filled}/${stamps}`).toBe(wallet);
+          if (m.scene) {
+            const v = wallet!.split('/')[4] as 'v1' | 'v2' | 'v3';
+            expect(cardScene(parseAny(wallet!.split('/').pop()!, v)!)).toEqual(m.scene);
+          }
+        }
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(3000);
+  });
+
+  it('faces reach the hero: initials and logo use v3, the plain symbol keeps the v1/v2 file', () => {
+    const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#E9B44C', pattern: PATTERNS[1], symbol: 'cup' });
+    const m0 = previewModel({ kind: 'stamps', design: d, total: 8, shopName: 'Flat Out Coffee' });
+    expect(genVersion(m0.route!.spec!)).toBe('v2');
+    const seal = previewModel({ kind: 'stamps', design: { ...d, stampStyle: 'seal' }, total: 8, shopName: 'Flat Out Coffee' });
+    expect(seal.route!.spec).toMatchObject({ face: 'seal', mark: 'FO', wm: false });
+    expect(seal.scene!.slots[0]!.face!.face).toEqual({ type: 'initials', text: 'FO' });
+    const logo = previewModel({ kind: 'stamps', design: { ...d, stampStyle: 'logo', watermark: true }, total: 8, shopName: 'Flat Out Coffee', logoUrl: LOGO });
+    expect(logo.route!.spec).toMatchObject({ face: 'logo', mark: 'ast_AAAAAAAAAAAAAAAAAAAAAA', wm: true });
+    expect(logo.scene!.watermark!.face.type).toBe('logo');
+    // non-Latin names have no drawable initials: both sides fall back to the symbol
+    const cjk = previewModel({ kind: 'stamps', design: { ...d, stampStyle: 'seal' }, total: 8, shopName: '珈琲店' });
+    expect(genVersion(cjk.route!.spec!)).toBe('v2');
+  });
+
+  it('Today, the Card tab, both designer faces, the kind picker, the counter and the wizard draw the same SVG', () => {
+    for (const f of faces) for (const stamps of [6, 9, 12]) {
+      const d = cardDesign.parse({ cardColor: '#111116', stampColor: '#D5FF39', pattern: PATTERNS[2], symbol: 'cup', ...f });
+      const n = sampleFilled(stamps);
+      const common = { design: d, shopName: 'Flat Out Coffee', logoUrl: LOGO };
+      const base = sceneSvg(renderToStaticMarkup(createElement(CardScene, { kind: 'stamps', total: stamps, ...common })));
+      expect(base.length).toBeGreaterThan(500);
+      const frame = (platform: 'apple' | 'google') => sceneSvg(renderToStaticMarkup(createElement(StudioFrame, { platform, kind: 'stamps', ...common, title: 't', reward: 'r', rule: 'x', n, count: stamps, member: 'Lena M.', code: 'Q7K2ZD' })));
+      const config = { ...(kindDefaults('stamps', 'cafe', { shopName: 'Flat Out Coffee' } as never) as object), stamps } as never;
+      const pass = (wallet?: 'google') => sceneSvg(renderToStaticMarkup(createElement(Pass, { scene: true, kind: 'stamps', config, ...common, wallet })));
+      const shelf = sceneSvg(renderToStaticMarkup(createElement(ArcadeCard, { name: 'Flat Out Coffee', reward: 'r', color: d.stampColor, symbol: 'cup', n, count: stamps, art: createElement(CardScene, { kind: 'stamps', total: stamps, filled: n, ...common }) })));
+      const screens = { 'Today shelf': shelf, 'Card tab (Apple face)': frame('apple'), 'designer Google face': frame('google'), 'designer Apple face': frame('apple'), 'kind picker / wizard (Apple)': pass(), 'counter / wizard (Google)': pass('google') };
+      for (const [name, svg] of Object.entries(screens)) expect(svg, `${name} ${JSON.stringify(f)} ${stamps}`).toBe(base);
+    }
+  });
+});

@@ -329,7 +329,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-flow { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 8px 0 24px; }
 .k-flow h1 { text-align: center; font-size: clamp(1.8rem, 4.4vw, 3.4rem); font-weight: 500; letter-spacing: -0.03em; text-transform: uppercase; }
 .k-flow h1 b { font-weight: 900; }
-.k-flow-stage { position: relative; width: 100%; height: clamp(360px, 52vh, 470px); perspective: 1200px; overflow: hidden; touch-action: pan-y; }
+.k-flow-stage { position: relative; width: 100%; height: clamp(420px, 62vh, 590px); perspective: 1200px; overflow: hidden; touch-action: pan-y; }
 .k-flow-card { position: absolute; left: 50%; top: 10px; width: min(78vw, 330px); transform-origin: center; transition: transform 380ms var(--k-ease), opacity 380ms var(--k-ease), filter 380ms; cursor: pointer; background: none; border: 0; padding: 0; }
 .k-flow-card .k-pass { width: 100%; -webkit-box-reflect: below 6px linear-gradient(transparent 70%, rgba(255, 255, 255, 0.18)); }
 .k-flow-meta { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 520px; }
@@ -581,12 +581,8 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-postergrid { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.6fr); gap: var(--k-gap); align-items: start; }
 .k-posterstage { grid-row: span 3; background: var(--k-mint); border-radius: var(--k-radius); padding: 28px; display: grid; place-items: center; min-height: 560px; }
 .k-poster { margin: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 28px 24px; border-radius: 16px; box-shadow: 0 16px 40px rgba(17, 17, 17, 0.18); position: relative; overflow: hidden; font-family: var(--k-font); }
-.k-poster--a4 { width: min(100%, 400px); aspect-ratio: 210 / 297; }
-.k-poster--a5 { width: min(100%, 320px); aspect-ratio: 148 / 210; }
-.k-poster--tent { width: min(100%, 440px); aspect-ratio: 4 / 3; padding: 18px; }
 .k-poster-shop { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .k-poster-h { font-size: clamp(1.4rem, 3vw, 2.1rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; }
-.k-poster--tent .k-poster-h { font-size: 1.3rem; }
 .k-poster-line { font-size: 0.95rem; opacity: 0.85; }
 .k-poster-qr { background: #fff; padding: 10px; border-radius: 14px; margin-top: auto; }
 .k-poster-foot { font-size: 0.7rem; opacity: 0.75; margin-top: auto; }
@@ -723,7 +719,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 @media (max-width: 900px) {
   .k-wiz-side .k-pass { width: min(100%, 260px); }
   .k-wiz-side > p { display: none; }
-  .k-flow-stage { height: clamp(300px, 46svh, 420px); }
+  .k-flow-stage { height: clamp(380px, 58svh, 520px); }
 }
 @media (max-width: 520px) {
   .k-wiz-main { padding: 14px 14px 96px; gap: 16px; }
@@ -792,6 +788,11 @@ img, svg, video, canvas { max-width: 100%; }
 
 /* v4 Today: the prototype's dark arcade body runs edge to edge under the shared light nav. */
 .k-app[data-tab='today'] .k-main { max-width: none; padding: 0; }
+/* Design pass 1 (P1): the card, card designer, poster and shop pages fill wide screens like the prototype's editorial
+   studio; the shell's 1240px column (--k-max) no longer boxes them. The pages bring their own gutters (proto.css). */
+.k-app[data-layout='bleed'] .k-main { max-width: none; padding: 0; }
+/* Bleed pages that are not prototype studio markup (the kind picker) keep the shell's own gutters. */
+.k-app[data-layout='bleed'] .k-main > .k-flow { max-width: var(--k-max); margin: 0 auto; padding: 20px var(--k-pad) 64px; }
 .hp-today-page .desk-shell { min-height: calc(100svh - var(--k-header)); }
 
 /* v4 Counter (Ram's chatgpt/ prototype dashboard_counter): scan + tablet + today on the left; find + selected customer + Wallet preview on the right */

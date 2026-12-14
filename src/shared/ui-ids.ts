@@ -11,6 +11,9 @@
  * Analytics events use the same id (`ui.click` / `ui.change` with `id`), so a dashboard query and a Playwright
  * locator name the same thing.
  */
+/** D2: the words every owner surface uses for a stamp given inside the cooldown by an owner or manager. */
+export const OVERRIDE_LABEL = 'Stamp again (override)';
+
 export const HP_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\.[a-z0-9]+(?:-[a-z0-9]+)*){2,}$/;
 
 export const UI = {
@@ -26,6 +29,7 @@ export const UI = {
     reward: { redeem: 'counter.reward.redeem' },
   },
   card: {
+    preview: { scene: 'card.preview.scene', slot: 'card.preview.slot', step: 'card.preview.step' },
     designer: {
       publish: 'card.designer.publish',
       colourPrimary: 'card.designer.colour.primary',
@@ -38,6 +42,15 @@ export const UI = {
     counter: { off: 'settings.counter.off', amount: 'settings.counter.amount', unit: 'settings.counter.unit', save: 'settings.counter.save' },
     photos: { upload: 'settings.photos.upload' },
     close: { exportJson: 'settings.close.export-json', confirmName: 'settings.close.confirm-name', button: 'settings.close.button' },
+  },
+  activity: { override: 'activity.feed.override' },
+  poster: {
+    format: { a4: 'poster.format.a4', a5: 'poster.format.a5', tent: 'poster.format.tent' },
+    style: { arcade: 'poster.style.arcade', paper: 'poster.style.paper', brand: 'poster.style.brand', bold: 'poster.style.bold' },
+    field: { headline: 'poster.tools.headline', line: 'poster.tools.line' },
+    print: 'poster.tools.print',
+    sheet: { front: 'poster.preview.front', back: 'poster.preview.back' },
+    story: { download: 'poster.story.download', copy: 'poster.story.copy', link: 'poster.story.link' },
   },
   messages: {
     composer: { serviceNotice: 'messages.composer.service-notice', send: 'messages.composer.send' },

@@ -72,6 +72,18 @@ export const reviewsSection = z
   .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), happyFrom: z.number().int().min(1).max(5).default(4), googleLink: optHttps })
   .prefault({});
 
+/** Design pass 1 (P6): the poster studio's saved choices. Empty text means the default headline / line. */
+export const POSTER_FORMATS = ['a4', 'a5', 'tent'] as const;
+export const POSTER_STYLES = ['arcade', 'paper', 'brand', 'bold'] as const;
+export const posterSection = z
+  .object({
+    format: z.enum(POSTER_FORMATS).default('a5'),
+    style: z.enum(POSTER_STYLES).default('arcade'),
+    headline: clean(65).default(''),
+    line: clean(135).default(''),
+  })
+  .prefault({});
+
 export const SETTINGS_SECTIONS = {
   details: detailsSection,
   money: moneySection,
@@ -80,6 +92,7 @@ export const SETTINGS_SECTIONS = {
   friends: friendsSection,
   reviews: reviewsSection,
   counter: counterSection,
+  poster: posterSection,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 export type Settings = { [K in SettingsSection]: z.infer<(typeof SETTINGS_SECTIONS)[K]> };

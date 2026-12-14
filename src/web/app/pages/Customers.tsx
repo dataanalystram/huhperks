@@ -1,4 +1,5 @@
 /** Customers list (search, Show filters in the URL) and customer detail (card, +1/+2/+3, stats, timeline, delete). */
+import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { useEffect, useState } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
@@ -128,10 +129,10 @@ interface Detail {
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-function eventText(e: Detail['timeline'][number], required: number): { text: string; badge?: string } {
+function eventText(e: Detail['timeline'][number], required: number): { text: string; badge?: string; override?: boolean } {
   switch (e.kind) {
     case 'join': return { text: 'Got your card' };
-    case 'stamp': return { text: e.quantity > 1 ? `Got ${e.quantity} stamps at once` : 'Got a stamp', badge: e.meta.reason === 'double_day' ? 'Double day' : undefined };
+    case 'stamp': return { text: e.quantity > 1 ? `Got ${e.quantity} stamps at once` : 'Got a stamp', badge: e.meta.reason === 'double_day' ? 'Double day' : e.meta.reason === 'override_cooldown' ? OVERRIDE_LABEL : undefined, override: e.meta.reason === 'override_cooldown' };
     case 'stamp_reversal': return { text: 'A stamp was undone' };
     case 'redeem': return { text: 'Used the reward', badge: String(e.meta.reward ?? '') || undefined };
     case 'redeem_reversal': return { text: 'A reward was put back' };
@@ -226,7 +227,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     <strong>{t.text}</strong>
                     {e.by && <span className="k-muted">by {e.by}</span>}
                   </span>
-                  {t.badge && <span className="k-badge k-badge--lime">{t.badge}</span>}
+                  {t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': UI.activity.override, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}
                   <span className="k-muted">{ago(e.at)}</span>
                 </li>
               );

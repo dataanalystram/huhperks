@@ -171,7 +171,11 @@ app.get('/brand/wallet/gen/*', async (c) => {
   const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
   const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
   if (hit) return new Response(hit.body, hit); // mutable copy: the security-header middleware sets headers on it
-  const r = await genHeroResponse(new URL(c.req.url).pathname);
+  const r = await genHeroResponse(new URL(c.req.url).pathname, async (id) => {
+    // v3 "Your logo" stamps: the same public bytes /media/<id> serves; only PNGs are drawn (png-decode.ts)
+    const a = await c.env.DB.prepare(`SELECT mime, bytes FROM assets WHERE id = ?`).bind(id).first<{ mime: string; bytes: ArrayBuffer }>();
+    return a && a.mime === 'image/png' ? new Uint8Array(a.bytes as ArrayBuffer) : null;
+  });
   if (!r) return c.notFound();
   if (cache) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));
   return r;
