@@ -1,6 +1,7 @@
 /** App shell for signed-in pages: shop context, sticky top nav, phone bottom nav with the Stamp button. */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import './theme.css';
+import './tap-targets.css';
 import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
