@@ -2,6 +2,7 @@ export default {
   async fetch(request,env){
     const path=new URL(request.url).pathname;
     if(path==='/api/reward-browser')return rewardBrowser(request,env);
+    if(path==='/api/wallet-birthday-demo')return walletBirthdayDemo(request,env);
     if(path==='/api/wallet-test')return walletTest(request,env);
     if(path==='/api/shop-workspace')return shop(request,env);
     if(path==='/api/pilot-checkout')return pilot(request,env);

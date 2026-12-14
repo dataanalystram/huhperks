@@ -1,3 +1,4 @@
+import {birthdayDemoDay,runBirthdayDemo} from './wallet-birthday.mjs';
 import {hpRewardConfig} from './reward-browser.mjs';
 // Owner-only Sites edge access is mandatory. Do not mount this route publicly.
 const hpNativeOrigin='https://huhperks-arcade-demo.somarajulaxmanprasad.chatgpt.site';
@@ -109,7 +110,28 @@ export async function walletMessageTest(request,env,deps={}){
   return await hpMessageTestRead(env.DB,now,cfg);
  }catch{return hpNativeJson({status:'test_unavailable'},503);}
 }
-export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now(),signer=hpNativeSigner,messageDemo=false}={}){
+// The Messages card calls this function only via its own same-origin path.
+export async function walletBirthdayDemo(request,env,deps={}){
+ const now=deps.now??Date.now(),origin=new URL(request.url).origin,sent=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
+ const visitor=request.headers.get('oai-authenticated-user-id');
+ if(origin!==hpNativeOrigin||(sent&&sent!==origin)||(site&&!['same-origin','none'].includes(site))||!visitor||
+  visitor!==env.HP_WALLET_BIRTHDAY_OWNER)return hpNativeJson({status:'unavailable'},404);
+ if(!['GET','POST'].includes(request.method))return hpNativeJson({status:'method_rejected'},405);
+ const day=birthdayDemoDay(now),cfg=hpNativeConfig(env,now);
+ const from=String(env.HP_WALLET_BIRTHDAY_FROM??''),sha=String(env.HP_WALLET_BIRTHDAY_ART_SHA??'');
+ if(env.HP_WALLET_BIRTHDAY_DAY!==day||cfg.error||!cfg.classId.endsWith('.form_and_fringe_demo')||
+   !env.DB||!cfg.art||!/^\d$/.test(from)||Number(from)>8||!/^([a-f0-9]{64})$/.test(sha))return hpNativeJson({status:'unavailable'},404);
+ const art=new URL('huhperks-'+sha.slice(0,24)+'.png',cfg.art).href;
+ try{
+  if(request.method==='GET'){
+   const r=await env.DB.prepare('SELECT phase FROM hp_birthday_demo WHERE slot = ?').bind(cfg.objectId+':'+day.slice(0,4)).first();
+   return hpNativeJson({status:r?.phase||'ready'});
+  }
+  if(sent!==origin)return hpNativeJson({status:'request_rejected'},403);
+  return walletTest(request,env,{...deps,now,birthday:{day,art,sha,start:Number(from)}});
+ }catch{return hpNativeJson({status:'unavailable'},503);}
+}
+export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now(),signer=hpNativeSigner,messageDemo=false,birthday=null}={}){
  const origin=new URL(request.url).origin, sent=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
  if(origin!==hpNativeOrigin||(sent&&sent!==origin)||(site&&!['same-origin','none'].includes(site)))return hpNativeJson({status:'origin_rejected'},403);
  if(!['GET','POST'].includes(request.method))return hpNativeJson({status:'method_rejected'},405);
@@ -123,8 +145,10 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   if(!reader)throw hpNativeError(400,'request_rejected');
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512){void reader.cancel().catch(()=>{});throw hpNativeError(413,'request_rejected');}raw+=decoder.decode(value,{stream:true});}
   let b;try{b=JSON.parse(raw+decoder.decode());}catch{throw hpNativeError(400,'request_rejected');}
-  const action=b?.action, allowed=action==='wallet_message_demo'&&messageDemo?['action','id','mode']:action==='publish'?['action','balance','sha256']:['action'];
-  if(!(action==='wallet_message_demo'&&messageDemo)&&!['inspect','open','publish','name_test_ram','install_spin_demo_link','remove_spin_demo_link','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
+  if(birthday&&(!b||Array.isArray(b)||Object.keys(b).length!==3||b.action!=='birthday_demo'||b.bonus!==1||
+    typeof b.wording!=='string'||!b.wording.trim()||b.wording.length>180||/[<>\x00-\x1f]/.test(b.wording)))throw hpNativeError(400,'request_rejected');
+  const action=b?.action, allowed=birthday?['action','wording','bonus']:action==='wallet_message_demo'&&messageDemo?['action','id','mode']:action==='publish'?['action','balance','sha256']:['action'];
+  if(!birthday&&!(action==='wallet_message_demo'&&messageDemo)&&!['inspect','open','publish','name_test_ram','install_spin_demo_link','remove_spin_demo_link','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
   let artUrl;
   if(action==='publish'){
    if(!config.art||!Number.isInteger(b.balance)||b.balance<0||b.balance>9||typeof b.sha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sha256))
@@ -160,6 +184,11 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   try{before=await google('GET');}
   catch(e){if(action==='open'&&!e?.status)return await openLink(null);throw e;}
   const balance=hpNativeCheck(before,config);
+  if(birthday){
+   if(before.hasUsers!==true||before.accountName!=='Ram')throw hpNativeError(409,'test_pass_mismatch');
+   return hpNativeJson(await runBirthdayDemo({db:env.DB,objectId:config.objectId,day:birthday.day,now,google,before,start:birthday.start,
+    art:birthday.art,verifyArt:url=>hpNativeArt(url,birthday.sha,fetcher),body:b.wording.trim()}));
+  }
   if(action==='wallet_message_demo'){
    if(!messageDemo||!config.classId.endsWith('.form_and_fringe_demo')||before.hasUsers!==true)throw hpNativeError(409,'test_pass_mismatch');
    const prior=Array.isArray(before.messages)?before.messages:[];

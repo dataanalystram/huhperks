@@ -440,3 +440,7 @@
 .hp-cleanup-setting{border-top:1px solid #53627855;margin-top:16px;padding-top:12px}
 .hp-cleanup-setting select{margin-block:5px 8px;display:block;width:100%;min-height:44px}
 @media(max-width:420px){.hp-cleanup-panel{grid-template-columns:1fr}}
+
+.hp-birthday-wallet-demo{display:grid;min-width:0;gap:6px;border:1px solid #9cb49d;border-radius:12px;padding:12px;background:#eef5e5}
+.hp-birthday-wallet-demo button{justify-self:start}
+.hp-birthday-wallet-demo [role=status]:empty{display:none}

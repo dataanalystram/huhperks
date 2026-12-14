@@ -186,7 +186,23 @@
   return event.count+' eligible for this test.';
  }
 
+ function birthdayDemoStatus(box,state){
+  const copy={accepted:'Google accepted the birthday note and confirmed one stamp. Phone alert delivery isn’t confirmed.',reserved:'This test has already started. Do not retry.',stamp_uncertain:'The Wallet stamp could not be verified. No retry was sent.',stamped:'One stamp was verified. The birthday alert isn’t verified yet.',alert_uncertain:'One stamp was verified. Google did not confirm the note; it will not be sent again automatically.',unexpected_balance:'The demo pass balance differs from the prepared artwork. Nothing was changed.',pass_requires_review:'This demo pass needs review before a test can run.',pass_changed:'The pass changed before sending. Nothing was changed.'};
+  box.hidden=false;
+  box.querySelector('button').hidden=state!=='ready';
+  box.querySelector('[role=status]').textContent=copy[state]||'';
+ }
+ async function checkBirthdayDemo(){
+  const box=document.querySelector('[data-hp-birthday-wallet]');
+  if(!box||box.dataset.checked)return;
+  box.dataset.checked='yes';
+  try{
+   const r=await fetch('/api/wallet-birthday-demo',{credentials:'same-origin',cache:'no-store'});
+   if(r.ok&&box.isConnected)birthdayDemoStatus(box,(await r.json()).status);
+  }catch{/* Keeping the test control hidden is intentional. */}
+ }
  globalThis.huhMerchantMessages=(_d,p)=>{
+  if(typeof document!=='undefined')queueMicrotask(checkBirthdayDemo);
   const box=read(key,{}),shopDays=shopKeepDays(),v={...defaults,...box.draft,defaultKeepDays:shopDays};
   const field=(name,title,type,attr='')=>'<label>'+title+'<input name="'+name+'" type="'+type+'" '+attr+' value="'+safe(v[name])+'"></label>';
   const rows=walletHistory(box),now=Date.now(),paused=read(prefsKey,{});
@@ -204,7 +220,7 @@
   const auto=read(autoKey,{});
   const autoTile=(id,title,copy,trigger)=>{
    const a=auto[id]||{}, enabled=Boolean(a.enabled);
-   return '<form class="hp-message-auto" data-hp-auto="'+id+'"><div class="hp-auto-heading"><h3>'+title+'</h3><label class="hp-auto-switch"><input type="checkbox" name="enabled" aria-label="Enable '+title.toLowerCase()+' practice draft" '+(enabled?'checked':'')+'><span aria-hidden="true"></span></label></div><p>'+trigger+'</p><label class="hp-auto-wording">Message<textarea name="wording" maxlength="180">'+safe(a.wording??copy)+'</textarea></label>'+(id==='birthday'?'<label class="hp-auto-bonus">Bonus stamps<input name="bonus" type="number" min="0" max="3" value="'+safe(a.bonus??1)+'"></label>':'')+'<div class="hp-campaign-buttons"><button type="submit" class="desk-btn desk-btn-alt">Save automation draft</button><button type="button" class="desk-btn desk-btn-alt" data-hp-auto-preview>Load in composer</button></div><p role="status"></p></form>';
+   return '<form class="hp-message-auto" data-hp-auto="'+id+'"><div class="hp-auto-heading"><h3>'+title+'</h3><label class="hp-auto-switch"><input type="checkbox" name="enabled" aria-label="Enable '+title.toLowerCase()+' practice draft" '+(enabled?'checked':'')+'><span aria-hidden="true"></span></label></div><p>'+trigger+'</p><label class="hp-auto-wording">Message<textarea name="wording" maxlength="180">'+safe(a.wording??copy)+'</textarea></label>'+(id==='birthday'?'<label class="hp-auto-bonus">Bonus stamps<input name="bonus" type="number" min="0" max="3" value="'+safe(a.bonus??1)+'"></label>':'')+(id==='birthday'?'<div class="hp-birthday-wallet-demo" data-hp-birthday-wallet hidden><p>Ram’s Google Wallet demo only. The test adds one stamp and shows a birthday note for two minutes.</p><button class="desk-btn desk-btn-alt" type="button" data-hp-birthday-wallet-run>Test on Ram’s Wallet</button><p role="status"></p></div>':'')+'<div class="hp-campaign-buttons"><button type="submit" class="desk-btn desk-btn-alt">Save automation draft</button><button type="button" class="desk-btn desk-btn-alt" data-hp-auto-preview>Load in composer</button></div><p role="status"></p></form>';
   };
   const memberCount=match(v.audience).filter(x=>!paused[x.name]).length;
   const showOffer=Boolean(v.offerUntil||Object.hasOwn(offerKinds,v.offerKind)),offerData=offerSummary(v),readyCopy=deliveryHint(v,box,paused);
@@ -476,6 +492,22 @@
    const out=b.parentElement.querySelector('[role=status]');
    if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.quietFrom)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.quietTo)||!['1','2','3'].includes(draft.weekly)){out.textContent='Choose valid quiet hours and a weekly limit.';return;}
    out.textContent=write(key,{...box,draft})?'Limits saved for practice.':'This browser could not save the limits.';return;
+  }
+  if(b.hasAttribute('data-hp-birthday-wallet-run')){
+   const box=b.closest('[data-hp-birthday-wallet]'),draft=read(autoKey,{}).birthday,message=cap(draft?.wording);
+   const get=box.querySelector('[role=status]');
+   let birthday='';try{birthday=getDesk().members.ram?.birthday||'';}catch{}
+   const today=new Intl.DateTimeFormat('en-IE',{day:'numeric',month:'long',timeZone:'Europe/Dublin'}).format(new Date());
+   if(!draft?.enabled||draft?.bonus!==1||!message||birthday!==today){get.textContent='Save an enabled birthday draft with 1 stamp and set Ram’s birthday to today first.';return;}
+   b.disabled=true;get.textContent='Checking the demo pass…';
+   try{
+    const r=await fetch('/api/wallet-birthday-demo',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},
+     body:JSON.stringify({action:'birthday_demo',bonus:1,wording:message})});
+    const v=await r.json();
+    if(r.ok)birthdayDemoStatus(box,v.status);
+    else {b.hidden=true;get.textContent='The demo test did not complete. Check the Wallet record before retrying.';}
+   }catch{b.hidden=true;get.textContent='The result could not be verified. Check the Wallet record before retrying.';}
+   return;
   }
   if(b.hasAttribute('data-hp-auto-preview')){
    const form=document.querySelector('#hp-campaign-form'),src=b.closest('[data-hp-auto]');if(!form||!src)return;
