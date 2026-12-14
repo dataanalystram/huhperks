@@ -13,6 +13,10 @@ import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
+import { programTitle } from '../../../shared/wallet-rules';
+import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
+import '../desk/proto.css';
+import '../desk/studio.css';
 
 // ================================================================== hub
 export function CardHubPage() {
@@ -76,7 +80,7 @@ export function DesignPage() {
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
   const [wallet, setWallet] = useState<'apple' | 'google'>('google');
-  const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full'>('auto');
+  const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full' | `n${number}`>('auto');
   const saver = useSaver();
   const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
   const cards = nums.data?.cards ?? 0;
@@ -105,7 +109,7 @@ export function DesignPage() {
   const stampKind = d.kind === 'stamps' || d.kind === 'spin';
   const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
   // Preview at a chosen balance: empty, halfway or full (the reward-ready state); "auto" follows the part being edited.
-  const sampleFilled = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : Math.floor(cfg.stamps / 2)) : partFilled;
+  const sampleFilled = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled;
 
   const doPublish = () =>
     saver.run(async () => {
@@ -131,55 +135,120 @@ export function DesignPage() {
 
   const idx = part ? parts.indexOf(part) : -1;
   const next = idx >= 0 && idx < parts.length - 1 ? parts[idx + 1]! : null;
+  const shopLabel = d.shopName || rev.shopName;
+  const total = stampKind ? (cfg.stamps as number) : null;
+  // Tap a stamp to preview a balance (sample only, nothing is stamped); otherwise follow the part being edited.
+  const shown = stampKind ? Math.min(total!, sampleFilled ?? Math.min(3, total! - 1)) : 0;
+  const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
+  const hero = stampKind ? walletHero(d.kind, d.design, total, shown) : null;
+  const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
+  const title = programTitle({ rewardText: cfg.reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
+  const frame = (
+    <StudioFrame
+      platform={wallet}
+      design={d.design}
+      shopName={shopLabel}
+      title={title}
+      reward={reward}
+      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${reward}.` : earnSummary(d.kind, d.config).line}
+      logoUrl={d.logoUrl}
+      n={shown}
+      count={total ?? 1}
+      member="Lena M."
+      code="Q7K2ZD"
+      hero={hero}
+      onSlot={stampKind ? tapSlot : undefined}
+      body={stampKind ? undefined : <Pass kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} hideCode />}
+    />
+  );
 
   return (
-    <section className="k-studio" aria-label="Change your card">
-      <aside className="k-preview" aria-label="Live preview">
-        <span className="k-preview-top">
-          <A className="k-roundbtn" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back'}><Icon name="back" /></A>
-          <Seg label="Show it in" value={wallet} onChange={setWallet} options={[['apple', 'Apple Wallet'], ['google', 'Google Wallet']]} light />
-        </span>
-        {stampKind && (
-          <Seg label="Show the card" value={stage} onChange={setStage} options={[['auto', 'Now'], ['empty', 'Empty'], ['mid', 'Halfway'], ['full', 'Full']]} light />
-        )}
-        <span className="k-preview-stage">
-          <Pass kind={d.kind} config={d.config} design={d.design} shopName={d.shopName || rev.shopName} logoUrl={d.logoUrl} wallet={wallet} filled={sampleFilled} />
-        </span>
-        <span className="k-preview-foot">
-          <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>{cards === 0 ? 'Nobody has this card yet.' : `${plural(cards, 'person has', 'people have')} this card.`}</span>
-          {wallet === 'apple' && <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>Apple Wallet is a design preview for now.</span>}
-          {wallet === 'google' && stampKind && !walletHero(d.kind, d.design, cfg.stamps, 0) && <span className="k-help" style={{ color: 'var(--k-ink-2)' }}>This design has no stamp picture on the Google pass yet. The pass shows the count instead.</span>}
-          {dirty && <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={saver.busy} onClick={doPublish}>Publish changes</button>}
-          <Status text={saver.status?.text ?? null} error={saver.status?.error} />
-        </span>
-      </aside>
-
-      {part ? (
-        <section className="k-part" aria-labelledby="part-h">
-          <span className="k-pos">{String(idx + 1).padStart(2, '0')} / {String(parts.length).padStart(2, '0')} · {PART_LABEL[part]}</span>
-          <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid} />
-          <span className="k-part-foot">
-            <button type="button" className={`k-btn${next ? '' : ' k-btn--lime'}`} onClick={() => open(null)}>Done</button>
-            {next && (
-              <button type="button" className="k-btn k-btn--lime" onClick={() => open(next)}>
-                Next: {PART_LABEL[next]} <Icon name="next" size={18} />
-              </button>
-            )}
-          </span>
-        </section>
-      ) : (
-        <section aria-labelledby="design-h">
-          <h1 id="design-h" ref={heading} tabIndex={-1} className="k-sr">Your card</h1>
-          <ul className="k-studio-tiles" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {parts.map((p) => (
-              <li key={p} style={{ display: 'contents' }}>
-                <SettingTile part={p} d={d} onOpen={() => open(p)} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </section>
+    <div className="hp-desk hp-studio-page">
+      <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
+        <div className="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">
+          <article className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
+            <div className="studio-preview-header studio-preview-toolbar">
+              <A className="studio-preview-back" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back to Your card'}>
+                <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </A>
+              <div className="desk-filter" role="group" aria-label="Wallet preview">
+                {(['apple', 'google'] as const).map((k) => (
+                  <button key={k} type="button" data-card-preview={k} aria-label={`${k === 'apple' ? 'Apple' : 'Google'} Wallet`} aria-pressed={wallet === k} onClick={() => setWallet(k)}>
+                    <span aria-hidden="true">{k === 'apple' ? 'Apple' : 'Google'}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite">{frame}</div>
+            <p className="studio-note">
+              {stampKind ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
+            </p>
+            <p className="studio-note">{cards === 0 ? 'Nobody has this card yet.' : `${plural(cards, 'person has', 'people have')} this card.`}</p>
+          </article>
+          <div className="studio-side">
+            <form className="desk-panel studio-bento-form" id="desk-card-form" data-studio-view={part ?? 'overview'} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty) doPublish(); }}>
+              {!part ? (
+                <>
+                  <h2 id="studio-bento-title" ref={heading} tabIndex={-1}>Change your card</h2>
+                  <div id="studio-overview" className="studio-bento-grid" role="group" aria-label="Card settings">
+                    {parts.map((p) => {
+                      const v = partValue(p, d.kind, d.config, { name: shopLabel });
+                      return (
+                        <button key={p} type="button" className="studio-bento-tile" data-studio-tile={TILE_KEY[p] ?? 'reward'} data-part={p} aria-label={`${PART_LABEL[p]}${v && !['colours', 'background', 'stamp'].includes(p) ? `: ${v}` : ''}`} onClick={() => open(p)}>
+                          <span className="studio-tile-label">{PART_LABEL[p]}</span>
+                          {bentoSummary(p, { design: d.design, shopName: shopLabel, logoUrl: d.logoUrl, count: (cfg.stamps ?? cfg.visits ?? 0) as number, value: v })}
+                          <span className="studio-tile-arrow" aria-hidden="true">›</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="studio-focus-nav">
+                    <button type="button" onClick={() => open(null)}>‹ Back to your card</button>
+                    <span id="studio-focus-position">{String(idx + 1).padStart(2, '0')} / {String(parts.length).padStart(2, '0')} · {PART_LABEL[part]}</span>
+                  </div>
+                  <fieldset data-studio-panel={TILE_KEY[part] ?? part} className="k-part hp-studio-part">
+                    {part === 'stamp' ? (
+                      <>
+                        <legend><h1 id="part-h" ref={heading} tabIndex={-1}>What is your stamp?</h1></legend>
+                        <StampStage
+                          design={d.design}
+                          shopName={shopLabel}
+                          logoUrl={d.logoUrl}
+                          onSymbol={(sym) => set((x) => { x.design.symbol = sym; return x; })}
+                          onStyle={(st) => set((x) => { x.design.stampStyle = st; return x; })}
+                          onAddLogo={() => open('name')}
+                        />
+                      </>
+                    ) : (
+                      <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid} />
+                    )}
+                  </fieldset>
+                  <div className="studio-focus-actions desk-actions">
+                    <button type="button" className="desk-btn desk-btn-alt" onClick={() => open(null)}>Done</button>
+                    {next && <button type="button" className="desk-btn" onClick={() => open(next)}>Next: {PART_LABEL[next]} →</button>}
+                  </div>
+                </>
+              )}
+              <div className="desk-actions studio-save-actions">
+                <button className="desk-btn" type="submit" disabled={!dirty || saver.busy}>{dirty ? 'Publish changes' : 'Published'}</button>
+                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); setD(draftFrom(rev)); }}>Discard edits</button>
+              </div>
+              <p id="studio-save-status" className="studio-note" role="status">{saver.status?.text ?? (dirty ? 'Edits stay in the preview until you publish them.' : 'Cards in Wallets show what is published.')}</p>
+            </form>
+            <article className="desk-panel card-style-utility">
+              <span>See it in use</span>
+              <A className="desk-btn desk-btn-alt" href="/app/poster">Counter sign</A>
+              <A className="desk-btn desk-btn-alt" href="/app/stamp">Stamp a card</A>
+              <A className="desk-btn desk-btn-alt" href="/app/reward">When it is full</A>
+              <A className="desk-btn desk-btn-alt" href="/app/join-page">Join preview</A>
+            </article>
+          </div>
+        </div>
+      </div></div></div></div>
+    </div>
   );
 }
 

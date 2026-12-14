@@ -1,0 +1,14 @@
+/* Small additions for the React port of Ram's card studio (desk/studio.tsx). Everything else is desk/proto.css. */
+.hp-desk .hp-studio-hero{display:block;width:100%;margin:10px 0 4px;padding:0;border:0;background:none;border-radius:14px;overflow:hidden;cursor:pointer;line-height:0}
+.hp-desk span.hp-studio-hero{cursor:default}
+.hp-desk .hp-studio-hero img{display:block;width:100%;height:auto;aspect-ratio:1032/812;object-fit:cover}
+.hp-desk .hp-studio-hero:focus-visible{outline:3px solid var(--merchant-ink,#d5ff39);outline-offset:3px}
+.hp-desk .hp-studio-part{border:0;margin:0;padding:0;min-width:0}
+.hp-desk .hp-studio-part legend{padding:0;margin:0 0 6px}
+.hp-desk .hp-studio-part legend h1{margin:0}
+.hp-desk .studio-save-actions .desk-btn:disabled{opacity:.55;cursor:default}
+.hp-desk .studio-bento-tile,.hp-desk .studio-symbol-rail button,.hp-desk .studio-mode-switch button,.hp-desk .desk-filter button,.hp-desk .studio-preview-back,.hp-desk .studio-focus-nav button{min-height:44px}
+.hp-desk .studio-preview-back{min-width:44px}
+.hp-desk .stamp-panel [data-studio-slot]{cursor:pointer}
+.hp-desk .stamp-panel [data-studio-slot]:focus-visible circle:first-child{stroke-width:4}
+@media (prefers-reduced-motion: reduce){.hp-desk .studio-press-relief{transition:none!important;animation:none!important}}
