@@ -403,7 +403,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const a = actor(c);
     const loc = a.role === 'staff' ? a.locationId : null;
     const visits = await c.env.DB.prepare(
-      `SELECT v.id, v.member_id, v.location_id, v.checkout_ref, v.status, v.created_at, v.reversed_at, u.display_name AS staff_name,
+      `SELECT v.id, v.member_id, v.location_id, v.checkout_ref, v.status, v.created_at, v.reversed_at, v.reason, u.display_name AS staff_name,
               substr(m.member_code, -4) AS card_tail
        FROM visits v JOIN users u ON u.id = v.staff_user_id JOIN members m ON m.id = v.member_id
        WHERE v.tenant_id = ? AND (? IS NULL OR v.location_id = ?) ORDER BY v.created_at DESC LIMIT 50`,

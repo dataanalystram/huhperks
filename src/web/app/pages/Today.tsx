@@ -13,12 +13,13 @@ import { useApi } from '../ui';
 import { useQr } from '../../components/cards';
 import { ArcadeCard } from '../../components/arcadeCard';
 import { CardScene } from '../../components/CardScene';
+import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { sampleFilled } from '../../../shared/card-scene';
 import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
 import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
 import type { StampSymbol } from '../../../shared/schemas/design';
 
-interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }
+interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }
 interface TodayData {
   totals?: { members: number; repeats: number; rewards: number };
   counter: { visits: number; newCards: number; rewards: number };
@@ -231,7 +232,7 @@ export function TodayPage() {
                 {data.feed.slice(0, 4).map((e) => (
                   <li key={e.id}>
                     <span className="desk-avatar" aria-hidden="true">{(e.first_name ?? e.tail).slice(0, 1).toUpperCase()}</span>
-                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
+                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{e.reason === 'override_cooldown' ? <b data-hp-id={UI.activity.override}>{OVERRIDE_LABEL}</b> : ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
                     <time dateTime={new Date(e.created_at).toISOString()}>{time(e.created_at)}</time>
                   </li>
                 ))}

@@ -12,7 +12,8 @@ def blocks(s):
         if s[k]=='{':depth+=1
         elif s[k]=='}':depth-=1
         k+=1
-      out.append((sel,blocks(s[j+1:k-1])));i=k
+      # @page bodies are declarations, not rules: keep them verbatim (design pass 1: poster print sizes)
+      out.append((sel,('RAW',s[j+1:k-1]) if sel.startswith('@page') else blocks(s[j+1:k-1])));i=k
     else:
       k=s.find('}',j);out.append((sel,s[j+1:k]));i=k+1
   return out
@@ -56,6 +57,8 @@ def split_top(sel):
 def emit(bl):
   res=[]
   for sel,body in bl:
+    if isinstance(body,tuple):
+      res.append(sel+'{'+body[1]+'}'); continue
     if isinstance(body,list):
       if sel.startswith('@keyframes') or sel.startswith('@font-face'):
         res.append(sel+'{'+''.join(a+'{'+b+'}' for a,b in body)+'}')
