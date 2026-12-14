@@ -105,8 +105,8 @@
   if(x.people?.some(name=>paused[name]&&walletPromotion(rows,name,now)?.id===x.id))return 'Hidden by preference';
   return 'Replaced';
  }
- function walletCurrent(p,{person='Ram',ready=false,now=Date.now()}={}){
-  const paused=!!read(prefsKey,{})[person],promo=walletPromotion(walletHistory(read(key,{})),person,now,paused);
+ function walletCurrent(p,{person='Ram',ready=false,now=Date.now(),showPromotion=true}={}){
+  const promo=showPromotion?walletPromotion(walletHistory(read(key,{})),person,now,!!read(prefsKey,{})[person]):null;
   return (ready?'<article><small>READY TO USE</small><strong>'+safe(p.reward)+'</strong><p>Show your card at the counter to redeem.</p></article>':'')+
    (promo?'<article><small>SHOP UPDATE</small><strong>'+safe(promo.title)+'</strong><p>'+safe(promo.text)+'</p>'+(promo.offer?'<p class="hp-practice-offer-line">'+safe(promo.offer)+' · Practice offer</p>':'')+'<time datetime="'+new Date(promo.expiresAt).toISOString()+'">Until '+safe(dt(promo.expiresAt))+'</time></article>':'');
  }

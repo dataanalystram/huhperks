@@ -671,7 +671,7 @@ function studioFrame(p,options={}){
   const details='<dl class="wallet-google-fields">'+data('Member name',member)+data('Member ID',code)+'<div><dt>Reward</dt><dd>'+reward.replace('<span>Reward</span>','')+'</dd></div>'+data('To go',remaining)+'</dl>';
   const custom=p.design.mode!=='legacy';
   const css=' style="--merchant-ink:'+(p.design.fill||p.color)+(custom?';--wallet-base:'+p.design.base+';--wallet-text:'+cardTextInk(p.design.base):'')+'"';
-  const notices=!options.rewardEmbedded&&typeof huhWalletUpdates==='function'?huhWalletUpdates(p,{person:options.memberName||hpPracticeMember.name,ready}):'';
+  const notices=!options.rewardEmbedded&&typeof huhWalletUpdates==='function'?huhWalletUpdates(p,{person:options.memberName||hpPracticeMember.name,ready,showPromotion:!options.designOnly}):'';
   const title='<strong>'+esc(p.name)+'</strong>';
   const label=esc(p.name)+' loyalty card';
   if(apple)return '<div class="studio-phone studio-wallet-preview wallet-apple" data-device="apple"'+css+'><article class="studio-pass" aria-label="'+label+'"><div class="studio-pass-head">'+badge+title+score+'</div>'+design+'<div class="wallet-apple-fields">'+reward+'<div><span>To go</span><b>'+remaining+'</b></div><div><span>Member</span><b>'+member+'</b></div></div>'+qr+notices+'</article></div>';
@@ -708,7 +708,7 @@ function updateStudioPreview(){
  const bento=f.querySelector('#studio-overview');if(bento)bento.innerHTML=studioBentoCards(draft);
  const balance=studioSampleBalance===null?(f.dataset.studioView==='reward'?draft.count-1:Math.min(3,draft.count-1)):Math.min(studioSampleBalance,draft.count);
  const previousViewport=frame.querySelector('.wallet-google-viewport'),scrollTop=previousViewport?.scrollTop||0;
- frame.innerHTML=studioFrame(draft,{editor:true,balance,googleViewport:true});
+ frame.innerHTML=studioFrame(draft,{editor:true,balance,googleViewport:true,designOnly:true});
  const nextViewport=frame.querySelector('.wallet-google-viewport');if(nextViewport&&scrollTop)nextViewport.scrollTop=scrollTop;
  const milestone=f.querySelector('#studio-reward-milestone');if(milestone)milestone.textContent=draft.count+' stamps unlock this reward.';
  const customer=f.querySelector('#studio-reward-customer');if(customer)customer.textContent=draft.reward;
@@ -742,7 +742,7 @@ function updateStudioPreview(){
  for(const b of root.querySelectorAll('[data-card-preview]'))b.setAttribute('aria-pressed',String(b.dataset.cardPreview===deskCardView));
 }
 function deskStudio(p){
- return '<article class="desk-panel desk-mobile-studio studio-shared-preview">'+studioPreviewHeader('data-card-preview')+'<div id="studio-frame" class="studio-frame" tabindex="-1" aria-live="polite">'+studioFrame(p,{editor:true,googleViewport:true})+'</div><p class="studio-note">Tap a stamp to preview progress. No real stamps are added.</p>'+hpWalletControls()+'</article>';
+ return '<article class="desk-panel desk-mobile-studio studio-shared-preview">'+studioPreviewHeader('data-card-preview')+'<div id="studio-frame" class="studio-frame" tabindex="-1" aria-live="polite">'+studioFrame(p,{editor:true,googleViewport:true,designOnly:true})+'</div><p class="studio-note">Tap a stamp to preview progress. No real stamps are added.</p>'+hpWalletControls()+'</article>';
 }
 const studioSections=[
  ['kind','Kind of card'],['count','Stamps'],['reward','Reward'],['gift','Gift on the way'],
@@ -841,7 +841,7 @@ function deskCardHome(d,p){
  const count=Object.keys(d.members).length,bonus=celebrationOptions[celebrationSaved()];
  const tile=(title,desc,href,kind,art='',feature='')=>'<a class="card-hub-tile" data-hub-tile="'+kind+'" href="'+href+'"><span>'+title+'</span>'+(feature||'<strong>'+esc(desc)+'</strong>')+art+'<small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l8-8M6 4h6v6"/></svg></small></a>';
  const earn='<div class="hub-earn-summary"><strong>'+esc(p.count)+'</strong><span>'+(p.count===1?'stamp':'stamps')+', then '+esc(p.reward)+'</span></div>';
- return '<section class="card-hub" aria-label="Your card overview"><aside class="card-hub-preview studio-workspace"><div class="card-hub-intro"><h1 tabindex="-1">Your card</h1><p>'+count+' practice '+(count===1?'card':'cards')+' saved</p></div>'+studioFrame(p,{platform:'apple',editor:true,interactive:false})+'<small>Sample Wallet preview · no live passes shown</small></aside>'+
+ return '<section class="card-hub" aria-label="Your card overview"><aside class="card-hub-preview studio-workspace"><div class="card-hub-intro"><h1 tabindex="-1">Your card</h1><p>'+count+' practice '+(count===1?'card':'cards')+' saved</p></div>'+studioFrame(p,{platform:'apple',editor:true,interactive:false,designOnly:true})+'<small>Sample Wallet preview · no live passes shown</small></aside>'+
  '<div class="card-hub-actions">'+
  tile('Change your card',p.name,deskHref('card/design'),'design','<span class="hub-seal" aria-hidden="true">'+hpMerchantBranding(p,'stamp')+'</span>')+
  tile('What they earn','',deskHref('card/design/reward'),'earn','',earn)+

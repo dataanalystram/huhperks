@@ -86,3 +86,18 @@ const canceled={...saved,withdrawnAt:base};
 assert.equal(walletHistoryState(canceled,[canceled],base),'Withdrawn');
 assert.equal(walletPromotion([canceled],'Ram',saved.eligibleAt),null);
 console.log('PASS: default and per-message expiry, required offer last day, effective delivery-based timing, exact expiration and early cancellation.');
+
+const activeBirthday={id:'birthday-preview',title:'Happy birthday!',text:'Happy birthday from your favourite shop!',offer:'1 bonus stamp',people:['Ram'],stamp:base,eligibleAt:base,expiresAt:base+DURATION};
+globalThis.localStorage={getItem:k=>k==='hp:merchant-messages:v1'?JSON.stringify({queue:[activeBirthday]}):null};
+try {
+ const render=globalThis.huhWalletUpdates;
+ const sample={reward:'Free croissant'};
+ assert.match(render(sample,{now:base}),/Happy birthday!/);
+ assert.equal(render(sample,{now:base,showPromotion:false}),'');
+ const reward=render(sample,{now:base,showPromotion:false,ready:true});
+ assert.match(reward,/Free croissant/);
+ assert.doesNotMatch(reward,/SHOP UPDATE|Happy birthday!|bonus stamp/);
+} finally {
+ delete globalThis.localStorage;
+}
+console.log('PASS: an active birthday promotion stays out of design previews without hiding earned rewards or changing other views.');
