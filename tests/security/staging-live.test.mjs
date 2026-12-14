@@ -920,9 +920,9 @@ test('open redirects: next parameters only ever lead to this app', async (t) => 
   try { pw = await import('@playwright/test'); } catch { return t.skip('Playwright not installed'); }
   const browser = await launchBrowser(pw);
   const ctx = await browser.newContext();
-  // The sandbox Chromium never gets a token from the real Turnstile widget, so the sign-in posted no token and the
-  // Worker answered 400 HUMAN_CHECK_FAILED: the page stayed on /signin. Serve the same widget double the Playwright
-  // suite uses (e2e/turnstile-stub.ts): it hands the page Cloudflare's always-pass test token, and the Worker still
+  // The sign-in posted no Turnstile token (pressed before the widget was ready, and the sandbox Chromium cannot rely on
+  // the real widget), so the Worker answered 400 HUMAN_CHECK_FAILED and the page stayed on /signin. Serve the same
+  // widget double the Playwright suite uses (e2e/turnstile-stub.ts): it hands the page Cloudflare's always-pass test token, and the Worker still
   // checks it with the real Siteverify endpoint. Only the browser widget is replaced; no application code changes.
   await ctx.route('https://challenges.cloudflare.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: TURNSTILE_WIDGET_STUB }));
   const page = await ctx.newPage();
@@ -930,6 +930,10 @@ test('open redirects: next parameters only ever lead to this app', async (t) => 
     // Three real sign-ins (the sign-in limit is per IP and shared with the rest of this suite); all seven payloads are also checked against the app's own rule in tests/unit/safe-next.test.ts.
     for (const next of ['//evil.example', 'https://evil.example', '/\\evil.example']) {
       await page.goto(`${BASE}/signin?next=${encodeURIComponent(next)}`);
+      // Submit only once the page has its config and the widget has rendered: pressed earlier, the form has no site
+      // key yet and posts no Turnstile token (400 HUMAN_CHECK_FAILED).
+      await page.waitForFunction(() => !!window.turnstile, null, { timeout: 20000 });
+      await page.waitForTimeout(300);
       await page.getByLabel(/email/i).first().fill(A.email);
       await page.getByLabel(/password/i).first().fill(`pw-${RUN}-A-long`);
       // The sign-in limit (10 per 15 minutes per IP) is shared with the rest of this suite and anything else on this
@@ -940,7 +944,7 @@ test('open redirects: next parameters only ever lead to this app', async (t) => 
           page.getByRole('button', { name: /^sign in( and continue)?$/i }).first().click(),
         ]);
         if (res.status() !== 429 || attempt >= 3) {
-          assert.equal(res.status(), 200, `sign-in for next=${next} -> ${res.status()}`);
+          assert.equal(res.status(), 200, `sign-in for next=${next} -> ${res.status()} ${(await res.text().catch(() => '')).slice(0, 160)}`);
           break;
         }
         const ms = retryAfterMs({ headers: { get: (k) => res.headers()[k.toLowerCase()] } });
