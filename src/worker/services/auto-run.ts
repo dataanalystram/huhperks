@@ -29,7 +29,7 @@ import { parseSection } from '../../shared/schemas/settings';
 import { notificationTitle } from '../../shared/wallet-rules';
 import type { WalletProvider } from '../wallet/provider';
 import { loadAutomations } from './wallet-auto';
-import { inQuietHours, notifyBudgetLeft, record } from './wallet-messages';
+import { inQuietHours, MESSAGE_CONSENT_SQL, notifyBudgetLeft, record } from './wallet-messages';
 import { shopLocale } from '../routes/v2';
 import { AUTO_SEND_FROM_HOUR } from '../../shared/schemas/settings';
 
@@ -114,7 +114,7 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
       const base = `SELECT m.id AS member_id, m.tenant_id, m.program_id, w.object_id, w.class_id, m.last_visit_at, t.name AS shop
         FROM members m JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ? JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
         JOIN tenants t ON t.id = m.tenant_id
-        WHERE m.tenant_id = ? AND m.status = 'active' AND cu.deleted_at IS NULL AND cu.consent_at IS NOT NULL`;
+        WHERE m.tenant_id = ? AND m.status = 'active' AND ${MESSAGE_CONSENT_SQL}`;
       let rows: Candidate[] = [];
       if (kind === 'birthday') {
         rows = (await db.prepare(`${base} AND cu.birthday_month = ? AND cu.birthday_day = ? LIMIT 25`).bind(provider.mode, tid, local.month, local.day).all<Candidate>()).results; // nosemgrep: constant SQL fragment

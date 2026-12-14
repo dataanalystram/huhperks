@@ -9,6 +9,7 @@ import { AuthPanel } from '../components/AuthPanel';
 import { api, type Me } from '../lib/api';
 import { navigate, useLocation, useTitle } from '../lib/router';
 import { useSession } from '../lib/session';
+import { privacyMessageBullets } from '../../shared/messaging-policy';
 
 const SAFE_NEXT = /^\/(create(\/[a-z_]+)?|app(\/[a-z-]+)*)$/;
 const hasWizardDraft = () => { try { return Boolean(localStorage.getItem('huhperks.wizard.v2')); } catch { return false; } };
@@ -101,7 +102,7 @@ export function PrivacyPage() {
     <Page narrow>
       <article className="hp-prose">
         <Heading level={1}>Privacy notice (draft)</Heading>
-        <Banner status="warning" title="Draft for legal review" description="This notice has not been reviewed by a lawyer yet. It describes how the product works today (12 December 2026)." />
+        <Banner status="warning" title="Draft for legal review" description="This notice has not been reviewed by a lawyer yet. It describes how the product works today (14 December 2026)." />
         <h2>Who is responsible</h2>
         <p>
           Each shop decides to run its loyalty card and is the <strong>controller</strong> of its customers&apos; card data. Huhbyte (HuhPerks) runs the service for the shop as a <strong>processor</strong>. For shop
@@ -119,9 +120,12 @@ export function PrivacyPage() {
           <li>Taps on the shop&apos;s booking link, if the shop added one (counted, not linked to a booking).</li>
           <li>If you save the card to Google Wallet, Google receives the shop&apos;s name, the card code and your balance. Google&apos;s own privacy policy applies to Google Wallet.</li>
         </ul>
+        <h2>Messages from the shop</h2>
+        <ul>
+          {privacyMessageBullets().map((b) => <li key={b}>{b}</li>)}
+        </ul>
         <h2>What we don&apos;t do</h2>
         <ul>
-          <li>No marketing messages are sent today. Shops can draft messages, but sending is switched off. Before any is sent, we will ask for a separate marketing consent; the card consent above does not cover marketing.</li>
           <li>No selling or sharing data for advertising. No tracking cookies. No payment card details.</li>
           <li>We don&apos;t log card links, sign-in tokens or the details you give.</li>
         </ul>

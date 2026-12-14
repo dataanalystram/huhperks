@@ -56,7 +56,7 @@ function historyState(c: { status: string; sentAt: number | null; keepDays?: num
   if (c.status === 'sent' && c.sentAt) return now < c.sentAt + (c.keepDays ?? 7) * 86_400_000 ? 'Current' : 'Expired';
   return STATUS_LABEL[c.status] ?? c.status;
 }
-interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; queued: number; notify: boolean; failures: string[] }
+interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; skippedNoConsent?: number; queued: number; notify: boolean; failures: string[] }
 const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 function offerLine(o: Offer, cash: (cents: number) => string): string {
   const until = new Date(`${o.lastDay}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
@@ -101,13 +101,13 @@ export function MessagesPage() {
   const sendReport = (r: SendResult) =>
     r.status === 'scheduled'
       ? 'Scheduled. It goes out at the time you picked.'
-      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
+      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.skippedNoConsent ? ` ${plural(r.skippedNoConsent, 'person', 'people')} did not agree to messages when they joined, so they were left out.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
   const send = async () => {
     if (!msg.trim()) return;
     const when = later ? new Date(later).getTime() : null;
     const ok = await confirm.ask(
       when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
-      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You cannot unsend it.',
+      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : 'It goes only to customers who agreed to messages when they joined, and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
       when ? 'Schedule' : 'Send now',
     );
     if (!ok) return;
