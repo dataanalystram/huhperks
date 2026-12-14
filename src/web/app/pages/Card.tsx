@@ -320,9 +320,10 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
         onPointerUp={(e) => { if (start.current != null && Math.abs(e.clientX - start.current) > 45) step(e.clientX < start.current ? 1 : -1); start.current = null; }}
       >
         {KIND_ORDER.map((kk, j) => {
-          let off = j - i;
-          if (off > 4) off -= 8;
-          if (off < -4) off += 8;
+          // nearest way round the ring (9 kinds since the Challenge: a fixed 8 put two cards in the middle)
+          const n = KIND_ORDER.length;
+          let off = (((j - i) % n) + n) % n;
+          if (off > n / 2) off -= n;
           const abs = Math.abs(off);
           return (
             <button

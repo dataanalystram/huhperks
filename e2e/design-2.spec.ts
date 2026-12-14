@@ -130,3 +130,18 @@ test('fit: /app/card and the studio pages fit desktop screens; phones stack with
   // no test-mode banner
   await expect(page.locator('.k-test-ribbon')).toHaveCount(0);
 });
+
+test('kind picker: one card in the middle, and it is the kind the page names (nine kinds round the ring)', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/card/design/kind');
+  const shown = page.locator('.k-flow-card:not([aria-hidden="true"])');
+  for (let n = 0; n < 9; n++) {
+    await expect(shown).toHaveCount(1);
+    const name = (await page.locator('.k-flow-meta h2').textContent())!.trim();
+    await expect(shown).toHaveAttribute('aria-label', `${name}, shown`);
+    const mid = await page.locator('.k-flow-card').evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.zIndex === '10').length); // z-index 10 = offset 0
+    expect(mid, `cards in the middle with ${name} shown`).toBe(1);
+    await page.getByRole('button', { name: 'Next card' }).click();
+  }
+});
