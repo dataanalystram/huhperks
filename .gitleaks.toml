@@ -9,6 +9,7 @@ description = "Reviewed false positives"
 # e2e/*.spec.ts: synthetic test-account password literals ('synthetic-…') for throwaway local accounts.
 # chatgpt/ prototype (14 Dec 2026 review): localStorage key NAMES 'huhperks.spin-rehearsal.v1' and 'owner-practice-v1',
 #   and a PEM header string used to check that a Google JSON looks like a key (no key material).
+# tests/integration/v5-foundations.test.ts: a synthetic Apple Wallet device pushToken ('abcdef0123456789') sent to the mock PassKit web service.
 # tests/integration/authz-matrix.test.ts: a forged alg=none token ({"alg":"none"}.{"sub":"owner"}.) used as a tamper probe.
 regexTarget = "line"
 regexes = [
@@ -19,4 +20,5 @@ regexes = [
   '''const hpShopKey='owner-practice-v1'''',
   '''private_key\.includes\('-----BEGIN PRIVATE KEY-----'\)''',
   '''hp_session=eyJhbGciOiJub25lIn0\.eyJzdWIiOiJvd25lciJ9\.''',
+  '''pushToken: 'abcdef0123456789'''',
 ]
