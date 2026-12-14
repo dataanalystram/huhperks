@@ -127,6 +127,8 @@ export const campaignDraft = z.object({
   message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
   offer: campaignOffer.nullable().default(null),
   sendAt: z.number().int().positive().nullable().default(null),
+  /** v4: the message leaves the pass after this many days (the offer's last day ends it sooner). */
+  keepDays: z.number().int().min(1).max(30).default(7),
   repeatRule: z
     .string()
     .regex(/^(weekly:(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*|monthly:([1-9]|1\d|2[0-8]))@([01]\d|2[0-3]):[0-5]\d$/, 'Invalid repeat rule')

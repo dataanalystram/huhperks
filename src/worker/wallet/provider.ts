@@ -92,6 +92,8 @@ export interface WalletProvider {
   expireObject(m: Pick<MemberSnapshot, 'memberId' | 'tenantId'>): Promise<ProviderResult>;
   /** Add a message to every holder (class) or one pass (object). */
   addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult>;
+  /** Take one message (by its id) off a class or object; the rest stay. A message that is already gone is a success. */
+  removeMessage(target: { type: 'class' | 'object'; id: string }, messageId: string): Promise<ProviderResult>;
   /** Read a class/object back from the provider (staging diagnostics only). null = not found. */
   readBack(target: { type: 'class' | 'object'; id: string }): Promise<Record<string, unknown> | null>;
 }

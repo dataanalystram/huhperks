@@ -80,7 +80,9 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await page.getByRole('button', { name: 'Save my card' }).click();
   await expect(page).toHaveURL(/\/app$/);
   expect(signups).toHaveLength(1); // Turnstile tokens are single-use
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(shopName);
+  // v4 Today: the greeting is the heading; the shop name is the eyebrow above it
+  await expect(page.getByText(`Today at ${shopName}`)).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Good (morning|afternoon|evening)\.$/);
   const me = await (await page.request.get('/api/auth/me')).json();
   const tid = me.shops[0].tenantId as string;
   const prog = await (await page.request.get(`/api/t/${tid}/program`)).json();

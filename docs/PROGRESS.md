@@ -1,3 +1,39 @@
+# v4 chatgpt/ port (branch build/v4-chatgpt) — 14 Dec 2026
+
+PR `build/v4-chatgpt` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com` and DNS untouched. Never merged to `main`.
+
+Ported from Ram's `chatgpt/` prototype (synced to `91fe8c2`), wired to real data:
+- [x] Shared nav on every tab (wordmark, pill tabs Today/Counter/Customers/Messages/Your card/Numbers/Shop, Open counter; phone quick row + More); `e2e/v4-nav.spec.ts` asserts identical markup on 13 tabs
+- [x] Today (arcade desk, painted join QR, card shelf, numbers); arcade landing (copy in `src/themes/landing.json`)
+- [x] Card studio (Apple/Google phone frames, stamp art with tap-to-preview, bento tiles, embossed stamp stage); Google preview shows the same hero the pass gets
+- [x] Card hub, reward editor (nine effects, tokens, thank-you stamps), Shop hub, Numbers report, Customers directory (quick groups, sort, pagination)
+- [x] Counter in the prototype layout (scan, tablet row, Rehearse a visit, selected-customer panel with the real pass preview)
+- [x] Messages composer (audiences, offer, schedule, "Hide this message after"), paginated history, withdraw a sent message (migration 0011)
+- [x] Automatic messages: birthday, slipping away, win-back, review ask; the scheduler reserves each send before any provider write (migration 0010) and never replays
+- [x] Messages respect consent per pass (`ff93f73`); onboarding wizard + sticker template gallery with live phone preview
+- [x] Security round 5–7: authorization matrix test, HP-SEC-15…19 fixed, live suite covers every v4 route (`docs/security/audit-2026-12-14.md`)
+
+## v4 verification (14 Dec 2026)
+- Staging: version `1c57e71c`, deployed from `966b7d1`, 3018.72 KiB gzip (under 3 MiB). Later commits are tests and docs only
+- Vitest (`--testTimeout=20000`): **315/315** (35 files)
+- Playwright on `966b7d1`: desktop **49 passed / 3 skipped**, Pixel 7 **48/4**, iPhone 14 **46/6**
+- staging-e2e-v3: **17/17**
+- Live security suite against staging: **33/33 pass (run alone, 24 min with 429 waits, suite at `c69a953`)**; Wallet save JWT tampering (claims edit, wrong key, alg=none, another shop's object): **pass: genuine link verifies against the issuer certificates; 5 tampered forms refused (another shop's object id, origins edited, iat edited, wrong key, alg=none); body fields steering the link to shop B ignored**
+- check-theme-urls **42/42**; sloplint **0 FAIL**; tapaudit clean at 360 and 390
+- gitleaks **0 leaks** and Semgrep **0 findings** (both were red on the branch with reviewed false positives; allow-listed / rule-named `nosemgrep`, comment-only)
+- Ram's barber pass: unchanged (read-only check)
+- [ ] Nothing from v4 has been checked on a phone; Google Wallet results are API readback only (not verified on a device)
+
+## v4 open decisions (Ram) — details in `docs/OPEN-ISSUES.md`
+- D1 Wallet renderer: generated hero vs pre-rendered `chatgpt/wallet-layering` themes (now: both)
+- D2 4-hour stamp cooldown default (now: 4 h)
+- D3 Manager and birthday scope
+- D4 Google publishing access (not requested; demo issuer)
+- D5 Storage for owners' own photo upload (not built)
+- D6 Apple developer account (paid; Apple Wallet is a preview only)
+- D7 Did the GIF hero animate on Ram's phone? (unconfirmed)
+- D8 A non-marketing message to everyone (not built; every campaign needs consent)
+
 # v3 real Google Wallet (branch build/v3-real-wallet) — 12 Dec 2026
 
 Draft PR `build/v3-real-wallet` → `build/v2-arcade` (never merged by the agent).

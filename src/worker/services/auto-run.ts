@@ -14,13 +14,22 @@
  *  - bonus stamps from the automation's settings are added through the append-only ledger in the same step, with
  *    an idempotent ref, and the pass is re-synced through the outbox.
  * Bounded per run (MAX_SENDS) to stay inside the Workers Free subrequest budget; the next run continues.
+ *
+ * v4 (14 Dec 2026), matching Ram's prototype birthday flow (chatgpt/worker/wallet-birthday.mjs):
+ *  - each send RESERVES its slot (auto_sends, INSERT OR IGNORE on the stable message id) before any provider write;
+ *    a reserved slot is never replayed by another run, even after a timeout or a provider error;
+ *  - the bonus stamp lands first (phase 'stamped'), then the message, then the phase records 'accepted' or
+ *    'alert_uncertain' (Google may have taken it; reconcile, never resend);
+ *  - the message carries an end date (AUTO_MESSAGE_DAYS) so it leaves the pass, like the composer's "Hide after";
+ *  - review_request is sent too: once per customer, `afterDays` after a visit (consent, quiet hours and the weekly
+ *    cap apply as for the others).
  */
 import { id as newId } from '../lib/crypto';
 import { parseSection } from '../../shared/schemas/settings';
 import { notificationTitle } from '../../shared/wallet-rules';
 import type { WalletProvider } from '../wallet/provider';
 import { loadAutomations } from './wallet-auto';
-import { inQuietHours, notifyBudgetLeft, record } from './wallet-messages';
+import { inQuietHours, MESSAGE_CONSENT_SQL, notifyBudgetLeft, record } from './wallet-messages';
 import { shopLocale } from '../routes/v2';
 import { AUTO_SEND_FROM_HOUR } from '../../shared/schemas/settings';
 
@@ -29,9 +38,11 @@ const DAY = 86400_000;
 export const SEND_FROM_HOUR = AUTO_SEND_FROM_HOUR;
 const MAX_SENDS = 10;
 /** Message-id prefixes that count towards the weekly cap (campaign ids are counted by campaign_id). */
-const CAPPED = ['bday_', 'slip_', 'winb_'];
+const CAPPED = ['bday_', 'slip_', 'winb_', 'rev_'];
+/** Automatic messages leave the pass after this many days (the composer's default "Hide this message after"). */
+export const AUTO_MESSAGE_DAYS = 7;
 
-type Kind = 'birthday' | 'slipping_away' | 'win_back';
+type Kind = 'birthday' | 'slipping_away' | 'win_back' | 'review_request';
 export interface AutoRunReport { considered: number; sent: number; skipped: Record<string, number> }
 
 function localParts(tz: string, now: number) {
@@ -42,11 +53,13 @@ function localParts(tz: string, now: number) {
 
 export const birthdayMessageId = (memberId: string, year: number) => `bday_${memberId}_${year}`;
 export const absenceMessageId = (kind: 'slipping_away' | 'win_back', memberId: string, lastVisitAt: number) => `${kind === 'slipping_away' ? 'slip' : 'winb'}_${memberId}_${lastVisitAt}`;
+export const reviewMessageId = (memberId: string) => `rev_${memberId}`;
 
 async function sentThisWeek(db: D1Database, objectId: string, now: number): Promise<number> {
   const like = CAPPED.map(() => `message_id LIKE ?`).join(' OR ');
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: LIKE placeholders built from the constant CAPPED list; every value is a ? binding
   const r = await db
-    .prepare(`SELECT COUNT(*) AS n FROM wallet_messages WHERE target_id = ? AND status = 'sent' AND created_at > ? AND (campaign_id IS NOT NULL OR ${like})`) // nosemgrep: constant SQL fragment
+    .prepare(`SELECT COUNT(*) AS n FROM wallet_messages WHERE target_id = ? AND status = 'sent' AND created_at > ? AND (campaign_id IS NOT NULL OR ${like})`) // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
     .bind(objectId, now - 7 * DAY, ...CAPPED.map((p) => `${p}%`))
     .first<{ n: number }>();
   return r?.n ?? 0;
@@ -86,7 +99,7 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
   for (const { tenant_id: tid } of tenants.results) {
     if (report.sent >= MAX_SENDS) break;
     const autos = await loadAutomations(db, tid);
-    const kinds = (['birthday', 'slipping_away', 'win_back'] as Kind[]).filter((k) => autos[k]?.enabled);
+    const kinds = (['birthday', 'slipping_away', 'win_back', 'review_request'] as Kind[]).filter((k) => autos[k]?.enabled);
     if (!kinds.length) continue;
     const settings = await db.prepare(`SELECT section, json FROM tenant_settings WHERE tenant_id = ? AND section IN ('messaging','money')`).bind(tid).all<{ section: string; json: string }>();
     const raw = (s: string) => JSON.parse(settings.results.find((r) => r.section === s)?.json ?? '{}');
@@ -102,34 +115,54 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
       const base = `SELECT m.id AS member_id, m.tenant_id, m.program_id, w.object_id, w.class_id, m.last_visit_at, t.name AS shop
         FROM members m JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ? JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
         JOIN tenants t ON t.id = m.tenant_id
-        WHERE m.tenant_id = ? AND m.status = 'active' AND cu.deleted_at IS NULL AND cu.consent_at IS NOT NULL`;
+        WHERE m.tenant_id = ? AND m.status = 'active' AND ${MESSAGE_CONSENT_SQL}`;
       let rows: Candidate[] = [];
       if (kind === 'birthday') {
-        rows = (await db.prepare(`${base} AND cu.birthday_month = ? AND cu.birthday_day = ? LIMIT 25`).bind(provider.mode, tid, local.month, local.day).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND cu.birthday_month = ? AND cu.birthday_day = ? LIMIT 25`).bind(provider.mode, tid, local.month, local.day).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       } else if (kind === 'slipping_away') {
         // Same definition as the "Slipping away" audience: came at least twice, last visit 21-60 days ago.
-        rows = (await db.prepare(`${base} AND m.visit_count >= 2 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - 21 * DAY, now - 60 * DAY).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND m.visit_count >= 2 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - 21 * DAY, now - 60 * DAY).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
+      } else if (kind === 'review_request') {
+        // One ask per customer, the day(s) after a visit (afterDays), within a week of it.
+        const after = Math.max(1, cfg.afterDays ?? 1);
+        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 7) * DAY).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       } else {
         const after = Math.max(1, cfg.afterDays ?? 30);
-        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 60) * DAY).all<Candidate>()).results; // nosemgrep: constant SQL fragment
+        rows = (await db.prepare(`${base} AND m.visit_count >= 1 AND m.last_visit_at < ? AND m.last_visit_at >= ? LIMIT 25`).bind(provider.mode, tid, now - after * DAY, now - (after + 60) * DAY).all<Candidate>()).results; // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       }
       for (const c of rows) {
         if (report.sent >= MAX_SENDS) break;
         report.considered++;
-        const messageId = kind === 'birthday' ? birthdayMessageId(c.member_id, local.year) : absenceMessageId(kind, c.member_id, c.last_visit_at ?? 0);
+        const messageId = kind === 'birthday' ? birthdayMessageId(c.member_id, local.year) : kind === 'review_request' ? reviewMessageId(c.member_id) : absenceMessageId(kind, c.member_id, c.last_visit_at ?? 0);
         const done = await db.prepare(`SELECT 1 FROM wallet_messages WHERE target_id = ? AND message_id = ? AND status = 'sent'`).bind(c.object_id, messageId).first();
         if (done) { skip('already_sent'); continue; }
         if ((await sentThisWeek(db, c.object_id, now)) >= messaging.value.maxPerWeek) { skip('weekly_cap'); continue; }
-        const notify = await notifyBudgetLeft(db, [c.object_id, c.class_id], now);
         const body = String(cfg.message ?? '').slice(0, 79);
         if (!body) { skip('no_text'); continue; }
+        // Reserve before any provider write; a slot that exists (any phase) is never sent again.
+        const reserved = await db.prepare(`INSERT OR IGNORE INTO auto_sends (slot, tenant_id, member_id, kind, phase, created_at, updated_at) VALUES (?, ?, ?, ?, 'reserved', ?, ?)`)
+          .bind(messageId, tid, c.member_id, kind, now, now).run();
+        if ((reserved.meta.changes ?? 0) !== 1) { skip('reserved'); continue; }
+        const phase = (v: string) => db.prepare(`UPDATE auto_sends SET phase = ?, updated_at = ? WHERE slot = ?`).bind(v, now, messageId).run();
+        if ((cfg.bonusStamps ?? 0) > 0) {
+          try {
+            await grantBonus(db, { tenantId: tid, memberId: c.member_id, quantity: Math.min(5, cfg.bonusStamps!), ref: `auto:${messageId}`, sourceId: messageId, reason: kind, now });
+            await phase('stamped');
+          } catch {
+            await phase('stamp_uncertain');
+            skip('stamp_failed');
+            continue;
+          }
+        }
+        const notify = await notifyBudgetLeft(db, [c.object_id, c.class_id], now);
         try {
-          const r = await provider.addMessage({ type: 'object', id: c.object_id }, { id: messageId, header: notificationTitle(c.shop), body, notify });
+          const r = await provider.addMessage({ type: 'object', id: c.object_id }, { id: messageId, header: notificationTitle(c.shop), body, notify, until: now + AUTO_MESSAGE_DAYS * DAY });
           await record(db, { tenantId: tid, campaignId: null, provider: provider.mode, type: 'object', target: c.object_id, messageId, notify, ok: r.ok, detail: r.detail, now });
+          await phase(r.ok ? 'accepted' : 'alert_uncertain');
           if (!r.ok) { skip('provider_failed'); continue; }
           report.sent++;
-          if ((cfg.bonusStamps ?? 0) > 0) await grantBonus(db, { tenantId: tid, memberId: c.member_id, quantity: Math.min(5, cfg.bonusStamps!), ref: `auto:${messageId}`, sourceId: messageId, reason: kind, now });
         } catch {
+          await phase('alert_uncertain');
           skip('provider_error');
         }
       }

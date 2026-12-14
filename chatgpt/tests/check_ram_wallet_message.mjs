@@ -1,0 +1,62 @@
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {walletMessageTest,walletTest} from '../worker/wallet-test.mjs';
+const schema=readFileSync(new URL('../drizzle/0003_wallet_message_test.sql',import.meta.url),'utf8');
+const envBase={HP_WALLET_TEST_GOOGLE_JSON:JSON.stringify({type:'service_account',token_uri:'https://oauth2.googleapis.com/token',client_email:'test@wallet-demo.iam.gserviceaccount.com',private_key:'-----BEGIN PRIVATE KEY----- fake'}),HP_WALLET_TEST_OBJECT_ID:'1234567890.test',HP_WALLET_TEST_CLASS_ID:'1234567890.form_and_fringe_demo'};
+const base=Date.now(),origin='https://huhperks-arcade-demo.somarajulaxmanprasad.chatgpt.site';
+const req=(data,owner='owner',from=origin)=>new Request(origin+'/api/wallet-message-test',{method:data?'POST':'GET',headers:{origin:from,...(owner?{'oai-authenticated-user-id':owner}:{}),...(data?{'content-type':'application/json'}:{})},body:data?JSON.stringify(data):undefined});
+const newId=()=>crypto.randomUUID();
+function setup(){
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(schema);
+ const DB={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...params){return {first:async()=>stmt.get(...params),all:async()=>({results:stmt.all(...params)}),run:async()=>({meta:{changes:stmt.run(...params).changes}})};}};}};
+ return {DB,...envBase,HP_WALLET_TEST_UNTIL:new Date(base+6*3600000).toISOString()};
+}
+const env=setup(),pass={id:env.HP_WALLET_TEST_OBJECT_ID,classId:env.HP_WALLET_TEST_CLASS_ID,hasUsers:true,state:'ACTIVE',accountName:'Ram',barcode:{value:'not-real'},loyaltyPoints:{balance:{int:2}},messages:[{id:'other',header:'Leave alone'}]};
+let sends=0,fail=null;
+const fetcher=async(url,o)=>{
+ if(url.includes('oauth2.googleapis'))return Response.json({access_token:'test'});
+ if(o.method==='POST'){
+  sends++;const {message}=JSON.parse(o.body);
+  if(fail==='reject')return Response.json({}, {status:429});
+  pass.messages.push(message);
+  if(fail==='readback')pass.barcode.value='changed';
+  if(fail==='timeout')throw Error('timeout after upstream write');
+ }
+ return Response.json(pass);
+};
+const run=(data,offset=0,scope=env,owner='owner',from=origin)=>walletMessageTest(req(data,owner,from),scope,{now:base+offset,fetcher,signer:async()=>async()=> 'a.b.c'});
+assert.equal((await run(null,0,env,'')).status,403);
+assert.equal((await run({id:newId(),mode:'practice'},0,env,'owner','https://other.invalid')).status,403);
+const noKey={...env,HP_WALLET_TEST_GOOGLE_JSON:undefined};
+assert.equal((await run({id:newId(),mode:'silent'},0,noKey)).status,503);
+const practice={id:newId(),mode:'practice'};
+assert.equal((await run({...practice,recipient:'Maya'})).status,400);
+let v=await (await run(practice,0,noKey)).json();
+assert.equal(v.nativeAvailable,false);assert.equal(v.rows[0].result,'practice');
+assert.equal((await run({id:newId(),mode:'practice'},119999,noKey)).status,409);
+v=await(await run(null,120000,noKey)).json();
+assert.equal(v.rows[0].expires_ms,v.serverNow);assert.equal(v.rows[0].result,'practice');
+assert.equal((await run(practice,120001,noKey)).status,200);
+assert.equal(sends,0);
+const silent={id:newId(),mode:'silent'},notify={id:newId(),mode:'notify'};
+v=await(await run(silent)).json();
+assert.equal(v.rows.find(x=>x.id===silent.id).result,'accepted');
+assert.equal(pass.messages.at(-1).messageType,'TEXT');
+assert.equal(Date.parse(pass.messages.at(-1).displayInterval.end.date)-base,120000);
+assert.equal((await run(silent)).status,200);assert.equal(sends,1);
+fail='timeout';
+v=await(await run(notify,1000)).json();
+assert.equal(v.rows.find(x=>x.id===notify.id).result,'accepted');
+assert.equal(pass.messages.at(-1).messageType,'TEXT_AND_NOTIFY');
+assert.equal((await run({id:newId(),mode:'notify'},180000)).status,409);assert.equal(sends,2);
+assert.equal(pass.messages[0].id,'other');assert.equal(pass.barcode.value,'not-real');assert.equal(pass.loyaltyPoints.balance.int,2);
+fail='reject';
+v=await(await run({id:newId(),mode:'silent'},190000)).json();
+assert.equal(v.rows[0].result,'failed');
+fail='readback';
+v=await(await run({id:newId(),mode:'silent'},320001)).json();
+assert.equal(v.rows[0].result,'unverified');
+const direct=await walletTest(req({action:'wallet_message_demo',id:newId(),mode:'notify'}),env,{now:base,fetcher});
+assert.equal(direct.status,400);
+console.log('PASS: shared D1 history, exact 120-second window, duplicate and concurrent guard, audience pin, OAuth/Wallet mock, timeout read-back, failure and unchanged pass.');

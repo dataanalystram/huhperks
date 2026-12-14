@@ -198,7 +198,11 @@ export async function runMaintenance(env: Env, now = Date.now()) {
   const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
   if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
   // v3.2: birthday, slipping-away and win-back messages (consent, quiet hours, weekly cap, de-duplicated)
-  if (provider) await runAutomations(env.DB, provider, now).catch((e) => console.error('automations', e instanceof Error ? e.message : 'error'));
+  if (provider) {
+    const auto = await runAutomations(env.DB, provider, now).catch((e) => (console.error('automations', e instanceof Error ? e.message : 'error'), null));
+    // Counts only (no ids): lets `wrangler tail` show what each cron run did with the automatic messages.
+    if (auto) console.log(JSON.stringify({ evt: 'auto-run', considered: auto.considered, sent: auto.sent, skipped: auto.skipped }));
+  }
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 2 * 3600_000),
     env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),

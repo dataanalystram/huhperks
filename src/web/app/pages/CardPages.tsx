@@ -7,14 +7,19 @@ import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSa
 import { NotifyCounter } from './Messages';
 import type { Growth } from './Shop';
 import { EMBED_STYLES, embedSnippet, type EmbedStyle } from '../../../shared/embed';
-import { WALLET_LIMITS, notificationTitle } from '../../../shared/wallet-rules';
+import { WALLET_LIMITS, notificationTitle, programTitle } from '../../../shared/wallet-rules';
 import { Glyph, MiniQr, Pass, Seal } from '../pass';
 import { draftFrom, isStampKind, publish, type StampCfg } from '../cardState';
 import { fillPlaceholders, lowerFirst, KIND_META } from '../../../shared/card-model';
 import type { EarnRules, RewardMoment } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
 import type { Settings } from '../../../shared/schemas/settings';
-import { RewardMoment as MomentSheet, type Effect } from '../../components/celebrate';
+import { RewardMoment as MomentSheet, Burst, type Effect } from '../../components/celebrate';
+import { celebrationColours } from '../../../shared/schemas/design';
+import { StudioFrame } from '../desk/studio';
+import { walletHero } from '../pass';
+import '../desk/proto.css';
+import '../desk/studio.css';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_LONG = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -164,126 +169,198 @@ export function ProgramsPage() {
  * as such): the customer's /card page plays it once per full card, and the customer may swipe to use the reward
  * (shop setting), which shows a live ticket the staff check. Plus thank-you stamps on the next card.
  */
-const EFFECTS: [Effect, string, string][] = [
-  ['confetti', 'Confetti', 'Paper pieces fan in from both sides'],
-  ['stamp_rain', 'Stamp rain', 'Little seals in your colour float down'],
-  ['fireworks', 'Fireworks', 'A few rockets pop into sparks'],
-  ['sparkle', 'Sparkle', 'Quiet stars twinkle across the screen'],
-  ['burst', 'Burst', 'One pop from the middle'],
-];
+/** Ram's nine effects (desk.js celebrationOptions + rewardEffectIcons, origin/main 91fe8c2): five core, four extras. */
+const EFFECTS: Record<Effect, { name: string; icon: string }> = {
+  confetti: { name: 'Confetti', icon: 'm3 20 4-10 7 7-11 3Zm9-12 2-3m3 6 3-2m-3 6 3 1M18 4a1 1 0 1 0 0 2 1 1 0 0 0 0-2' },
+  stamp_rain: { name: 'Stamp rain', icon: 'M12 14a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM17 3v6m-2-2 2 2 2-2m-11-3v3m5 13h6m-3-7v4' },
+  fireworks: { name: 'Fireworks', icon: 'M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3' },
+  sparkle: { name: 'Sparkle', icon: 'M11 3c0 5-2 7-7 7 5 0 7 2 7 7 0-5 2-7 7-7-5 0-7-2-7-7Zm8 12v6m-3-3h6' },
+  burst: { name: 'Burst', icon: 'm12 2 2.4 6.4L21 6l-3.1 6 4.1 5-6.7.1L12 22l-3.3-4.9L2 17l4.1-5L3 6l6.6 2.4L12 2Z' },
+  finale: { name: 'Arcade Finale', icon: 'M20 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-12 7-2 4 6-2 6 2-2-4m-7-7 2 2 4-4' },
+  foil: { name: 'Foil stamp', icon: 'M8 16h8l2 3H6l2-3Zm1-3v-2l1-2V6a2 2 0 0 1 4 0v3l1 2v2m-9 9h12' },
+  arcade: { name: 'Level up', icon: 'M12 3l7 7h-5v7h-4v-7H5l7-7ZM5 21h14' },
+  quiet: { name: 'Quiet gold seal', icon: 'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Zm-11 0 2 2 4-4' },
+};
+const CORE_EFFECTS: Effect[] = ['confetti', 'stamp_rain', 'fireworks', 'sparkle', 'burst'];
+const EXTRA_EFFECTS: Effect[] = ['finale', 'foil', 'arcade', 'quiet'];
+const TOKENS: [string, string][] = [['name', 'Their first name'], ['visits', 'Number of visits'], ['reward', 'Your reward']];
+export const effectName = (e: string | undefined) => (e && e in EFFECTS ? EFFECTS[e as Effect].name : 'Confetti');
+const LineIcon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 interface Auto { enabled: boolean; config: { message: string; bonusStamps?: number } }
 
 export function RewardPage() {
-  const { tid, program, shopName, settings } = useShop();
+  const { tid, program, shopName, settings, setProgram } = useShop();
   const rev = program!.revision!;
   const stampKind = isStampKind(rev.kind);
   const cfg = rev.config as StampCfg;
   const visits = cfg.stamps ?? rev.stampsRequired ?? 8;
+  const rewardText = cfg.reward ?? rev.rewardText;
   const data = useApi<{ automations: Record<string, Auto> | null }>(`/api/t/${tid}/settings`);
   const [rr, setRr] = useState<Auto | null>(null);
-  const [view, setView] = useState<'before' | 'full'>('full');
+  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
   const saver = useSaver();
   const auto = rr ?? data.data?.automations?.reward_ready ?? null;
   const msg = auto?.config.message ?? '';
   const max = WALLET_LIMITS.notifyExpanded - 1;
-  const set = (a: Auto) => {
-    saver.setStatus(null);
-    setRr(a);
-  };
+  const set = (a: Auto) => { saver.setStatus(null); setRr(a); };
   const save = () => saver.run(async () => {
     const r = await api<Auto>('PUT', `/api/t/${tid}/automations/reward_ready`, { enabled: auto!.enabled, config: { ...auto!.config, message: msg.trim() } });
     setRr(r);
   }, auto?.enabled ? 'Saved. The next full card gets this message.' : 'Saved. Full cards will not get a message.');
   const links = [settings?.details?.address ? 'Find Us' : null, rev.bookingUrl ? 'Book A Visit' : null, 'Privacy'].filter(Boolean) as string[];
-  const { setProgram } = useShop();
   const [mo, setMo] = useState<RewardMoment>(() => structuredClone(cfg.moment ?? { effect: 'confetti', headline: '{name}, the card is full!', message: '{visits} visits, thank you. {reward} is ready for you.', thankYouStamps: 0, selfRedeem: true }) as RewardMoment);
   const [preview, setPreview] = useState(0);
+  const [play, setPlay] = useState(0);
   const webSaver = useSaver();
+  const dirty = JSON.stringify(mo) !== JSON.stringify(cfg.moment ?? null);
   const saveWeb = () => webSaver.run(async () => {
     const d = draftFrom(rev);
     (d.config as StampCfg).moment = mo;
     setProgram(await publish(tid, program!, d));
   }, 'Saved. The next full card plays it.');
   const setM = (fn: (x: RewardMoment) => void) => { webSaver.setStatus(null); setMo((x) => { const y = structuredClone(x); fn(y); return y; }); };
+  const msgRef = useRef<HTMLTextAreaElement>(null);
+  const insert = (token: string) => {
+    const el = msgRef.current, t = `{${token}}`;
+    const at = el?.selectionStart ?? mo.message.length, to = el?.selectionEnd ?? at;
+    const next = (mo.message.slice(0, at) + t + mo.message.slice(to)).slice(0, 200);
+    setM((x) => { x.message = next; });
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + t.length, at + t.length); });
+  };
+  const bonusMax = Math.min(5, visits - 1);
+  const choose = (e: Effect) => { setM((x) => { x.effect = e; }); setPlay((n) => n + 1); };
+  const effectButtons = (keys: Effect[]) => keys.map((k) => (
+    <button key={k} type="button" data-celebration-choice={k} aria-pressed={mo.effect === k} onClick={() => choose(k)}>
+      <span className="full-choice-icon"><LineIcon d={EFFECTS[k].icon} /></span><span><strong>{EFFECTS[k].name}</strong></span>
+    </button>
+  ));
+  const colours = { bg: rev.design.cardColor, ink: inkOn(rev.design.cardColor), accent: rev.design.stampColor, accentInk: inkOn(rev.design.stampColor) };
+  const notices = wallet === 'google' && auto?.enabled && msg.trim() ? <div className="wallet-google-fields hp-pass-message"><div><dt>{notificationTitle(shopName)}</dt><dd>{msg.trim()}</dd></div></div> : null;
   return (
-    <section aria-labelledby="rw-title">
-      <Hero title="When it is full" sub="What their Google Wallet pass does when the last stamp lands." back={['/app/card', 'Card']} navy />
-      <div className="k-sidegrid">
-        <article className="k-tile" aria-labelledby="rw-title">
-          <h2 id="rw-title" className="k-tile-label">On their pass</h2>
+    <div className="hp-desk hp-studio-page">
+      <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
+        <div className="full-studio full-reference full-editorial">
+          <div className="full-studio-head">
+            <div className="full-hero-copy">
+              <A href="/app/card">‹ Your card</A>
+              <h1 id="rw-title" tabIndex={-1}>When it is full</h1>
+              <p>What customers see after the final stamp.</p>
+            </div>
+            <div className="full-hero-stamp" aria-hidden="true"><span><Glyph s={rev.design.symbol} /></span></div>
+          </div>
           {!stampKind && <p className="k-banner k-banner--info">{KIND_META[rev.kind].name} cards have no full card. This page is for stamp and spin cards.</p>}
-          <ol className="k-bullets">
-            <li>The stamp picture changes to the full card.</li>
-            <li>A {rev.kind === 'spin' ? 'Spins' : 'Rewards'} field with 1 appears next to Stamps.</li>
-            <li>Your message below is added to the pass.</li>
-          </ol>
-          {auto ? (
-            <>
-              <Switch label="Add a message when the card fills" shown={auto.enabled ? 'Message on' : 'Message off'} checked={auto.enabled} onChange={(v) => set({ ...auto, enabled: v })} />
-              <Field label="Message" help={<NotifyCounter text={msg} id="rw-count" />}>
-                <textarea className="k-textarea" aria-describedby="rw-count" maxLength={max + 20} value={msg} disabled={!auto.enabled} onChange={(e) => set({ ...auto, config: { ...auto.config, message: e.target.value } })} />
-              </Field>
-              <p className="k-help">It shows as a phone alert from {notificationTitle(shopName)} outside your quiet hours, and Google allows three alerts per pass a day. Otherwise the message is added to the pass without an alert.</p>
-              <span className="k-actions">
-                <button type="button" className="k-btn k-btn--lime" disabled={!stampKind || saver.busy || (auto.enabled && (msg.trim().length === 0 || msg.length > max))} onClick={save}>Save</button>
-                <Status text={saver.status?.text ?? null} error={saver.status?.error} />
-              </span>
-            </>
-          ) : (
-            <p className="k-help" role="status">{data.error ?? 'Loading your message…'}</p>
-          )}
-          <p className="k-help">Staff give the reward at the counter. Using it puts the card back to empty (plus any thank-you stamps below), and the next stamp starts a fresh card.</p>
-        </article>
-        {stampKind && (
-          <article className="k-tile" aria-labelledby="rw-web-title">
-            <h2 id="rw-web-title" className="k-tile-label">On their card page <small className="k-badge">Web only</small></h2>
-            <p className="k-help">Google Wallet cannot animate. This plays on the HuhPerks card page in their browser, once per full card, and stays still for anyone who turns motion off on their phone.</p>
-            <Options label="Effect" value={mo.effect as Effect} onChange={(v) => setM((x) => { x.effect = v; })} options={EFFECTS} cols={2} />
-            <Field label="Headline" help="{name} their first name, {visits} visits, {reward} your reward">
-              <input className="k-input" maxLength={60} value={mo.headline} onChange={(e) => setM((x) => { x.headline = e.target.value; })} />
-            </Field>
-            <Field label="Message">
-              <textarea className="k-textarea" maxLength={200} value={mo.message} onChange={(e) => setM((x) => { x.message = e.target.value; })} />
-            </Field>
-            <span className="k-field"><span>Thank-you stamps on the next card</span><Stepper label="Thank-you stamps" min={0} max={Math.min(5, visits - 1)} value={mo.thankYouStamps} onChange={(n) => setM((x) => { x.thankYouStamps = n; })} /></span>
-            <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} />
-            <span className="k-actions">
-              <button type="button" className="k-btn k-btn--lime" disabled={webSaver.busy || !mo.headline.trim() || !mo.message.trim()} onClick={saveWeb}>Save</button>
-              <button type="button" className="k-btn" onClick={() => setPreview((n) => n + 1)}>Play it</button>
-              <Status text={webSaver.status?.text ?? null} error={webSaver.status?.error} />
-            </span>
-          </article>
-        )}
+          <div className="full-reference-grid">
+            <form id="full-card-form" className="full-choice-panel" onSubmit={(e) => { e.preventDefault(); if (stampKind && mo.headline.trim() && mo.message.trim()) saveWeb(); }}>
+              <fieldset>
+                <legend>Effect</legend>
+                <div className="full-reference-effects" role="group" aria-label="Celebration effects">{effectButtons(CORE_EFFECTS)}</div>
+                <details className="full-more" open={EXTRA_EFFECTS.includes(mo.effect as Effect) || undefined}>
+                  <summary>More HuhPerks effects <span id="full-extra-selected">{EXTRA_EFFECTS.includes(mo.effect as Effect) ? EFFECTS[mo.effect as Effect].name : ''}</span></summary>
+                  <div className="full-reference-effects full-extra-grid" role="group" aria-label="More HuhPerks effects">{effectButtons(EXTRA_EFFECTS)}</div>
+                </details>
+              </fieldset>
+              <div className="full-copy-fields">
+                <label className="full-label" htmlFor="reward-headline">Headline</label>
+                <input id="reward-headline" name="headline" maxLength={60} placeholder="A short headline" value={mo.headline} onChange={(e) => setM((x) => { x.headline = e.target.value; })} />
+                <div className="full-message-label"><label className="full-label" htmlFor="reward-message">Message</label><output id="reward-length" htmlFor="reward-message">{mo.message.length}/200</output></div>
+                <textarea id="reward-message" ref={msgRef} name="message" maxLength={200} rows={3} aria-describedby="reward-length" value={mo.message} onChange={(e) => setM((x) => { x.message = e.target.value; })} />
+                <details className="full-reference-tokens">
+                  <summary>Personalise the message</summary>
+                  <div aria-label="Message placeholders">{TOKENS.map(([id, label]) => <button key={id} type="button" data-reward-token={id} onClick={() => insert(id)}>{label} <code>{`{${id}}`}</code></button>)}</div>
+                </details>
+              </div>
+              <div className="full-reference-bonus">
+                <div><strong>Thank-you stamps</strong><p>For their next card, after they redeem.</p></div>
+                <div role="group" aria-label="Thank-you stamps">
+                  <button type="button" data-reward-bonus="-1" aria-label="One fewer thank-you stamp" disabled={mo.thankYouStamps <= 0} onClick={() => setM((x) => { x.thankYouStamps = Math.max(0, x.thankYouStamps - 1); })}>−</button>
+                  <output id="reward-bonus" aria-live="polite">{mo.thankYouStamps}</output>
+                  <button type="button" data-reward-bonus="1" aria-label="One more thank-you stamp" disabled={mo.thankYouStamps >= bonusMax} onClick={() => setM((x) => { x.thankYouStamps = Math.min(bonusMax, x.thankYouStamps + 1); })}>+</button>
+                </div>
+              </div>
+              <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} />
+              <div className="desk-actions">
+                <button type="submit" className="desk-btn" disabled={!stampKind || webSaver.busy || !dirty || !mo.headline.trim() || !mo.message.trim()}>Save reward moment</button>
+                <button type="button" className="desk-btn desk-btn-alt full-mobile-replay" onClick={() => setPreview((n) => n + 1)}>See phone preview</button>
+              </div>
+              <p id="celebration-feedback" role="status">{webSaver.status?.text ?? (dirty ? 'Unsaved changes.' : '')}</p>
+
+              <fieldset className="hp-pass-moment" aria-labelledby="rw-pass-title">
+                <legend id="rw-pass-title">On their Wallet pass</legend>
+                <p className="studio-note">The stamp picture changes to the full card, a {rev.kind === 'spin' ? 'Spins' : 'Rewards'} field with 1 appears next to Stamps, and your message is added to the pass.</p>
+                {auto ? (
+                  <>
+                    <Switch label="Add a message when the card fills" shown={auto.enabled ? 'Message on' : 'Message off'} checked={auto.enabled} onChange={(v) => set({ ...auto, enabled: v })} />
+                    <Field label="Pass message" help={<NotifyCounter text={msg} id="rw-count" />}>
+                      <textarea className="k-textarea" aria-describedby="rw-count" maxLength={max + 20} value={msg} disabled={!auto.enabled} onChange={(e) => set({ ...auto, config: { ...auto.config, message: e.target.value } })} />
+                    </Field>
+                    <p className="studio-note">It shows as a phone alert from {notificationTitle(shopName)} outside your quiet hours, and Google allows three alerts per pass a day. Otherwise the message is added to the pass without an alert.</p>
+                    <div className="desk-actions">
+                      <button type="button" className="desk-btn desk-btn-alt" disabled={!stampKind || saver.busy || (auto.enabled && (msg.trim().length === 0 || msg.length > max))} onClick={save}>Save pass message</button>
+                      <Status text={saver.status?.text ?? null} error={saver.status?.error} />
+                    </div>
+                  </>
+                ) : (
+                  <p className="studio-note" role="status">{data.error ?? 'Loading your message…'}</p>
+                )}
+                <p className="studio-note">Staff give the reward at the counter. Using it puts the card back to empty (plus any thank-you stamps), and the next stamp starts a fresh card.</p>
+              </fieldset>
+            </form>
+            <aside className="full-reference-device" aria-label="Phone preview">
+              <div className="full-preview-bar"><strong>Phone preview</strong><button type="button" className="full-play-moment" onClick={() => setPreview((n) => n + 1)}><span aria-hidden="true">▷</span> Play the moment</button></div>
+              <figure aria-label="Preview on a customer’s phone">
+                <div className="reward-phone" style={{ ['--reward-ink' as string]: rev.design.stampColor, position: 'relative' }}>
+                  <div className="reward-phone-notch" aria-hidden="true" />
+                  <div className="reward-phone-card studio-workspace" id="full-wallet-frame">
+                    <p className="full-wallet-status">{mo.effect === 'foil' ? 'One stamp to go' : 'Reward ready'}</p>
+                    <div className="full-wallet-screen" role="region" aria-label={`${wallet === 'apple' ? 'Apple' : 'Google'} Wallet preview, scroll for card details`} tabIndex={0}>
+                      <StudioFrame
+                        platform={wallet}
+                        compact
+                        design={rev.design}
+                        shopName={shopName}
+                        title={programTitle({ rewardText, stampsRequired: visits, shopName, wallet: { cardName: rev.design.cardName ?? null, kind: rev.kind } })}
+                        reward={rewardText}
+                        rule={`${rewardText} after ${visits} paid visits`}
+                        logoUrl={rev.logoUrl}
+                        n={mo.effect === 'foil' ? visits - 1 : visits}
+                        count={visits}
+                        member="Lena M."
+                        code="Q7K2ZD"
+                        hero={walletHero(rev.kind, rev.design, visits, mo.effect === 'foil' ? visits - 1 : visits)}
+                        notices={notices}
+                      />
+                    </div>
+                  </div>
+                  <div className="hp-inline-burst"><Burst effect={mo.effect as Effect} play={play} colours={celebrationColours(rev.design.cardColor, rev.design.stampColor)} /></div>
+                </div>
+                <figcaption>Lena is a sample customer. The celebration opens on the HuhPerks card page, not inside Wallet.</figcaption>
+              </figure>
+              <div className="full-wallet-picker" role="group" aria-label="Full card Wallet preview">
+                {(['apple', 'google'] as const).map((k) => <button key={k} type="button" data-celebration-wallet={k} aria-pressed={wallet === k} onClick={() => setWallet(k)}>{k === 'apple' ? 'Apple Wallet' : 'Google Wallet'}</button>)}
+              </div>
+              <p className="studio-note">{links.length ? `Pass links: ${links.join(', ')}.` : ''} {rev.rewardTerms ? `Terms: ${rev.rewardTerms}` : ''}</p>
+            </aside>
+          </div>
+          <div className="full-studio-next">
+            <A href="/app/stamp">Try it at the counter <span aria-hidden="true">→</span></A>
+            <A href="/app/join-page">The page they join on <span aria-hidden="true">→</span></A>
+          </div>
+        </div>
         {preview > 0 && (
           <MomentSheet
             key={preview}
             shopName={shopName}
-            reward={cfg.reward ?? rev.rewardText}
+            reward={rewardText}
             name="Lena"
             visits={visits}
             moment={{ effect: mo.effect as Effect, headline: mo.headline, message: mo.message, thankYouStamps: mo.thankYouStamps, selfRedeem: mo.selfRedeem }}
-            colours={{ bg: rev.design.cardColor, ink: inkOn(rev.design.cardColor), accent: rev.design.stampColor, accentInk: inkOn(rev.design.stampColor) }}
+            colours={colours}
             onRedeem={async () => setPreview(0)}
             onClose={() => setPreview(0)}
           />
         )}
-        <aside className="k-stack-col k-sticky">
-          <Seg label="Show the pass" value={view} onChange={setView} options={[['before', 'One to go'], ['full', 'Full']]} />
-          <Pass
-            kind={rev.kind}
-            config={rev.config}
-            design={rev.design}
-            shopName={shopName}
-            logoUrl={rev.logoUrl}
-            wallet="google"
-            filled={view === 'full' ? visits : visits - 1}
-            details={{ terms: rev.rewardTerms, links, messages: view === 'full' && auto?.enabled && msg.trim() ? [{ header: notificationTitle(shopName), body: msg.trim() }] : [] }}
-          />
-          <p className="k-help">The preview uses the same pictures the pass gets. Google Wallet shows them as still images.</p>
-          <NextLink href="/app/join-page" label="The page they join on" />
-        </aside>
-      </div>
-    </section>
+      </div></div></div></div>
+    </div>
   );
 }
 

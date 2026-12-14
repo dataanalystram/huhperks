@@ -8,63 +8,18 @@
 import { useEffect, useRef, useState } from 'react';
 import '../app/theme.css';
 import './arcade.css';
+import '../app/tap-targets.css';
 import { A, navigate, useTitle } from '../lib/router';
 import { PLACES, placeById, KIND_META, KIND_ORDER } from '../../shared/card-model';
 import { PRESETS, parseDesign, type CardDesign, type StampSymbol } from '../../shared/schemas/design';
-import { Pass, SYMBOLS } from '../app/pass';
+import { Pass } from '../app/pass';
+import { ArcadeCard, inkFor } from '../components/arcadeCard';
 import { kindDefaults } from '../app/cardState';
+import landing from '../../themes/landing.json' with { type: 'json' };
+import { SYMBOLS } from '../app/pass';
 
 const WIZARD_KEY = 'huhperks.wizard.v2';
 const PALETTE: [string, string][] = [['Cobalt', '#234dff'], ['Lime', '#d5ff39'], ['Coral', '#ff776c'], ['Cyan', '#2edaff'], ['Lilac', '#d47aff'], ['Gold', '#ffc849']];
-
-/** WCAG-style ink pick for text on a fill (same rule as the prototype's cardTextInk). */
-function inkFor(hex: string): string {
-  const n = parseInt(hex.slice(1), 16);
-  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
-  const L = 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
-  return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#111116' : '#f3f5ff';
-}
-
-/** The prototype's arcade stamp panel (renderStampArt, legacy look), redrawn in React. */
-function StampPanel({ symbol, color, n, count }: { symbol: StampSymbol; color: string; n: number; count: number }) {
-  const bg = '#142143', ink = '#f3f5ff', fillInk = inkFor(color);
-  const cols = Math.ceil(count / 2), gap = Math.min(122, Math.floor(432 / cols)), radius = Math.min(28, Math.round(gap * 0.34));
-  return (
-    <svg className="stamp-panel" viewBox="0 0 480 185" role="img" aria-label={`${n} of ${count} stamps`}>
-      <rect width="480" height="185" fill={bg} />
-      <g fill="none" stroke={color} opacity=".27" strokeWidth=".75">
-        {Array.from({ length: 13 }, (_, i) => <path key={i} d={`M-25 ${i * 15 - 9} Q103 ${i * 14 - 45} 240 ${i * 15 + 9} T505 ${i * 15 + 10}`} />)}
-      </g>
-      <line x1="20" y1="167" x2="460" y2="167" stroke={ink} opacity=".22" />
-      {Array.from({ length: count }, (_, i) => {
-        const row = i < cols ? 0 : 1, j = row ? i - cols : i, rowCount = row ? count - cols : cols;
-        const x = 240 + (j - (rowCount - 1) / 2) * gap, y = row ? 127 : 57, last = i === count - 1, on = i < n;
-        return (
-          <g key={i} transform={`translate(${x} ${y})`} data-state={on ? 'filled' : last ? 'reward' : 'empty'}>
-            <circle r={radius} fill={on ? color : bg} fillOpacity={on ? 1 : 0.38} stroke={on || last ? color : ink} strokeWidth={on ? 2 : 1.75} strokeDasharray={on ? undefined : '4 4'} opacity={on || last ? 1 : 0.52} />
-            {on && <circle r={radius - 5} fill="none" stroke={fillInk} strokeOpacity=".46" />}
-            {on || last ? (
-              <svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={on ? fillInk : ink} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[last ? 'gift' : symbol]}</svg>
-            ) : (
-              <text x="0" y="6" textAnchor="middle" fill={ink} fillOpacity=".72" fontSize="17" fontWeight="700">{i + 1}</text>
-            )}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function ArcadeCard({ name, reward, color, symbol, n, count, note }: { name: string; reward: string; color: string; symbol: StampSymbol; n: number; count: number; note?: string }) {
-  return (
-    <article className="lab-pass">
-      <div className="pass-head"><span className="pass-shop">{name}</span><span className="pass-counter"><small>STAMPS</small>{n}/{count}</span></div>
-      <StampPanel symbol={symbol} color={color} n={n} count={count} />
-      <div className="pass-metadata"><div><small>REWARD</small><p className="pass-rule">{reward}</p></div><div><small>TO GO</small><p className="pass-rule">{count - n}</p></div></div>
-      <span className="lab-footnote">{note ?? (n === count ? 'Reward unlocked · illustration' : 'Illustrative card · no Wallet pass issued')}</span>
-    </article>
-  );
-}
 
 // ---- the scroll story (prototype taleScenes / drawTale) -----------------------------------------------------
 const RIDER = '<svg viewBox="0 0 145 120" aria-hidden="true"><g stroke="#191d35" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M22 104h103" stroke="#1b245550" stroke-width="5"/><g class="rider-board"><path d="M26 101c5 4 11 5 18 5h63c8 0 13-2 17-6" fill="none" stroke="#191d35" stroke-width="7"/><path d="M28 99c5 4 11 5 18 5h60c7 0 13-2 17-6" fill="none" stroke="#d5ff39" stroke-width="3"/><circle cx="47" cy="111" r="5" fill="#fd9c88"/><circle cx="101" cy="111" r="5" fill="#fd9c88"/></g><g class="rider-body"><path d="M67 63c11 4 22 5 33 11l-8 12-15 7-10-10 12-8-19-3z" fill="#3c57c0"/><path d="M55 65l15 5-11 13-10 15-14-6 7-15z" fill="#5571e5"/><path d="M31 91l16 2 7 6-3 5H30z" fill="#dcff41"/><path d="M83 85l8-5 12 13-1 6-14 3-10-6z" fill="#f3f5ff"/><path d="M52 39l14-4 14 13-5 16-21 7-13-7z" fill="#8f72f9"/><path d="M47 48 32 69 21 73l-4-8 11-4 12-20z" fill="#b09bff"/><path d="M24 64c1 5 0 10-5 11-2 0-5-3-7-7z" fill="#ffb88d"/><path d="M72 44l17 10 16-6 7 8-20 10-20-10z" fill="#624ace"/><path d="M103 49c2-7 12-6 14-1 1 4-2 8-6 8z" fill="#ffb88d"/><path d="M46 35c1-8 7-18 17-20 11-2 20 4 20 15l-3 10-13 6-13-3z" fill="#f8a779"/><path d="M65 30h2m9 0h2m-11 7c3 2 7 2 9-1" fill="none"/><path d="M45 31C40 22 47 10 56 7c13-4 26 1 30 13l1 7-15-3-12 5z" fill="#27d9f9"/><path d="m51 16 6-5m3 9 10-4m-21 8 8-1" fill="none" stroke="#f8fdff"/><path d="m78 28 15 1 4 6-13 1" fill="#21294c"/><path d="M65 43l-3 8-7-2 1-8" fill="#f8a779"/></g></g><path d="M3 88h15m-4 8h11m99-16h14" stroke="#fbf8ff" stroke-width="3" stroke-linecap="round"/></svg>';
@@ -263,6 +218,77 @@ function Kinds() {
   );
 }
 
+
+// ---- v4 sections from Ram's prototype (origin/main 91fe8c2): templates gallery, features, scoreboard, what's live
+type Tpl = { id: string; place: string; name: string; hint: string; art?: number[]; colour?: string; group: string };
+const TEMPLATES = landing.templates as Tpl[];
+function seedFromPlace(placeId: string) {
+  const pl = placeById(placeId);
+  const base = (parseDesign({}) as { value: CardDesign }).value;
+  const pr = PRESETS.find((p) => p.id === pl.preset)!;
+  const cfg = { ...(kindDefaults('stamps', pl.id) as Record<string, unknown>) };
+  const draft = { kind: 'stamps', config: cfg, design: { ...base, cardColor: pr.card, stampColor: pr.stamp, symbol: pl.symbol }, shopName: '', logoUrl: null, logoAssetId: null, placeType: pl.id, goal: null, address: '', walkby: 0, ownMessage: '', logoDataUrl: null, saveKey: null };
+  localStorage.setItem(WIZARD_KEY, JSON.stringify(draft)); // card design data only, no personal data
+  navigate('/create/goal');
+}
+function Templates() {
+  const [seg, setSeg] = useState('all');
+  const shown = TEMPLATES.filter((t) => seg === 'all' || t.group === seg);
+  return (
+    <section className="wrap section" id="templates" aria-labelledby="tpl-title">
+      <span className="badge">FIND A STARTING POINT</span>
+      <h2 id="tpl-title">Different shops. One simple rule.</h2>
+      <p>A template sets the artwork and a starting reward. You decide what counts.</p>
+      <div className="preset-row filters" role="group" aria-label="Filter templates">
+        {(landing.segments as [string, string][]).map(([id, n]) => <button key={id} type="button" className="filter" aria-pressed={id === seg} onClick={() => setSeg(id)}>{n}</button>)}
+      </div>
+      <div className="gallery">
+        {shown.map((t) => (
+          <button key={t.id} type="button" className="tile" aria-label={`${t.name} template`} onClick={() => seedFromPlace(t.place)}>
+            {t.art ? (
+              <svg viewBox={t.art.join(' ')} width={t.art[2]} height={t.art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
+            ) : (
+              <><span className="tile-new" style={{ ['--tile-accent' as string]: t.colour }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SYMBOLS[placeById(t.place).symbol]}</svg></span><strong className="tile-name">{t.name}</strong></>
+            )}
+            <small>{t.hint}</small>
+          </button>
+        ))}
+      </div>
+      <div className="custom-banner"><div><h3>Don’t see your trade?</h3><p>Choose your own paid-visit rule, stamps and reward.</p></div><button type="button" className="btn lime" onClick={() => seedFromPlace('other')}>Start from scratch</button></div>
+    </section>
+  );
+}
+function Features() {
+  return (
+    <section className="wrap section feature-index" id="features" aria-labelledby="features-title">
+      <div className="section-top"><div><span className="badge">PRODUCT DETAILS</span><h2 id="features-title">What works today.</h2></div><p>Open a row for details.</p></div>
+      <div className="feature-list">
+        {landing.features.map((f) => <details key={f.title}><summary><span>{f.title}</span><small>{f.status}</small></summary><p>{f.body}</p></details>)}
+      </div>
+    </section>
+  );
+}
+function Scoreboard() {
+  return (
+    <section className="wrap section game-frame" id="scoreboard" aria-labelledby="scores-title">
+      <div className="section-top"><div><span className="badge">SHOP SCOREBOARD · SAMPLE</span><h2 id="scores-title">See who came back.</h2></div><p>Sample counts. Your Numbers tab counts what really happened.</p></div>
+      <div className="score-grid">{(landing.scoreboard as [string, number, string][]).map(([l, n, s]) => <div key={l}><span>{l}</span><strong>{n}</strong><small>{s}</small></div>)}</div>
+    </section>
+  );
+}
+function LiveNow() {
+  return (
+    <section className="wrap section demo-details" id="demo-details" aria-labelledby="live-title">
+      <div><span className="badge">CLEAR ABOUT WHAT’S LIVE</span><h2 id="live-title">Try it with a made-up shop.</h2><p>Build and stamp a card before any customer sees it.</p></div>
+      <div className="limits-list">
+        <p><strong>Works now:</strong> {landing.live.works}</p>
+        <p><strong>Not yet:</strong> {landing.live.notYet}</p>
+        <p><strong>Your customers:</strong> {landing.live.data}</p>
+      </div>
+    </section>
+  );
+}
+
 export function Landing() {
   useTitle('Stamp cards your regulars keep in their Wallet');
   useEffect(() => {
@@ -275,7 +301,7 @@ export function Landing() {
         <div className="top wrap">
           <A className="word" href="/" aria-label="HuhPerks home">Huh<span>Perks</span><i aria-hidden="true">✦</i></A>
           <nav aria-label="Primary">
-            <a href="#story">See it in action</a><a href="#cards">Cards</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><A href="/signin">Sign in</A>
+            <a href="#story">See it in action</a><a href="#features">Features</a><a href="#templates">Templates</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><A href="/signin">Sign in</A>
             <A className="btn mini lime" href="/create">Make your card</A>
           </nav>
           <details className="mobile-nav"><summary>Menu</summary><div><a href="#story">See it in action</a><a href="#cards">Cards</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a><A href="/signin">Sign in</A><A href="/create">Make your card</A></div></details>
@@ -300,18 +326,19 @@ export function Landing() {
         </section>
         <div className="ticker" aria-label="One card, many reasons to come back"><span>COFFEE <b>✦</b> CUTS <b>✦</b> CLASSES <b>✦</b> NAILS <b>✦</b> LOCAL SHOPS <b>✦</b> YOUR IDEA</span></div>
         <Story />
+        <Features />
         <section className="wrap section how" id="how" aria-labelledby="how-title">
           <span className="badge">BEHIND THE TILL</span>
           <h2 id="how-title">A flow staff learn in one visit.</h2>
           <div className="howgrid">
-            <article><b>SCAN</b><h3>One join code</h3><p>The customer scans your counter sign. Your page opens.</p></article>
-            <article><b>CONFIRM</b><h3>One paid checkout</h3><p>Staff confirm the paid visit. A scan alone adds nothing.</p></article>
-            <article><b>REDEEM</b><h3>One earned reward</h3><p>A full card unlocks it once. Mistakes can be undone.</p></article>
+            {(landing.how as [string, string, string][]).map(([k, h, b]) => <article key={k}><b>{k}</b><h3>{h}</h3><p>{b}</p></article>)}
           </div>
           <A className="btn lime" href="/create">Start your setup</A>
         </section>
         <Lab />
+        <Templates />
         <Kinds />
+        <Scoreboard />
         <section className="wrap section game-frame" id="counter-kit" aria-labelledby="kit-title">
           <div className="section-top"><div><span className="badge">AT THE COUNTER</span><h2 id="kit-title">A sign worth scanning.</h2></div><p>Print it, or show it on a tablet.</p></div>
           <div className="kit-grid">
@@ -326,6 +353,7 @@ export function Landing() {
             <article className="pilot-plan"><span className="frame-status">PILOT</span><h3>One shop</h3><p className="plan-price">€0</p><p>Your card, counter QR, staff stamping and rewards. Google Wallet first; Apple later.</p><A className="btn lime" href="/create">Make your card</A></article>
           </div>
         </section>
+        <LiveNow />
         <section className="wrap section faq" id="faq" aria-labelledby="faq-title">
           <span className="badge">QUESTIONS AT THE COUNTER</span>
           <h2 id="faq-title">Know before you build.</h2>

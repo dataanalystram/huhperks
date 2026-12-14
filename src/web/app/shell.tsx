@@ -1,11 +1,13 @@
 /** App shell for signed-in pages: shop context, sticky top nav, phone bottom nav with the Stamp button. */
-import { createContext, useCallback, useContext, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import './theme.css';
+import './tap-targets.css';
+import './a11y-floor.css';
 import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import { AuthPanel } from '../components/AuthPanel';
-import { Icon, money } from './ui';
+import { money } from './ui';
 import { NEW_SHOP_CURRENCY } from '../../shared/locale-defaults';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign } from '../../shared/schemas/design';
@@ -57,22 +59,37 @@ export function useShop() {
   return c;
 }
 
-const NAV: [string, string, string][] = [
-  ['/app', 'Today', 'today'],
-  ['/app/customers', 'Customers', 'customers'],
-  ['/app/campaigns', 'Messages', 'messages'],
-  ['/app/card', 'Card', 'card'],
-  ['/app/shop', 'Shop', 'shop'],
+/**
+ * One workspace nav on every tab (Ram, 14 Dec 2026): the prototype's Card-tab nav (chatgpt/dist desk.js
+ * `deskTabs` + desk.css `.studio-editorial-page .arcade-deck`): wordmark left, pill tabs centred, "Open counter" right.
+ * Phone: wordmark + Open counter, then a quick row (Today, Counter, Customers, Card) and More (Messages, Numbers, Shop).
+ */
+export const NAV: { href: string; label: string; short?: string; glyph: string; quick: boolean; staff: boolean }[] = [
+  { href: '/app', label: 'Today', glyph: '◈', quick: true, staff: true },
+  { href: '/app/stamp', label: 'Counter', glyph: '▦', quick: true, staff: true },
+  { href: '/app/customers', label: 'Customers', glyph: '◉', quick: true, staff: true },
+  { href: '/app/campaigns', label: 'Messages', glyph: '✉', quick: false, staff: false },
+  { href: '/app/card', label: 'Your card', short: 'Card', glyph: '▱', quick: true, staff: false },
+  { href: '/app/numbers', label: 'Numbers', glyph: '▥', quick: false, staff: false },
+  { href: '/app/shop', label: 'Shop', glyph: '⌂', quick: false, staff: false },
 ];
 const SHOP_PAGES = ['/app/shop', '/app/settings', '/app/feedback', '/app/poster', '/app/station', '/app/friends', '/app/team', '/app/locations', '/app/account', '/app/billing'];
 const CARD_PAGES = ['/app/card', '/app/programs', '/app/reward', '/app/join-page'];
 function activeFor(path: string): string {
   if (path.startsWith('/app/customers')) return '/app/customers';
   if (path.startsWith('/app/campaigns')) return '/app/campaigns';
+  if (path.startsWith('/app/numbers')) return '/app/numbers';
   if (CARD_PAGES.some((p) => path.startsWith(p))) return '/app/card';
   if (SHOP_PAGES.some((p) => path.startsWith(p))) return '/app/shop';
-  if (path === '/app/stamp') return '/app/stamp';
+  if (path.startsWith('/app/stamp')) return '/app/stamp';
   return '/app';
+}
+
+/** The arcade HuhPerks wordmark (prototype `sameHuhPerksWordmark`), same on the landing and in the workspace. */
+export function HuhWord({ href = '/app' }: { href?: string }) {
+  return (
+    <A className="hp-word" href={href} aria-label="HuhPerks home">Huh<span>Perks</span><i aria-hidden="true">✦</i></A>
+  );
 }
 
 export function AppFrame({ children, title }: { children: ReactNode; title: string }) {
@@ -145,9 +162,18 @@ function Shell({ children }: { children: ReactNode }) {
   const { path } = useLocation();
   const { shopName, program, role } = useShop();
   const active = activeFor(path);
-  const nav = role !== 'staff' ? NAV : NAV.filter(([h]) => h === '/app' || h === '/app/customers');
+  const nav = NAV.filter((n) => role !== 'staff' || n.staff);
+  const quick = nav.filter((n) => n.quick);
+  const more = nav.filter((n) => !n.quick);
+  const moreRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => { if (moreRef.current) moreRef.current.open = false; }, [path]);
+  const link = (n: (typeof NAV)[number], compact = false) => (
+    <A key={n.href} href={n.href} aria-current={active === n.href ? 'page' : undefined}>
+      <span className="hp-deck-icon" aria-hidden="true">{n.glyph}</span><span>{compact && n.short ? n.short : n.label}</span>
+    </A>
+  );
   return (
-    <div className="k-app" style={appTheme(program?.revision?.design ?? null)}>
+    <div className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} style={appTheme(program?.revision?.design ?? null)}>
       {program?.status === 'test' && (
         <p className="k-test-ribbon">
           {program.wallet.mode === 'google'
@@ -155,31 +181,25 @@ function Shell({ children }: { children: ReactNode }) {
             : 'Test mode: simulated Wallet, no real passes are issued.'}
         </p>
       )}
-      <header className="k-header">
-        <div className="k-header-in">
-          <A className="k-shopname" href="/app">{shopName}</A>
-          <nav className="k-nav" aria-label="Main">
-            {nav.map(([h, l]) => (
-              <A key={h} href={h} aria-current={active === h ? 'page' : undefined}>{l}</A>
-            ))}
-          </nav>
-          <A className="k-stamp-pill" href="/app/stamp">
-            <Icon name="scan" size={18} /> Stamp a card
-          </A>
+      <header className="hp-deck" data-testid="workspace-nav">
+        <div className="hp-deck-in">
+          <div className="hp-deck-brand"><HuhWord /><span className="hp-deck-shop" title={shopName}>{shopName}</span></div>
+          <nav className="hp-deck-nav" aria-label="Workspace">{nav.map((n) => link(n))}</nav>
+          <div className="hp-deck-meta"><A className="hp-deck-cta" href="/app/stamp">Open counter</A></div>
         </div>
+        <nav className="hp-deck-mobile" aria-label="Workspace (phone)">
+          {quick.map((n) => link(n, true))}
+          {more.length > 0 && (
+            <details className="hp-deck-more" ref={moreRef}>
+              <summary data-active={more.some((n) => n.href === active) ? '' : undefined}><span className="hp-deck-icon" aria-hidden="true">···</span><span>More</span></summary>
+              <div>{more.map((n) => link(n))}</div>
+            </details>
+          )}
+        </nav>
       </header>
       <main className="k-main" id="main" tabIndex={-1}>
         {program ? children : <p aria-busy="true">Loading your shop…</p>}
       </main>
-      <nav className="k-bottom" aria-label="Main (phone)">
-        {nav.slice(0, 2).map(([h, l, i]) => (
-          <A key={h} href={h} aria-current={active === h ? 'page' : undefined}><Icon name={i} />{l}</A>
-        ))}
-        <A href="/app/stamp" className="k-fab" aria-current={active === '/app/stamp' ? 'page' : undefined}><Icon name="scan" />Stamp</A>
-        {nav.slice(2).map(([h, l, i]) => (
-          <A key={h} href={h} aria-current={active === h ? 'page' : undefined}><Icon name={i} />{l}</A>
-        ))}
-      </nav>
     </div>
   );
 }

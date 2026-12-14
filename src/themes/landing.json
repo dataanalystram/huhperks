@@ -1,0 +1,203 @@
+{
+  "$comment": "Landing page content tables (v4, ported from Ram's chatgpt/dist/index.html + app.js on origin/main 91fe8c2). Copy that changes with what is live lives here, not in the component. scoreboard values are labelled sample counts on the page, never customer data.",
+  "templates": [
+    {
+      "id": "barber",
+      "place": "barber",
+      "name": "Barber",
+      "hint": "Cuts & grooming",
+      "art": [
+        20,
+        272,
+        512,
+        300
+      ],
+      "group": "appointments"
+    },
+    {
+      "id": "cafe",
+      "place": "cafe",
+      "name": "Café",
+      "hint": "Coffee & quick bites",
+      "art": [
+        539,
+        272,
+        506,
+        300
+      ],
+      "group": "food"
+    },
+    {
+      "id": "beauty",
+      "place": "beauty",
+      "name": "Beauty",
+      "hint": "Nails & beauty",
+      "art": [
+        1054,
+        272,
+        514,
+        300
+      ],
+      "group": "appointments"
+    },
+    {
+      "id": "bakery",
+      "place": "bakery",
+      "name": "Bakery",
+      "hint": "Bakes & bread",
+      "art": [
+        19,
+        584,
+        513,
+        304
+      ],
+      "group": "food"
+    },
+    {
+      "id": "fitness",
+      "place": "gym",
+      "name": "Fitness",
+      "hint": "Studios & classes",
+      "art": [
+        539,
+        584,
+        506,
+        304
+      ],
+      "group": "sessions"
+    },
+    {
+      "id": "pet",
+      "place": "pet",
+      "name": "Pet care",
+      "hint": "Grooming & care",
+      "art": [
+        1054,
+        584,
+        514,
+        304
+      ],
+      "group": "appointments"
+    },
+    {
+      "id": "restaurant",
+      "place": "restaurant",
+      "name": "Restaurant & takeaway",
+      "hint": "Meals & orders",
+      "colour": "#ff776c",
+      "group": "food"
+    },
+    {
+      "id": "retail",
+      "place": "retail",
+      "name": "Independent retail",
+      "hint": "Books, gifts & specialist shops",
+      "colour": "#d47aff",
+      "group": "retail"
+    },
+    {
+      "id": "florist",
+      "place": "florist",
+      "name": "Florist",
+      "hint": "Bouquets & arrangements",
+      "colour": "#ffc849",
+      "group": "retail"
+    },
+    {
+      "id": "auto",
+      "place": "auto",
+      "name": "Car wash & care",
+      "hint": "Washes & repeat services",
+      "colour": "#2edaff",
+      "group": "sessions"
+    }
+  ],
+  "segments": [
+    [
+      "all",
+      "All shops"
+    ],
+    [
+      "food",
+      "Food & drink"
+    ],
+    [
+      "appointments",
+      "Appointments"
+    ],
+    [
+      "sessions",
+      "Classes & services"
+    ],
+    [
+      "retail",
+      "Retail"
+    ]
+  ],
+  "features": [
+    {
+      "title": "Design, stamp, redeem",
+      "status": "Live",
+      "body": "Pick a template, change the name or reward, then stamp and redeem at the counter. Staff confirm each paid visit."
+    },
+    {
+      "title": "Google Wallet cards",
+      "status": "Test accounts",
+      "body": "Cards are real Google Wallet passes. Until Google approves publishing, only test accounts can save them; others keep the web card."
+    },
+    {
+      "title": "Messages and reminders",
+      "status": "Live",
+      "body": "Birthday, slipping away, win-back and offers go to saved passes, with consent, quiet hours and a weekly limit."
+    },
+    {
+      "title": "Apple Wallet",
+      "status": "Later",
+      "body": "Designed for, not switched on. It follows after Android testing."
+    }
+  ],
+  "scoreboard": [
+    [
+      "New cards",
+      32,
+      "Cards saved"
+    ],
+    [
+      "Paid visits",
+      76,
+      "Confirmed at checkout"
+    ],
+    [
+      "Repeat guests",
+      18,
+      "At least 2 paid visits"
+    ],
+    [
+      "Rewards used",
+      7,
+      "Confirmed redemptions"
+    ]
+  ],
+  "live": {
+    "works": "design, join page, stamping, rewards, messages and test Wallet passes.",
+    "notYet": "public Wallet publishing, Apple Wallet and payments.",
+    "data": "no password or card. Name, birthday and email are optional."
+  },
+  "how": [
+    [
+      "SCAN",
+      "One join code",
+      "Customers scan your sign."
+    ],
+    [
+      "CONFIRM",
+      "One paid checkout",
+      "Staff confirm the paid visit."
+    ],
+    [
+      "REDEEM",
+      "One earned reward",
+      "A full card unlocks it once."
+    ]
+  ]
+}

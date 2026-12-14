@@ -10,7 +10,8 @@ import { stubTurnstile } from './turnstile-stub';
 import { seedShop, signIn } from './v2-seed';
 import { Y4M, writeQrVideo } from './fake-camera';
 
-test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`, '--use-fake-ui-for-media-stream'] } });
+// test.use replaces the config's launchOptions, so keep the sandbox's Chromium path (CHROMIUM_PATH) here too.
+test.use({ launchOptions: { ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-proxy-server', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${Y4M}`, '--use-fake-ui-for-media-stream'] } });
 test.beforeEach(async ({ context }) => {
   resetLocal();
   await stubTurnstile(context);

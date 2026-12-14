@@ -64,6 +64,22 @@ export class MockWalletProvider implements WalletProvider {
     const row = await this.db.prepare(`SELECT body_json FROM ${table} WHERE ${key} = ?`).bind(target.id).first<{ body_json: string }>();
     return row ? (JSON.parse(row.body_json) as Record<string, unknown>) : null;
   }
+  async removeMessage(target: { type: 'class' | 'object'; id: string }, messageId: string): Promise<ProviderResult> {
+    const f = await this.fault();
+    if (f) return f;
+    const table = target.type === 'class' ? 'mock_wallet_classes' : 'mock_wallet_objects';
+    const key = target.type === 'class' ? 'class_id' : 'object_id';
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+    const row = await this.db.prepare(`SELECT body_json FROM ${table} WHERE ${key} = ?`).bind(target.id).first<{ body_json: string }>();
+    if (!row) return { ok: true, retryable: false, detail: `mock ${target.type} not found; nothing to withdraw` };
+    const body = JSON.parse(row.body_json) as { messages?: { id?: string }[] };
+    const before = body.messages ?? [];
+    body.messages = before.filter((x) => x.id !== messageId);
+    if (body.messages.length === before.length) return { ok: true, retryable: false, detail: 'mock message already gone' };
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+    await this.db.prepare(`UPDATE ${table} SET body_json = ?, updated_at = ? WHERE ${key} = ?`).bind(JSON.stringify(body), Date.now(), target.id).run();
+    return { ok: true, retryable: false, detail: 'mock message withdrawn' };
+  }
   /** Appends the exact message body Google would get to the stored class/object (max MAX_MESSAGES, oldest dropped). */
   async addMessage(target: { type: 'class' | 'object'; id: string }, msg: WalletMessage): Promise<ProviderResult> {
     const f = await this.fault();

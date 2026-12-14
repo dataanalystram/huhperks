@@ -130,6 +130,13 @@ export const shopRoutes = new Hono<AppEnv>()
     return c.json({ tenantId, locationId, program: await programState(c, tenantId) }, 201);
   });
 
+/** 404 unless this card id belongs to the caller's shop (v4 audit HP-SEC-15; numbered 14 in an earlier comment, which clashed with the 11 Dec audit's HP-SEC-14). */
+async function ownMember(c: Context<AppEnv>, id: string): Promise<void> {
+  if (!/^mbr_[A-Za-z0-9_-]{22}$/.test(id)) throw notFound('Card not found');
+  const r = await c.env.DB.prepare(`SELECT 1 FROM members WHERE id = ? AND tenant_id = ?`).bind(id, actor(c).tenantId).first();
+  if (!r) throw notFound('Card not found');
+}
+
 export const tenantRoutes = new Hono<AppEnv>()
   // ------------------------------------------------------------ program (owner)
   .get('/program', requireRole('owner', 'staff'), async (c) => {
@@ -220,7 +227,11 @@ export const tenantRoutes = new Hono<AppEnv>()
     return c.json({ id, inviteUrl: `${c.env.APP_ORIGIN}/invite#${t}`, expiresAt: now + INVITE_TTL_MS }, 201);
   })
   .post('/invites/:id/revoke', requireRole('owner'), async (c) => {
-    const r = await c.env.DB.prepare(`UPDATE invites SET revoked_at = ? WHERE id = ? AND tenant_id = ? AND accepted_at IS NULL AND revoked_at IS NULL`)
+    // Only the owner makes managers, so only the owner may cancel a manager invite; managers cancel staff invites
+    // (v4 round 5 audit HP-SEC-16: a manager could cancel the owner's pending manager invites).
+    const scope = actor(c).role === 'owner' ? '' : ` AND role = 'staff'`;
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+    const r = await c.env.DB.prepare(`UPDATE invites SET revoked_at = ? WHERE id = ? AND tenant_id = ? AND accepted_at IS NULL AND revoked_at IS NULL${scope}`)
       .bind(Date.now(), c.req.param('id'), actor(c).tenantId).run();
     if (r.meta.changes === 0) throw notFound('Invite not found');
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'invite.revoked', subjectType: 'invite', subjectId: c.req.param('id') });
@@ -231,7 +242,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (uid === actor(c).userId) throw new ApiError(409, 'CONFLICT', 'You cannot remove yourself');
     // Managers remove staff; the owner removes staff and managers. Nobody removes the owner.
     const removable = actor(c).role === 'owner' ? `role IN ('staff','manager')` : `role = 'staff'`;
-    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND ${removable} AND revoked_at IS NULL`) // nosemgrep: constant SQL fragment
+    const r = await c.env.DB.prepare(`UPDATE tenant_users SET revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND ${removable} AND revoked_at IS NULL`) // nosemgrep: huhperks-sql-template-interpolation -- reviewed: constant SQL fragment; every value is a ? binding
       .bind(Date.now(), actor(c).tenantId, uid).run();
     if (r.meta.changes === 0) throw notFound('Staff member not found');
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'staff.revoked', subjectType: 'user', subjectId: uid });
@@ -266,7 +277,11 @@ export const tenantRoutes = new Hono<AppEnv>()
     return c.json({ joinUrl: `${c.env.APP_ORIGIN}/j/${slug}`, slug });
   })
   // v3.2 tracked offers: open offers on a card; staff mark one used (once, before its last day)
-  .get('/members/:id/offers', requireRole('owner', 'staff'), async (c) => c.json({ offers: await openOffers(c.env.DB, actor(c).tenantId, c.req.param('id')) }))
+  .get('/members/:id/offers', requireRole('owner', 'staff'), async (c) => {
+    // v4 audit (HP-SEC-15): a card id from another shop answers 404, not an empty list, like every other member route.
+    await ownMember(c, c.req.param('id'));
+    return c.json({ offers: await openOffers(c.env.DB, actor(c).tenantId, c.req.param('id')) });
+  })
   .post('/members/:id/offers/:oid/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
     const id = c.req.param('id'), oid = c.req.param('oid');
     if (!/^cof_[A-Za-z0-9_-]{10,40}$/.test(oid) || !(await useOffer(c.env.DB, actor(c).tenantId, id, oid))) throw notFound('No open offer like that on this card');
@@ -276,7 +291,7 @@ export const tenantRoutes = new Hono<AppEnv>()
   // v3.2 A gift on the way: the gift waiting on a card, and giving it at the counter (once)
   .get('/members/:id/gift', requireRole('owner', 'staff'), async (c) => {
     const id = c.req.param('id');
-    if (!/^mbr_[A-Za-z0-9_-]{22}$/.test(id)) throw notFound('Card not found');
+    await ownMember(c, id);
     return c.json({ gift: await openGift(c.env.DB, actor(c).tenantId, id) });
   })
   .post('/members/:id/gift/use', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {

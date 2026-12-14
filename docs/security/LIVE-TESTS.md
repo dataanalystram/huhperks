@@ -10,6 +10,12 @@ Or GitHub → Actions → **staging-security** → Run workflow (manual only; no
 
 Each run creates 2 synthetic owners (`sec-A-…@huhperks-sectest.invalid`, `sec-B-…`), their shops ("SECTEST A/B …"), 1 staff account, and 3 customer cards (deleted at the end). Signup on staging is limited to 5/hour per IP, so at most 2 runs per hour from one IP. The synthetic shops stay on staging (there is no shop-delete endpoint yet); recreate the staging D1 to clear them.
 
+## Rate limits and the browser checks (14 Dec 2026)
+
+Staging's per-IP limits are shared by everything run from one machine: sign-up 5 / hour, sign-in 10 / 15 min, public join + card save + feedback 20 / 10 min (plus an edge burst gate of 20 / min). A 429 is the limit working, not a finding: the suite waits as long as the response's `Retry-After` says and tries again (at most three times). A run that starts right after another can therefore take 15–30 minutes; run it alone.
+
+The browser checks need `@playwright/test` and Chromium (`CHROMIUM_PATH`). For the open-redirect sign-ins the suite serves the same Turnstile widget double as the Playwright suite (`e2e/turnstile-stub.ts`) and waits for it before pressing Sign in; the Worker still verifies the always-pass test token with the real Siteverify. Results for 14 Dec: `docs/security/audit-2026-12-14.md`.
+
 ## Result on 11 Dec 2026 (staging build of `c5c270f`, before this branch's fixes were deployed)
 
 | Check | Result |

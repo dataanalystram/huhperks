@@ -12,7 +12,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
-import { b64url, id as newId, sha256Hex, token } from '../lib/crypto';
+import { b64url, id as newId, sha256Hex, timingSafeEqual, token } from '../lib/crypto';
 import { requireRole } from '../http/session';
 import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
 import { readJson, str } from '../http/security';
@@ -105,7 +105,8 @@ export const stationPublicRoutes = new Hono<AppEnv>()
     const win = Number(w);
     if (win !== cur && win !== cur - 1) throw new ApiError(410, 'CODE_EXPIRED', 'That code has changed. Scan the code on the counter again.');
     const s = await c.env.DB.prepare(`SELECT id, tenant_id, location_id, secret, created_by, revoked_at FROM stations WHERE id = ?`).bind(sid).first<StationRow>();
-    if (!s || s.revoked_at || (await hmac(s.secret, `${sid}.${win}`)) !== sig) throw new ApiError(410, 'CODE_EXPIRED', 'That code has changed. Scan the code on the counter again.');
+    // constant-time compare (v4 round 5, HP-SEC-18)
+    if (!s || s.revoked_at || !timingSafeEqual(await hmac(s.secret, `${sid}.${win}`), sig)) throw new ApiError(410, 'CODE_EXPIRED', 'That code has changed. Scan the code on the counter again.');
     // Find this shop's card among the cards kept on this phone.
     const tokens = Array.isArray(b.cardTokens) ? (b.cardTokens as unknown[]).filter((x): x is string => typeof x === 'string').slice(0, 10) : [];
     let card = null;
