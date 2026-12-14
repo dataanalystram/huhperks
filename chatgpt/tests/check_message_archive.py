@@ -24,7 +24,7 @@ with ns["sync_playwright"]() as pw:
         wallet.locator("summary").click()
         e(wallet.get_by_text("No native Wallet message",exact=False)).to_be_visible()
         archive.get_by_role("link",name="Back to composer").click()
-        e(page.locator("#hp-campaign-form input[name=title]")).to_be_focused()
+        e(page.locator("#hp-campaign-form textarea[name=text]")).to_be_focused()
         assert page.url.endswith("#dashboard/messages")
         page.evaluate("""() => { const t=Date.now(), d=86400000;
           const row=(id,offset,expires,withdrawnAt)=>({id,title:id,text:'Drop by any time.',people:['Ram'],count:1,

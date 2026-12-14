@@ -356,3 +356,38 @@
  background:#12262ccc;border-color:#acc19638;box-shadow:0 6px 26px #0f172737
 }
 .hp-campaign .hp-campaign-sender b{font-size:.84rem}
+
+/* Give the operator one writing surface; details only appear when asked for. */
+.hp-compose-sr,.hp-campaign #hp-campaign-timing .hp-visually-hidden{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.hp-campaign .hp-compose-writing{position:relative;background:#2c3c54;border:0;border-radius:20px;padding:16px 21px 26px}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-writing textarea{
+ min-height:104px;font-size:clamp(1.15rem,2.1vw,1.55rem);line-height:1.34;padding:5px 0;resize:vertical
+}
+.dark-desk .hp-campaign #hp-campaign-form .hp-compose-writing textarea::placeholder{color:#b8c5d5}
+.hp-campaign #hp-compose-length{position:absolute;right:16px;bottom:8px;color:#c0ccda;font-size:.73rem;font-variant-numeric:tabular-nums;pointer-events:none}
+.hp-campaign #hp-compose-title-field{padding-bottom:4px}
+.hp-compose-tools{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.hp-campaign .hp-compose-title-toggle,.hp-campaign .hp-remove-offer{
+ font:inherit;font-weight:650;font-size:.79rem;min-height:40px;padding:4px 1px;border:0;background:transparent;color:#dce5ef;text-decoration:underline;text-underline-offset:3px;cursor:pointer
+}
+.hp-campaign .hp-remove-offer{color:#203149}
+.hp-campaign .hp-compose-extras :is(#hp-campaign-offer,#hp-campaign-timing){border:0;border-radius:19px;padding:16px 19px;gap:10px}
+.hp-campaign #hp-campaign-form #hp-campaign-offer .hp-compose-panel-head h2{font-size:1.07rem;font-weight:760}
+.hp-campaign #hp-campaign-form .hp-offer-kinds legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.hp-campaign .hp-offer-kinds{gap:7px}
+.hp-campaign .hp-offer-kinds label span{display:flex;align-items:center;min-height:44px;padding:8px 13px;background:#e6ebe7;border:0;border-radius:11px;font-size:.83rem}
+.hp-campaign .hp-offer-kinds input:checked+span{background:#1b2b42;color:#fff}
+.hp-campaign .hp-offer-detail-grid{gap:10px}
+.hp-campaign .hp-offer-detail-grid:has(#hp-offer-value-row[hidden]){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+.hp-campaign #hp-campaign-form .hp-compose-extras input:not([type=radio]){border:0;background:#e6ebe7;border-radius:10px}
+.hp-campaign .hp-offer-date-field .hp-date-trigger{border-inline-start:0;background:transparent}
+.hp-campaign .hp-compose-panel-head>span{font-size:.76rem}
+.hp-campaign .hp-campaign-phone #hp-campaign-text{font-size:clamp(.88rem,1.19vw,1.05rem);line-height:1.37}
+@media(max-width:700px){
+ .hp-campaign .hp-compose-writing{padding:13px 15px 25px}
+ .hp-campaign .hp-compose-extras :is(#hp-campaign-offer,#hp-campaign-timing){padding:12px}
+ .hp-campaign .hp-offer-detail-grid:has(#hp-offer-value-row[hidden]){grid-template-columns:1fr}
+}
+@media(min-width:851px) and (min-height:680px){
+ .dark-desk .hp-campaign .hp-campaign-phone{position:sticky;top:132px;align-self:start}
+}

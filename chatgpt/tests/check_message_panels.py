@@ -31,7 +31,7 @@ with ns["sync_playwright"]() as pw:
         e(page.locator("#hp-campaign-title")).to_have_text("Glad you joined")
         msg.get_by_role("button",name="Add an offer").click()
         e(msg.get_by_label("Offer expiry (optional)")).to_be_visible()
-        msg.get_by_role("button",name="Add an offer").click()
+        msg.get_by_role("button",name="Remove offer",exact=True).click()
         msg.get_by_role("button",name="Schedule").click()
         e(msg.get_by_label("Scheduled time")).to_be_visible()
         e(msg.locator("input[name=delivery]")).to_have_value("later")
