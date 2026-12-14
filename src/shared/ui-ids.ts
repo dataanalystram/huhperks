@@ -43,6 +43,7 @@ export const UI = {
     photos: { upload: 'settings.photos.upload' },
     close: { exportJson: 'settings.close.export-json', confirmName: 'settings.close.confirm-name', button: 'settings.close.button' },
   },
+  /** design-2: one id per element: `${UI.activity.override}-${n}` (n = the row's position, from 1). */
   activity: { override: 'activity.feed.override' },
   poster: {
     format: { a4: 'poster.format.a4', a5: 'poster.format.a5', tent: 'poster.format.tent' },
@@ -60,7 +61,7 @@ export const UI = {
     recovery: { make: 'account.recovery.make' },
     delete: { button: 'account.delete.button' },
   },
-  notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' } },
+  notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' }, public: { brand: 'not-found.public.brand', home: 'not-found.public.home', app: 'not-found.public.app' } },
 } as const;
 
 export function slugPart(s: string, max = 40): string {
