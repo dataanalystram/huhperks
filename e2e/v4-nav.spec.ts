@@ -74,3 +74,19 @@ test('every nav link opens its tab (desktop row or phone quick row + More)', asy
     for (const h of heights) expect(h).toBeGreaterThanOrEqual(38);
   }
 });
+
+test('Messages history empty state heading is readable (contrast >= 4.5:1)', async ({ page, context }) => {
+  // Regression (v4 round 5): `.dark-desk .desk-panel h3` used to paint this heading near-white on its light card (~1.02:1).
+  const s = await seedShop();
+  await signIn(context, s.api);
+  await page.goto('/app/campaigns');
+  const h = page.locator('.hp-archive-empty h3');
+  await expect(h).toHaveText('No messages yet');
+  const ratio = await h.evaluate((el) => {
+    const rgb = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const L = (c: string) => { const [r, g, b] = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!; };
+    const fg = L(getComputedStyle(el).color); const bg = L(getComputedStyle(el.closest('.hp-archive-empty')!).backgroundColor);
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
