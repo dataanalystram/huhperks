@@ -792,6 +792,9 @@ img, svg, video, canvas { max-width: 100%; }
 
 /* v4 Today: the prototype's dark arcade body runs edge to edge under the shared light nav. */
 .k-app[data-tab='today'] .k-main { max-width: none; padding: 0; }
+/* Design pass 1 (P1): the card, card designer, poster and shop pages fill wide screens like the prototype's editorial
+   studio; the shell's 1240px column (--k-max) no longer boxes them. The pages bring their own gutters (proto.css). */
+.k-app[data-layout='bleed'] .k-main { max-width: none; padding: 0; }
 .hp-today-page .desk-shell { min-height: calc(100svh - var(--k-header)); }
 
 /* v4 Counter (Ram's chatgpt/ prototype dashboard_counter): scan + tablet + today on the left; find + selected customer + Wallet preview on the right */
