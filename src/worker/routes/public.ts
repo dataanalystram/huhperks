@@ -1,0 +1,281 @@
+/**
+ * Customer-facing endpoints. No accounts, no email/phone/payment.
+ * The card token travels in the JSON body (never the URL path or query), so it stays out of logs.
+ * A card token only ever grants: view my card, save it to a wallet, open the shop's booking link,
+ * delete my card, rate my visit (private to the shop), and (v3.2, when the shop allows it) spend MY OWN ready reward
+ * with a swipe, which shows a live ticket the staff check. It never grants any staff action (no stamps, no other card).
+ */
+import { Hono } from 'hono';
+import { appleModeOf, issueApplePass } from './apple';
+import type { AppEnv } from '../http/types';
+import { ApiError, notFound } from '../lib/errors';
+import { id as newId } from '../lib/crypto';
+import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
+import { requireHuman, turnstileConfigured } from '../http/turnstile';
+import { readJson } from '../http/security';
+import { cardView } from '../../shared/rules';
+import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type CardRow } from '../services/programs';
+import { walletProvider, walletModeOf } from '../wallet';
+import { prepareSave } from '../services/wallet-save';
+import { getProgramForTenant, getRevision, revisionV2 } from '../services/programs';
+import { joinDetails } from '../../shared/schemas/settings';
+import { loadSettings } from './v2';
+import { countJoinView, inviteCode, linkReferral, sourceOf } from '../services/referrals';
+import { openGift } from '../services/gifts';
+import { openOffers } from '../services/offers';
+import { resolveJoinCode } from '../services/join-links';
+import { consentedFirstName, momentFor } from '../services/programs';
+import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
+import { feedbackInput } from '../../shared/schemas/settings';
+import { loadAutomations } from '../services/wallet-auto';
+import { processOutbox } from '../services/outbox';
+import type { Context } from 'hono';
+
+function kickMember(c: Context<AppEnv>, memberId: string) {
+  const provider = walletProvider(c.env);
+  if (!provider) return;
+  c.executionCtx.waitUntil(processOutbox(c.env.DB, provider, c.env.APP_ORIGIN, { memberId, limit: 3 }).then(() => undefined, () => undefined));
+}
+
+const REDEEM_REF_RE = /^cr-[A-Za-z0-9_-]{16,60}$/;
+/** How long after a customer's own redeem the live ticket can be shown again (reload, phone locked). */
+export const TICKET_MS = 15 * 60_000;
+
+const JOIN_CODE_RE = /^J[A-Z0-9]{11}$/;
+
+async function publicProgram(db: D1Database, origin: string, tenantId: string, programId: string) {
+  const p = await loadProgramSnapshot(db, tenantId, programId, origin);
+  if (!p) return null;
+  return {
+    shopName: p.shopName,
+    template: p.template,
+    accent: p.accent,
+    stampIcon: p.stampIcon,
+    stampsRequired: p.stampsRequired,
+    rewardText: p.rewardText,
+    rewardTerms: p.rewardTerms,
+    hasBookingLink: Boolean(p.bookingUrl),
+    logoUrl: p.logoUrl,
+    ...(await publicV2(db, tenantId)),
+  };
+}
+
+/** The shop's own card design + join page settings (no PII, no staff data). */
+async function publicV2(db: D1Database, tenantId: string) {
+  const prog = await getProgramForTenant(db, tenantId);
+  const rev = prog?.current_revision_id ? await getRevision(db, prog.current_revision_id) : null;
+  const v = rev ? revisionV2(rev) : null;
+  const s = await loadSettings(db, tenantId);
+  return { kind: v?.kind ?? 'stamps', config: v?.config ?? null, design: v?.design ?? null, joinPage: s.join_page, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
+}
+
+/** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
+async function cardExtras(db: D1Database, origin: string, m: CardRow, program: { stampsRequired: number; rewardText: string; config?: unknown; kind?: string }) {
+  const [firstName, row, cycle, moment, last, note, rated] = await Promise.all([
+    consentedFirstName(db, m.tenant_id, m.id),
+    db.prepare(`SELECT visit_count FROM members WHERE id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ visit_count: number }>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed'`).bind(m.id, m.tenant_id).first<{ n: number }>(),
+    momentFor(db, m.tenant_id, m.program_id),
+    db.prepare(`SELECT reward_text, created_at, bonus_stamps FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed' AND source = 'customer' AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
+      .bind(m.id, m.tenant_id, Date.now() - TICKET_MS).first<{ reward_text: string; created_at: number; bonus_stamps: number }>(),
+    db.prepare(`SELECT message, sent_at FROM campaigns WHERE tenant_id = ? AND status = 'sent' AND audience = 'everyone' ORDER BY sent_at DESC LIMIT 1`).bind(m.tenant_id).first<{ message: string; sent_at: number }>(),
+    db.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first(),
+  ]);
+  const visits = row?.visit_count ?? 0;
+  const vip = (program.config as { earn?: { vip?: { on: boolean; silverAfter: number; silverPerk: string; goldAfter: number; goldPerk: string } } } | null)?.earn?.vip;
+  const level = vip?.on ? (visits >= vip.goldAfter ? { name: 'Gold', perk: vip.goldPerk } : visits >= vip.silverAfter ? { name: 'Silver', perk: vip.silverPerk } : null) : null;
+  let shopNote: { text: string; at: number } | null = note ? { text: note.message, at: note.sent_at } : null;
+  if (!shopNote) {
+    const autos = await loadAutomations(db, m.tenant_id);
+    if (autos.welcome?.enabled && typeof autos.welcome.config.message === 'string' && autos.welcome.config.message) shopNote = { text: autos.welcome.config.message, at: m.created_at };
+  }
+  // v3.2 Bring a friend: the customer's own invite link, only while the shop has it on
+  let invite: { url: string; extraStamps: number } | null = null;
+  const settings = await loadSettings(db, m.tenant_id);
+  if (settings.friends.on) {
+    const cid = await db.prepare(`SELECT m.customer_id, p.join_code FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, m.tenant_id).first<{ customer_id: string | null; join_code: string }>();
+    if (cid?.customer_id) invite = { url: `${origin}/j/${cid.join_code}?ref=${await inviteCode(db, m.tenant_id, cid.customer_id)}`, extraStamps: settings.friends.extraStamps };
+  }
+  return {
+    firstName,
+    visits,
+    level,
+    invite,
+    gift: await openGift(db, m.tenant_id, m.id).then((g) => (g ? { text: g.text, atStamp: g.atStamp } : null)),
+    offers: (await openOffers(db, m.tenant_id, m.id)).map((o) => ({ title: o.title, expiresAt: o.expiresAt })),
+    rewardCycle: cycle?.n ?? 0,
+    moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem } : null,
+    ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,
+    shopNote,
+    ratedRecently: Boolean(rated),
+  };
+}
+
+async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
+  const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, m.tenant_id, m.program_id);
+  const ref = await c.env.DB.prepare(`SELECT provider, saved_at FROM wallet_refs WHERE member_id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ provider: string; saved_at: number | null }>();
+  const provider = walletProvider(c.env);
+  return {
+    card: {
+      memberCode: m.member_code,
+      stamps: m.stamps,
+      view: cardView(m.stamps, program!.stampsRequired),
+      joinedAt: m.created_at,
+      ...(await cardExtras(c.env.DB, c.env.APP_ORIGIN, m, program!)),
+      wallet: {
+        mode: provider?.mode ?? 'off',
+        label: provider?.label ?? 'Wallet not available on this server',
+        prepared: Boolean(ref),
+        syncPending: Boolean(ref) && m.wallet_synced_version < m.version,
+        /** Google issuer still in demo mode: only its test accounts can save (WALLET_ISSUER_PUBLISHED !== 'true'). */
+        testMode: provider?.mode === 'google' && c.env.WALLET_ISSUER_PUBLISHED !== 'true',
+      },
+    },
+    program,
+  };
+}
+
+async function needCard(db: D1Database, body: Record<string, unknown>) {
+  const t = typeof body.cardToken === 'string' ? body.cardToken : '';
+  const m = await memberByToken(db, t);
+  if (!m) throw notFound('We could not find this card. It may have been deleted.');
+  return m;
+}
+
+export const publicRoutes = new Hono<AppEnv>()
+  .get('/join/:code', rateLimit(LIMITS.publicCard), async (c) => {
+    const code = await resolveJoinCode(c.env.DB, c.req.param('code'));
+    if (!code) throw notFound('This join link is not valid.');
+    // v5: a closed shop's join link is gone (tenants.deleted_at), like every other route of that shop.
+    const row = await c.env.DB.prepare(`SELECT p.id, p.tenant_id, p.status FROM programs p JOIN tenants t ON t.id = p.tenant_id WHERE p.join_code = ? AND t.deleted_at IS NULL`).bind(code).first<{ id: string; tenant_id: string; status: string }>();
+    if (!row) throw notFound('This join link is not valid.');
+    const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, row.tenant_id, row.id);
+    if (!program) throw notFound('This join link is not valid.');
+    // v3.2: count the page view by where it came from (?src=poster|website|story|station, ?ref= = a friend)
+    const q = new URL(c.req.url).searchParams;
+    c.executionCtx.waitUntil(countJoinView(c.env.DB, row.tenant_id, q.get('ref') ? 'friend' : sourceOf(q.get('src'))).catch(() => undefined));
+    const provider = walletProvider(c.env);
+    return c.json({
+      accepting: row.status === 'test' || row.status === 'live',
+      mode: row.status === 'live' ? 'live' : 'test',
+      program,
+      wallet: { mode: provider?.mode ?? 'off', label: provider?.label ?? 'Wallet not available', apple: c.env.APPLE_WALLET_ENABLED === 'true' },
+      turnstileSiteKey: turnstileConfigured(c.env) ? c.env.TURNSTILE_SITE_KEY : null,
+    });
+  })
+  .post('/join/:code', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
+    const code = await resolveJoinCode(c.env.DB, c.req.param('code'));
+    if (!code) throw notFound('This join link is not valid.');
+    const b = await readJson(c.req.raw);
+    await requireHuman(c, b, 'join');
+    const d = joinDetails.safeParse(b.details ?? {});
+    if (!d.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', d.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
+    const r = await joinProgram(c.env.DB, { joinCode: code, cardToken: typeof b.cardToken === 'string' ? b.cardToken : '' });
+    if (r.created && d.data.consent) {
+      // Personal details are kept only with the separate consent box ticked.
+      await c.env.DB.prepare(
+        `UPDATE customers SET first_name = ?, birthday_month = ?, birthday_day = ?, email = ?, consent_at = ? WHERE id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?) AND tenant_id = ?`,
+      ).bind(d.data.firstName || null, d.data.birthdayMonth, d.data.birthdayDay, d.data.email || null, Date.now(), r.memberId, r.tenantId, r.tenantId).run();
+    }
+    if (r.created) {
+      // v3.2: where they came from, and the friend who invited them (Bring a friend)
+      const cust = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?`).bind(r.memberId, r.tenantId).first<{ customer_id: string | null }>();
+      if (cust?.customer_id) {
+        await c.env.DB.prepare(`UPDATE customers SET source = ? WHERE id = ? AND tenant_id = ?`).bind(sourceOf(b.src), cust.customer_id, r.tenantId).run();
+        if (typeof b.ref === 'string' && b.ref.length <= 12) await linkReferral(c.env.DB, r.tenantId, cust.customer_id, b.ref.toUpperCase());
+      }
+    }
+    const m = (await memberByToken(c.env.DB, b.cardToken as string))!;
+    return c.json({ created: r.created, ...(await cardJson(c, m)) }, r.created ? 201 : 200);
+  })
+  .post('/card', rateLimit(LIMITS.publicCard), async (c) => {
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    return c.json(await cardJson(c, m));
+  })
+  .post('/card/save', rateLimit(LIMITS.join), async (c) => {
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    const provider = walletProvider(c.env);
+    if (!provider) throw new ApiError(503, 'WALLET_UNAVAILABLE', 'Saving to a wallet is not available on this server yet. Your card still works on this page.');
+    const status = await c.env.DB.prepare(`SELECT status FROM programs WHERE id = ?`).bind(m.program_id).first<{ status: string }>();
+    if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
+    const url = await prepareSave(c.env.DB, provider, c.env.APP_ORIGIN, m);
+    return c.json({ saveUrl: url, mode: provider.mode, label: provider.label });
+  })
+  /**
+   * v5 Apple Wallet (OFF unless APPLE_WALLET_ENABLED): issue this card's .pkpass. Simulated (unsigned by Apple) until
+   * the Pass Type ID certificate exists; the response says so in x-huhperks-apple-mode. Re-issuing rotates the token.
+   */
+  .post('/card/apple', rateLimit(LIMITS.join), async (c) => {
+    if (appleModeOf(c.env) === 'off') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    const b = await issueApplePass(c.env, m.tenant_id, m.id);
+    if (!b) throw new ApiError(404, 'NOT_FOUND', 'Card not found');
+    return new Response(b.bytes as BufferSource, { headers: { 'content-type': 'application/vnd.apple.pkpass', 'content-disposition': 'attachment; filename="card.pkpass"', 'cache-control': 'no-store', 'x-huhperks-apple-mode': appleModeOf(c.env) } });
+  })
+  /**
+   * v3.2: the customer spends their OWN ready reward with a swipe on the card page (shop setting moment.selfRedeem,
+   * on by default). Same ledger as the counter (stamps guard, thank-you stamps, outbox, audit as 'customer');
+   * idempotent by the client's ref, so a retried swipe never spends two rewards. The page then shows the live ticket.
+   */
+  .post('/card/redeem', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
+    const b = await readJson(c.req.raw);
+    const m = await needCard(c.env.DB, b);
+    const ref = typeof b.ref === 'string' && REDEEM_REF_RE.test(b.ref) ? b.ref : null;
+    if (!ref) throw new ApiError(400, 'VALIDATION_FAILED', 'Missing redeem reference');
+    const status = await c.env.DB.prepare(`SELECT status FROM programs WHERE id = ?`).bind(m.program_id).first<{ status: string }>();
+    if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
+    const moment = await momentFor(c.env.DB, m.tenant_id, m.program_id);
+    if (!moment || !moment.selfRedeem) throw new ApiError(403, 'COUNTER_ONLY', 'Show this card at the counter and the staff will give you your reward.');
+    const loc = await c.env.DB.prepare(`SELECT id FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1`).bind(m.tenant_id).first<{ id: string }>();
+    if (!loc) throw new ApiError(409, 'COUNTER_ONLY', 'Show this card at the counter and the staff will give you your reward.');
+    const r = await redeemReward(c.env.DB, { tenantId: m.tenant_id, locationId: loc.id, memberId: m.id, redemptionRef: ref, staffUserId: CUSTOMER_ACTOR, actorRole: 'customer', bonusStamps: moment.thankYouStamps });
+    kickMember(c, m.id);
+    const fresh = (await memberByToken(c.env.DB, b.cardToken as string))!;
+    return c.json({ ticket: { reward: r.redemption.reward_text, redeemedAt: r.redemption.created_at, thankYouStamps: r.redemption.bonus_stamps ?? 0 }, duplicate: r.duplicate, ...(await cardJson(c, fresh)) }, r.duplicate ? 200 : 201);
+  })
+  /** v3.2: "How was your visit?" — private to the shop (Reviews page), at most one rating per card per 12 hours. */
+  .post('/card/feedback', rateLimit(LIMITS.join), async (c) => {
+    const b = await readJson(c.req.raw);
+    const m = await needCard(c.env.DB, b);
+    const f = feedbackInput.safeParse({ rating: b.rating, comment: typeof b.comment === 'string' ? b.comment : '' });
+    if (!f.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Pick 1 to 5 stars');
+    const recent = await c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first();
+    if (recent) throw new ApiError(409, 'ALREADY_RATED', 'Thanks, you already rated this visit.');
+    const [cu, settings, asked] = await Promise.all([
+      c.env.DB.prepare(`SELECT customer_id, visit_count FROM members WHERE id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ customer_id: string | null; visit_count: number }>(),
+      loadSettings(c.env.DB, m.tenant_id),
+      c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND google_prompted_at IS NOT NULL LIMIT 1`).bind(m.id, m.tenant_id).first(),
+    ]);
+    // G10 (FV parity): a happy regular is asked once, after the private rating, to say it on Google too.
+    const rv = settings.reviews;
+    const askGoogle = rv.askGoogle && !!rv.googleLink && !asked && f.data.rating >= rv.happyFrom && (cu?.visit_count ?? 0) >= rv.afterVisits;
+    const now = Date.now();
+    await c.env.DB.prepare(`INSERT INTO feedback (id, tenant_id, customer_id, member_id, rating, comment, source, google_prompted_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'card', ?, ?)`)
+      .bind(newId('fbk'), m.tenant_id, cu?.customer_id ?? null, m.id, f.data.rating, f.data.comment || null, askGoogle ? now : null, now).run();
+    return c.json({ ok: true, ...(askGoogle ? { google: { url: rv.googleLink } } : {}) }, 201);
+  })
+  .post('/card/booking', rateLimit(LIMITS.publicCard), async (c) => {
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    const p = await loadProgramSnapshot(c.env.DB, m.tenant_id, m.program_id, c.env.APP_ORIGIN);
+    if (!p?.bookingUrl) throw notFound('This shop has no booking link');
+    await c.env.DB.prepare(`INSERT INTO booking_clicks (id, tenant_id, program_id, member_id, created_at) VALUES (?, ?, ?, ?, ?)`)
+      .bind(newId('bkc'), m.tenant_id, m.program_id, m.id, Date.now()).run();
+    return c.json({ url: p.bookingUrl });
+  })
+  .post('/card/delete', rateLimit(LIMITS.join), async (c) => {
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    await deleteMember(c.env.DB, { tenantId: m.tenant_id, memberId: m.id, actorRole: 'customer', actorUserId: null });
+    const provider = walletProvider(c.env);
+    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: m.id, tenantId: m.tenant_id }).then(() => undefined));
+    return c.json({ deleted: true });
+  })
+  /** Simulated wallet viewer (mock mode, non-production only). Clearly labelled. */
+  .get('/mock-wallet/:objectId', async (c) => {
+    if (c.env.APP_ENV === 'production' || walletModeOf(c.env) !== 'mock') throw notFound();
+    const o = await c.env.DB.prepare(`SELECT body_json, version, state, updated_at FROM mock_wallet_objects WHERE object_id = ?`)
+      .bind(c.req.param('objectId')).first<{ body_json: string; version: number; state: string; updated_at: number }>();
+    if (!o) throw notFound('No simulated pass yet');
+    const body = JSON.parse(o.body_json);
+    const cls = await c.env.DB.prepare(`SELECT body_json FROM mock_wallet_classes WHERE class_id = ?`).bind(body.classId).first<{ body_json: string }>();
+    return c.json({ simulated: true, object: body, class: cls ? JSON.parse(cls.body_json) : null, version: o.version, state: o.state, updatedAt: o.updated_at });
+  });

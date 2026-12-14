@@ -1,0 +1,31 @@
+/* v4 round 6: sloplint (hallmark render tier) findings on the owner app, fixed as a floor like tap-targets.css.
+   The prototype CSS scopes rules under several classes, so these use `html body` + !important instead of a
+   specificity race. Each rule names the finding it answers. */
+
+/* 26a focus rings at 3:1 or better against the surface they are drawn over.
+   Card hub tiles sit on the cream work area: a near-black ring (the lime ring measured 1.11:1). */
+html body .hp-desk .card-hub-tile:focus-visible { outline: 3px solid #121117 !important; outline-offset: 3px !important; }
+/* Numbers "View …" links sit on lime, navy and pale cards: the ring takes the card's own text colour, which already
+   meets 4.5:1 on that card (the shared blue ring measured 2.78:1 on navy). */
+html body .hp-desk .hp-num-jump:focus-visible { outline: 3px solid currentColor !important; outline-offset: 2px !important; }
+
+/* 49a controls keep their label on one line. */
+html body .hp-desk .hp-num-jump { white-space: nowrap; }
+html body .hp-desk .desk-heading .desk-btn { white-space: nowrap; flex-shrink: 0; }
+@media (max-width: 420px) {
+  /* two 123 px columns left no room for "View money estimate"; one card per row on small phones */
+  html body .hp-desk .hp-ops-number-grid { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+/* 40 a field's edge at 3:1 or better against what surrounds it. */
+html body .hp-desk .hp-compose-writing textarea { border: 1px solid #8a9bb5 !important; border-radius: 10px; }
+html body .hp-desk .hp-cleanup-panel select { border-color: #8d9ab0 !important; }
+html body .hp-desk .hp-message-auto :is(textarea, select, input:not([type=checkbox]):not([type=radio])) { border: 1px solid #4d5c3f !important; }
+html body .hp-desk .hp-ops-directory-panel :is(input:not([type=checkbox]):not([type=radio]), select) { border-color: #66746a !important; }
+html body .hp-desk .full-choice-panel :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea) { border-color: #66746a !important; }
+html body .k-phone input { border: 1px solid #66746a !important; }
+
+/* v5 D7: the service-notice toggle in the Messages composer (new in v5, no prototype style): checkbox beside its text, 24 px target */
+html body .hp-desk .hp-campaign .hp-service-toggle { display: flex; align-items: flex-start; gap: 10px; text-align: left; color: #fffefa; font-size: .84rem; line-height: 1.4; cursor: pointer; }
+html body .hp-desk .hp-campaign #hp-campaign-form .hp-service-toggle input[type=checkbox] { flex: none; width: 22px !important; height: 22px; min-height: 22px !important; padding: 0 !important; margin: 1px 0 0; border-radius: 4px; accent-color: #d8fa3e; }
+html body .hp-desk .hp-campaign .hp-service-toggle strong { font-weight: 800; }

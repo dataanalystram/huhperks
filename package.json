@@ -1,0 +1,52 @@
+{
+  "name": "huhperks",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "HuhPerks by Huhbyte: Android-first Google Wallet stamp cards for independent shops",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "worker:dev": "wrangler dev --port 8788 --var APP_ORIGIN:http://localhost:8788",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:int": "vitest run --project integration",
+    "e2e": "playwright test",
+    "openapi": "tsx scripts/openapi.ts",
+    "deploy:staging": "npm run build && wrangler deploy --env staging"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.7.23",
+    "@astryxdesign/theme-neutral": "0.7.23",
+    "@clerk/clerk-js": "6.50.2",
+    "@stylexjs/stylex": "^0.19.0",
+    "hono": "^4.10.0",
+    "jsqr": "1.4.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@astryxdesign/cli": "0.7.23",
+    "@cloudflare/vite-plugin": "^1.13.0",
+    "@cloudflare/vitest-pool-workers": "^0.10.0",
+    "@cloudflare/workers-types": "^4.20251101.0",
+    "@playwright/test": "^1.56.0",
+    "@types/qrcode": "^1.5.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.1.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.1.0",
+    "vitest": "~3.2.0",
+    "wrangler": "^4.45.0"
+  }
+}

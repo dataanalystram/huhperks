@@ -1,0 +1,64 @@
+# Deploy and rollback runbook — `perks.huhbyteai.com`
+
+**Nothing in this file has been executed for production.** Resource ids, Turnstile and rate-limit setup: `cloudflare-setup.md` (production D1 `huhperks-production` = `c226cf3f-0c16-4030-b12a-fd4bef9d9625`, EU, created and migrated 11 Dec 2026 — step 1 below is done; no Worker exists yet). Production deploy and every DNS change need Ram's explicit approval. Staging (`huhperks-staging.somarajuramprasadie.workers.dev`) is the only deployed environment.
+
+Facts checked 11 Dec 2026: `huhbyteai.com` is on Cloudflare nameservers (`art.ns.cloudflare.com`, `danica.ns.cloudflare.com`); `perks.huhbyteai.com` does not exist yet (NXDOMAIN). Nothing below touches the apex, email records (MX/SPF/DKIM/DMARC), nameservers, or existing routes.
+
+## 0. Pre-flight (all must be true)
+- [ ] `docs/RELEASE-CHECKLIST.md` complete; CI (`ci`, `security`) green on the commit; `staging-security` run green on staging with that commit.
+- [ ] Ram approved: production D1 creation, the custom domain, Google issuer secrets, and `SIGNUP_ENABLED` value.
+- [ ] Encrypted backup procedure tested (`docs/runbooks/BACKUP-RESTORE.md`).
+- [ ] Workers **Free** plan confirmed (no payment method needed for anything below).
+
+## 1. Create production D1 (EU) — needs approval
+```bash
+npx wrangler d1 create huhperks-production --jurisdiction eu
+# copy the printed database_id into wrangler.jsonc env.production.d1_databases[0].database_id (replace CREATE_ON_APPROVAL)
+npx wrangler d1 migrations apply huhperks-production --remote --env production
+```
+
+## 2. Secrets (never in repo, never in chat) — needs approval
+`wrangler secret put` creates the Worker if it does not exist, so run this only after the first approved production deploy (see `cloudflare-setup.md` §2).
+```bash
+npx wrangler secret put TURNSTILE_SECRET_KEY    --env production   # real widget only; test keys are refused in production
+npx wrangler secret put GOOGLE_WALLET_ISSUER_ID --env production
+npx wrangler secret put GOOGLE_WALLET_SA_EMAIL  --env production
+npx wrangler secret put GOOGLE_WALLET_SA_KEY    --env production   # paste PKCS#8 PEM from the JSON key, then delete the local JSON file
+```
+Do **not** set `GOOGLE_WALLET_API_BASE` / `GOOGLE_OAUTH_TOKEN_URL` in production (ignored there since HP-SEC-03 anyway).
+
+## 3. DNS / custom domain — for Ram to approve, not executed
+`wrangler.jsonc` declares `routes: [{ pattern: "perks.huhbyteai.com", custom_domain: true }]`. On `wrangler deploy --env production`, Cloudflare **creates one proxied DNS record for `perks` only** in the `huhbyteai.com` zone and issues an edge certificate. No other record changes.
+
+Approval request to Ram (copy as is):
+> Create Workers Custom Domain `perks.huhbyteai.com` → Worker `huhperks-production`. Adds one proxied record `perks` (managed by Workers). Does not change apex, `www`, MX/SPF/DKIM/DMARC, nameservers or existing routes. Rollback: delete the custom domain in Workers → Settings → Domains & Routes (record is removed with it).
+
+Alternative if Ram prefers to add the record by hand: Dashboard → huhbyteai.com → Workers Routes is NOT needed; use Workers & Pages → huhperks-production → Settings → Domains & Routes → Add → Custom domain → `perks.huhbyteai.com`.
+
+Checks after DNS: `https://perks.huhbyteai.com/healthz` returns `{"ok":true,"env":"production","walletMode":"google"}`; HTTPS only (HSTS header present); SSL/TLS mode for the zone stays as Ram has it (custom domains always use Full (strict) to the Worker).
+
+## 4. Canonical origin and Wallet origin
+- `APP_ORIGIN=https://perks.huhbyteai.com` (already in `env.production.vars`). The origin guard, cookies (`__Host-`), pass links (`/privacy`, `/media/*`) and the Save-to-Wallet JWT `origins` all use it — no other origin will work.
+- Google Pay & Wallet Console: no origin allow-list is required for Save links signed by the service account, but the JWT `origins` claim must equal `APP_ORIGIN` (code does this).
+- workers.dev for production stays **off** (`workers_dev: false`) so there is one canonical origin.
+
+## 5. Deploy
+```bash
+git checkout <approved commit>
+npm ci && npm run typecheck && npm test
+npm run build
+npx wrangler deploy --env production          # Static Assets config (wrangler.jsonc)
+npx wrangler deployments list --env production # note the new version id
+```
+Smoke (no real customer): `/healthz`, `/` headers, `/api/config` shows `walletMode: google`, sign-in page loads. Run `staging-security` style checks only against staging; production gets read-only smoke checks.
+
+## 6. Rollback
+- **Code:** `npx wrangler rollback --env production` (previous version) or `npx wrangler rollback <version-id> --env production`. Free plan keeps the 100 most recent versions.
+- **Schema:** migrations are additive by policy. If a migration must be undone, restore from the pre-deploy encrypted export into a **new** D1 and switch the binding (see BACKUP-RESTORE); never hand-edit production.
+- **Domain:** remove the custom domain (step 3 rollback). Customers' existing Wallet passes keep working offline; links in them will 404 until restored.
+- **Wallet:** pausing (`status=paused`) stops new joins; balances keep updating.
+
+## 7. Staging deploy (already in use)
+`npm run deploy:staging` (embedded-asset config `wrangler.embedded.jsonc` while the sandbox cannot upload Static Assets). Staging uses `WALLET_MODE=auto` with the separately scoped **demo issuer** key (real Google Wallet, allow-listed test accounts only). The embed script leaves out the unused Clerk chunk to stay under 3 MB (`EMBED_CLERK=1` to include it).
+
+After every staging deploy run `node scripts/check-theme-urls.mjs`: every Wallet artwork URL ever published must still answer 200 image/png (saved passes keep their old URL). Never delete a theme id from `scripts/wallet-themes.mjs` while passes may use it.

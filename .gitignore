@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+test-results/
+playwright-report/
+*.pem
+*.key
+secrets/
+.env*
+src/worker/embedded-assets.generated.ts
