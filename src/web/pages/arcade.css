@@ -142,3 +142,7 @@ body.arc-body { background: #111116; }
 .arc .text-btn { min-height: 44px; display: inline-flex; align-items: center; }
 /* One idea per screen at the end of the page: FAQ, closing panel and footer each get their own screen band. */
 @media(min-width:1024px){.arc .final-panel{margin-block:160px 160px}.arc #maker{margin-top:140px}}
+.arc .tile-new{min-height:clamp(70px,13vw,160px);position:relative;display:grid;place-items:center;overflow:hidden;background:var(--tile-accent);color:#10172c}
+.arc .tile-new.cobalt{color:white}
+.arc .tile-new:before{content:'';position:absolute;inset:0;background:repeating-conic-gradient(from 6deg at 88% 40%,transparent 0 23deg,#fff5 24deg 30deg,transparent 31deg 44deg)}
+.arc .tile-new svg{height:clamp(38px,7vw,80px);width:auto;position:relative;filter:drop-shadow(3px 4px 0 #1113)}
