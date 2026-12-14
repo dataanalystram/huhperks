@@ -1,7 +1,6 @@
 import type { ProgramInput, WalletMode } from '../../shared/program';
 import { ApiError, notFound } from '../lib/errors';
 import { humanCode, id as newId, sha256Hex } from '../lib/crypto';
-import { COOLDOWN_DEFAULT_MINUTES } from '../../shared/schemas/v5';
 import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
@@ -102,10 +101,6 @@ export async function createTenantWithOwner(
     db
       .prepare(`INSERT INTO tenant_users (tenant_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)`)
       .bind(tenantId, a.userId, now),
-    // D2 (14 Dec 2026): new shops start with the 4-hour wait between stamps; the owner can turn it off in Shop details.
-    db
-      .prepare(`INSERT INTO tenant_settings (tenant_id, section, json, updated_by, updated_at) VALUES (?, 'counter', ?, ?, ?)`)
-      .bind(tenantId, JSON.stringify({ cooldownMinutes: COOLDOWN_DEFAULT_MINUTES }), a.userId, now),
   ]);
   return { tenantId, locationId };
 }
@@ -349,7 +344,7 @@ export interface JoinResult {
 export async function joinProgram(db: D1Database, a: { joinCode: string; cardToken: string; now?: number }): Promise<JoinResult> {
   if (!LINK_TOKEN_RE.test(a.cardToken)) throw new ApiError(400, 'BAD_REQUEST', 'Invalid card token');
   const program = await db
-    .prepare(`SELECT id, tenant_id, status FROM programs WHERE join_code = ?`)
+    .prepare(`SELECT p.id, p.tenant_id, p.status FROM programs p JOIN tenants t ON t.id = p.tenant_id WHERE p.join_code = ? AND t.deleted_at IS NULL`)
     .bind(a.joinCode)
     .first<{ id: string; tenant_id: string; status: ProgramRow['status'] }>();
   if (!program) throw notFound('This join link is not valid.');

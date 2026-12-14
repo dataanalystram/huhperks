@@ -56,7 +56,7 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
   if (!p) return null;
   const rev = p.current_revision_id ? await getRevision(c.env.DB, p.current_revision_id) : null;
   const provider = walletProvider(c.env);
-  const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google'`).bind(p.id).first<{ verified_at: number | null }>();
+  const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google' AND tenant_id = ?`).bind(p.id, tenantId).first<{ verified_at: number | null }>();
   const loc = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM locations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ n: number }>();
   const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: walletModeOf(c.env), issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
   return {
@@ -360,7 +360,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     const giftNow = r.duplicate ? null : await settleGift(c.env.DB, actor(c).tenantId, memberId).catch(() => null);
     const gift = giftNow ?? (await openGift(c.env.DB, actor(c).tenantId, memberId));
-    if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ?`).bind(memberId).first()) as typeof r.member;
+    if (friend) r.member = (await c.env.DB.prepare(`SELECT * FROM members WHERE id = ? AND tenant_id = ?`).bind(memberId, actor(c).tenantId).first()) as typeof r.member;
     return c.json({ friendBonus: friend, gift, giftEarnedNow: Boolean(giftNow), visit: { id: r.visit.id, status: r.visit.status, createdAt: r.visit.created_at, checkoutRef: r.visit.checkout_ref, quantity: r.visit.quantity, doubled }, duplicate: r.duplicate, member: memberJson(r.member, required) }, r.duplicate ? 200 : 201);
   })
   .post('/visits/:id/reverse', requireRole('owner', 'staff'), rateLimit(LIMITS.staffWrite), async (c) => {
