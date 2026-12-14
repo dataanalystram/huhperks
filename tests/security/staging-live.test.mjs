@@ -106,10 +106,23 @@ async function ownerWithShop(label) {
   return { c, email, tid, locationId: shop.json.locationId, joinCode: st.json.program.joinCode };
 }
 
+/**
+ * Public join and save share a per-IP limit (RL_JOIN, 20 a minute). This suite joins many customers from one IP, so a
+ * 429 here is the limit doing its job, not a finding: wait out the window and try again (at most twice).
+ */
+async function past429(send) {
+  let r = await send();
+  for (let i = 0; i < 2 && r.status === 429; i++) {
+    await new Promise((ok) => setTimeout(ok, 65_000));
+    r = await send();
+  }
+  return r;
+}
+
 async function joinedCustomer(joinCode, details) {
   const cust = new Client();
   const token = cardToken();
-  const j = await cust.post(`/api/public/join/${joinCode}`, { cardToken: token, ...(details ? { details } : {}) });
+  const j = await past429(() => cust.post(`/api/public/join/${joinCode}`, { cardToken: token, ...(details ? { details } : {}) }));
   assert.equal(j.status, 201, `join: ${j.status} ${j.text}`);
   return { cust, token, code: j.json.card.memberCode };
 }
@@ -717,7 +730,7 @@ test('Wallet save JWT: right claims, verifies against the issuer key; altered cl
   const cfg = await (await fetch(`${BASE}/api/config`)).json();
   if (cfg.walletMode !== 'google') return t.skip(`wallet mode ${cfg.walletMode}: no signed save link`);
   // try to steer the save link to shop B with extra body fields: ignored, the card token decides
-  const save = await f.custA2.cust.post('/api/public/card/save', { cardToken: f.custA2.token, tenantId: B.tid, memberId: memberB, objectId: `x.huhperks_${B.tid}_${memberB}` });
+  const save = await past429(() => f.custA2.cust.post('/api/public/card/save', { cardToken: f.custA2.token, tenantId: B.tid, memberId: memberB, objectId: `x.huhperks_${B.tid}_${memberB}` }));
   assert.equal(save.status, 200, `save ${save.status}`);
   const jwtA = save.json.saveUrl.replace('https://pay.google.com/gp/v/save/', '');
   const [h, p, sig] = jwtA.split('.');
@@ -735,7 +748,7 @@ test('Wallet save JWT: right claims, verifies against the issuer key; altered cl
   assert.ok(!JSON.stringify(claims).includes('Secta'), 'JWT carries the first name');
   assert.ok(!('loyaltyClasses' in claims.payload) && !('genericObjects' in claims.payload), 'JWT defines more than one object');
   // B's own link, for the swap
-  const saveB = await f.custB2.cust.post('/api/public/card/save', { cardToken: f.custB2.token });
+  const saveB = await past429(() => f.custB2.cust.post('/api/public/card/save', { cardToken: f.custB2.token }));
   const claimsB = decodePart(saveB.json.saveUrl.split('/').pop().split('.')[1]);
   // the issuer's published certificates (public; the service account email is never printed)
   const certs = await (await fetch(`https://www.googleapis.com/service_accounts/v1/metadata/x509/${encodeURIComponent(claims.iss)}`)).json();
@@ -870,13 +883,16 @@ test('open redirects: next parameters only ever lead to this app', async (t) => 
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
   try {
-    for (const next of ['//evil.example', 'https://evil.example', '/\\evil.example', '/app/../../evil.example', 'javascript:alert(1)', '%2F%2Fevil.example', '/app@evil.example']) {
+    // Three real sign-ins (the sign-in limit is per IP and shared with the rest of this suite); all seven payloads are also checked against the app's own rule in tests/unit/safe-next.test.ts.
+    for (const next of ['//evil.example', 'https://evil.example', '/\\evil.example']) {
       await page.goto(`${BASE}/signin?next=${encodeURIComponent(next)}`);
       await page.getByLabel(/email/i).first().fill(A.email);
       await page.getByLabel(/password/i).first().fill(`pw-${RUN}-A-long`);
-      await page.getByRole('button', { name: /^sign in$/i }).first().click();
-      await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 15000 }).catch(() => {});
-      assert.equal(new URL(page.url()).origin, BASE, `next=${next} left the app: ${page.url()}`);
+      await page.getByRole('button', { name: /^sign in( and continue)?$/i }).first().click();
+      await page.waitForURL((u) => !u.pathname.startsWith('/signin'), { timeout: 20000 });
+      const u = new URL(page.url());
+      assert.equal(u.origin, BASE, `next=${next} left the app: ${page.url()}`);
+      assert.match(u.pathname, /^\/(app|create)/, `next=${next} landed on ${u.pathname}`);
       await ctx.clearCookies();
     }
   } finally {
