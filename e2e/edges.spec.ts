@@ -64,12 +64,11 @@ test('existing-account sign-in keeps the draft; copy link; staff limits; concurr
   await page.getByRole('button', { name: 'Sign in and continue' }).click();
   await page.getByRole('button', { name: 'Save my card' }).click();
   await expect(page).toHaveURL(/\/app$/);
-  await expect(page.getByRole('heading', { level: 1 })).toContainText(shopName);
+  await expect(page.getByText(`Today at ${shopName}`)).toBeVisible(); // v4 Today greets by time of day and names the shop above
   expect(await page.evaluate(() => localStorage.getItem('huhperks.wizard.v2'))).toBeNull(); // draft cleared once saved
 
-  // Copy the join link from Today (clipboard granted); the button says so
-  await page.getByRole('button', { name: 'Share it', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Link copied' }).or(page.getByText(/Copy is blocked|could not copy/i))).toBeVisible();
+  // v4 Today (arcade): the join link is on the first-shift panel
+  await expect(page.getByRole('link', { name: 'Join on your phone' })).toHaveAttribute('href', /\/j\/[A-Z0-9]+$/);
 
   const me = await (await page.request.get('/api/auth/me')).json();
   const tid = me.shops[0].tenantId as string;

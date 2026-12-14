@@ -344,7 +344,7 @@ test('Public join page: shop design, first name + birthday behind consent, then 
 for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
   test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
     await page.goto('/create');
-    await expect(page.getByRole('heading', { name: /Made for your kind of shop/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /What kind of shop is it/i })).toBeVisible();
     await page.getByRole('button', { name: 'Appointments' }).click();
     await page.getByTestId('tpl-nails').click();
     await expect(page).toHaveURL(/\/create\/kind$/);
