@@ -47,7 +47,8 @@ export const earnRules = z
 /** "When it is full" — the reward moment on the customer's phone. */
 export const rewardMoment = z
   .object({
-    effect: z.enum(['confetti', 'stamp_rain', 'fireworks', 'sparkle', 'burst']).default('confetti'),
+    // v4: Ram's prototype keeps nine effects (desk.js celebrationOptions, origin/main 91fe8c2): five core + four HuhPerks extras
+    effect: z.enum(['confetti', 'stamp_rain', 'fireworks', 'sparkle', 'burst', 'finale', 'foil', 'arcade', 'quiet']).default('confetti'),
     headline: text(60).default('{name}, the card is full!'),
     message: text(200).default('{visits} visits, thank you. {reward} is ready for you.'),
     // v3.2: default 0 (was 1 but never applied); the owner opts in on "When it is full". Applied on every redeem.

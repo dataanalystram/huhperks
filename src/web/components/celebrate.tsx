@@ -17,7 +17,9 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } f
 import './celebrate.css';
 import { celebrationColours, inkOn } from '../../shared/schemas/design';
 
-export type Effect = 'confetti' | 'stamp_rain' | 'fireworks' | 'sparkle' | 'burst';
+export type Effect = 'confetti' | 'stamp_rain' | 'fireworks' | 'sparkle' | 'burst' | 'finale' | 'foil' | 'arcade' | 'quiet';
+/** Gold used by the prototype's Arcade Finale and Foil stamp (desk.css --gold family). */
+const GOLD = ['#FFD66B', '#F5B83D', '#FFF1B8', '#E2A12B'];
 
 export const prefersReducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -66,6 +68,22 @@ function spawn(effect: Effect, w: number, h: number, colours: string[]): P[] {
     }
   } else if (effect === 'sparkle') {
     for (let i = 0; i < Math.round(56 * k); i++) out.push(base({ x: rnd(0.04, 0.96) * w, y: rnd(0.06, 0.94) * h, vy: -rnd(6, 20), r: rnd(5, 13), shape: 'star', delay: rnd(0, 1.4), life: rnd(0.7, 1.1), vr: rnd(-0.8, 0.8) }));
+  } else if (effect === 'quiet') {
+    // Quiet gold seal: no particles at all
+  } else if (effect === 'foil') {
+    // Foil stamp: a few gold flecks lift off where the press lands
+    for (let i = 0; i < Math.round(26 * k); i++) out.push(base({ x: w / 2 + rnd(-60, 60), y: h * 0.4 + rnd(-20, 20), vx: rnd(-70, 70), vy: -rnd(40, 140), r: rnd(3, 7), shape: 'star', c: pick(GOLD), delay: rnd(0.15, 0.45), life: rnd(0.9, 1.3), g: h * 0.25, drag: 1.2 }));
+  } else if (effect === 'arcade') {
+    // Level up: pixel squares rising in phosphor trails
+    const green = ['#7CFF6B', '#D5FF39', ...colours.slice(0, 2)];
+    for (let i = 0; i < Math.round(70 * k); i++) out.push(base({ x: rnd(0.05, 0.95) * w, y: h + 10, vy: -h * rnd(0.55, 1), r: rnd(4, 8), rot: 0, vr: 0, shape: 'rect', c: pick(green), delay: rnd(0, 0.9), life: rnd(1.2, 1.7), g: 0, drag: 0.2 }));
+  } else if (effect === 'finale') {
+    // Arcade Finale: a gold burst plus foil stars from the centre
+    const cx = w / 2, cy = h * 0.42;
+    for (let i = 0; i < Math.round(120 * k); i++) {
+      const a = rnd(0, 6.28), v = Math.max(w, h) * rnd(0.45, 1.05);
+      out.push(base({ x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, r: rnd(4, 9), shape: pick(['rect', 'star', 'star'] as P['shape'][]), c: i % 3 ? pick(GOLD) : pick(colours), life: rnd(1.2, 1.8), g: h * 0.55, drag: 2 }));
+    }
   } else {
     const cx = w / 2, cy = h * 0.42;
     for (let i = 0; i < Math.round(110 * k); i++) {

@@ -7,7 +7,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
-import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt } from '../pass';
+import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
+import { useQr } from '../../components/cards';
+import { effectName } from './CardPages';
 import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
@@ -26,47 +28,49 @@ export function CardHubPage() {
   const cards = nums.data?.cards ?? 0;
   const inWallet = Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
   const earn = earnSummary(rev.kind, rev.config);
-  const reward = (rev.config as any).reward ?? (rev.config as any).line ?? rev.rewardText;
+  const cfg = rev.config as any;
+  const reward = cfg.reward ?? cfg.line ?? rev.rewardText;
+  const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
+  const total = stampKind ? (cfg.stamps as number) : 1;
+  const n = stampKind ? Math.min(3, total - 1) : 0;
+  const effect = cfg.moment?.effect as string | undefined;
+  const qr = useQr(program!.joinUrl, 216);
+  const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
   return (
-    <section aria-labelledby="card-title">
-      <header className="k-pagehead">
-        <span>
-          <h1 id="card-title">Your card</h1>
-          <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : ' '}</p>
-        </span>
-      </header>
-      <div className="k-cardhub">
-        <div className="k-cardhub-hero">
-          <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member="Lena M." wallet="google" />
-        </div>
-        <A className="k-tile k-cardhub-design" href="/app/card/design" style={{ background: rev.design.cardColor, color: inkOn(rev.design.cardColor) }} aria-label="Change your card: photo, colours, stamp and reward">
-          <span className="k-tile-label">Change your card</span>
-          <span className="k-tile-foot k-actions">
-            <span className="k-seal" style={{ width: 56, height: 56, background: rev.design.stampColor, color: '#111' }}><Glyph s={rev.design.symbol} /></span>
-            <span className="k-dots"><i style={{ background: rev.design.cardColor }} /><i style={{ background: rev.design.stampColor }} /></span>
-          </span>
-          <span className="k-arrow"><Icon name="next" /></span>
-        </A>
-        <A className="k-tile k-tile--lime" href="/app/programs">
-          <span className="k-tile-label">What they earn</span>
-          <span className="k-num k-tile-foot">{earn.big}</span>
-          <span className="k-tile-sub">{earn.line}</span>
-        </A>
-        <A className="k-tile k-tile--mint" href="/app/reward" aria-label="When it is full: the pass shows the full card, a Rewards field and your message">
-          <span className="k-tile-label">When it is full</span>
-          <strong className="k-tile-foot" style={{ fontSize: '1.5rem', fontWeight: 900, letterSpacing: '-0.03em' }}>{rewardLine(reward)} is ready</strong>
-          <span className="k-tile-sub">Full-card picture, a Rewards field and your message.</span>
-        </A>
-        <A className="k-tile" href="/app/join-page">
-          <span className="k-tile-label">The page they join on</span>
-          <span className="k-tile-foot k-help" style={{ wordBreak: 'break-all' }}>{program!.joinUrl.replace(/^https?:\/\//, '')}</span>
-        </A>
-        <A className="k-tile k-tile--dark" href="/app/poster">
-          <span className="k-tile-label">Print the code</span>
-          <span className="k-tile-foot"><MiniQr value={program!.joinUrl} size={84} /></span>
-        </A>
-      </div>
-    </section>
+    <div className="hp-desk hp-studio-page">
+      <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
+        <section className="card-hub" aria-label="Your card overview">
+          <aside className="card-hub-preview studio-workspace">
+            <div className="card-hub-intro">
+              <h1 tabIndex={-1}>Your card</h1>
+              <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
+            </div>
+            <StudioFrame
+              platform="apple"
+              design={rev.design}
+              shopName={shopName}
+              title={shopName}
+              reward={reward}
+              rule={earn.line}
+              logoUrl={rev.logoUrl}
+              n={n}
+              count={total}
+              member="Lena M."
+              code="Q7K2ZD"
+              body={stampKind ? undefined : <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" hideCode />}
+            />
+            <small>Sample customer · no live passes shown</small>
+          </aside>
+          <div className="card-hub-actions">
+            <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="earn" href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{earn.line}</span></div>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="full" href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="join" href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="print" href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
+          </div>
+        </section>
+      </div></div></div></div>
+    </div>
   );
 }
 
