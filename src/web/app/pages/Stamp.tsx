@@ -8,7 +8,7 @@ import { A } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
 import { useShop } from '../shell';
 import { Icon, ago, customerName, initials, plural, useApi, useConfirm } from '../ui';
-import { Glyph, PrizeWheel } from '../pass';
+import { Glyph, Pass, PrizeWheel } from '../pass';
 import { COUNTER_READY_KINDS, prizeChances, ODDS_WEIGHT, type KindConfig } from '../../../shared/schemas/programs';
 import { KIND_META } from '../../../shared/card-model';
 import { inkOn } from '../../../shared/schemas/design';
@@ -31,7 +31,9 @@ const FEED_LABEL: Record<string, [string, string]> = {
 };
 
 export function StampPage() {
-  const { tid, program, role } = useShop();
+  const { tid, program, role, shopName } = useShop();
+  const [walletTab, setWalletTab] = useState<'google' | 'apple'>('google');
+  const chosenRef = useRef<HTMLElement>(null);
   const rev = program!.revision!;
   const kind = rev.kind;
   const counterReady = COUNTER_READY_KINDS.includes(kind);
@@ -99,6 +101,8 @@ export function StampPage() {
     setNewSlots(null);
     pendingRef.current = null;
     setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
+    // phones stack the columns: bring the selected customer up after a pick or a scan
+    requestAnimationFrame(() => { if (matchMedia('(max-width: 900px)').matches) chosenRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
   }, [rev.stampsRequired]);
 
   const onCode = useCallback(async (code: string) => {
@@ -203,17 +207,71 @@ export function StampPage() {
           Preview — counter support for {KIND_META[kind].name} cards is coming. Visits here are recorded as stamps.
         </p>
       )}
-      <div className="k-stampgrid">
+      <div className="k-stampgrid hp-counter">
         <div className="k-stamp-left">
           <Scanner compact={Boolean(chosen)} onCode={onCode} />
+          {role !== 'staff' && (
+            <A className="k-tile hp-counter-tablet" href="/app/station">
+              <span className="hp-counter-tablet-icon" aria-hidden="true"><Icon name="scan" /></span>
+              <span className="k-grow"><strong>Counter tablet</strong><small>Show a fresh join QR on a tablet by the till</small></span>
+              <Icon name="next" />
+            </A>
+          )}
+          {!chosen && banner && <p className={`k-banner k-banner--${banner.tone}`} role="status">{banner.text}</p>}
+          <article className="k-tile k-counter-tile" aria-labelledby="counter-title">
+            <span className="hp-counter-today-head">
+              <h2 id="counter-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Today at the counter</h2>
+              {program!.status === 'test' && program!.joinUrl && <a className="k-btn k-btn--sm" href={program!.joinUrl} target="_blank" rel="noopener noreferrer">Rehearse a visit</a>}
+            </span>
+            <dl className="k-counterstats">
+              <div className="k-tile--dark"><dt>Visits</dt><dd>{today.data?.counter.visits ?? '–'}</dd></div>
+              <div><dt>New cards</dt><dd>{today.data?.counter.newCards ?? '–'}</dd></div>
+              <div><dt>Rewards given</dt><dd>{today.data?.counter.rewards ?? '–'}</dd></div>
+            </dl>
+            <h3 className="hp-counter-sub">Recent activity</h3>
+            <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {(today.data?.feed ?? []).length === 0 && <li className="k-empty">Stamps and new cards show up here.</li>}
+              {(today.data?.feed ?? []).slice(0, 8).map((e) => {
+                const [label, tone] = FEED_LABEL[e.kind] ?? [e.kind, ''];
+                return (
+                  <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
+                    <span className="k-grow"><strong>{customerName(e.first_name, e.tail)}</strong></span>
+                    <span className={`k-badge${tone ? ` k-badge--${tone}` : ''}`}>{e.kind === 'stamp' && e.quantity > 1 ? `+${e.quantity} stamps` : label}</span>
+                    <span className="k-muted">{ago(e.created_at)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </article>
+        </div>
+        <div className="k-stamp-right">
+          <article className="k-tile k-stamp-find" aria-labelledby="find-title">
+            <h2 id="find-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Find a customer</h2>
+            <span role="search" className="k-searchbox">
+              <input className="k-input" type="search" aria-label="Search customers" placeholder="Name or card number" value={q} onChange={(e) => setQ(e.target.value)} />
+            </span>
+            <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
+              {list.data && list.data.members.length === 0 && <li className="k-empty">{q ? 'No one matches that.' : 'No customers yet. Share your code to get the first one.'}</li>}
+              {list.data?.members.slice(0, 30).map((m) => (
+                <li key={m.id}>
+                  <button type="button" className="k-rowitem" aria-current={chosen?.id === m.id ? true : undefined} onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.stamps} of ${m.required} stamps`}>
+                    <span className="k-avatar">{initials(m.name ?? m.code.slice(-2))}</span>
+                    <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{m.lastVisitAt ? `Last visit ${ago(m.lastVisitAt)}` : 'Card saved, no visits yet'}</span></span>
+                    {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <span className="k-badge hp-counter-pill">{m.stamps % m.required}/{m.required} stamps</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </article>
           {chosen && (
-            <article className="k-tile" aria-labelledby="chosen-name">
+            <article ref={chosenRef} className="k-tile hp-counter-selected" aria-labelledby="chosen-name">
               <header className="k-chosen-head">
                 <span className="k-grow">
+                  <small className="hp-counter-eyebrow">Selected customer</small>
                   <h2 id="chosen-name" style={{ fontSize: 'var(--k-h2)', fontWeight: 900 }}>{customerName(chosen.name, chosen.code)}</h2>
                   <span className="k-help">
                     {chosen.visits >= REGULAR && <strong style={{ color: 'var(--k-ink)' }}>Regular · </strong>}
-                    {plural(chosen.visits, 'visit')} · last {ago(chosen.lastVisitAt)}
+                    {plural(chosen.visits, 'visit')}{chosen.lastVisitAt ? ` · last ${ago(chosen.lastVisitAt)}` : ' yet'}
                   </span>
                 </span>
                 <A className="k-roundbtn" style={{ background: 'var(--k-bg)' }} href={`/app/customers/${chosen.id}`} aria-label={`Open ${customerName(chosen.name, chosen.code)}'s page`}><Icon name="next" /></A>
@@ -273,49 +331,29 @@ export function StampPage() {
               {lastVisit && Date.now() - lastVisit.at < 30 * 60_000 && (
                 <button type="button" className="k-link" onClick={undo} style={{ alignSelf: 'flex-start' }}>Undo the last stamp</button>
               )}
+              <section className="hp-counter-wallet" aria-labelledby="wallet-prev">
+                <span className="hp-counter-wallet-head">
+                  <h3 id="wallet-prev">Customer Wallet preview</h3>
+                  <span className="hp-seg" role="group" aria-label="Wallet">
+                    <button type="button" aria-pressed={walletTab === 'google'} onClick={() => setWalletTab('google')}>Google Wallet</button>
+                    <button type="button" aria-pressed={walletTab === 'apple'} onClick={() => setWalletTab('apple')}>Apple Wallet</button>
+                  </span>
+                </span>
+                <span className="hp-counter-phone">
+                  <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
+                </span>
+                <small className="k-help">{walletTab === 'apple' ? 'Apple Wallet is not switched on yet; this shows how the same card would look.' : 'This card with your saved design. Looking here changes no pass.'}</small>
+              </section>
             </article>
           )}
-          {!chosen && banner && <p className={`k-banner k-banner--${banner.tone}`} role="status">{banner.text}</p>}
-          <article className="k-tile k-counter-tile" aria-labelledby="counter-title">
-            <h2 id="counter-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Today at the counter</h2>
-            <dl className="k-counterstats">
-              <div className="k-tile--dark"><dt>Visits</dt><dd>{today.data?.counter.visits ?? '–'}</dd></div>
-              <div><dt>New cards</dt><dd>{today.data?.counter.newCards ?? '–'}</dd></div>
-              <div><dt>Rewards given</dt><dd>{today.data?.counter.rewards ?? '–'}</dd></div>
-            </dl>
-            <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-              {(today.data?.feed ?? []).length === 0 && <li className="k-empty">Stamps and new cards show up here.</li>}
-              {(today.data?.feed ?? []).slice(0, 8).map((e) => {
-                const [label, tone] = FEED_LABEL[e.kind] ?? [e.kind, ''];
-                return (
-                  <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
-                    <span className="k-grow"><strong>{customerName(e.first_name, e.tail)}</strong></span>
-                    <span className={`k-badge${tone ? ` k-badge--${tone}` : ''}`}>{e.kind === 'stamp' && e.quantity > 1 ? `+${e.quantity} stamps` : label}</span>
-                    <span className="k-muted">{ago(e.created_at)}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          </article>
+          {!chosen && (
+            <article ref={chosenRef} className="k-tile hp-counter-selected hp-counter-none" aria-labelledby="chosen-none">
+              <small className="hp-counter-eyebrow">Selected customer</small>
+              <h2 id="chosen-none">No one yet</h2>
+              <p className="k-help">Scan their card or pick them from the list. A scan only finds the card; a stamp goes on when you confirm the paid visit.</p>
+            </article>
+          )}
         </div>
-        <article className="k-tile k-stamp-find" aria-labelledby="find-title">
-          <h2 id="find-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>Find a customer</h2>
-          <span role="search" className="k-searchbox">
-            <input className="k-input" type="search" aria-label="Search customers" placeholder="Name or card number" value={q} onChange={(e) => setQ(e.target.value)} />
-          </span>
-          <ul className="k-rows" style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-            {list.data && list.data.members.length === 0 && <li className="k-empty">{q ? 'No one matches that.' : 'No customers yet. Share your code to get the first one.'}</li>}
-            {list.data?.members.slice(0, 30).map((m) => (
-              <li key={m.id}>
-                <button type="button" className="k-rowitem" onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.stamps} of ${m.required} stamps`}>
-                  <span className="k-avatar">{initials(m.name ?? m.code.slice(-2))}</span>
-                  <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{m.lastVisitAt ? ago(m.lastVisitAt) : 'no visits yet'}</span></span>
-                  {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <Progress n={m.stamps} of={m.required} />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </article>
       </div>
       {spin && chosen && kind === 'spin' && (
         <SpinDialog cfg={rev.config as KindConfig['spin']} colour={rev.design.stampColor} who={customerName(chosen.name, chosen.code)} onDone={(prize) => { setSpin(false); if (prize) void redeem(prize); }} />

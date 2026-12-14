@@ -120,7 +120,7 @@ describe('customers, today, numbers', () => {
     const m = await lookup(o.c, o.tid, code);
     for (const r of ['a1', 'a2', 'a3', 'a4']) await o.c.post(`/api/t/${o.tid}/visits`, { memberId: m.id, checkoutRef: `chk-${r}` }, idem());
     const all = await o.c.get(`/api/t/${o.tid}/members`);
-    expect(all.json.counts).toEqual({ everyone: 2, today: 1, regular: 1 });
+    expect(all.json.counts).toMatchObject({ everyone: 2, today: 1, regular: 1, new: 1 }); // v4 adds the quick-group counts
     expect((await o.c.get(`/api/t/${o.tid}/members?status=regular`)).json.members).toHaveLength(1);
     expect((await o.c.get(`/api/t/${o.tid}/members?status=nope`)).status).toBe(400);
     const d = await o.c.get(`/api/t/${o.tid}/members/${m.id}`);
@@ -287,6 +287,32 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     expect(await classMsgs(o.tid)).toHaveLength(0);
     const now = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Sent one', send: true });
     expect((await o.c.post(`/api/t/${o.tid}/campaigns/${now.json.id}/cancel`, {})).status).toBe(404);
+  });
+
+  it('v4 withdraw: a sent message comes off the class and the segment passes, once; the history row stays; drafts cannot be withdrawn', async () => {
+    const { o, cards } = await shopWithPasses(2);
+    const keep = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Stays on the card', send: true });
+    const gone = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Wrong price, sorry', send: true });
+    expect((await classMsgs(o.tid)).map((m) => m.id)).toEqual([keep.json.id, gone.json.id]);
+    const w = await o.c.post(`/api/t/${o.tid}/campaigns/${gone.json.id}/withdraw`, {});
+    expect(w.status).toBe(200);
+    expect(w.json).toMatchObject({ withdrawn: true, removed: 1, failures: [] });
+    expect((await classMsgs(o.tid)).map((m) => m.id)).toEqual([keep.json.id]);
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${gone.json.id}/withdraw`, {})).status).toBe(404);
+    const g = await o.c.get(`/api/t/${o.tid}/campaigns`);
+    const row = g.json.campaigns.find((c: { id: string }) => c.id === gone.json.id);
+    expect(row).toMatchObject({ status: 'sent', delivered: 2 });
+    expect(typeof row.withdrawnAt).toBe('number');
+    // per-pass (segment) messages are taken off each object
+    await stamp(o, cards[0]!.code);
+    await stamp(o, cards[0]!.code, 'wd-2');
+    const seg = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'new', message: 'Segment note', send: true });
+    const objMsgs = async (id: string) => (JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(id).first<{ body_json: string }>())!.body_json).messages ?? []).filter((m: { id: string }) => m.id === seg.json.id);
+    expect(await objMsgs(cards[1]!.objectId)).toHaveLength(1);
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${seg.json.id}/withdraw`, {})).json.removed).toBe(1);
+    expect(await objMsgs(cards[1]!.objectId)).toHaveLength(0);
+    const draft = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Only a draft' });
+    expect((await o.c.post(`/api/t/${o.tid}/campaigns/${draft.json.id}/withdraw`, {})).status).toBe(404);
   });
 
   it('quiet hours: no alert; later sends are scheduled and the cron sends them', async () => {

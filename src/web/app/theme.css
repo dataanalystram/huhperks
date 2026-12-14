@@ -793,3 +793,31 @@ img, svg, video, canvas { max-width: 100%; }
 /* v4 Today: the prototype's dark arcade body runs edge to edge under the shared light nav. */
 .k-app[data-tab='today'] .k-main { max-width: none; padding: 0; }
 .hp-today-page .desk-shell { min-height: calc(100svh - var(--k-header)); }
+
+/* v4 Counter (Ram's chatgpt/ prototype dashboard_counter): scan + tablet + today on the left; find + selected customer + Wallet preview on the right */
+.k-stamp-right { display: flex; flex-direction: column; gap: var(--k-gap); min-width: 0; }
+.hp-counter .k-stamp-find { position: static; max-height: none; }
+.hp-counter .k-stamp-find .k-rows { max-height: 360px; overflow: auto; }
+.hp-counter .k-rowitem[aria-current='true'] { background: var(--k-bg); }
+.hp-counter-pill { background: #e3e8df; color: var(--k-ink); white-space: nowrap; }
+.hp-counter-tablet { display: flex; flex-direction: row; justify-content: flex-start; text-align: left; align-items: center; gap: 14px; text-decoration: none; color: var(--k-ink); padding: 16px 20px; min-height: 64px; }
+.hp-counter-tablet:hover { background: #fbfcf7; }
+.hp-counter-tablet strong { display: block; font-size: 1.05rem; }
+.hp-counter-tablet small { display: block; color: var(--k-ink-2); }
+.hp-counter-tablet-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: #dcf68f; color: var(--k-ink); flex: none; }
+.hp-counter-today-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hp-counter-today-head .k-btn { min-height: 44px; }
+.hp-counter-sub { font-size: 1.1rem; font-weight: 850; margin: 14px 0 4px; }
+.hp-counter-eyebrow { display: block; font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--k-ink-2); }
+.hp-counter-selected .k-chosen-head { border-bottom: 1px dashed var(--k-line-strong); padding-bottom: 12px; }
+.hp-counter-selected h2 { font-size: clamp(1.9rem, 3.4vw, 2.6rem) !important; letter-spacing: -.04em; line-height: 1.05; }
+.hp-counter-none h2 { font-weight: 900; margin: 4px 0 6px; }
+.hp-counter-wallet { border-top: 1px solid var(--k-line); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.hp-counter-wallet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hp-counter-wallet-head h3 { font-size: 1.15rem; font-weight: 850; }
+.hp-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: #eef1ea; border: 1px solid var(--k-line); }
+.hp-seg button { border: 0; background: transparent; border-radius: 999px; padding: 8px 14px; min-height: 44px; font: inherit; font-weight: 800; font-size: .88rem; color: var(--k-ink); cursor: pointer; }
+.hp-seg button[aria-pressed='true'] { background: var(--k-navy); color: var(--k-navy-ink); }
+.hp-counter-phone { display: grid; place-items: center; padding: 22px 12px; border-radius: 20px; background: #e9eee5; border: 1px solid var(--k-line); }
+.hp-counter-phone .k-pass { width: min(100%, 320px); }
+@media (max-width: 900px) { .hp-counter .k-stamp-right { display: contents; } .hp-counter-selected { order: 1; } .hp-counter .k-stamp-find { order: 2; } .hp-counter-tablet { order: 4; } }
