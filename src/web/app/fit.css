@@ -16,6 +16,7 @@ html body .hp-desk .card-hub .card-hub-preview .studio-wallet-preview.wallet-app
 html body .hp-desk .studio-wallet-preview .studio-scan-paper { width: min(47%, 155px); }
 .k-pass { width: min(100%, 328px); }
 html body .hp-setup-card > * { width: min(100%, 328px); }
+html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
 
 /* FitBox is inert by default (phones): content flows and centres. */
 .hp-fitbox { min-width: 0; width: 100%; display: grid; justify-items: center; }
@@ -66,7 +67,7 @@ html body .hp-setup-card > * { width: min(100%, 328px); }
   /* --- designer: the preview column is the screen height, the tiles scroll inside their column */
   html body .k-app[data-fit] .hp-desk .card-editor-bento { height: 100%; min-height: 0; grid-template-rows: minmax(0, 1fr); padding-block: clamp(10px, 1.6vh, 20px); box-sizing: border-box; }
   html body .k-app[data-fit] .hp-desk .card-editor-bento > .desk-mobile-studio { position: static; height: 100%; min-height: 0; max-height: none; grid-template-rows: auto minmax(0, 1fr) auto auto; overflow: hidden; }
-  html body .k-app[data-fit] .hp-desk .card-editor-bento > .desk-mobile-studio > .studio-frame { min-height: 0; height: 100%; display: block; }
+  html body .k-app[data-fit] .hp-desk .card-editor-bento > .desk-mobile-studio > .studio-frame { min-height: 0; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; overflow: hidden; box-sizing: border-box; }
   html body .k-app[data-fit] .hp-desk .card-editor-bento > .studio-side { min-height: 0; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   html body .k-app[data-fit] .hp-desk .card-editor-bento .studio-bento-tile { min-height: clamp(120px, calc((100dvh - var(--k-chrome-h, 0px) - 170px) / 4), 221px); }
 
@@ -81,7 +82,7 @@ html body .hp-setup-card > * { width: min(100%, 328px); }
   html body .k-app[data-fit] .hp-setup { height: 100%; min-height: 0; }
   html body .k-app[data-fit] .hp-setup-preview { position: static; height: 100%; overflow: hidden; }
   html body .k-app[data-fit] .hp-setup-card { overflow: hidden; padding: 0; }
-  html body .k-app[data-fit] .hp-setup-card > .hp-fitbox { width: 100%; }
+  html body .k-app[data-fit] .hp-setup-card { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; }
   html body .k-app[data-fit] .hp-setup-main { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
 
   /* --- posters: a slim header, settings + extras in one scrolling column, the sheet scaled to the rest */
@@ -96,6 +97,17 @@ html body .hp-setup-card > * { width: min(100%, 328px); }
   html body .k-app[data-fit] .hp-desk .hp-poster-studio .hp-poster-stage { grid-column: 2; grid-row: 2 / 4; min-height: 0; height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; padding: clamp(10px, 2vh, 26px); box-sizing: border-box; }
 }
 
-/* Google phone preview: show the whole card (no inner phone scroll) whenever it is fitted, then scale it. */
-html body .hp-desk .hp-fitbox[data-fit-on] .studio-wallet-preview.wallet-google-editor { height: auto !important; min-height: 0 !important; max-height: none !important; aspect-ratio: auto !important; }
-html body .hp-desk .hp-fitbox[data-fit-on] .wallet-google-editor .wallet-google-viewport { height: auto; overflow: visible; }
+/* chatgpt/ prototype sizes: one Google phone about 310px wide; the Apple card's stamp area is a short strip band
+   (Apple's store-card strip is 375 × 144 pt), so the whole card, QR included, stays on screen. */
+.k-gphone { width: min(100%, 310px); }
+html body .hp-desk .studio-wallet-preview.wallet-apple .stamp-panel { display: block; width: 100%; height: auto; aspect-ratio: 375 / 144; }
+
+/* Desktop fit, as the prototype does it: the phone keeps its ~310px width and is as tall as the panel allows; a card
+   longer than that scrolls inside the phone screen (the page never scrolls). The Apple card does the same. */
+@media (min-width: 900px) and (min-height: 700px) {
+  html body .k-app[data-fit] :is(.hp-setup-card, .studio-frame) > .k-gphone { max-height: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
+  html body .k-app[data-fit] :is(.hp-setup-card, .studio-frame) > .k-gphone > .k-gscreen { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+  html body .k-app[data-fit] :is(.hp-setup-card, .studio-frame) > .k-pass { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+  html body .k-app[data-fit] .hp-desk .studio-frame > .studio-wallet-preview.wallet-google-editor { width: min(100%, 310px); height: 100%; max-height: 100%; min-height: 0; }
+  html body .k-app[data-fit] .hp-desk .studio-frame > .studio-wallet-preview.wallet-apple { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+}

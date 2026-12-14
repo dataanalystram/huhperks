@@ -48,6 +48,7 @@ export function CardHubPage() {
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
             <FitBox className="card-hub-fit">
+            {stampKind ? (
             <StudioFrame
               platform="apple"
               kind={rev.kind}
@@ -61,10 +62,12 @@ export function CardHubPage() {
               count={total}
               member="Lena M."
               code="Q7K2ZD"
-              body={stampKind ? undefined : <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" hideCode />}
             />
+            ) : (
+              <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="Q7K2ZD" sample />
+            )}
             </FitBox>
-            <small>Sample customer · no live passes shown</small>
+            <small>Sample Wallet preview · no live passes shown</small>
           </aside>
           <div className="card-hub-actions">
             <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
@@ -157,8 +160,12 @@ export function DesignPage() {
   const shown = stampKind ? Math.min(total!, partSample ?? sampleFilled(total!)) : 0;
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
-  const title = programTitle({ rewardText: cfg.reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
-  const frame = (
+  const title = programTitle({ rewardText: cfg.reward ?? reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
+  // design-2: stamp-like kinds draw the studio phone; every other kind draws its one shared pass (a single Google
+  // phone or the Apple card), never a pass nested inside the studio phone.
+  const frame = !stampKind ? (
+    <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} code="Q7K2ZD" sample />
+  ) : (
     <StudioFrame
       platform={wallet}
       kind={d.kind}
@@ -173,7 +180,6 @@ export function DesignPage() {
       member="Lena M."
       code="Q7K2ZD"
       onSlot={stampKind ? tapSlot : undefined}
-      body={stampKind ? undefined : <Pass kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} hideCode />}
     />
   );
 
@@ -194,7 +200,7 @@ export function DesignPage() {
                 ))}
               </div>
             </div>
-            <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite"><FitBox>{frame}</FitBox></div>
+            <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite">{frame}</div>
             <p className="studio-note">
               {stampKind ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
             </p>
