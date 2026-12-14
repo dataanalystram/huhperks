@@ -30,3 +30,5 @@ The customer view checks expiry while open. Other preview surfaces redraw using 
 - Before enabling live delivery, verify on a separate Android test pass: one reward notification, duplicate checkout, replacement, expiry, opt-out, withdrawal and unchanged barcode/balance. No production issuance or billing is part of this change.
 
 References: [Google Wallet loyalty notifications](https://developers.google.com/wallet/retail/loyalty-cards/use-cases/trigger-push-notifications) and [Google Wallet Message API](https://developers.google.com/wallet/reference/rest/v1/Message).
+
+Native Google Wallet message test and launch gate: [Google Wallet messaging evidence](GOOGLE-WALLET-MESSAGING-EVIDENCE.md).
