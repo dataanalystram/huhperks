@@ -12,7 +12,8 @@ const Wizard = lazy(() => import('./app/Wizard').then((m) => ({ default: m.Wizar
 import { SessionProvider } from './lib/session';
 import { startHpIds } from './lib/hp-ids';
 import { CardPage, JoinPage, MockWalletPage } from './pages/Customer';
-import { CreditsPage, InvitePage, NotFound, PrivacyPage, ResetPage, SignInPage } from './pages/Misc';
+import { CreditsPage, InvitePage, PrivacyPage, ResetPage, SignInPage } from './pages/Misc';
+const PublicNotFound = lazy(() => import('./pages/NotFoundArcade').then((m) => ({ default: m.PublicNotFound })));
 
 function Offline() {
   const [off, setOff] = useState(!navigator.onLine);
@@ -59,7 +60,7 @@ function Routes() {
   if (path === '/invite') return <InvitePage token={hash} />;
   if (path === '/privacy') return <PrivacyPage />;
   if (path === '/credits') return <CreditsPage />;
-  return <NotFound />;
+  return <Suspense fallback={<p aria-busy="true">Loading…</p>}><PublicNotFound /></Suspense>;
 }
 
 // v5: stable data-hp-id on every interactive element + first-party analytics events with the same ids

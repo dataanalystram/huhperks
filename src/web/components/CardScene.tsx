@@ -4,10 +4,10 @@
  * rasterises into the Google Wallet hero (src/worker/wallet/hero-gen.ts), so the preview is the pass. Designs with a
  * pre-rendered theme or a photo banner show that exact file instead (heroRoute decides, like google.ts does).
  */
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CardDesign } from '../../shared/schemas/design';
-import type { ProgramKind } from '../../shared/schemas/programs';
-import { cardScene, hexOf, initialsStrokes, sampleFilled, type FaceDraw, type Scene, type SceneSlot } from '../../shared/card-scene';
+import type { ChallengeLayout, ProgramKind } from '../../shared/schemas/programs';
+import { cardScene, hexOf, initialsStrokes, sampleFilled, type FaceDraw, type Scene, type SceneSlot, type Shape } from '../../shared/card-scene';
 import { patternSvg } from '../../shared/patterns';
 import { UI } from '../../shared/ui-ids';
 import { SYMBOLS, heroRoute } from '../app/pass';
@@ -24,12 +24,14 @@ export interface CardSceneProps {
   /** Tap a slot to preview that balance (designer only; never adds a stamp). */
   onSlot?: (n: number) => void;
   className?: string;
+  /** design-2: Challenge cards draw days: layout, weekday of day 1 (Monday = 0) and closed weekdays. */
+  challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] };
 }
 
 /** Everything a preview needs to draw: the route the pass takes and, for generated heroes, the scene itself. */
-export function previewModel(p: Pick<CardSceneProps, 'kind' | 'design' | 'total' | 'filled' | 'shopName' | 'logoUrl'>) {
+export function previewModel(p: Pick<CardSceneProps, 'kind' | 'design' | 'total' | 'filled' | 'shopName' | 'logoUrl' | 'challenge'>) {
   const filled = p.filled ?? sampleFilled(p.total);
-  const route = heroRoute(p.kind, p.design, p.total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
+  const route = heroRoute(p.kind, p.design, p.total, filled, { shopName: p.shopName, logoUrl: p.logoUrl, ...(p.challenge ? { challenge: p.challenge } : {}) });
   return { filled, route, scene: route?.spec ? cardScene(route.spec) : null };
 }
 
@@ -55,13 +57,46 @@ export function CardScene(p: CardSceneProps) {
   return <SceneSvg scene={scene} logoUrl={p.logoUrl} onSlot={p.onSlot} className={cls} />;
 }
 
+/**
+ * design-2: the Worker draws "Your logo" stamps from PNG logos only (hero-gen decodes PNG); an older JPEG or WebP logo
+ * gets the stamp symbol on the pass. The preview asks the logo's type once (cached per URL) and does the same, so the
+ * screen and the Wallet hero always show the same stamp face.
+ */
+const logoKind = new Map<string, Promise<boolean>>();
+export function logoIsPng(url: string): Promise<boolean> {
+  if (url.startsWith('data:')) return Promise.resolve(url.startsWith('data:image/')); // signed-out wizard: pushLogo converts it to PNG on upload
+  let p = logoKind.get(url);
+  if (!p) {
+    p = fetch(url, { credentials: 'same-origin' })
+      .then(async (r) => {
+        if (!r.ok) return false;
+        const b = new Uint8Array(await r.arrayBuffer(), 0, 8);
+        return b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+      })
+      .catch(() => false);
+    logoKind.set(url, p);
+  }
+  return p;
+}
+function useLogoPng(url: string | null | undefined): boolean {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setOk(false);
+    if (url) void logoIsPng(url).then((v) => live && setOk(v));
+    return () => { live = false; };
+  }, [url]);
+  return ok;
+}
+
 function Face({ f, logoUrl, clip }: { f: FaceDraw; logoUrl?: string | null; clip: string }) {
   const { face } = f;
+  const png = useLogoPng(face.type === 'logo' ? logoUrl : null);
   if (face.type === 'initials') {
     const { lines, width } = initialsStrokes(face.text, f.cx, f.cy, f.size);
     return <path d={lines.map((pl) => `M${pl.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`).join('')} fill="none" stroke={hexOf(f.color)} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" opacity={f.alpha} />;
   }
-  if (face.type === 'logo' && logoUrl) {
+  if (face.type === 'logo' && logoUrl && png) {
     const r = f.size / 2;
     return (
       <>
@@ -83,6 +118,18 @@ function Disc({ x, y, d }: { x: number; y: number; d: SceneSlot['discs'][number]
   const rm = (d.r0 + d.r1) / 2, c = 2 * Math.PI * rm;
   const dash = d.dash ? `${((c / d.dash.n) * d.dash.on).toFixed(2)} ${((c / d.dash.n) * (1 - d.dash.on)).toFixed(2)}` : undefined;
   return <circle cx={x} cy={y} r={rm} fill="none" stroke={hexOf(d.color)} strokeWidth={d.r1 - d.r0} strokeDasharray={dash} opacity={d.alpha} transform={`rotate(-90 ${x} ${y})`} />;
+}
+
+/** design-2: Challenge day shapes; a box stroke sits inside the box edge, exactly as hero-gen rasterises it. */
+function ShapeSvg({ sh }: { sh: Shape }) {
+  if (sh.t === 'line') return <line x1={sh.x0} y1={sh.y0} x2={sh.x1} y2={sh.y1} stroke={hexOf(sh.color)} strokeWidth={sh.w} strokeLinecap="round" opacity={sh.alpha} />;
+  const sw = sh.sw ?? 2;
+  return (
+    <>
+      {sh.fill && <rect x={sh.x} y={sh.y} width={sh.w} height={sh.h} rx={sh.r} fill={hexOf(sh.fill)} opacity={sh.alpha} />}
+      {sh.stroke && <rect x={sh.x + sw / 2} y={sh.y + sw / 2} width={Math.max(0, sh.w - sw)} height={Math.max(0, sh.h - sw)} rx={Math.max(0, sh.r - sw / 2)} fill="none" stroke={hexOf(sh.stroke)} strokeWidth={sw} opacity={sh.alpha} />}
+    </>
+  );
 }
 
 export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Scene; logoUrl?: string | null; onSlot?: (n: number) => void; className?: string }) {
@@ -128,6 +175,7 @@ export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Sce
           <Face f={sc.badge.face} logoUrl={logoUrl} clip={`b${uid}`} />
         </g>
       )}
+      {(sc.shapes ?? []).map((sh, i) => <ShapeSvg key={i} sh={sh} />)}
       {sc.halo && <circle cx={sc.halo.x} cy={sc.halo.y} r={sc.halo.r} fill={`url(#h${uid})`} />}
       {(sc.rays ?? []).map((r, i) => <line key={i} x1={r.x0} y1={r.y0} x2={r.x1} y2={r.y1} stroke={hexOf(r.color)} strokeWidth={r.w} strokeLinecap="round" opacity={r.alpha} />)}
       {sc.slots.map((sl, i) => {

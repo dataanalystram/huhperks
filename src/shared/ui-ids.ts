@@ -27,6 +27,8 @@ export const UI = {
     stamp: { give: 'counter.stamp.give', again: 'counter.stamp.again', undo: 'counter.stamp.undo' },
     cooldown: { notice: 'counter.cooldown.notice' },
     reward: { redeem: 'counter.reward.redeem' },
+    /** design-2: Challenge cards at the counter */
+    challenge: { state: 'counter.challenge.state', checkin: 'counter.challenge.checkin', claim: 'counter.challenge.claim' },
   },
   card: {
     preview: { scene: 'card.preview.scene', slot: 'card.preview.slot', step: 'card.preview.step' },
@@ -38,11 +40,21 @@ export const UI = {
       previewApple: 'card.designer.preview.apple',
     },
   },
+  /** design-2: the card-type setup stepper (/app/card/setup/<kind>/<step>). Repeated controls add `-<step>-<name>`. */
+  setup: {
+    page: 'card.setup.page',
+    preview: { panel: 'card.setup.preview', back: 'card.setup.preview-back', apple: 'card.setup.preview-apple', google: 'card.setup.preview-google', publish: 'card.setup.publish' },
+    step: { panel: 'card.setup.panel', kicker: 'card.setup.kicker', progress: 'card.setup.progress', back: 'card.setup.back', next: 'card.setup.next' },
+    control: 'card.setup.control',
+    review: { list: 'card.setup.review', change: 'card.setup.review-change', publish: 'card.setup.review-publish' },
+    practice: { panel: 'card.setup.practice', action: 'card.setup.practice-action', result: 'card.setup.practice-result' },
+  },
   settings: {
     counter: { off: 'settings.counter.off', amount: 'settings.counter.amount', unit: 'settings.counter.unit', save: 'settings.counter.save' },
     photos: { upload: 'settings.photos.upload' },
     close: { exportJson: 'settings.close.export-json', confirmName: 'settings.close.confirm-name', button: 'settings.close.button' },
   },
+  /** design-2: one id per element: `${UI.activity.override}-${n}` (n = the row's position, from 1). */
   activity: { override: 'activity.feed.override' },
   poster: {
     format: { a4: 'poster.format.a4', a5: 'poster.format.a5', tent: 'poster.format.tent' },
@@ -60,7 +72,9 @@ export const UI = {
     recovery: { make: 'account.recovery.make' },
     delete: { button: 'account.delete.button' },
   },
-  notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' } },
+  /** design-2: the customer's own card page (/c/<token>) */
+  customerCard: { challenge: { state: 'customer-card.challenge.state', line: 'customer-card.challenge.line' } },
+  notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' }, public: { brand: 'not-found.public.brand', home: 'not-found.public.home', app: 'not-found.public.app' } },
 } as const;
 
 export function slugPart(s: string, max = 40): string {

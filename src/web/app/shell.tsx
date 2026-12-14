@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import './theme.css';
 import './tap-targets.css';
 import './a11y-floor.css';
+import './fit.css';
+import { fitsScreen } from './fit';
 import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
@@ -94,26 +96,23 @@ export const layoutFor = (path: string): 'bleed' | 'boxed' => (BLEED.some((r) =>
 
 /**
  * Measure the chrome above the page instead of assuming the prototype's 58px nav: --k-sticky-top is the sticky nav's
- * height (what a sticky column must clear), --k-chrome-h adds the test-mode ribbon above it (what a full-height column
- * must leave free on first paint). proto.css reads both (scripts/port-proto-css.py chrome_offsets).
+ * height (what a sticky column must clear) and --k-chrome-h what a full-height column must leave free (design-2: the
+ * test-mode ribbon is no longer drawn, so both are the nav height; the mode stays on .k-app as data attributes). proto.css reads both (scripts/port-proto-css.py chrome_offsets).
  */
 function useChromeOffsets(app: RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const el = app.current;
     if (!el) return;
     const head = el.querySelector<HTMLElement>('.hp-deck');
-    const ribbon = el.querySelector<HTMLElement>('.k-test-ribbon');
     const apply = () => {
       const h = Math.round(head?.getBoundingClientRect().height ?? 0);
-      const r = Math.round(ribbon?.getBoundingClientRect().height ?? 0);
       el.style.setProperty('--k-sticky-top', `${h}px`);
-      el.style.setProperty('--k-chrome-h', `${h + r}px`);
+      el.style.setProperty('--k-chrome-h', `${h}px`);
     };
     apply();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(apply);
     if (head) ro.observe(head);
-    if (ribbon) ro.observe(ribbon);
     return () => ro.disconnect();
   });
 }
@@ -201,6 +200,8 @@ function Shell({ children }: { children: ReactNode }) {
   const moreRef = useRef<HTMLDetailsElement>(null);
   const appRef = useRef<HTMLDivElement>(null);
   useChromeOffsets(appRef);
+  // design-2: no test-mode banner; the environment is still known (data attributes on .k-app and one console line)
+  useEffect(() => { if (program) console.info(`HuhPerks: card ${program.status}, wallet ${program.wallet.mode}`); }, [program?.status, program?.wallet.mode]);
   useEffect(() => { if (moreRef.current) moreRef.current.open = false; }, [path]);
   const link = (n: (typeof NAV)[number], compact = false) => (
     <A key={n.href} href={n.href} aria-current={active === n.href ? 'page' : undefined}>
@@ -208,14 +209,7 @@ function Shell({ children }: { children: ReactNode }) {
     </A>
   );
   return (
-    <div ref={appRef} className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} data-layout={layoutFor(path)} style={appTheme(program?.revision?.design ?? null)}>
-      {program?.status === 'test' && (
-        <p className="k-test-ribbon">
-          {program.wallet.mode === 'google'
-            ? 'Test mode: real Google Wallet passes, only for the test accounts on your Google issuer.'
-            : 'Test mode: simulated Wallet, no real passes are issued.'}
-        </p>
-      )}
+    <div ref={appRef} className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} data-layout={layoutFor(path)} data-fit={fitsScreen(path) || undefined} data-program-status={program?.status} data-wallet-mode={program?.wallet.mode} style={appTheme(program?.revision?.design ?? null)}>
       <header className="hp-deck" data-testid="workspace-nav" data-hp-page="nav">
         <div className="hp-deck-in">
           <div className="hp-deck-brand"><HuhWord /><span className="hp-deck-shop" title={shopName}>{shopName}</span></div>

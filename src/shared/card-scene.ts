@@ -18,6 +18,10 @@ export const GEN_H = 812;
 export const GEN_ROOT = '/brand/wallet/gen/v1/';
 export const GEN_ROOT_V2 = '/brand/wallet/gen/v2/';
 export const GEN_ROOT_V3 = '/brand/wallet/gen/v3/';
+/** design-2 (P9): Challenge heroes (mode 'c': the day layout, length, days done, start weekday and closed weekdays). */
+export const GEN_ROOT_V4 = '/brand/wallet/gen/v4/';
+export const CHALLENGE_LAYOUTS = ['weeks', 'calendar', 'count', 'ring', 'stamps'] as const;
+export type DayLayout = (typeof CHALLENGE_LAYOUTS)[number];
 /** Line-art generators the hero can draw (src/shared/patterns.ts PATTERN_GENERATORS). */
 export const HERO_PATTERNS = PATTERN_GENERATORS;
 const OP_MIN = BACKGROUNDS.line.min, OP_MAX = BACKGROUNDS.line.max;
@@ -27,8 +31,8 @@ export const STAMP_LIKE = new Set(['stamps', 'spin']);
 export type FaceStyle = 'symbol' | 'seal' | 'logo';
 
 export interface GenSpec {
-  /** s = stamp slots; b = one badge (non-stamp kinds) */
-  mode: 's' | 'b';
+  /** s = stamp slots; b = one badge (non-stamp kinds); c = Challenge days (v4) */
+  mode: 's' | 'b' | 'c';
   card: string; // 6 lower-case hex, no '#'
   stamp: string;
   symbol: string;
@@ -43,6 +47,10 @@ export interface GenSpec {
   face?: FaceStyle;
   mark?: string;
   wm?: boolean;
+  /** v4 (Challenge): day layout, weekday of day 1 (Monday = 0) and the closed weekdays as a bit mask (bit 0 = Monday). */
+  layout?: DayLayout;
+  wd?: number;
+  closed?: number;
 }
 
 export interface HeroInput {
@@ -59,6 +67,8 @@ export interface HeroInput {
   shopName?: string;
   logoAsset?: string | null;
   watermark?: boolean;
+  /** design-2: Challenge cards. Without it a Challenge card falls back to the one-badge hero. */
+  challenge?: { layout: DayLayout; startWeekday: number; closedWeekdays: readonly number[] };
 }
 
 // ------------------------------------------------------------------------------------------------ initials
@@ -97,10 +107,15 @@ export function genSpecFor(design: HeroInput, total: number, filled: number): Ge
   const card = hex6(design.cardColor), stamp = hex6(design.stampColor);
   const symbol = design.symbol && (SYMBOLS as readonly string[]).includes(design.symbol) ? design.symbol : 'star';
   if (!card || !stamp) return null;
-  const mode = STAMP_LIKE.has(design.kind ?? 'stamps') ? 's' : 'b';
-  const N = mode === 's' ? Math.min(12, Math.max(4, Math.round(total))) : 1;
-  const n = mode === 's' ? Math.min(N, Math.max(0, Math.round(filled))) : 0;
+  const ch = design.kind === 'challenge' && design.challenge && (CHALLENGE_LAYOUTS as readonly string[]).includes(design.challenge.layout) ? design.challenge : null;
+  const mode = ch ? 'c' : STAMP_LIKE.has(design.kind ?? 'stamps') ? 's' : 'b';
+  const N = mode === 'c' ? Math.min(42, Math.max(7, Math.round(total))) : mode === 's' ? Math.min(12, Math.max(4, Math.round(total))) : 1;
+  const n = mode === 'b' ? 0 : Math.min(N, Math.max(0, Math.round(filled)));
   let spec: GenSpec = { mode, card, stamp, symbol, total: N, filled: n };
+  if (ch) {
+    const mask = ch.closedWeekdays.reduce((m, d) => (d >= 0 && d <= 6 ? m | (1 << d) : m), 0) & 0x7f;
+    spec = { ...spec, layout: ch.layout, wd: ((Math.round(ch.startWeekday) % 7) + 7) % 7, closed: mask === 0x7f ? 0 : mask };
+  }
   if (design.pattern !== undefined && (HERO_PATTERNS as readonly string[]).includes(design.pattern)) {
     const line = hex6(design.lineColor ?? design.stampColor) ?? stamp;
     const op = Math.min(OP_MAX, Math.max(OP_MIN, Math.round(design.lineOpacity ?? BACKGROUNDS.line.default)));
@@ -111,23 +126,49 @@ export function genSpecFor(design: HeroInput, total: number, filled: number): Ge
   return spec;
 }
 
-const isV3 = (s: GenSpec) => s.face !== undefined;
-const isV2 = (s: GenSpec) => !isV3(s) && s.pattern !== undefined;
-export const genVersion = (s: GenSpec): 'v1' | 'v2' | 'v3' => (isV3(s) ? 'v3' : isV2(s) ? 'v2' : 'v1');
+const isV4 = (s: GenSpec) => s.mode === 'c';
+const isV3 = (s: GenSpec) => !isV4(s) && s.face !== undefined;
+const isV2 = (s: GenSpec) => !isV4(s) && !isV3(s) && s.pattern !== undefined;
+export type GenVersion = 'v1' | 'v2' | 'v3' | 'v4';
+export const genVersion = (s: GenSpec): GenVersion => (isV4(s) ? 'v4' : isV3(s) ? 'v3' : isV2(s) ? 'v2' : 'v1');
+const faceCode = (s: GenSpec) => (s.face === 'seal' ? 'i' : s.face === 'logo' ? 'l' : 's');
 export function genFile(s: GenSpec): string {
+  if (isV4(s)) return `c-${s.card}-${s.stamp}-${s.symbol}-${s.layout}-${s.total}-${s.filled}-${s.wd ?? 0}-${s.closed ?? 0}-${s.pattern ?? 'v1'}-${s.line ?? '000000'}-${s.op ?? 0}-${faceCode(s)}-${s.wm ? 1 : 0}-${s.mark ?? 'x'}.png`;
   const head = `${s.mode}-${s.card}-${s.stamp}-${s.symbol}-${s.total}-${s.filled}`;
   if (isV3(s)) return `${head}-${s.pattern ?? 'v1'}-${s.line ?? '000000'}-${s.op ?? 0}-${s.face === 'seal' ? 'i' : s.face === 'logo' ? 'l' : 's'}-${s.wm ? 1 : 0}-${s.mark ?? 'x'}.png`;
   return `${head}${isV2(s) ? `-${s.pattern}-${s.line}-${s.op}` : ''}.png`;
 }
-const ROOTS = { v1: GEN_ROOT, v2: GEN_ROOT_V2, v3: GEN_ROOT_V3 };
+const ROOTS = { v1: GEN_ROOT, v2: GEN_ROOT_V2, v3: GEN_ROOT_V3, v4: GEN_ROOT_V4 };
 export const genUrl = (origin: string, s: GenSpec) => `${origin}${ROOTS[genVersion(s)]}${genFile(s)}`;
 
 const SPEC_RE = /^([sb])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})\.png$/;
 const SPEC_V2_RE = /^([sb])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})-([a-z]+)-([0-9a-f]{6})-(\d{1,2})\.png$/;
 const SPEC_V3_RE = /^([sb])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})-([a-z0-9]+)-([0-9a-f]{6})-(\d{1,2})-([sil])-([01])-(x|[A-Z0-9]{1,2}|ast_[A-Za-z0-9_-]{22})\.png$/;
 
+const SPEC_V4_RE = /^c-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-([a-z]+)-(\d{1,2})-(\d{1,2})-([0-6])-(\d{1,3})-([a-z0-9]+)-([0-9a-f]{6})-(\d{1,2})-([sil])-([01])-(x|[A-Z0-9]{1,2}|ast_[A-Za-z0-9_-]{22})\.png$/;
+function parseV4(file: string): GenSpec | null {
+  const m = SPEC_V4_RE.exec(file);
+  if (!m) return null;
+  const [, card, stamp, symbol, layout, t, f, wd, closed, pattern, line, opS, faceC, wmS, mark] = m;
+  const total = Number(t), filled = Number(f), mask = Number(closed);
+  if (!(SYMBOLS as readonly string[]).includes(symbol!) || !(CHALLENGE_LAYOUTS as readonly string[]).includes(layout!)) return null;
+  if (total < 7 || total > 42 || filled > total || mask >= 0x7f) return null;
+  let spec: GenSpec = { mode: 'c', card: card!, stamp: stamp!, symbol: symbol!, total, filled, layout: layout as DayLayout, wd: Number(wd), closed: mask };
+  if (pattern !== 'v1') {
+    if (!(HERO_PATTERNS as readonly string[]).includes(pattern!) || Number(opS) < OP_MIN || Number(opS) > OP_MAX) return null;
+    spec = { ...spec, pattern: pattern!, line: line!, op: Number(opS) };
+  }
+  const face: FaceStyle = faceC === 'i' ? 'seal' : faceC === 'l' ? 'logo' : 'symbol';
+  if ((face === 'symbol') !== (mark === 'x')) return null;
+  if (face === 'seal' && !/^[A-Z0-9]{1,2}$/.test(mark!)) return null;
+  if (face === 'logo' && !LOGO_RE.test(mark!)) return null;
+  if (face !== 'symbol' || wmS === '1') spec = { ...spec, face, ...(mark !== 'x' ? { mark } : {}), wm: wmS === '1' };
+  return genFile(spec) === file ? spec : null;
+}
+
 /** Parse a generated-hero file name; null for anything that is not exactly a valid canonical spec (404). */
-export function parseGenFile(file: string, version: 'v1' | 'v2' | 'v3' = 'v1'): GenSpec | null {
+export function parseGenFile(file: string, version: GenVersion = 'v1'): GenSpec | null {
+  if (version === 'v4') return parseV4(file);
   const m = (version === 'v3' ? SPEC_V3_RE : version === 'v2' ? SPEC_V2_RE : SPEC_RE).exec(file);
   if (!m) return null;
   const [, mode, card, stamp, symbol, t, f, pattern, line, opS, faceC, wmS, mark] = m;
@@ -320,9 +361,15 @@ export type Face = { type: 'glyph'; name: string } | { type: 'initials'; text: s
 export interface FaceDraw { face: Face; cx: number; cy: number; size: number; color: RGB; alpha: number }
 export interface Disc { r0: number; r1: number; color: RGB; alpha: number; dash?: { n: number; on: number } }
 export interface SceneSlot { x: number; y: number; r: number; state: 'filled' | 'empty' | 'reward'; discs: Disc[]; face?: FaceDraw }
+/** design-2: plain shapes for the Challenge day layouts (rounded boxes, strokes inside the box, and lines). */
+export type Shape =
+  | { t: 'box'; x: number; y: number; w: number; h: number; r: number; fill?: RGB; stroke?: RGB; sw?: number; alpha: number }
+  | { t: 'line'; x0: number; y0: number; x1: number; y1: number; w: number; color: RGB; alpha: number };
 export interface Scene {
   w: number;
   h: number;
+  /** Challenge day layouts, drawn after the linework/watermark and before the slots. */
+  shapes?: Shape[];
   bg: RGB;
   /** v1 look (and pattern 'rings'): 19 concentric ellipses centred on the hero. */
   rings?: { cx: number; cy: number; radii: [number, number][]; color: RGB };
@@ -356,6 +403,10 @@ export function cardScene(s: GenSpec): Scene {
   }
   const face = faceOf(s);
   if (s.wm) scene.watermark = { face, cx: GEN_W - 250, cy: GEN_H / 2, size: 420, color: ink, alpha: 0.07 };
+  if (s.mode === 'c') {
+    challengeScene(scene, s, { bg, stamp, ink, stampInk, face });
+    return scene;
+  }
   if (s.mode === 'b') {
     scene.badge = { cx: L.cx, cy: L.cy, discs: [{ r0: 0, r1: 150, color: mix(bg, stamp, 0.22), alpha: 1 }, { r0: 0, r1: 118, color: stamp, alpha: 1 }], face: { face, cx: L.cx, cy: L.cy, size: 150, color: stampInk, alpha: 1 } };
     return scene;
@@ -381,4 +432,112 @@ export function cardScene(s: GenSpec): Scene {
     return { x: p.x, y: p.y, r: L.r, state: 'empty' as const, discs: [{ r0: L.r - 3.5, r1: L.r, color: outline, alpha: 1, dash }] };
   });
   return scene;
+}
+
+
+// ------------------------------------------------------------------------------------------------ Challenge days (v4)
+
+/** Content box of a Challenge hero: the same side and top/bottom clearance as the stamp heroes (Google's hero rules). */
+const CH_BOX = { x: 96, y: 190, w: GEN_W - 192, h: GEN_H - 380 };
+type DayState = 'done' | 'next' | 'todo' | 'closed';
+/** State of day i (0-based) for `filled` days done; closed weekdays that are not done draw as closed. */
+export function dayStates(s: Pick<GenSpec, 'total' | 'filled' | 'wd' | 'closed'>): DayState[] {
+  return Array.from({ length: s.total }, (_, i) => {
+    const wd = ((s.wd ?? 0) + i) % 7;
+    const closed = ((s.closed ?? 0) >> wd) & 1;
+    if (closed) return 'closed';
+    if (i < s.filled) return 'done';
+    return i === s.filled ? 'next' : 'todo';
+  });
+}
+
+/** Five day layouts (Weeks, Calendar, Count, Ring, Stamps), text-free like every hero; day labels live in pass fields. */
+function challengeScene(scene: Scene, s: GenSpec, c: { bg: RGB; stamp: RGB; ink: RGB; stampInk: RGB; face: Face }) {
+  const st = dayStates(s);
+  const outline = mix(c.bg, c.ink, 0.42), faint = mix(c.bg, c.ink, 0.22);
+  const shapes: Shape[] = [];
+  const slots: SceneSlot[] = [];
+  const N = s.total, last = N - 1;
+  const ready = s.filled >= N;
+  const strike = (x: number, y: number, k: number) => shapes.push({ t: 'line', x0: x - k, y0: y + k, x1: x + k, y1: y - k, w: Math.max(3, k * 0.16), color: outline, alpha: 0.9 });
+  const giftFace = (x: number, y: number, size: number, on: boolean): FaceDraw => ({ face: { type: 'glyph', name: 'gift' }, cx: x, cy: y, size: Math.round(size), color: on ? c.stampInk : c.stamp, alpha: on ? 1 : 0.95 });
+  /** One box per day: done = filled, next = thick stamp-colour outline, closed = struck through. */
+  const box = (i: number, x: number, y: number, w: number, h: number, r: number) => {
+    const k = st[i]!;
+    if (k === 'done') shapes.push({ t: 'box', x, y, w, h, r, fill: c.stamp, alpha: 1 });
+    else if (k === 'next') shapes.push({ t: 'box', x, y, w, h, r, stroke: c.stamp, sw: Math.max(4, Math.min(w, h) * 0.09), alpha: 1 });
+    else shapes.push({ t: 'box', x, y, w, h, r, stroke: k === 'closed' ? faint : outline, sw: Math.max(2.5, Math.min(w, h) * 0.045), alpha: 1 });
+    if (k === 'closed') strike(x + w / 2, y + h / 2, Math.min(w, h) * 0.3);
+    if (i === last) slots.push({ x: x + w / 2, y: y + h / 2, r: Math.min(w, h) / 2, state: k === 'done' ? 'filled' : 'reward', discs: [], face: giftFace(x + w / 2, y + h / 2, Math.min(w, h) * 0.62, k === 'done') });
+  };
+  const B = CH_BOX;
+  switch (s.layout) {
+    case 'weeks':
+    case 'calendar': {
+      const off = s.layout === 'calendar' ? (s.wd ?? 0) : 0; // calendar: columns are Monday..Sunday
+      const rows = Math.ceil((N + off) / 7);
+      const pitch = Math.min(B.w / 7, B.h / rows);
+      const size = pitch * (s.layout === 'weeks' ? 0.74 : 0.84);
+      const ox = (GEN_W - pitch * 7) / 2, oy = (GEN_H - pitch * rows) / 2;
+      if (s.layout === 'calendar') {
+        // closed weekday columns get a faint band behind them, like a printed calendar
+        for (let wd = 0; wd < 7; wd++) if (((s.closed ?? 0) >> wd) & 1) shapes.push({ t: 'box', x: ox + pitch * wd + pitch * 0.04, y: oy, w: pitch * 0.92, h: pitch * rows, r: pitch * 0.16, fill: mix(c.bg, c.ink, 0.08), alpha: 1 });
+      }
+      for (let i = 0; i < N; i++) {
+        const j = i + off, col = j % 7, row = Math.floor(j / 7);
+        box(i, ox + pitch * col + (pitch - size) / 2, oy + pitch * row + (pitch - size) / 2, size, size, size * (s.layout === 'weeks' ? 0.24 : 0.14));
+      }
+      break;
+    }
+    case 'count': {
+      const rows = N > 21 ? 2 : 1, per = Math.ceil(N / rows);
+      const gap = Math.max(4, Math.min(14, 220 / per));
+      const segW = (B.w - gap * (per - 1)) / per, segH = rows === 1 ? 96 : 78;
+      const total = segH * rows + (rows - 1) * 40;
+      const oy = (GEN_H - total) / 2;
+      for (let i = 0; i < N; i++) {
+        const row = Math.floor(i / per), col = i % per, inRow = row === rows - 1 ? N - row * per : per;
+        const ox = (GEN_W - (segW * inRow + gap * (inRow - 1))) / 2;
+        box(i, ox + col * (segW + gap), oy + row * (segH + 40), segW, segH, Math.min(12, segW / 3));
+      }
+      break;
+    }
+    case 'ring': {
+      const cx = GEN_W / 2, cy = GEN_H / 2, R = Math.min(B.h / 2 + 10, 225), len = 46;
+      const w = Math.max(5, Math.min(18, ((2 * Math.PI * (R - len)) / N) * 0.5));
+      for (let i = 0; i < N; i++) {
+        const a = -Math.PI / 2 + (i * 2 * Math.PI) / N, k = st[i]!;
+        const r0 = R - len - (k === 'next' ? 12 : 0), cos = Math.cos(a), sin = Math.sin(a);
+        shapes.push({ t: 'line', x0: cx + cos * r0, y0: cy + sin * r0, x1: cx + cos * R, y1: cy + sin * R, w: k === 'next' ? w * 1.3 : w, color: k === 'done' || k === 'next' ? c.stamp : k === 'closed' ? faint : outline, alpha: k === 'closed' ? 0.7 : 1 });
+      }
+      const rc = R - len - 46;
+      slots.push({ x: cx, y: cy, r: rc, state: ready ? 'filled' : 'reward', discs: ready ? [{ r0: 0, r1: rc, color: c.stamp, alpha: 1 }] : [{ r0: 0, r1: rc, color: mix(c.bg, c.stamp, 0.18), alpha: 1 }, { r0: rc - 5, r1: rc, color: c.stamp, alpha: 0.95, dash: { n: 24, on: 0.55 } }], face: giftFace(cx, cy, rc * 0.95, ready) });
+      break;
+    }
+    case 'stamps':
+    default: {
+      const cols = N <= 14 ? 7 : N <= 30 ? 10 : 7;
+      const rows = Math.ceil(N / cols);
+      const pitch = Math.min(B.w / cols, B.h / rows);
+      const r = Math.min(46, pitch * 0.4);
+      const oy = (GEN_H - pitch * rows) / 2;
+      const dash = { n: 16, on: 0.55 };
+      for (let i = 0; i < N; i++) {
+        const row = Math.floor(i / cols), inRow = row === rows - 1 ? N - row * cols : cols;
+        const x = (GEN_W - pitch * inRow) / 2 + pitch * ((i % cols) + 0.5), y = oy + pitch * (row + 0.5), k = st[i]!;
+        if (i === last) {
+          slots.push({ x, y, r, state: k === 'done' ? 'filled' : 'reward', discs: k === 'done' ? [{ r0: 0, r1: r, color: c.stamp, alpha: 1 }] : [{ r0: r - 4, r1: r, color: c.stamp, alpha: 0.95, dash }], face: giftFace(x, y, r * 1.05, k === 'done') });
+          if (k === 'closed') strike(x, y, r * 0.7);
+          continue;
+        }
+        if (k === 'done') slots.push({ x, y, r, state: 'filled', discs: [{ r0: 0, r1: r, color: c.stamp, alpha: 1 }], face: { face: c.face, cx: x, cy: y, size: Math.round(r * 1.15), color: c.stampInk, alpha: 1 } });
+        else slots.push({ x, y, r, state: 'empty', discs: [{ r0: r - (k === 'next' ? 6 : 3.5), r1: r, color: k === 'next' ? c.stamp : k === 'closed' ? faint : outline, alpha: 1, ...(k === 'next' ? {} : { dash }) }] });
+        if (k === 'closed') strike(x, y, r * 0.7);
+      }
+      break;
+    }
+  }
+  scene.shapes = shapes;
+  scene.slots = slots;
+  scene.alt = `Day ${s.filled} of ${s.total}`;
 }

@@ -6,22 +6,37 @@ import { cspFor } from './http/security';
 import { errorPage } from './http/error-page';
 import { resolveThemeAsset } from './wallet/artwork';
 import { isKnownPage } from '../shared/routes';
+import { brotliDecompressSync } from 'node:zlib';
 
 const decoded = new Map<string, Uint8Array>();
-function bytes(path: string): Uint8Array {
-  let b = decoded.get(path);
+const fromB64 = (b64: string) => {
+  const s = atob(b64);
+  const b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b;
+};
+/** Stored bytes: the brotli stream for `br` entries (scripts/embed-assets.mjs), else the file itself. */
+function stored(path: string): Uint8Array {
+  const k = `s:${path}`;
+  let b = decoded.get(k);
   if (!b) {
     const f = EMBEDDED[path]!;
-    if (f.text !== undefined) b = new TextEncoder().encode(f.text);
-    else {
-      const s = atob(f.b64 ?? '');
-      b = new Uint8Array(s.length);
-      for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
-    }
+    b = f.br !== undefined ? fromB64(f.br) : f.text !== undefined ? new TextEncoder().encode(f.text) : fromB64(f.b64 ?? '');
+    decoded.set(k, b);
+  }
+  return b;
+}
+/** The plain file (a `br` entry is decompressed once per isolate, only for clients that do not accept br). */
+function bytes(path: string): Uint8Array {
+  if (EMBEDDED[path]!.br === undefined) return stored(path);
+  let b = decoded.get(path);
+  if (!b) {
+    b = new Uint8Array(brotliDecompressSync(stored(path)));
     decoded.set(path, b);
   }
   return b;
 }
+const acceptsBr = (req: Request) => /(^|[\s,])br(\s*;\s*q=(?!0(\.0+)?\s*(,|$))[\d.]+)?\s*(,|$)/i.test(req.headers.get('accept-encoding') ?? '');
 const SEC: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
@@ -46,6 +61,13 @@ function serve(path: string, req: Request, env: Env, alias = false, status = 200
     'cross-origin-opener-policy': 'same-origin',
     'strict-transport-security': 'max-age=31536000; includeSubDomains',
   });
+  if (f.br !== undefined) {
+    headers.set('vary', 'accept-encoding');
+    if (acceptsBr(req)) {
+      headers.set('content-encoding', 'br');
+      return new Response(req.method === 'HEAD' ? null : stored(path), { status, headers, encodeBody: 'manual' });
+    }
+  }
   return new Response(req.method === 'HEAD' ? null : bytes(path), { status, headers });
 }
 

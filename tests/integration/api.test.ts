@@ -75,16 +75,16 @@ describe('CSRF / origin / headers', () => {
     const r = await new Client().req('POST', '/api/auth/login', undefined, { 'content-type': 'application/json' });
     expect(r.status).toBe(400); // empty body: no Turnstile token, refused before credentials are looked at
     expect(r.json).toMatchObject({ error: { code: 'HUMAN_CHECK_FAILED', retryable: false } });
-    const bad = await SELFpost('/api/auth/login', '{not json');
+    const bad = await rawPost('/api/auth/login', '{not json');
     expect(bad.status).toBe(400);
     expect(bad.json).toMatchObject({ error: { code: 'BAD_REQUEST', retryable: false } });
   });
 });
 
-async function SELFpost(path: string, raw: string) {
-  const { SELF } = await import('cloudflare:test');
-  const r = await SELF.fetch(`https://perks.test${path}`, { method: 'POST', headers: { origin: 'https://perks.test', 'content-type': 'application/json' }, body: raw });
-  return { status: r.status, json: await r.json<any>() };
+async function rawPost(path: string, raw: string) {
+  const { dispatch } = await import('./client');
+  const { res, text } = await dispatch(`https://perks.test${path}`, { method: 'POST', headers: { origin: 'https://perks.test', 'content-type': 'application/json' }, body: raw });
+  return { status: res.status, json: JSON.parse(text) as any };
 }
 
 describe('sign-in-on-save + program', () => {

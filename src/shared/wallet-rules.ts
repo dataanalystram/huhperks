@@ -126,14 +126,20 @@ export const notificationTitle = (shopName: string) => fit(shopName || 'Your car
  * again (Google: no repetition of the issuer name), else "Free cut after 8" from the reward. Shared by the Worker's
  * class body and the web previews, so the preview headline is the pass headline.
  */
-export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string } | null }): string {
+export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string; challenge?: { days: number } } | null }): string {
   const own = p.wallet?.cardName?.trim();
   const same = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
   if (own && !(p.shopName && same(own, p.shopName.trim()))) return fit(own, WALLET_LIMITS.title);
-  if (p.wallet?.kind === 'spin') return `Spin to win after ${p.stampsRequired}`;
-  const r = p.rewardText.trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
-  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${p.stampsRequired}`;
-  return fit(title, WALLET_LIMITS.title);
+  // design-2: each kind has its own title rule. Only stamp-like kinds and Challenge count something ("after N");
+  // a count that is missing, zero or not a number never reaches the title ("after 0" was leaking into other kinds).
+  const kind = p.wallet?.kind ?? 'stamps';
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+  const r = (p.rewardText ?? '').trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
+  const name = r ? `${r.charAt(0).toUpperCase()}${r.slice(1)}` : (p.shopName ?? '').trim() || 'Loyalty card';
+  if (kind === 'spin') { const k = n(p.stampsRequired); return fit(k ? `Spin to win after ${k}` : 'Spin to win', WALLET_LIMITS.title); }
+  if (kind === 'challenge') { const d = n(p.wallet?.challenge?.days ?? p.stampsRequired); return fit(r && d ? `${name} after ${d} days` : name, WALLET_LIMITS.title); }
+  if (kind === 'stamps') { const k = n(p.stampsRequired); return fit(r && k ? `${name} after ${k}` : name, WALLET_LIMITS.title); }
+  return fit(name, WALLET_LIMITS.title);
 }
 
 /** First name for the pass: trimmed, first word, < 15 characters (Google's field-data limit); null hides the field. */

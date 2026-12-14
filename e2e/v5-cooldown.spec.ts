@@ -46,9 +46,9 @@ test('custom 30 minutes: the counter explains the wait and the owner overrides; 
   expect(JSON.stringify(audit)).toContain('visit.cooldown_override');
   // design pass 1: the owner sees the override where the counter promised, in the counter feed and the customer history
   await page.goto('/app/stamp');
-  await expect(page.locator('[data-hp-id="activity.feed.override"]').first()).toHaveText('Stamp again (override)');
+  await expect(page.locator('[data-hp-id^="activity.feed.override-"]').first()).toHaveText('Stamp again (override)');
   await page.goto(`/app/customers/${s.members[0]!.id}`);
-  await expect(page.locator('.k-cd-timeline [data-hp-id="activity.feed.override"]')).toHaveCount(1);
+  await expect(page.locator('.k-cd-timeline [data-hp-id^="activity.feed.override-"]')).toHaveCount(1);
   await expect(page.locator('.k-cd-timeline').getByText('Stamp again (override)')).toBeVisible();
 });
 

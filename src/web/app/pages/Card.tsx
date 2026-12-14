@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
@@ -18,6 +18,7 @@ import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
 import { sampleFilled } from '../../../shared/card-scene';
+import { FitBox } from '../fit';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -46,6 +47,8 @@ export function CardHubPage() {
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
+            <FitBox className="card-hub-fit">
+            {stampKind ? (
             <StudioFrame
               platform="apple"
               kind={rev.kind}
@@ -59,9 +62,12 @@ export function CardHubPage() {
               count={total}
               member="Lena M."
               code="Q7K2ZD"
-              body={stampKind ? undefined : <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" hideCode />}
             />
-            <small>Sample customer · no live passes shown</small>
+            ) : (
+              <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="Q7K2ZD" sample />
+            )}
+            </FitBox>
+            <small>Sample Wallet preview · no live passes shown</small>
           </aside>
           <div className="card-hub-actions">
             <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
@@ -83,7 +89,8 @@ export function DesignPage() {
   const { search, path } = useLocation();
   // v5: each part has its own URL (/app/card/design/stamps); the older ?part= links keep working.
   const part = ((path.match(/^\/app\/card\/design\/([a-z]+)$/)?.[1] ?? search.get('part')) as PartId | null) ?? null;
-  const [d, setD] = useState<CardDraft>(() => draftFrom(rev));
+  // design-2: pick up an unpublished draft the setup stepper left for this shop (same tab)
+  const [d, setD] = useState<CardDraft>(() => keptDraft(tid) ?? draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
   const [wallet, setWallet] = useState<'apple' | 'google'>('google');
@@ -106,7 +113,9 @@ export function DesignPage() {
     heading.current?.focus();
   }, [part]);
 
-  const open = (p: PartId | null) => navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false });
+  // design-2: every kind but Stamps sets up through the stepper; the draft travels with it (sessionStorage)
+  const toSetup = (k: ProgramKind, x: CardDraft, step?: string) => { keepDraft(tid, x); navigate(`/app/card/setup/${k}${step ? `/${step}` : ''}`); };
+  const open = (p: PartId | null) => (p && p !== 'kind' && d.kind !== 'stamps' ? toSetup(d.kind, d, p) : navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false }));
   const parts = PARTS[d.kind];
   const set = (fn: (x: CardDraft) => CardDraft) => {
     saver.setStatus(null);
@@ -122,6 +131,7 @@ export function DesignPage() {
     saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
+      keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
 
@@ -132,8 +142,10 @@ export function DesignPage() {
         current={rev.kind}
         cards={cards}
         onUse={(k) => {
-          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x), design: k === rev.kind ? x.design : x.design }));
-          open(k === d.kind ? null : PARTS[k][1]!);
+          if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
+          // Stamps stays in the designer; navigate directly (open() would read the old kind before the state update lands)
+          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x) }));
+          navigate(`/app/card/design${k === d.kind ? '' : `/${PARTS[k][1]!}`}`);
         }}
         onBack={() => open(null)}
       />
@@ -148,8 +160,12 @@ export function DesignPage() {
   const shown = stampKind ? Math.min(total!, partSample ?? sampleFilled(total!)) : 0;
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
-  const title = programTitle({ rewardText: cfg.reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
-  const frame = (
+  const title = programTitle({ rewardText: cfg.reward ?? reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
+  // design-2: stamp-like kinds draw the studio phone; every other kind draws its one shared pass (a single Google
+  // phone or the Apple card), never a pass nested inside the studio phone.
+  const frame = !stampKind ? (
+    <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} code="Q7K2ZD" sample />
+  ) : (
     <StudioFrame
       platform={wallet}
       kind={d.kind}
@@ -164,7 +180,6 @@ export function DesignPage() {
       member="Lena M."
       code="Q7K2ZD"
       onSlot={stampKind ? tapSlot : undefined}
-      body={stampKind ? undefined : <Pass kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} hideCode />}
     />
   );
 
@@ -240,7 +255,7 @@ export function DesignPage() {
               )}
               <div className="desk-actions studio-save-actions">
                 <button className="desk-btn" type="submit" disabled={!dirty || saver.busy}>{dirty ? 'Publish changes' : 'Published'}</button>
-                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); setD(draftFrom(rev)); }}>Discard edits</button>
+                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); keepDraft(tid, null); setD(draftFrom(rev)); }}>Discard edits</button>
               </div>
               <p id="studio-save-status" className="studio-note" role="status">{saver.status?.text ?? (dirty ? 'Edits stay in the preview until you publish them.' : 'Cards in Wallets show what is published.')}</p>
             </form>
@@ -305,9 +320,10 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
         onPointerUp={(e) => { if (start.current != null && Math.abs(e.clientX - start.current) > 45) step(e.clientX < start.current ? 1 : -1); start.current = null; }}
       >
         {KIND_ORDER.map((kk, j) => {
-          let off = j - i;
-          if (off > 4) off -= 8;
-          if (off < -4) off += 8;
+          // nearest way round the ring (9 kinds since the Challenge: a fixed 8 put two cards in the middle)
+          const n = KIND_ORDER.length;
+          let off = (((j - i) % n) + n) % n;
+          if (off > n / 2) off -= n;
           const abs = Math.abs(off);
           return (
             <button

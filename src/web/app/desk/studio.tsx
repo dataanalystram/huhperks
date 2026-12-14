@@ -5,7 +5,7 @@
  *
  * The Google face shows the SAME hero picture the server puts on the real pass (walletHero: pre-rendered theme or the
  * generated /brand/wallet/gen/v2 PNG), so what the designer shows is what Google Wallet shows. The Apple face (design
- * preview only) and the stamp strip use the prototype's renderStampArt.
+ * preview only) draws the same shared card scene (design-2: the unused StampArt strip and its Backdrop were removed).
  */
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { inkOn, patternById, photoUrl, type CardDesign, type StampSymbol, STAMP_SYMBOLS, PHOTO_LABELS, PATTERN_LABELS } from '../../../shared/schemas/design';
@@ -29,96 +29,6 @@ function Glyph24({ s, stroke = 'currentColor', width = 1.45 }: { s: keyof typeof
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {SYMBOLS[s]}
-    </svg>
-  );
-}
-
-/** Card backdrop layers (prototype cardBackdropMarkup): base, photo + tint or line pattern, optional initials watermark. */
-function Backdrop({ design, label }: { design: CardDesign; label: string }) {
-  const pat = patternById(design.pattern);
-  const base = design.background === 'photo' ? design.cardColor : pat.fixed?.base ?? design.cardColor;
-  const tint = pat.fixed?.line ?? (design.lineSame || !design.lineColor ? design.stampColor : design.lineColor);
-  const pos = design.photoCrop < 34 ? 'xMinYMin' : design.photoCrop > 66 ? 'xMaxYMax' : 'xMidYMid';
-  return (
-    <>
-      <rect width="480" height="185" fill={base} />
-      {design.background === 'photo' ? (
-        <>
-          <image data-artwork-photo href={photoUrl(design.photo)} width="480" height="185" preserveAspectRatio={`${pos} slice`} />
-          <rect width="480" height="185" fill={design.cardColor} opacity={design.photoShade / 100} />
-        </>
-      ) : (
-        // patternSvg builds markup from constants only (src/shared/patterns.ts), never from user input
-        <g data-linework={pat.id} fill="none" stroke={tint} color={tint} strokeWidth="1.25" opacity={design.lineOpacity / 100} dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator) }} />
-      )}
-      {design.watermark && (
-        <text x="452" y="175" textAnchor="end" fontFamily="system-ui,sans-serif" fontWeight="850" fontSize="142" fill={cardTextInk(base)} opacity=".055">
-          {cardInitials(label)}
-        </text>
-      )}
-    </>
-  );
-}
-
-export interface StampArtProps {
-  design: CardDesign;
-  label: string;
-  logoUrl?: string | null;
-  n: number;
-  count: number;
-  redeemed?: boolean;
-  /** Tap a slot to preview that balance (designer only; never adds a stamp). */
-  onSlot?: (n: number) => void;
-}
-
-/** Prototype renderStampArt: two rows of round slots on the card's own backdrop, the last slot is the reward. */
-export function StampArt({ design, label, logoUrl, n, count, redeemed, onSlot }: StampArtProps) {
-  const photo = design.background === 'photo';
-  const pat = patternById(design.pattern);
-  const base = photo ? '#111116' : pat.fixed?.base ?? design.cardColor;
-  const ink = photo ? '#f3f5ff' : cardTextInk(base);
-  const brand = design.stampColor;
-  const fillInk = cardTextInk(brand);
-  const cols = Math.ceil(count / 2), gap = Math.min(122, Math.floor(432 / cols)), radius = Math.min(28, Math.round(gap * 0.34));
-  const interactive = !!onSlot;
-  const key = (e: KeyboardEvent, i: number) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSlot?.(i);
-    }
-  };
-  return (
-    <svg className="stamp-panel" viewBox="0 0 480 185" role={interactive ? 'group' : 'img'} aria-label={`${n} of ${count} stamps${redeemed ? ', reward redeemed' : ''}`}>
-      <Backdrop design={design} label={label} />
-      <line x1="20" y1="167" x2="460" y2="167" stroke={ink} opacity=".22" />
-      {Array.from({ length: count }, (_, i) => {
-        const row = i < cols ? 0 : 1, j = row ? i - cols : i, rowCount = row ? count - cols : cols;
-        const x = 240 + (j - (rowCount - 1) / 2) * gap, y = row ? 127 : 57, last = i === count - 1, on = i < n;
-        const stroke = on ? brand : last ? brand : ink, opacity = on || last || photo ? 1 : 0.52;
-        const custom = on && !last && design.stampStyle !== 'symbol'
-          ? design.stampStyle === 'logo' && logoUrl
-            ? <image x="-12" y="-12" width="24" height="24" href={logoUrl} />
-            : <text x="0" y="5" textAnchor="middle" fill={fillInk} fontSize="13" fontWeight="850">{cardInitials(label)}</text>
-          : null;
-        const icon = custom ?? (on || last
-          ? <svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={on ? fillInk : ink} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[last ? 'gift' : design.symbol]}</svg>
-          : <text x="0" y="6" textAnchor="middle" fill={ink} fillOpacity=".72" fontSize="17" fontWeight="700">{i + 1}</text>);
-        const slot = i + 1;
-        return (
-          <g
-            key={i}
-            data-slot={slot}
-            data-state={on ? 'filled' : last ? 'reward' : 'empty'}
-            transform={`translate(${x} ${y})`}
-            {...(interactive ? { role: 'button', tabIndex: 0, 'aria-label': `Preview ${slot} of ${count} stamps`, 'data-studio-slot': slot, onClick: () => onSlot!(slot), onKeyDown: (e: KeyboardEvent) => key(e, slot) } : {})}
-          >
-            <circle cx="0" cy="0" r={radius} fill={on ? brand : base} fillOpacity={on ? 1 : photo ? 0.78 : 0.38} stroke={stroke} strokeWidth={on ? 2 : 1.75} strokeDasharray={on ? undefined : '4 4'} opacity={opacity} />
-            {on && <circle cx="0" cy="0" r={radius - 5} fill="none" stroke={fillInk} strokeOpacity=".46" />}
-            {icon}
-            {interactive && <circle r={radius + 8} fill="transparent" />}
-          </g>
-        );
-      })}
     </svg>
   );
 }
@@ -178,7 +88,7 @@ export function StudioFrame(p: StudioFrameProps) {
           <div className="studio-pass-head">{badge}<strong>{p.shopName}</strong>{!p.body && score}</div>
           {art}
           {!p.body && <div className="wallet-apple-fields">{reward}<div><span>To go</span><b>{remaining}</b></div><div><span>Member</span><b>{p.member}</b></div></div>}
-          <StudioQr value={qrValue} code={p.code} note="Design preview · not a real card" />
+          <StudioQr value={qrValue} code={p.code} note="Sample · not scannable" />
         </article>
       </div>
     );
@@ -194,7 +104,7 @@ export function StudioFrame(p: StudioFrameProps) {
       )}
       <article className="studio-pass" aria-label={label}>
         <div className="studio-pass-head">{badge}<strong>{p.shopName}</strong><p>{p.title}</p></div>
-        <StudioQr value={qrValue} code={p.code} />
+        <StudioQr value={qrValue} code={p.code} note="Sample · not scannable" />
         {!p.body && score}
         {p.body ?? hero}
         {!p.body && (

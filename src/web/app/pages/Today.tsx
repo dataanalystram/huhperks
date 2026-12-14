@@ -229,10 +229,10 @@ export function TodayPage() {
             <h2>Recent activity</h2>
             {data && data.feed.length > 0 ? (
               <ul className="desk-activity">
-                {data.feed.slice(0, 4).map((e) => (
+                {data.feed.slice(0, 4).map((e, i) => (
                   <li key={e.id}>
                     <span className="desk-avatar" aria-hidden="true">{(e.first_name ?? e.tail).slice(0, 1).toUpperCase()}</span>
-                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{e.reason === 'override_cooldown' ? <b data-hp-id={UI.activity.override}>{OVERRIDE_LABEL}</b> : ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
+                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{e.reason === 'override_cooldown' ? <b data-hp-id={`${UI.activity.override}-${i + 1}`}>{OVERRIDE_LABEL}</b> : ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
                     <time dateTime={new Date(e.created_at).toISOString()}>{time(e.created_at)}</time>
                   </li>
                 ))}

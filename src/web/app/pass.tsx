@@ -4,7 +4,8 @@
  * card-design.js cardPatternPaths) and redrawn as React SVG.
  */
 import type { ReactNode } from 'react';
-import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
+import type { ProgramKind, AnyKindConfig, ChallengeLayout } from '../../shared/schemas/programs';
+import { stampsRequiredFor } from '../../shared/schemas/programs';
 import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
 import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schemas/design';
 import { patternSvg } from '../../shared/patterns';
@@ -125,6 +126,8 @@ export interface PassProps {
   logoUrl?: string | null;
   member?: string;
   code?: string;
+  /** design-2: a design preview; the QR caption says it is a sample that cannot be scanned. */
+  sample?: boolean;
   filled?: number;
   wallet?: 'apple' | 'google';
   qrValue?: string;
@@ -135,6 +138,8 @@ export interface PassProps {
   firstName?: string | null;
   /** Design pass 1: draw the card picture with the shared card scene (<CardScene>, the Wallet hero model) on both faces. */
   scene?: boolean;
+  /** design-2: Challenge previews: weekday of day 1 (Monday = 0) in the shop's zone. */
+  startWeekday?: number;
 }
 
 /**
@@ -154,7 +159,9 @@ export function walletHero(kind: ProgramKind, design: CardDesign, total: number 
 }
 
 /** Who the card belongs to, for the stamp face: the shop name (initials) and its logo URL (/media/<asset>). */
-export interface HeroWho { shopName?: string; logoUrl?: string | null }
+export interface HeroWho { shopName?: string; logoUrl?: string | null; challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] } }
+/** design-2: a Challenge card draws its days (mode 'c') when the day layout is known, even on a photo background. */
+const drawsDays = (kind: ProgramKind, who: HeroWho) => kind === 'challenge' && !!who.challenge;
 
 /**
  * Which picture the pass carries for this design + balance, the same decision google.ts makes: a photo banner
@@ -164,10 +171,10 @@ export interface HeroWho { shopName?: string; logoUrl?: string | null }
 export function heroRoute(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null, who: HeroWho = {}): { photo?: string; theme?: NonNullable<ReturnType<typeof themeFor>>; spec?: GenSpec } | null {
   const photo = design.background === 'photo';
   // Photo cards: non-stamp kinds show the class photo banner; stamp kinds carry the stamps hero in the photo's tone.
-  if (photo && !STAMP_LIKE.has(kind)) return { photo: photoHeroPath(design.photo) };
+  if (photo && !STAMP_LIKE.has(kind) && !drawsDays(kind, who)) return { photo: photoHeroPath(design.photo) };
   if (total == null || filled == null) return null;
-  const face = { stampStyle: design.stampStyle, watermark: design.watermark, shopName: who.shopName, logoAsset: logoAssetOf(who.logoUrl) };
-  const theme = plainHero(face) ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
+  const face = { stampStyle: design.stampStyle, watermark: design.watermark, shopName: who.shopName, logoAsset: logoAssetOf(who.logoUrl), ...(drawsDays(kind, who) ? { challenge: who.challenge } : {}) };
+  const theme = plainHero(face) && kind !== 'challenge' ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
   if (theme) return { theme };
   {
     // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2|v3/…
@@ -186,8 +193,9 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
   const total = stampKind ? m.slots?.total ?? null : null;
   const filled = stampKind ? m.slots?.filled ?? null : null;
   const ready = stampKind && total != null && filled != null && filled >= total ? 1 : 0;
-  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? 0, shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind } });
-  const hero = walletHero(p.kind, p.design, total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
+  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? stampsRequiredFor(p.kind, p.config), shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind, ...(m.days ? { challenge: { days: m.days.total } } : {}) } });
+  const days = m.days ?? null;
+  const hero = days ? walletHero(p.kind, p.design, days.total, days.done, { shopName: p.shopName, logoUrl: p.logoUrl, challenge: days }) : walletHero(p.kind, p.design, total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
   const d = p.details;
   return (
     <figure className="k-gphone" aria-label={`${title} in Google Wallet, ${m.headLabel}: ${m.headValue}${ready ? ', reward ready' : ''}`} style={{ margin: 0 }}>
@@ -203,7 +211,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
           {!p.hideCode && (
             <span className="k-gw-code">
               <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${p.code}`} size={104} />
-              <span>{p.code}</span>
+              <span>{p.sample ? 'Sample · not scannable' : p.code}</span>
             </span>
           )}
           <span className="k-gw-row">
@@ -211,7 +219,9 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
             {ready > 0 && <span style={{ textAlign: 'right' }}><small>{p.kind === 'spin' ? 'Spins' : 'Rewards'}</small><b>{ready}</b></span>}
           </span>
           {p.firstName && <span className="k-gw-row"><span><b>{p.firstName}</b></span></span>}
-          {p.scene && stampKind && total != null ? (
+          {p.scene && days ? (
+            <span className="k-gw-hero"><CardScene kind={p.kind} design={p.design} total={days.total} filled={days.done} shopName={p.shopName} logoUrl={p.logoUrl} challenge={days} /></span>
+          ) : p.scene && stampKind && total != null ? (
             <span className="k-gw-hero"><CardScene kind={p.kind} design={p.design} total={total} filled={filled ?? undefined} shopName={p.shopName} logoUrl={p.logoUrl} /></span>
           ) : hero ? (
             <span className="k-gw-hero">
@@ -252,7 +262,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
 export function Pass(p: PassProps) {
   const member = p.member ?? 'Lena M.';
   const code = p.code ?? 'Q7K2ZD';
-  const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled });
+  const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled, startWeekday: p.startWeekday });
   const style = { ['--pass-bg' as string]: p.design.cardColor, ['--pass-ink' as string]: inkOn(p.design.cardColor), ['--pass-stamp' as string]: p.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(p.design.stampColor) };
   const body = (
     <>
@@ -265,7 +275,12 @@ export function Pass(p: PassProps) {
           )}
         </span>
       )}
-      {m.block && (
+      {m.days && (
+        <span className="k-pass-strip">
+          <CardScene className="k-pass-scene" kind={p.kind} design={p.design} total={m.days.total} filled={m.days.done} shopName={p.shopName} logoUrl={p.logoUrl} challenge={m.days} />
+        </span>
+      )}
+      {m.block && !m.days && (
         <span className="k-pass-block" role="img" aria-label={m.alt}>
           <small>{m.block.eyebrow}</small>
           <b>{m.block.big}</b>

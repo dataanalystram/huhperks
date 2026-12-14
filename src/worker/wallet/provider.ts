@@ -28,6 +28,8 @@ export interface WalletExtras {
   heroFace?: { stampStyle: 'symbol' | 'seal' | 'logo'; watermark: boolean };
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
+  /** design-2: Challenge cards: the day layout and closed weekdays the hero draws, the length and the reward. */
+  challenge?: { layout: 'weeks' | 'calendar' | 'count' | 'ring' | 'stamps'; closedWeekdays: number[]; days: number; reward: string };
   /** Square PNG used when the shop has not uploaded a logo. */
   fallbackLogoUrl: string;
   /** Wide banner (JPEG) for the photo backgrounds; null for line-art patterns. */
@@ -62,6 +64,8 @@ export interface MemberSnapshot {
   stamps: number;
   version: number;
   view: CardView;
+  /** design-2: a Challenge card's day state (src/worker/services/challenge.ts stateOf); absent for other kinds. */
+  challenge?: { done: number; days: number; status: string; countsAtText: string | null; startWeekday: number | null; toGo: number };
 }
 
 export interface ProviderResult {

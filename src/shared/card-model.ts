@@ -4,14 +4,16 @@
  * Kind list/order and the field sets follow the reference product; all wording is HuhPerks' own.
  * Ported in spirit from the prototype's card-kind.js / program-rules.js (studioKindTypes, ProgramRules).
  */
-import type { ProgramKind, KindConfig, AnyKindConfig } from './schemas/programs';
+import type { ProgramKind, KindConfig, AnyKindConfig, ChallengeLayout } from './schemas/programs';
 import { prizeChances } from './schemas/programs';
 import type { PresetId, StampSymbol } from './schemas/design';
 import type { TemplateId } from './program';
 import { sampleFilled } from './card-scene';
+import { closedSummary, hourLabel, sampleCountsAt, sampleDone, weekdayOf } from './challenge';
 
 export const KIND_META: Record<ProgramKind, { name: string; blurb: string; preset: PresetId }> = {
   stamps: { name: 'Stamps', blurb: 'One stamp per visit. Fill the card and the reward is theirs.', preset: 'black' },
+  challenge: { name: 'Challenge', blurb: 'A check-in every day keeps the streak going. The last day earns the reward.', preset: 'navy' },
   spin: { name: 'Spin to win', blurb: 'One stamp per visit. A full card earns a spin for one of your prizes.', preset: 'black' },
   points: { name: 'Points', blurb: 'Points for every euro they spend, swapped for rewards you pick.', preset: 'black' },
   levels: { name: 'Levels', blurb: 'Visits move them up a level, and every level has a perk.', preset: 'navy' },
@@ -20,7 +22,7 @@ export const KIND_META: Record<ProgramKind, { name: string; blurb: string; prese
   visit_pack: { name: 'Visit pack', blurb: 'A bundle of visits paid upfront, like ten classes.', preset: 'brick' },
   coupon: { name: 'Coupon', blurb: 'One offer they can use once, like 20% off a first visit.', preset: 'sand' },
 };
-export const KIND_ORDER: ProgramKind[] = ['stamps', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
+export const KIND_ORDER: ProgramKind[] = ['stamps', 'challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
 
 export type PlaceId = 'barber' | 'hair' | 'nails' | 'beauty' | 'cafe' | 'bakery' | 'restaurant' | 'gym' | 'pet' | 'florist' | 'retail' | 'auto' | 'other';
 export interface PlaceDef {
@@ -63,9 +65,12 @@ export const placeById = (id: string | null | undefined): PlaceDef => PLACES.fin
 /** Designer parts per kind, in "Next:" order. `kind` is first for every kind. */
 export type PartId =
   | 'kind' | 'stamps' | 'reward' | 'prizes' | 'gift' | 'earn' | 'rewards' | 'levels' | 'topups' | 'bonus'
-  | 'visits' | 'price' | 'pack' | 'offer' | 'days' | 'print' | 'colours' | 'background' | 'stamp' | 'name';
+  | 'visits' | 'price' | 'pack' | 'offer' | 'days' | 'print' | 'colours' | 'background' | 'stamp' | 'name'
+  // design-2: Challenge steps
+  | 'length' | 'link' | 'timer' | 'rest' | 'closed' | 'reminder' | 'layout';
 export const PARTS: Record<ProgramKind, PartId[]> = {
   stamps: ['kind', 'stamps', 'reward', 'gift', 'colours', 'background', 'stamp', 'name'],
+  challenge: ['kind', 'length', 'reward', 'link', 'timer', 'rest', 'closed', 'reminder', 'layout', 'colours', 'background', 'name'],
   spin: ['kind', 'stamps', 'prizes', 'gift', 'colours', 'background', 'stamp', 'name'],
   points: ['kind', 'earn', 'rewards', 'colours', 'background', 'name'],
   levels: ['kind', 'levels', 'colours', 'background', 'name'],
@@ -78,7 +83,22 @@ export const PART_LABEL: Record<PartId, string> = {
   kind: 'Kind of card', stamps: 'Stamps', reward: 'Reward', prizes: 'Prizes', gift: 'Gift on the way', earn: 'How they earn', rewards: 'Rewards',
   levels: 'Levels', topups: 'Top-ups', bonus: 'Extra credit', visits: 'Visits', price: 'Price', pack: 'Visits in a pack', offer: 'Offer',
   days: 'Time to use it', print: 'Small print', colours: 'Colours', background: 'Background', stamp: 'Stamp', name: 'Name and logo',
+  length: 'Days in a row', link: 'Last-day link', timer: 'When a day counts', rest: 'Rest days', closed: 'Closed days', reminder: 'Evening reminder', layout: 'How days are drawn',
 };
+/** design-2: Challenge day layouts, in picker order, with their names. */
+export const LAYOUT_LABEL = { weeks: 'Weeks', calendar: 'Calendar', count: 'Count', ring: 'Ring', stamps: 'Stamps' } as const;
+export const delayLabel = (m: number) => (m === 0 ? 'At the scan' : m === 60 ? 'After an hour' : m === 120 ? 'After two hours' : `After ${m} minutes`);
+
+/** design-2 (P7): the setup stepper for every kind but Stamps: its own parts in order, then a review. */
+export type SetupStep = Exclude<PartId, 'kind'> | 'review';
+export const SETUP_KINDS = KIND_ORDER.filter((k) => k !== 'stamps');
+export const setupSteps = (kind: ProgramKind): SetupStep[] => [...PARTS[kind].filter((p): p is Exclude<PartId, 'kind'> => p !== 'kind'), 'review'];
+/** The step a setup URL segment names: a step name, or its 1-based number (/1 is the first step). Anything else is the first step. */
+export function setupStepFromUrl(kind: ProgramKind, seg: string | undefined): SetupStep {
+  const steps = setupSteps(kind);
+  if (seg && /^[1-9][0-9]?$/.test(seg)) return steps[Number(seg) - 1] ?? steps[0]!;
+  return (steps as string[]).includes(seg ?? '') ? (seg as SetupStep) : steps[0]!;
+}
 
 export const euro = (cents: number) => `€${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
 const fmtDay = (ms: number) => new Intl.DateTimeFormat('en-IE', { day: 'numeric', month: 'short' }).format(new Date(ms));
@@ -90,6 +110,13 @@ export function partValue(part: PartId, kind: ProgramKind, cfg: AnyKindConfig, e
     case 'kind': return KIND_META[kind].name;
     case 'stamps': return String(c.stamps);
     case 'reward': return c.reward;
+    case 'length': return `${c.days} days`;
+    case 'link': return c.lastDayLink ? c.lastDayLink.label : 'None';
+    case 'timer': return delayLabel(c.countAfterMinutes);
+    case 'rest': return `${c.restPerWeek} a week, ${c.restTotal} in all`;
+    case 'closed': return closedSummary(c.closedWeekdays).replace(/\.$/, '');
+    case 'reminder': return c.reminderHour == null ? 'No reminder' : hourLabel(c.reminderHour);
+    case 'layout': return LAYOUT_LABEL[c.layout as keyof typeof LAYOUT_LABEL] ?? '';
     case 'prizes': return `${c.prizes.length} prizes`;
     case 'gift': return c.gift?.on ? `${c.gift.text}, stamp ${c.gift.atStamp ?? Math.round(c.stamps / 2)}` : 'None';
     case 'earn': return c.earnBy === 'spend' ? `${c.pointsPerEuro} per €1` : `${c.pointsPerVisit} a visit`;
@@ -116,13 +143,15 @@ export interface PassModel {
   slots: { total: number; filled: number; giftAt: number | null; last: 'reward' | 'wheel' | 'number' } | null;
   /** big block for non-stamp kinds */
   block: { eyebrow: string; big: string; sub: string; progress: number | null } | null;
+  /** design-2: Challenge days for the shared card scene (layout, length, days done, weekday of day 1, closed days). */
+  days?: { total: number; done: number; layout: ChallengeLayout; startWeekday: number; closedWeekdays: number[] };
   fields: PassField[];
   passName: string;
   alt: string;
 }
 
 /** What a pass shows for a kind, for a sample customer at a sample progress. */
-export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: string; member: string; filled?: number; now?: number }): PassModel {
+export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: string; member: string; filled?: number; now?: number; startWeekday?: number }): PassModel {
   const now = o.now ?? Date.now();
   const member = { label: 'Member', value: o.member };
   const passName = `${o.shopName} ${KIND_META[kind].name.toLowerCase()} card`;
@@ -142,6 +171,19 @@ export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: 
         headLabel: 'Stamps', headValue: `${filled}/${c.stamps}`,
         slots: { total: c.stamps, filled, giftAt: c.gift.on ? (c.gift.atStamp ?? Math.round(c.stamps / 2)) : null, last: kind === 'spin' ? 'wheel' : 'reward' },
         block: null, fields, passName, alt: `${filled} of ${c.stamps}`,
+      };
+    }
+    case 'challenge': {
+      const c = cfg as KindConfig['challenge'];
+      const d = Math.min(o.filled ?? sampleDone(c.days), c.days);
+      const toGo = c.days - d;
+      return {
+        headLabel: 'Day', headValue: `${d}/${c.days}`, slots: null,
+        block: { eyebrow: `${c.days}-day challenge`, big: `Day ${d}`, sub: toGo === 0 ? 'Reward ready' : `${toGo} ${toGo === 1 ? 'day' : 'days'} to go`, progress: d / c.days },
+        // sample member: day 1 was (done - 1) days before today
+        days: { total: c.days, done: d, layout: c.layout, startWeekday: o.startWeekday ?? weekdayOf(Math.floor(now / 86400_000) - Math.max(0, d - 1)), closedWeekdays: c.closedWeekdays },
+        fields: [{ label: 'Reward', value: c.reward }, { label: 'Today', value: `Counts at ${sampleCountsAt(c.countAfterMinutes)}` }, { label: 'To go', value: toGo === 0 ? 'Reward ready' : `${toGo} ${toGo === 1 ? 'day' : 'days'}` }, member],
+        passName, alt: `Day ${d} of ${c.days}`,
       };
     }
     case 'points': {
@@ -218,6 +260,7 @@ export function earnSummary(kind: ProgramKind, cfg: AnyKindConfig): { big: strin
   const c = cfg as any;
   switch (kind) {
     case 'stamps': return { big: String(c.stamps), line: `stamps, then ${lowerFirst(c.reward)}` };
+    case 'challenge': return { big: String(c.days), line: `days in a row, then ${lowerFirst(c.reward)}` };
     case 'spin': return { big: String(c.stamps), line: `stamps, then ${lowerFirst(c.line)}` };
     case 'points': return { big: String(c.earnBy === 'spend' ? c.pointsPerEuro : c.pointsPerVisit), line: c.earnBy === 'spend' ? 'points per euro spent' : 'points a visit' };
     case 'levels': return { big: String(c.levels.length), line: 'levels, by visits' };
