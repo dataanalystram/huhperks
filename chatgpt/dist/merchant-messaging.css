@@ -262,3 +262,34 @@
 .hp-campaign #hp-campaign-feedback:not(:empty){border-radius:8px;background:#243a51;color:#f0f8e9;padding:8px 10px}
 @media(min-width:701px){.dark-desk .hp-campaign #hp-campaign-form{padding:clamp(18px,2.1vw,32px)}}
 @media(max-width:700px){.dark-desk .hp-campaign #hp-campaign-form{padding:15px}.hp-campaign .hp-compose-options button{min-height:44px}}
+
+/* Branded date chooser, scoped to the offer expiry in Messages. */
+.hp-offer-date-field{position:relative}
+.hp-campaign #hp-campaign-form .hp-offer-date-field input{padding-inline-end:52px;color-scheme:dark;min-height:44px}
+.hp-offer-date-field input::-webkit-calendar-picker-indicator{visibility:hidden}
+.hp-campaign .hp-offer-date-field .hp-date-trigger{position:absolute;inset-block:0;inset-inline-end:0;width:46px;display:grid;place-items:center;margin:0;padding:0;border:0;border-inline-start:1px solid #6b7b91;border-radius:0 12px 12px 0;background:#344962;color:#f5f8ee;cursor:pointer}
+.hp-campaign .hp-offer-date-field .hp-date-trigger:hover{background:#465f7e;color:#dbfa58}
+.hp-date-trigger svg{width:20px;height:20px}
+.hp-date-dialog{box-sizing:border-box;width:min(365px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:16px;border:1px solid #627792;border-radius:21px;background:#172840;color:#f5f8ee;box-shadow:0 20px 70px #080f24b3;font:inherit;color-scheme:dark}
+.hp-date-dialog::backdrop{background:#090f21a8}
+.hp-date-head,.hp-date-month,.hp-date-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hp-date-head{padding-bottom:10px;border-bottom:1px solid #4f657f}
+.hp-date-head p{margin:0 0 4px;color:#dcf68c;font-size:.68rem;letter-spacing:.13em;font-weight:760}
+.hp-date-head h2{color:#f5f8ee;margin:0;font-size:1.55rem;letter-spacing:-.03em;line-height:1}
+.hp-date-dialog button{appearance:none;display:grid;place-items:center;min-height:38px;min-width:38px;padding:0 6px;border:1px solid transparent;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.hp-date-dialog button:is(:hover,:focus-visible):not(:disabled){background:#3a5473;color:#fff}
+.hp-date-dialog button:disabled{opacity:.42;cursor:default}
+.hp-date-dialog button:focus-visible,.hp-campaign .hp-date-trigger:focus-visible{outline:2px solid #e6ff76;outline-offset:-3px}
+.hp-date-head button,.hp-date-month button{background:#263b55;font-size:1.35rem}
+.hp-date-month{margin:10px 0 5px}
+.hp-date-month strong{text-align:center}
+.hp-date-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.hp-date-week [role=columnheader]{text-align:center;padding:5px 0;color:#d0dbea;font-size:.77rem}
+.hp-date-week button{width:100%;min-width:0;font-variant-numeric:tabular-nums}
+.hp-date-week button[aria-current=date]{border-color:#a5bbd1}
+.hp-date-week [aria-selected=true] button,.hp-date-week [aria-selected=true] button:is(:hover,:focus-visible){background:#d9f749;color:#122230}
+.hp-date-week [aria-selected=true] button:focus-visible{outline-color:#122230}
+.hp-date-foot{margin-top:9px;padding-top:8px;border-top:1px solid #4f657f}
+.hp-date-foot button[data-cal=today]{padding-inline:13px;border-color:#78906c;background:#dfeebc;color:#17263d}
+.hp-date-foot button[data-cal=today]:is(:hover,:focus-visible){background:#eff9d7;color:#17263d;outline-color:#17263d}
+@media (max-width:380px){.hp-date-dialog{padding:12px}.hp-date-week button{min-height:40px}}
