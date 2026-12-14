@@ -64,7 +64,52 @@ async function hpNativeArt(url,expected,fetcher){
  const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),b=>b.toString(16).padStart(2,'0')).join('');
  if(actual!==expected)throw hpNativeError(409,'artwork_not_hosted');
 }
-export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now(),signer=hpNativeSigner}={}){
+const hpMessageTestTitle='HuhPerks two-minute test';
+const hpMessageTestBody={silent:'Ram’s private Wallet test. This note does not request an alert.',notify:'Ram’s private Wallet test. No action needed.'};
+const hpMessageTestCanon=x=>Array.isArray(x)?x.map(hpMessageTestCanon):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,hpMessageTestCanon(x[k])])):x;
+const hpMessageTestSame=(a,b)=>JSON.stringify(hpMessageTestCanon(a))===JSON.stringify(hpMessageTestCanon(b));
+const hpMessageTestRest=o=>Object.fromEntries(Object.entries(o).filter(([k])=>k!=='messages'&&k!=='version'));
+const hpMessageTestMode=t=>String(t).toLowerCase().replaceAll('_','');
+const hpMessageTestRead=async(db,now,config)=>{
+ const q=await db.prepare('SELECT id,mode,result,started_ms,expires_ms FROM hp_wallet_message_test ORDER BY started_ms DESC,id DESC LIMIT 20').bind().all();
+ return hpNativeJson({status:'history',nativeAvailable:!config.error&&config.classId.endsWith('.form_and_fringe_demo'),serverNow:now,rows:q.results??[]});
+};
+async function hpMessageTestReserve(db,id,mode,now){
+ return db.prepare("INSERT OR IGNORE INTO hp_wallet_message_test(id,mode,result,started_ms,expires_ms) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM hp_wallet_message_test WHERE (mode = ? AND expires_ms > ?) OR (? = 'notify' AND mode = 'notify' AND started_ms > ?))")
+  .bind(id,mode,mode==='practice'?'practice':'pending',now,now+120000,mode,now,mode,now-86400000).run();
+}
+export async function walletMessageTest(request,env,deps={}){
+ const now=deps.now??Date.now(),origin=new URL(request.url).origin,sent=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
+ if(origin!==hpNativeOrigin||(sent&&sent!==origin)||(site&&!['same-origin','none'].includes(site))||!request.headers.get('oai-authenticated-user-id'))
+  return hpNativeJson({status:'owner_required'},403);
+ if(!['GET','POST'].includes(request.method))return hpNativeJson({status:'method_rejected'},405);
+ if(!env.DB)return hpNativeJson({status:'storage_unavailable'},503);
+ const cfg=hpNativeConfig(env,now);
+ try{
+  if(request.method==='GET')return await hpMessageTestRead(env.DB,now,cfg);
+  if(sent!==origin||!/^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))return hpNativeJson({status:'request_rejected'},403);
+  const clone=request.clone(),reader=clone.body?.getReader();
+  if(!reader)return hpNativeJson({status:'request_rejected'},400);
+  const pref=new TextDecoder('utf-8',{fatal:true});let raw='',size=0;
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>256){void reader.cancel().catch(()=>{});return hpNativeJson({status:'request_rejected'},413);}raw+=pref.decode(value,{stream:true});}
+  let b;try{b=JSON.parse(raw+pref.decode());}catch{return hpNativeJson({status:'request_rejected'},400);}
+  if(!b||Array.isArray(b)||Object.keys(b).length!==2||!['practice','silent','notify'].includes(b.mode)||typeof b.id!=='string'||
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(b.id))return hpNativeJson({status:'request_rejected'},400);
+  if(b.mode!=='practice'&&(cfg.error||!cfg.classId.endsWith('.form_and_fringe_demo')))return hpNativeJson({status:'native_not_configured'},503);
+  const old=await env.DB.prepare('SELECT mode FROM hp_wallet_message_test WHERE id=?').bind(b.id).first();
+  if(old)return old.mode===b.mode?await hpMessageTestRead(env.DB,now,cfg):hpNativeJson({status:'request_rejected'},409);
+  if(b.mode==='practice'){
+   const r=await hpMessageTestReserve(env.DB,b.id,b.mode,now);
+   if(Number(r.meta?.changes)!==1)return hpNativeJson({status:'active_test'},409);
+   return await hpMessageTestRead(env.DB,now,cfg);
+  }
+  const internal=new Request(hpNativeOrigin+'/api/wallet-test',{method:'POST',headers:{origin:hpNativeOrigin,'content-type':'application/json','oai-authenticated-user-id':'private-test'},body:JSON.stringify({action:'wallet_message_demo',id:b.id,mode:b.mode})});
+  const result=await walletTest(internal,env,{...deps,now,messageDemo:true});
+  if(!result.ok)return result;
+  return await hpMessageTestRead(env.DB,now,cfg);
+ }catch{return hpNativeJson({status:'test_unavailable'},503);}
+}
+export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now(),signer=hpNativeSigner,messageDemo=false}={}){
  const origin=new URL(request.url).origin, sent=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
  if(origin!==hpNativeOrigin||(sent&&sent!==origin)||(site&&!['same-origin','none'].includes(site)))return hpNativeJson({status:'origin_rejected'},403);
  if(!['GET','POST'].includes(request.method))return hpNativeJson({status:'method_rejected'},405);
@@ -78,8 +123,8 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   if(!reader)throw hpNativeError(400,'request_rejected');
   while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512){void reader.cancel().catch(()=>{});throw hpNativeError(413,'request_rejected');}raw+=decoder.decode(value,{stream:true});}
   let b;try{b=JSON.parse(raw+decoder.decode());}catch{throw hpNativeError(400,'request_rejected');}
-  const action=b?.action, allowed=action==='publish'?['action','balance','sha256']:['action'];
-  if(!['inspect','open','publish','name_test_ram','install_spin_demo_link','remove_spin_demo_link','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
+  const action=b?.action, allowed=action==='wallet_message_demo'&&messageDemo?['action','id','mode']:action==='publish'?['action','balance','sha256']:['action'];
+  if(!(action==='wallet_message_demo'&&messageDemo)&&!['inspect','open','publish','name_test_ram','install_spin_demo_link','remove_spin_demo_link','install_reward_link','wallet_reward_state','redeem_wallet_reward'].includes(action)||Object.keys(b).some(k=>!allowed.includes(k)))throw hpNativeError(400,'request_rejected');
   let artUrl;
   if(action==='publish'){
    if(!config.art||!Number.isInteger(b.balance)||b.balance<0||b.balance>9||typeof b.sha256!=='string'||!/^[a-f0-9]{64}$/.test(b.sha256))
@@ -99,12 +144,12 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   const token=(await tokenReply.json()).access_token;
   if(typeof token!=='string'||!token)throw hpNativeError(502,'google_auth_failed');
   const url='https://walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/'+encodeURIComponent(config.objectId);
-  async function google(method,body){
+  async function google(method,body,subpath=''){
    const headers={authorization:'Bearer '+token,accept:'application/json'};
    const opt={method,headers,redirect:'manual',signal:hpNativeSignal(9000)};
    if(body){headers['content-type']='application/json';opt.body=JSON.stringify(body);}
-   const r=await fetcher(url,opt);
-   if(!r.ok)throw hpNativeError(502,'google_wallet_failed');
+   const r=await fetcher(url+subpath,opt);
+   if(!r.ok)throw Object.assign(hpNativeError(502,'google_wallet_failed'),{upstream:r.status});
    return r.json();
   }
   const openLink=async (balance)=>{
@@ -115,6 +160,27 @@ export async function walletTest(request,env,{fetcher=hpNativeFetch,now=Date.now
   try{before=await google('GET');}
   catch(e){if(action==='open'&&!e?.status)return await openLink(null);throw e;}
   const balance=hpNativeCheck(before,config);
+  if(action==='wallet_message_demo'){
+   if(!messageDemo||!config.classId.endsWith('.form_and_fringe_demo')||before.hasUsers!==true)throw hpNativeError(409,'test_pass_mismatch');
+   const prior=Array.isArray(before.messages)?before.messages:[];
+   if(prior.length>=10)throw hpNativeError(409,'test_pass_full');
+   const started=now,expiry=new Date(started+120000).toISOString(),id='hp_app_qa_'+b.id;
+   const record=await hpMessageTestReserve(env.DB,b.id,b.mode,started);
+   if(Number(record.meta?.changes)!==1)throw hpNativeError(409,'active_test');
+   const m={id,header:hpMessageTestTitle,body:hpMessageTestBody[b.mode],messageType:b.mode==='notify'?'TEXT_AND_NOTIFY':'TEXT',displayInterval:{end:{date:expiry}}};
+   let result='unverified';
+   try{await google('POST',{message:m},'/addMessage');}catch(e){if(e.upstream>=400&&e.upstream<500&&e.upstream!==408)result='failed';}
+   if(result!=='failed'){
+    try{
+     const after=await google('GET'),rows=Array.isArray(after.messages)?after.messages:[],ours=rows.filter(x=>x.id===id);
+     if(hpNativeCheck(after,config)===balance&&ours.length===1&&ours[0].header===m.header&&ours[0].body===m.body&&
+      hpMessageTestMode(ours[0].messageType)===hpMessageTestMode(m.messageType)&&Date.parse(ours[0].displayInterval?.end?.date)===Date.parse(expiry)&&
+      hpMessageTestSame(hpMessageTestRest(before),hpMessageTestRest(after))&&hpMessageTestSame(prior,rows.filter(x=>x.id!==id)))result='accepted';
+    }catch{}
+   }
+   await env.DB.prepare('UPDATE hp_wallet_message_test SET result=? WHERE id=?').bind(result,b.id).run();
+   return hpNativeJson({status:result,balance});
+  }
   if(isSpinLink){
    const id='hp_spin_rehearsal';
    const link={id,uri:origin+'/#spin-rehearsal',description:'Try Spin to Win (test)'};
