@@ -12,7 +12,7 @@ import { stationAdminRoutes, stationDeviceRoutes, stationPublicRoutes } from './
 import { walletProvider, googleConfigured, walletModeOf } from './wallet';
 import { processOutbox } from './services/outbox';
 import { resyncTenantClasses } from './services/wallet-class';
-import { sendDueCampaigns } from './services/wallet-messages';
+import { sendDueCampaigns, withdrawBatch } from './services/wallet-messages';
 import { openapi } from './openapi';
 import { LIMITS, rateLimit } from './http/ratelimit';
 import { authProviderName } from './auth/adapter';
@@ -21,6 +21,12 @@ import { turnstileConfigured } from './http/turnstile';
 import { genHeroResponse } from './wallet/hero-gen';
 import { runAutomations } from './services/auto-run';
 import { resolveThemeAsset } from './wallet/artwork';
+import { v5Routes } from './routes/v5';
+import { appleRoutes } from './routes/apple';
+import { SCHEMA_VERSION, dbSchemaVersion } from './services/schema';
+import { deliverWebhooks, fanOutEvents } from './services/webhooks';
+import { runRetention } from './services/retention';
+import { internalisePath } from '../shared/ids';
 
 export const app = new Hono<AppEnv>();
 
@@ -28,7 +34,18 @@ app.use('*', secureHeaders);
 app.use('/api/*', originGuard);
 app.use('/api/*', loadSession);
 
-app.get('/healthz', (c) => c.json({ ok: true, env: c.env.APP_ENV, walletMode: walletModeOf(c.env) }));
+app.get('/healthz', async (c) => {
+  const db = await dbSchemaVersion(c.env.DB);
+  return c.json({ ok: db >= SCHEMA_VERSION, env: c.env.APP_ENV, walletMode: walletModeOf(c.env), schema: { code: SCHEMA_VERSION, database: db } }, db >= SCHEMA_VERSION ? 200 : 503);
+});
+/** v5: tenant routes refuse to run on a database whose migrations are behind this code (schema_meta, 0012). */
+app.use('/api/t/*', async (c, next) => {
+  if ((await dbSchemaVersion(c.env.DB)) < SCHEMA_VERSION) {
+    return sendError(c, new ApiError(503, 'SCHEMA_OUTDATED', 'The server is being updated. Please try again in a minute.', undefined, true));
+  }
+  return next();
+});
+app.route('/apple', appleRoutes);
 app.get('/openapi.json', (c) => c.json(openapi(c.env.APP_ORIGIN)));
 
 app.get('/api/config', (c) => {
@@ -66,6 +83,7 @@ app.use('/api/t/:tid/*', async (c, next) => {
 app.route('/api/t/:tid', tenantRoutes);
 app.route('/api/t/:tid', v2Routes);
 app.route('/api/t/:tid', stationAdminRoutes);
+app.route('/api/t/:tid', v5Routes);
 
 /** Non-production only: make the next N mock wallet calls fail, to rehearse provider outages. */
 app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner-only'), async (c) => {
@@ -73,7 +91,8 @@ app.post('/api/t/:tid/dev/mock-wallet-faults', requireRole('owner-only'), async 
   const b = await readJson(c.req.raw);
   const n = Number(b.remaining);
   if (!Number.isInteger(n) || n < 0 || n > 50) throw new ApiError(400, 'VALIDATION_FAILED', 'remaining must be 0-50');
-  await c.env.DB.prepare(`UPDATE mock_wallet_faults SET remaining = ? WHERE id = 1`).bind(n).run();
+  // HP-SEC-02 (v5): per shop, so one shop can never make another shop's simulated wallet calls fail.
+  await c.env.DB.prepare(`INSERT INTO mock_wallet_faults_t (tenant_id, remaining) VALUES (?, ?) ON CONFLICT(tenant_id) DO UPDATE SET remaining = excluded.remaining`).bind(c.req.param('tid'), n).run();
   return c.json({ remaining: n });
 });
 /**
@@ -186,8 +205,24 @@ app.onError((err, c) => {
   return c.json(errorBody(new ApiError(500, 'INTERNAL', 'Something went wrong on our side. Please try again.', undefined, true)), 500);
 });
 
+/**
+ * v5: public ids (shop_, crd_, rwd_, stf_, msg_) are accepted anywhere an internal id is in an /api path; they are
+ * rewritten once here so every route and tenant check runs on the internal keys (src/shared/ids.ts).
+ */
+export function handle(req: Request, env: Env, ctx: ExecutionContext) {
+  const url = new URL(req.url);
+  if (url.pathname.startsWith('/api/')) {
+    const p = internalisePath(url.pathname);
+    if (p !== url.pathname) {
+      url.pathname = p;
+      return app.fetch(new Request(url.toString(), req), env, ctx);
+    }
+  }
+  return app.fetch(req, env, ctx);
+}
+
 export default {
-  fetch: (req: Request, env: Env, ctx: ExecutionContext) => app.fetch(req, env, ctx),
+  fetch: (req: Request, env: Env, ctx: ExecutionContext) => handle(req, env, ctx),
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runMaintenance(env));
   },
@@ -197,12 +232,20 @@ export async function runMaintenance(env: Env, now = Date.now()) {
   const provider = walletProvider(env);
   const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
   if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
+  if (provider) await withdrawBatch(env.DB, provider).catch(() => undefined); // Y2: finish capped withdrawals
   // v3.2: birthday, slipping-away and win-back messages (consent, quiet hours, weekly cap, de-duplicated)
   if (provider) {
     const auto = await runAutomations(env.DB, provider, now).catch((e) => (console.error('automations', e instanceof Error ? e.message : 'error'), null));
     // Counts only (no ids): lets `wrangler tail` show what each cron run did with the automatic messages.
     if (auto) console.log(JSON.stringify({ evt: 'auto-run', considered: auto.considered, sent: auto.sent, skipped: auto.skipped }));
   }
+  // v5: domain events -> webhook deliveries (idempotent), then deliver what is due (bounded, backoff, dead letter)
+  await fanOutEvents(env.DB, now).catch((e) => console.error('webhook fan-out', e instanceof Error ? e.message : 'error'));
+  const hooks = await deliverWebhooks(env.DB, env.WEBHOOK_SIGNING_MASTER, { now }).catch(() => null);
+  if (hooks && hooks.picked) console.log(JSON.stringify({ evt: 'webhooks', ...hooks }));
+  // v5: retention promised by the privacy draft (24-month inactive cards, 30-day logs)
+  const ret = await runRetention(env.DB, now).catch((e) => (console.error('retention', e instanceof Error ? e.message : 'error'), null));
+  if (ret && (ret.cardsDeleted || ret.logsDeleted)) console.log(JSON.stringify({ evt: 'retention', ...ret }));
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM rate_limits WHERE window_start < ?`).bind(now - 2 * 3600_000),
     env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),

@@ -6,6 +6,7 @@
  * with a swipe, which shows a live ticket the staff check. It never grants any staff action (no stamps, no other card).
  */
 import { Hono } from 'hono';
+import { appleModeOf, issueApplePass } from './apple';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId } from '../lib/crypto';
@@ -198,6 +199,17 @@ export const publicRoutes = new Hono<AppEnv>()
     if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
     const url = await prepareSave(c.env.DB, provider, c.env.APP_ORIGIN, m);
     return c.json({ saveUrl: url, mode: provider.mode, label: provider.label });
+  })
+  /**
+   * v5 Apple Wallet (OFF unless APPLE_WALLET_ENABLED): issue this card's .pkpass. Simulated (unsigned by Apple) until
+   * the Pass Type ID certificate exists; the response says so in x-huhperks-apple-mode. Re-issuing rotates the token.
+   */
+  .post('/card/apple', rateLimit(LIMITS.join), async (c) => {
+    if (appleModeOf(c.env) === 'off') throw new ApiError(404, 'NOT_FOUND', 'Not found');
+    const m = await needCard(c.env.DB, await readJson(c.req.raw));
+    const b = await issueApplePass(c.env, m.tenant_id, m.id);
+    if (!b) throw new ApiError(404, 'NOT_FOUND', 'Card not found');
+    return new Response(b.bytes as BufferSource, { headers: { 'content-type': 'application/vnd.apple.pkpass', 'content-disposition': 'attachment; filename="card.pkpass"', 'cache-control': 'no-store', 'x-huhperks-apple-mode': appleModeOf(c.env) } });
   })
   /**
    * v3.2: the customer spends their OWN ready reward with a swipe on the card page (shop setting moment.selfRedeem,

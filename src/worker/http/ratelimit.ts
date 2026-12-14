@@ -16,7 +16,8 @@ export interface Limit {
 
 export async function ipKey(c: Context<AppEnv>): Promise<string> {
   const ip = c.req.header('cf-connecting-ip') ?? c.req.header('x-real-ip') ?? 'local';
-  return (await sha256Hex(`ip:${ip}`)).slice(0, 24);
+  // HP-SEC-12 (v5): peppered with a server secret when set, so a leaked rate_limits table cannot be brute-forced back to IPs.
+  return (await sha256Hex(`ip:${c.env.IP_HASH_PEPPER ?? ''}:${ip}`)).slice(0, 24);
 }
 
 export async function hit(db: D1Database, bucket: string, max: number, windowMs: number, now = Date.now()): Promise<{ ok: boolean; retryAfter: number }> {

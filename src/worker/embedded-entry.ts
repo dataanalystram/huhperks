@@ -1,6 +1,6 @@
 // Worker entry that serves the SPA from embedded files (see scripts/embed-assets.mjs).
 import type { Env } from './env';
-import { app, runMaintenance } from './index';
+import { handle, runMaintenance } from './index';
 import { EMBEDDED } from './embedded-assets.generated';
 import { cspFor } from './http/security';
 import { errorPage } from './http/error-page';
@@ -28,7 +28,7 @@ const SEC: Record<string, string> = {
   'cross-origin-opener-policy': 'same-origin',
   'strict-transport-security': 'max-age=31536000; includeSubDomains',
 };
-const WORKER_PATHS = /^\/(api\/|media\/|brand\/wallet\/gen\/|openapi\.json$|healthz$)/;
+const WORKER_PATHS = /^\/(api\/|apple\/|media\/|brand\/wallet\/gen\/|openapi\.json$|healthz$)/;
 
 function serve(path: string, req: Request, env: Env, alias = false): Response {
   const f = EMBEDDED[path]!;
@@ -61,7 +61,7 @@ export default {
       r.headers.set('content-security-policy', cspFor(env));
       return r;
     }
-    return app.fetch(req, env, ctx);
+    return handle(req, env, ctx);
   },
   async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runMaintenance(env));

@@ -34,6 +34,9 @@ export type ErrorCode =
   | 'WALLET_UNAVAILABLE'
   | 'HUMAN_CHECK_FAILED'
   | 'HUMAN_CHECK_UNAVAILABLE'
+  | 'SCHEMA_OUTDATED'
+  | 'SERVICE_NOTICE_LIMIT'
+  | 'FEATURE_UNAVAILABLE'
   | 'INTERNAL';
 
 export class ApiError extends Error {

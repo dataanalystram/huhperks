@@ -38,8 +38,22 @@ export interface Env {
   RL_AUTH?: RateLimit;
   RL_JOIN?: RateLimit;
   RL_STAMP?: RateLimit;
-  /** Apple Wallet is designed, not shipped. Must stay "false". */
+  /** Apple Wallet: OFF unless "true" (v5). Without the certificates below it runs SIMULATED (never in production). */
   APPLE_WALLET_ENABLED?: string;
+  /** Apple Pass Type ID (e.g. pass.com.huhbyte.perks) and Team ID (public identifiers, vars). */
+  APPLE_PASS_TYPE_ID?: string;
+  APPLE_TEAM_ID?: string;
+  /** Pass Type ID certificate (PEM), its private key (PKCS#8 PEM) and Apple WWDR intermediate (PEM). wrangler secrets. */
+  APPLE_PASS_CERT?: string;
+  APPLE_PASS_KEY?: string;
+  APPLE_WWDR_CERT?: string;
+  /** APNs auth key (.p8) and its key id, for pass update pushes. wrangler secrets. */
+  APPLE_APNS_KEY?: string;
+  APPLE_APNS_KEY_ID?: string;
+  /** >= 256-bit master key; webhook signing secrets are derived from it (services/webhooks.ts). wrangler secret. */
+  WEBHOOK_SIGNING_MASTER?: string;
+  /** >= 256-bit pepper for hashing client IPs in rate-limit buckets (HP-SEC-12). wrangler secret; optional. */
+  IP_HASH_PEPPER?: string;
   /** "true" once Google approves publishing for the issuer (any Google account can save). Unset = demo mode. */
   WALLET_ISSUER_PUBLISHED?: string;
 }

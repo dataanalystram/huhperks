@@ -79,8 +79,13 @@ export const MESSAGE_CONSENT_SQL = 'cu.consent_at IS NOT NULL AND cu.deleted_at 
  * Send (or schedule) a campaign. Idempotent: only a draft/scheduled campaign moves to sending, once.
  */
 export async function sendCampaign(db: D1Database, provider: WalletProvider, origin: string, tenantId: string, campaignId: string, now = Date.now()): Promise<SendReport> {
-  const c = await db.prepare(`SELECT id, tenant_id, status, audience, message, offer_json, send_at, keep_days FROM campaigns WHERE id = ? AND tenant_id = ?`).bind(campaignId, tenantId).first<CampaignRow>();
+  const c = await db.prepare(`SELECT id, tenant_id, status, kind, audience, message, offer_json, send_at, keep_days FROM campaigns WHERE id = ? AND tenant_id = ?`).bind(campaignId, tenantId).first<CampaignRow & { kind: string }>();
   if (!c) throw notFound('Message not found');
+  const service = c.kind === 'service';
+  if (service && c.status === 'draft') {
+    const w = await serviceNoticeWindow(db, tenantId, now, c.id);
+    if (!w.allowed) throw new ApiError(429, 'SERVICE_NOTICE_LIMIT', `One service notice every ${SERVICE_NOTICE_EVERY_DAYS} days. The next one can go from ${new Date(w.nextAllowedAt!).toISOString().slice(0, 10)}.`, [{ field: 'nextAllowedAt', message: String(w.nextAllowedAt) }]);
+  }
   if (c.send_at && c.send_at > now + 60_000) {
     const r = await db.prepare(`UPDATE campaigns SET status = 'scheduled', updated_at = ? WHERE id = ? AND tenant_id = ? AND status IN ('draft','scheduled')`).bind(now, c.id, tenantId).run();
     if (r.meta.changes === 0) throw new ApiError(409, 'CONFLICT', 'This message was already sent.');
@@ -102,10 +107,11 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
     .prepare(`SELECT m.id, m.customer_id, m.program_id, w.object_id, CASE WHEN ${MESSAGE_CONSENT_SQL} THEN 1 ELSE 0 END AS consented FROM ${MEMBER_FROM.replace('FROM members m', 'members m LEFT JOIN wallet_refs w ON w.member_id = m.id AND w.provider = ?')} AND ${q.where} LIMIT 5000`)
     .bind(provider.mode, tenantId, ...q.binds(now, now, tz))
     .all<{ id: string; customer_id: string; program_id: string; object_id: string | null; consented: number }>();
-  const consenting = members.results.filter((m) => m.consented === 1);
+  // D7: a service notice reaches every saved pass (no marketing consent needed); campaigns only consenting customers.
+  const consenting = service ? members.results : members.results.filter((m) => m.consented === 1);
   const withPass = consenting.filter((m) => m.object_id);
   // v3.2 tracked offers: the offer goes on every consenting card in the audience, one use each, until its last day
-  if (c.offer_json) {
+  if (c.offer_json && !service) {
     const o = JSON.parse(c.offer_json) as Offer;
     await issueCampaignOffers(db, { tenantId, campaignId: c.id, title: offerShort(o, currency), expiresAt: offerExpiry(o.lastDay, tz), members: consenting, now });
   }
@@ -146,14 +152,14 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
   const rows = await db
     .prepare(
       `SELECT d.id, d.tenant_id, d.campaign_id, d.member_id, w.object_id, w.class_id, c.message, c.offer_json, c.keep_days,
-              CASE WHEN ${MESSAGE_CONSENT_SQL} THEN 1 ELSE 0 END AS consented
+              CASE WHEN c.kind = 'service' OR ${MESSAGE_CONSENT_SQL} THEN 1 ELSE 0 END AS consented, c.kind
        FROM campaign_deliveries d JOIN campaigns c ON c.id = d.campaign_id AND c.tenant_id = d.tenant_id
        LEFT JOIN wallet_refs w ON w.member_id = d.member_id AND w.provider = ?
        LEFT JOIN customers cu ON cu.id = d.customer_id AND cu.tenant_id = d.tenant_id
        WHERE ${where.join(' AND ')} ORDER BY d.queued_at LIMIT ?`,
     )
     .bind(...binds, o.limit ?? BATCH)
-    .all<{ id: string; tenant_id: string; campaign_id: string; member_id: string; object_id: string | null; class_id: string | null; message: string; offer_json: string | null; keep_days: number | null; consented: number }>();
+    .all<{ id: string; tenant_id: string; campaign_id: string; member_id: string; object_id: string | null; class_id: string | null; message: string; offer_json: string | null; keep_days: number | null; consented: number; kind: string }>();
   let sent = 0;
   let alerted = 0;
   const failures: string[] = [];
@@ -172,7 +178,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
     if (!currencies.has(d.tenant_id)) currencies.set(d.tenant_id, (await loadSettings(db, d.tenant_id)).money.currency);
     const objectId = provider.objectId(d.tenant_id, d.member_id);
     const notify = !o.quiet && (await notifyBudgetLeft(db, [objectId, d.class_id ?? ''], now));
-    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.offer_json, keep_days: d.keep_days }, headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id), now));
+    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.kind === 'service' ? null : d.offer_json, keep_days: d.keep_days }, headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id), now));
     await record(db, { tenantId: d.tenant_id, campaignId: d.campaign_id, provider: provider.mode, type: 'object', target: objectId, messageId: d.campaign_id, notify, ok: r.ok, detail: r.detail, now });
     await db.prepare(`UPDATE campaign_deliveries SET status = ?, sent_at = ?, error = ? WHERE id = ?`).bind(r.ok ? 'sent' : 'failed', r.ok ? now : null, r.ok ? null : r.detail.slice(0, 200), d.id).run();
     if (r.ok) sent++;
@@ -202,4 +208,51 @@ export async function sendDueCampaigns(db: D1Database, provider: WalletProvider,
     }
   }
   await processDeliveries(db, provider, { now, limit: BATCH });
+}
+
+export const SERVICE_NOTICE_EVERY_DAYS = 30;
+/** D7: one service notice per 30 days per shop (counting scheduled, sending and sent ones; withdrawn ones still count). */
+export async function serviceNoticeWindow(db: D1Database, tenantId: string, now = Date.now(), exceptId: string | null = null) {
+  const last = await db.prepare(
+    `SELECT MAX(COALESCE(sent_at, send_at, updated_at)) AS at FROM campaigns WHERE tenant_id = ? AND kind = 'service' AND status IN ('scheduled','sending','sent') AND id <> ?`,
+  ).bind(tenantId, exceptId ?? '').first<{ at: number | null }>();
+  const next = last?.at ? last.at + SERVICE_NOTICE_EVERY_DAYS * 86_400_000 : null;
+  return { allowed: !next || next <= now, nextAllowedAt: next && next > now ? next : null, everyDays: SERVICE_NOTICE_EVERY_DAYS };
+}
+
+/**
+ * Y2 (v5): withdrawing a sent message takes it off each pass with one provider call per pass. Calls are capped per
+ * request/cron run (WITHDRAW_BATCH) so a big shop never fires thousands of Google calls at once; each handled row is
+ * marked (detail = 'withdrawn') and the cron finishes the rest.
+ */
+export const WITHDRAW_BATCH = 50;
+export async function withdrawBatch(db: D1Database, provider: WalletProvider | null, o: { tenantId?: string; campaignId?: string; limit?: number } = {}) {
+  const where = [`m.status = 'sent'`, `(m.detail IS NULL OR m.detail <> 'withdrawn')`, `c.withdrawn_at IS NOT NULL`];
+  const binds: unknown[] = [];
+  if (o.tenantId) { where.push('m.tenant_id = ?'); binds.push(o.tenantId); }
+  if (o.campaignId) { where.push('m.campaign_id = ?'); binds.push(o.campaignId); }
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+  const rows = await db.prepare(
+    `SELECT m.id, m.tenant_id, m.target_type, m.target_id, m.message_id FROM wallet_messages m JOIN campaigns c ON c.id = m.campaign_id AND c.tenant_id = m.tenant_id
+     WHERE ${where.join(' AND ')} LIMIT ?`,
+  ).bind(...binds, o.limit ?? WITHDRAW_BATCH).all<{ id: string; tenant_id: string; target_type: 'class' | 'object'; target_id: string; message_id: string }>();
+  let removed = 0;
+  const failures: string[] = [];
+  const seen = new Set<string>();
+  for (const r of rows.results) {
+    if (!provider) break;
+    const k = `${r.target_type}:${r.target_id}:${r.message_id}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      const res = await provider.removeMessage({ type: r.target_type, id: r.target_id }, r.message_id);
+      if (res.ok) removed++;
+      else { failures.push(res.detail.slice(0, 120)); continue; }
+    }
+    await db.prepare(`UPDATE wallet_messages SET detail = 'withdrawn' WHERE id = ? AND tenant_id = ?`).bind(r.id, r.tenant_id).run();
+  }
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+  const left = (await db.prepare(
+    `SELECT COUNT(*) AS n FROM wallet_messages m JOIN campaigns c ON c.id = m.campaign_id AND c.tenant_id = m.tenant_id WHERE ${where.join(' AND ')}`,
+  ).bind(...binds).first<{ n: number }>())?.n ?? 0;
+  return { removed, failures, left };
 }

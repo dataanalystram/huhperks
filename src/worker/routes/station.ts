@@ -23,6 +23,8 @@ import { settleGift } from '../services/gifts';
 import { joinPath } from '../services/join-links';
 import { earnFor, kickOutbox } from './merchant';
 import { cardView } from '../../shared/rules';
+import { loadSettings } from './v2';
+import { effectiveCooldownMinutes } from '../../shared/schemas/v5';
 
 export const STATION_WINDOW_MS = 20_000;
 /** Even with no cooldown set, the tablet gives one stamp per card per hour ("scanning again does nothing"). */
@@ -119,7 +121,7 @@ export const stationPublicRoutes = new Hono<AppEnv>()
     if (status?.status !== 'test' && status?.status !== 'live') throw new ApiError(409, 'PROGRAM_NOT_ACCEPTING', 'This shop has paused its card.');
     const rules = await earnFor(c.env.DB, s.tenant_id, card.id);
     if (!rules) throw new ApiError(409, 'COUNTER_ONLY', 'Show your card to the staff, they will take care of it.');
-    const gap = Math.max(STATION_MIN_GAP_MS, rules.cooldownHours * 3600_000);
+    const gap = Math.max(STATION_MIN_GAP_MS, effectiveCooldownMinutes((await loadSettings(c.env.DB, s.tenant_id)).counter, rules) * 60_000);
     const last = await c.env.DB.prepare(`SELECT created_at FROM visits WHERE tenant_id = ? AND member_id = ? AND status = 'recorded' ORDER BY created_at DESC LIMIT 1`).bind(s.tenant_id, card.id).first<{ created_at: number }>();
     if (last && now - last.created_at < gap) {
       throw new ApiError(409, 'COOLDOWN', 'You already got a stamp on this visit. See you next time!', [{ field: 'lastStampAt', message: String(last.created_at) }]);
