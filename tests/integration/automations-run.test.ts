@@ -1,6 +1,7 @@
 // v3.2: birthday / slipping-away / win-back sends from the cron (consent, quiet hours, weekly cap, de-dup, bonus).
 import { describe, expect, it } from 'vitest';
-import { AUTO_MESSAGE_DAYS, runAutomations, SEND_FROM_HOUR } from '../../src/worker/services/auto-run';
+import { AUTO_MESSAGE_DAYS, BIRTHDAY_BONUS_MAX, birthdayBonusRef, grantBirthdayBonus, runAutomations, SEND_FROM_HOUR } from '../../src/worker/services/auto-run';
+import { ownerWithShop } from './client';
 import type { WalletProvider } from '../../src/worker/wallet/provider';
 import { db, makeMember, makeShop, stamps } from './fixtures';
 
@@ -135,5 +136,65 @@ describe('scheduled automatic messages', () => {
     await runAutomations(db(), p, now);
     await runAutomations(db(), p, now + 3600_000);
     expect(sent.filter((s) => s.id === `rev_${c.m.memberId}`)).toHaveLength(1);
+  });
+});
+
+// D3 (decided 14 Dec 2026): at most one birthday bonus stamp per customer per year, consent required.
+describe('D3 birthday bonus', () => {
+  it('a shop setting above 1 still adds exactly one stamp', async () => {
+    const now = at(SEND_FROM_HOUR + 1);
+    const c = await card({ birthday: today(now), now });
+    await db().prepare(`INSERT INTO automations (id, tenant_id, kind, enabled, config_json, updated_at) VALUES (?, ?, 'birthday', 1, ?, ?)
+      ON CONFLICT(tenant_id, kind) DO UPDATE SET enabled = 1, config_json = excluded.config_json`)
+      .bind(`aut_bd${c.m.memberId}`, c.shop.tenantId, JSON.stringify({ message: 'Happy birthday!', bonusStamps: 5 }), now).run();
+    const before = await stamps(c.m.memberId);
+    const { p } = fakeProvider();
+    await runAutomations(db(), p, now);
+    expect(BIRTHDAY_BONUS_MAX).toBe(1);
+    expect(await stamps(c.m.memberId)).toBe(before + 1);
+  });
+
+  it('one per customer per year: a second card of the same customer, a retry and a second call all add nothing; next year adds one', async () => {
+    const now = at(SEND_FROM_HOUR + 1);
+    const c = await card({ birthday: today(now), now });
+    const cid = `cus_${c.m.memberId.slice(4)}`;
+    const second = await makeMember(c.shop);
+    await db().prepare(`UPDATE members SET customer_id = ? WHERE id = ?`).bind(cid, second.memberId).run();
+    const year = new Date(now).getUTCFullYear();
+    const s1 = await stamps(c.m.memberId), s2 = await stamps(second.memberId);
+    expect(await grantBirthdayBonus(db(), { tenantId: c.shop.tenantId, memberId: c.m.memberId, customerId: cid, year, now })).toBe(true);
+    expect(await grantBirthdayBonus(db(), { tenantId: c.shop.tenantId, memberId: c.m.memberId, customerId: cid, year, now: now + 1000 })).toBe(false);
+    expect(await grantBirthdayBonus(db(), { tenantId: c.shop.tenantId, memberId: second.memberId, customerId: cid, year, now: now + 2000 })).toBe(false);
+    expect(await stamps(c.m.memberId)).toBe(s1 + 1);
+    expect(await stamps(second.memberId)).toBe(s2);
+    const n = await db().prepare(`SELECT COUNT(*) AS n FROM ledger_events WHERE tenant_id = ? AND customer_id = ? AND kind = 'bonus' AND ref LIKE 'bday:%'`).bind(c.shop.tenantId, cid).first<{ n: number }>();
+    expect(n!.n).toBe(1);
+    // concurrent calls for the same customer-year: still one
+    const r = await Promise.all(Array.from({ length: 5 }, () => grantBirthdayBonus(db(), { tenantId: c.shop.tenantId, memberId: second.memberId, customerId: cid, year: year + 1, now })));
+    expect(r.filter(Boolean)).toHaveLength(1);
+    expect(await stamps(second.memberId)).toBe(s2 + 1);
+    expect(birthdayBonusRef(cid, year)).toBe(`bday:${cid}:${year}`);
+  });
+
+  it('no consent, no birthday stamp (even when called directly)', async () => {
+    const now = at(SEND_FROM_HOUR + 1);
+    const c = await card({ birthday: today(now), consent: false, now });
+    const cid = `cus_${c.m.memberId.slice(4)}`;
+    const before = await stamps(c.m.memberId);
+    expect(await grantBirthdayBonus(db(), { tenantId: c.shop.tenantId, memberId: c.m.memberId, customerId: cid, year: 2026, now })).toBe(false);
+    const { p } = fakeProvider();
+    await runAutomations(db(), p, now);
+    expect(await stamps(c.m.memberId)).toBe(before);
+  });
+
+  it('the API refuses a birthday bonus above 1', async () => {
+    const A = await ownerWithShop('D3 Barbers');
+    const bad = await A.c.put(`/api/t/${A.tid}/automations/birthday`, { enabled: true, config: { message: 'Happy birthday!', bonusStamps: 2 } });
+    expect(bad.status).toBe(400);
+    const ok = await A.c.put(`/api/t/${A.tid}/automations/birthday`, { enabled: true, config: { message: 'Happy birthday!', bonusStamps: 1 } });
+    expect(ok.status).toBe(200);
+    // other automations keep their 0-5 range
+    const wb = await A.c.put(`/api/t/${A.tid}/automations/win_back`, { enabled: true, config: { message: 'Come back', bonusStamps: 3, afterDays: 30 } });
+    expect(wb.status).toBe(200);
   });
 });

@@ -288,6 +288,25 @@ export function httpsLink(raw: string | null | undefined): string | null {
   }
 }
 
+/**
+ * The design part of the Wallet snapshot (pure). The card designer's preview (src/web/app/pass.tsx walletHero) and the
+ * Wallet pass (google.ts objectBody/genHero) both read the hero from these same inputs; tests/unit/hero-parity.test.ts
+ * proves the two pictures are the same file for every design.
+ */
+export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: string) {
+  return {
+    kind,
+    cardName: d.cardName || null,
+    cardColor: d.cardColor,
+    stampColor: d.stampColor,
+    symbol: d.symbol,
+    fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
+    heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
+    heroColor: heroColorOf(d),
+    heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
+  };
+}
+
 /** Shop settings, design and locations that the Wallet class shows (Shop settings -> class modules). */
 export async function loadWalletExtras(db: D1Database, tenantId: string, v2: RevisionV2, origin: string): Promise<WalletExtras> {
   const sections = await db
@@ -305,17 +324,8 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     .prepare(`SELECT lat, lng, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 10`)
     .bind(tenantId)
     .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
-  const d = v2.design;
   return {
-    kind: v2.kind,
-    cardName: d.cardName || null,
-    cardColor: d.cardColor,
-    stampColor: d.stampColor,
-    symbol: d.symbol,
-    fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
-    heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
-    heroColor: heroColorOf(d),
-    heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
+    ...walletDesignFields(v2.kind, v2.design, origin),
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
     address: details.address || locs.results[0]?.address || null,

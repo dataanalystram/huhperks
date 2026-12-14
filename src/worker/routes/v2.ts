@@ -3,6 +3,7 @@
  * sections, automations, campaign drafts, locations, feedback, team permissions.
  * Same rules as merchant.ts: requireRole first, tenant_id in every statement, foreign ids are 404.
  */
+import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
@@ -116,6 +117,8 @@ export const v2Routes = new Hono<AppEnv>()
     const b = await readJson(c.req.raw);
     const cfg = automationConfig.safeParse(b.config);
     if (!cfg.success) throw zodFail(cfg.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
+    // D3: one birthday bonus stamp per customer per year, at most.
+    if (kind === 'birthday' && cfg.data.bonusStamps > BIRTHDAY_BONUS_MAX) throw zodFail([{ field: 'config.bonusStamps', message: `A birthday adds at most ${BIRTHDAY_BONUS_MAX} bonus stamp` }]);
     const t = actor(c).tenantId;
     await c.env.DB.prepare(
       `INSERT INTO automations (id, tenant_id, kind, enabled, config_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)

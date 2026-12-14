@@ -330,7 +330,7 @@ function AutoTile({ tid, kind, title, copy, initial }: { tid: string; kind: Auto
       <label className="hp-auto-wording">Message<textarea maxLength={WALLET_LIMITS.notifyExpanded - 1} aria-describedby={`${id}-count`} value={a.config.message} onChange={(e) => setA({ ...a, config: { ...a.config, message: e.target.value } })} /></label>
       <NotifyCounter id={`${id}-count`} text={a.config.message} />
       {(kind === 'birthday' || kind === 'slipping_away' || kind === 'win_back') && (
-        <label className="hp-auto-bonus">Bonus stamps<input type="number" min={0} max={5} value={a.config.bonusStamps ?? 0} onChange={(e) => setA({ ...a, config: { ...a.config, bonusStamps: Math.max(0, Math.min(5, Number(e.target.value) || 0)) } })} /></label>
+        <label className="hp-auto-bonus">Bonus stamps<input type="number" min={0} max={kind === 'birthday' ? 1 : 5} value={a.config.bonusStamps ?? 0} onChange={(e) => setA({ ...a, config: { ...a.config, bonusStamps: Math.max(0, Math.min(kind === 'birthday' ? 1 : 5, Number(e.target.value) || 0)) } })} /></label>
       )}
       {(kind === 'win_back' || kind === 'review_request') && (
         <label className="hp-auto-bonus">{kind === 'win_back' ? 'After days away' : 'Days after the visit'}<input type="number" min={1} max={365} value={a.config.afterDays ?? (kind === 'win_back' ? 30 : 1)} onChange={(e) => setA({ ...a, config: { ...a.config, afterDays: Math.max(1, Math.min(365, Number(e.target.value) || 1)) } })} /></label>

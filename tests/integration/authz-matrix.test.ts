@@ -97,7 +97,7 @@ beforeAll(async () => {
     bStationId: st.json.id, bInviteId: inv.json.id, bLocationId: B.locationId,
     bWebhookId: wh.json.endpoint.id, bMediaId: med.json.media.id,
   };
-});
+}, 120_000); // heavy two-shop world; the integration hookTimeout in vitest.config is not applied by the workers pool
 
 /** Every tenant-scoped route with a body that passes validation, so the ownership check is what answers. */
 function routes(tid: string, ids: { member: string; code: string; visit: string; redemption: string; campaign: string; feedback: string; station: string; invite: string; location: string; user: string; webhook: string; media: string }) {

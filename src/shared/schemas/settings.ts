@@ -95,6 +95,8 @@ export function defaultSettings(): Settings {
 }
 
 // ------------------------------------------------------------------ automations
+/** D3 (decided 14 Dec 2026): a birthday adds at most one bonus stamp per customer per year, consent required. */
+export const BIRTHDAY_BONUS_MAX = 1;
 export const AUTOMATION_KINDS = ['welcome', 'birthday', 'win_back', 'review_request', 'reward_ready', 'slipping_away', 'referral_thanks'] as const;
 export const automationConfig = z.object({
   // Sent as a Wallet notification: Google's expanded body limit is < 80 characters.
