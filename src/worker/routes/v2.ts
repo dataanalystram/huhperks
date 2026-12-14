@@ -5,6 +5,7 @@
  */
 import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
+import { challengeState } from '../services/challenge';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -235,6 +236,7 @@ export const v2Routes = new Hono<AppEnv>()
         birthday: m.birthday_month ? { month: m.birthday_month, day: m.birthday_day } : null, stamps: m.stamps, required: m.stamps_required,
         rewardsUsed: rewards, spendCents: m.visit_count * settings.money.avgSpendCents, wallet: wallet ? { provider: wallet.provider, saved: Boolean(wallet.saved_at) } : null,
         lastMessage: lastMsg?.message ?? null, segment: segmentOf(m.visit_count, m.last_visit_at, Date.now()),
+        challenge: await challengeState(c.env.DB, t, id),
       },
       timeline: tl.results.map((e) => ({ id: e.id, kind: e.kind, quantity: e.quantity, sourceId: e.source_id, at: e.created_at, by: e.actor, meta: JSON.parse(e.meta_json) })),
     });
