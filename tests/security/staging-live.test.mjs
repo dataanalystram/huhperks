@@ -832,6 +832,12 @@ test('XSS (browser): stored plain-text payloads never run on the owner app, the 
   await A.c.post(`${tt}/campaigns`, { audience: 'everyone', message: x.slice(0, 79) });
   await A.c.put(`${tt}/automations/birthday`, { enabled: true, config: { message: XSS[4], bonusStamps: 0 } });
   await A.c.put(`${tt}/settings/join_page`, { value: { headline: XSS[5].slice(0, 60), welcome: XSS[2] } });
+  // the round-5 fields too (HP-SEC-17): address, location name + lock screen, review reply, team and tablet labels
+  await A.c.put(`${tt}/settings/details`, { value: { address: XSS[3] } });
+  await A.c.put(`${tt}/locations/${A.locationId}`, { name: XSS[5].slice(0, 60), lockMessage: XSS[4].slice(0, 60) });
+  if (f.feedbackA) await A.c.post(`${tt}/feedback/${f.feedbackA}/reply`, { text: XSS[3] });
+  await A.c.post(`${tt}/invites`, { label: XSS[3].slice(0, 40) });
+  await A.c.post(`${tt}/stations`, { label: XSS[4].slice(0, 40) });
   const xc = await joinedCustomer(A.joinCode, { firstName: XSS[4].slice(0, 40), consent: true });
   extraCards.push(xc);
   const browser = await launchBrowser(pw);
@@ -841,7 +847,7 @@ test('XSS (browser): stored plain-text payloads never run on the owner app, the 
   const page = await ctx.newPage();
   let dialogs = 0;
   page.on('dialog', (d) => { dialogs++; d.dismiss().catch(() => {}); });
-  const pages = ['/app', '/app/customers', '/app/campaigns', '/app/card', '/app/card/design', '/app/reward', '/app/numbers', '/app/shop', '/app/settings', `/j/${A.joinCode}?src=${encodeURIComponent(XSS[3])}`, `/card#${xc.token}`, `/signin?next=${encodeURIComponent('javascript:window.__hpxss=1')}`];
+  const pages = ['/app', '/app/customers', '/app/campaigns', '/app/card', '/app/card/design', '/app/reward', '/app/numbers', '/app/shop', '/app/settings', '/app/locations', '/app/team', '/app/feedback', '/app/join-page', '/app/station', '/app/stamp', '/app/poster', '/app/account', `/j/${A.joinCode}?src=${encodeURIComponent(XSS[3])}`, `/card#${xc.token}`, `/signin?next=${encodeURIComponent('javascript:window.__hpxss=1')}`];
   try {
     for (const p of pages) {
       await page.goto(BASE + p, { waitUntil: 'domcontentloaded' });
