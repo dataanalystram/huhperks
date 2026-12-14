@@ -126,13 +126,15 @@ export const notificationTitle = (shopName: string) => fit(shopName || 'Your car
  * again (Google: no repetition of the issuer name), else "Free cut after 8" from the reward. Shared by the Worker's
  * class body and the web previews, so the preview headline is the pass headline.
  */
-export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string } | null }): string {
+export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string; challenge?: { days: number } } | null }): string {
   const own = p.wallet?.cardName?.trim();
   const same = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
   if (own && !(p.shopName && same(own, p.shopName.trim()))) return fit(own, WALLET_LIMITS.title);
   if (p.wallet?.kind === 'spin') return `Spin to win after ${p.stampsRequired}`;
   const r = p.rewardText.trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
-  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${p.stampsRequired}`;
+  // design-2: Challenge cards name the days in a row ("Free coffee after 30 days"), not a stamp count
+  const after = p.wallet?.kind === 'challenge' ? `${p.wallet.challenge?.days ?? p.stampsRequired} days` : String(p.stampsRequired);
+  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${after}`;
   return fit(title, WALLET_LIMITS.title);
 }
 

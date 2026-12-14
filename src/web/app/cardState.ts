@@ -109,3 +109,23 @@ export async function pushLogo(tid: string, logoDataUrl: string | null): Promise
   const r = await api<{ assetId: string }>('POST', `/api/t/${tid}/program/logo`, undefined, { raw: blob, contentType: blob.type });
   return r.assetId;
 }
+
+/**
+ * design-2: an unpublished draft carried between the designer and the setup stepper (one per shop, this tab only).
+ * Nothing leaves the browser until "Publish changes".
+ */
+const DRAFT_KEY = (tid: string) => `huhperks.card-draft.${tid}`;
+export function keepDraft(tid: string, d: CardDraft | null) {
+  try {
+    if (d) sessionStorage.setItem(DRAFT_KEY(tid), JSON.stringify(d));
+    else sessionStorage.removeItem(DRAFT_KEY(tid));
+  } catch { /* private mode: the draft lives in memory only */ }
+}
+export function keptDraft(tid: string): CardDraft | null {
+  try {
+    const v = sessionStorage.getItem(DRAFT_KEY(tid));
+    return v ? (JSON.parse(v) as CardDraft) : null;
+  } catch {
+    return null;
+  }
+}

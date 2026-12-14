@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
@@ -83,7 +83,8 @@ export function DesignPage() {
   const { search, path } = useLocation();
   // v5: each part has its own URL (/app/card/design/stamps); the older ?part= links keep working.
   const part = ((path.match(/^\/app\/card\/design\/([a-z]+)$/)?.[1] ?? search.get('part')) as PartId | null) ?? null;
-  const [d, setD] = useState<CardDraft>(() => draftFrom(rev));
+  // design-2: pick up an unpublished draft the setup stepper left for this shop (same tab)
+  const [d, setD] = useState<CardDraft>(() => keptDraft(tid) ?? draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
   const [wallet, setWallet] = useState<'apple' | 'google'>('google');
@@ -106,7 +107,9 @@ export function DesignPage() {
     heading.current?.focus();
   }, [part]);
 
-  const open = (p: PartId | null) => navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false });
+  // design-2: every kind but Stamps sets up through the stepper; the draft travels with it (sessionStorage)
+  const toSetup = (k: ProgramKind, x: CardDraft, step?: string) => { keepDraft(tid, x); navigate(`/app/card/setup/${k}${step ? `/${step}` : ''}`); };
+  const open = (p: PartId | null) => (p && p !== 'kind' && d.kind !== 'stamps' ? toSetup(d.kind, d, p) : navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false }));
   const parts = PARTS[d.kind];
   const set = (fn: (x: CardDraft) => CardDraft) => {
     saver.setStatus(null);
@@ -122,6 +125,7 @@ export function DesignPage() {
     saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
+      keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
 
@@ -132,6 +136,7 @@ export function DesignPage() {
         current={rev.kind}
         cards={cards}
         onUse={(k) => {
+          if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
           if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x), design: k === rev.kind ? x.design : x.design }));
           open(k === d.kind ? null : PARTS[k][1]!);
         }}
@@ -240,7 +245,7 @@ export function DesignPage() {
               )}
               <div className="desk-actions studio-save-actions">
                 <button className="desk-btn" type="submit" disabled={!dirty || saver.busy}>{dirty ? 'Publish changes' : 'Published'}</button>
-                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); setD(draftFrom(rev)); }}>Discard edits</button>
+                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); keepDraft(tid, null); setD(draftFrom(rev)); }}>Discard edits</button>
               </div>
               <p id="studio-save-status" className="studio-note" role="status">{saver.status?.text ?? (dirty ? 'Edits stay in the preview until you publish them.' : 'Cards in Wallets show what is published.')}</p>
             </form>

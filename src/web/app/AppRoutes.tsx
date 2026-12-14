@@ -1,5 +1,5 @@
 /** Route table for the signed-in app (/app/*). Lazy-loaded from main.tsx. */
-import type { ReactNode } from 'react';
+import { Suspense, lazy, type ReactNode } from 'react';
 import { AppFrame, OwnerOnly } from './shell';
 import { TodayPage } from './pages/Today';
 import { StampPage } from './pages/Stamp';
@@ -9,9 +9,11 @@ import { CardHubPage, DesignPage } from './pages/Card';
 import { ProgramsPage, RewardPage, JoinPageSettings, PosterPage } from './pages/CardPages';
 import { NumbersPage } from './pages/Numbers';
 import { AppNotFound } from './NotFoundApp';
+// design-2: the setup stepper is its own chunk (only owners who change the kind of card load it)
+const ProgramSetupPage = lazy(() => import('./pages/ProgramSetup'));
 import { ShopHubPage, SettingsPage, FeedbackPage, StationPage, FriendsPage, TeamPage, LocationsPage, AccountPage, BillingPage } from './pages/Shop';
 
-const TITLES: Record<string, string> = { '': 'Today', stamp: 'Stamp a card', customers: 'Customers', campaigns: 'Messages', messages: 'Messages', 'messages/history': 'Message history', card: 'Your card', 'card/design': 'Change your card', programs: 'What they earn', reward: 'Reward moment', 'join-page': 'Join page', poster: 'Posters and stories', numbers: 'Your numbers', shop: 'Your shop', settings: 'Shop details', feedback: 'Reviews', station: 'Counter tablet', friends: 'Bring a friend', team: 'Team', locations: 'Locations', account: 'Your account', billing: 'Plan' };
+const TITLES: Record<string, string> = { '': 'Today', stamp: 'Stamp a card', customers: 'Customers', campaigns: 'Messages', messages: 'Messages', 'messages/history': 'Message history', card: 'Your card', 'card/design': 'Change your card', 'card/setup': 'Set up your card', programs: 'What they earn', reward: 'Reward moment', 'join-page': 'Join page', poster: 'Posters and stories', numbers: 'Your numbers', shop: 'Your shop', settings: 'Shop details', feedback: 'Reviews', station: 'Counter tablet', friends: 'Bring a friend', team: 'Team', locations: 'Locations', account: 'Your account', billing: 'Plan' };
 
 export default function AppRoutes({ path }: { path: string }) {
   const sub = path.replace(/^\/app\/?/, '').replace(/\/$/, '');
@@ -37,6 +39,9 @@ export default function AppRoutes({ path }: { path: string }) {
       break;
     case sub === 'card/design' || /^card\/design\/[a-z]+$/.test(sub):
       page = <OwnerOnly><DesignPage /></OwnerOnly>;
+      break;
+    case /^card\/setup\/[a-z_]+(\/[a-z]+)?$/.test(sub):
+      page = <OwnerOnly><Suspense fallback={<p aria-busy="true">Loading…</p>}><ProgramSetupPage /></Suspense></OwnerOnly>;
       break;
     case sub === 'programs':
       page = <OwnerOnly><ProgramsPage /></OwnerOnly>;
@@ -84,7 +89,7 @@ export default function AppRoutes({ path }: { path: string }) {
       page = <AppNotFound />;
   }
   // deep links (card/design/<part>, settings/<section>) take the title of their page
-  const title = TITLES[sub] ?? TITLES[sub.split('/').slice(0, -1).join('/')] ?? (/^customers\//.test(sub) ? 'Customer' : 'Page not found');
+  const title = TITLES[sub] ?? TITLES[sub.split('/').slice(0, -1).join('/')] ?? (/^card\/setup\//.test(sub) ? TITLES['card/setup'] : undefined) ?? (/^customers\//.test(sub) ? 'Customer' : 'Page not found');
   return <AppFrame title={title}>{page}</AppFrame>;
 }
 export { OwnerOnly };

@@ -38,6 +38,15 @@ export const UI = {
       previewApple: 'card.designer.preview.apple',
     },
   },
+  /** design-2: the card-type setup stepper (/app/card/setup/<kind>/<step>). Repeated controls add `-<step>-<name>`. */
+  setup: {
+    page: 'card.setup.page',
+    preview: { panel: 'card.setup.preview', back: 'card.setup.preview-back', apple: 'card.setup.preview-apple', google: 'card.setup.preview-google', publish: 'card.setup.publish' },
+    step: { panel: 'card.setup.panel', kicker: 'card.setup.kicker', progress: 'card.setup.progress', back: 'card.setup.back', next: 'card.setup.next' },
+    control: 'card.setup.control',
+    review: { list: 'card.setup.review', change: 'card.setup.review-change', publish: 'card.setup.review-publish' },
+    practice: { panel: 'card.setup.practice', action: 'card.setup.practice-action', result: 'card.setup.practice-result' },
+  },
   settings: {
     counter: { off: 'settings.counter.off', amount: 'settings.counter.amount', unit: 'settings.counter.unit', save: 'settings.counter.save' },
     photos: { upload: 'settings.photos.upload' },
