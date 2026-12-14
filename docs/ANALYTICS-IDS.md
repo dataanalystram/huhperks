@@ -23,7 +23,7 @@ Examples: `nav.tabs.today`, `counter.stamp.give`, `counter.stamp.again`, `settin
 
 1. **Named ids (typed constants)** — `src/shared/ui-ids.ts` exports `UI`. JSX uses the constant, never a string literal: `data-hp-id={UI.counter.scan.button}`. These cover the elements that matter most: the nav tabs, the counter (scan, give stamp, stamp again, undo, redeem), the card designer (publish, colours, Google/Apple preview), the cooldown settings, photo upload, close shop, the service-notice composer, message history paging, recovery codes, account deletion and the not-found links.
 2. **Derived ids (one rule for everything else)** — `src/web/lib/hp-ids.ts` tags every other interactive element after each render with `deriveHpId(page, section, name)`:
-   - **page** = the route's key from `src/shared/routes.ts` (`not-found` for unknown URLs);
+   - **page** = the route's key from `src/shared/routes.ts` (`not-found` for unknown URLs). Shared chrome names its own page key with `data-hp-page`: the workspace nav is `data-hp-page="nav"`, so a nav link has the **same id on every tab** (`e2e/v4-nav.spec.ts` compares the nav markup, ids included, across 13 tabs);
    - **section** = the nearest `data-hp-section`, else the nearest landmark (`nav` with its label, `header`, `footer`, a dialog's label, or a labelled `section`/`form`/`fieldset`), else `main`;
    - **element** = the element's accessible name (aria-label, label, text, placeholder), slugged.
    - A name repeated on one page gets `-2`, `-3` in document order, so ids are unique per page.

@@ -59,7 +59,8 @@ export function tagAll(root: ParentNode = document): number {
   let n = 0;
   root.querySelectorAll(INTERACTIVE).forEach((el) => {
     if (el.hasAttribute('data-hp-id')) return;
-    const base = deriveHpId(page, sectionOf(el), nameOf(el));
+    // Shared chrome (the workspace nav) names its own page key, so the same nav link has the same id on every tab.
+    const base = deriveHpId(el.closest('[data-hp-page]')?.getAttribute('data-hp-page') || page, sectionOf(el), nameOf(el));
     let id = base;
     for (let i = 2; taken.has(id); i++) id = `${base}-${i}`;
     taken.add(id);
