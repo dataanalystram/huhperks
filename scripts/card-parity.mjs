@@ -44,6 +44,12 @@ export const SURFACES = [
   { name: 'designer-apple', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone', act: click('[data-card-preview="apple"]:visible') },
   { name: 'reward-card', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('[data-reward-dismiss]:visible') },
   { name: 'reward-moment', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('.full-play-moment') },
+  ...['finale', 'foil', 'confetti', 'rain', 'fireworks', 'sparkle', 'burst', 'arcade', 'quiet'].map((k) => ({
+    name: `reward-${k}`, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone',
+    act: async (p) => { await p.locator('.full-more > summary').first().click(); await p.locator(`[data-celebration-choice="${k}"]`).first().click({ timeout: 4000 }); },
+  })),
+  { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await p.locator('#reward-swipe-input').first().focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); } },
+  { name: 'reward-page', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.full-reference-grid' },
   { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]' },
 ];
 

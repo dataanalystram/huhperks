@@ -1,5 +1,5 @@
 /** Card sub-pages: What they earn (/app/programs), When it is full (/app/reward), Join page (/app/join-page), Posters (/app/poster). */
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { A } from '../../lib/router';
 import { api } from '../../lib/api';
 import { useCurrency, useShop } from '../shell';
@@ -16,6 +16,8 @@ import type { Settings } from '../../../shared/schemas/settings';
 import { RewardMoment as MomentSheet, Burst, type Effect } from '../../components/celebrate';
 import { celebrationColours } from '../../../shared/schemas/design';
 import { StudioFrame } from '../desk/studio';
+import { celebrationOptions, fromProto, momentPanelHtml, rewardCoreEffects, rewardExtraEffects, rewardLineIcon, toProto, type MomentCard, type MomentCopy, type MomentStage, type ProtoEffect } from '../desk/protoMoment';
+import { useSampleMember } from './Card';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -207,7 +209,7 @@ export function RewardPage() {
   const rewardText = cfg.reward ?? rev.rewardText;
   const data = useApi<{ automations: Record<string, Auto> | null }>(`/api/t/${tid}/settings`);
   const [rr, setRr] = useState<Auto | null>(null);
-  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  const [wallet, setWallet] = useState<'apple' | 'google'>('apple');
   const saver = useSaver();
   const auto = rr ?? data.data?.automations?.reward_ready ?? null;
   const msg = auto?.config.message ?? '';
@@ -218,9 +220,7 @@ export function RewardPage() {
     setRr(r);
   }, auto?.enabled ? 'Saved. The next full card gets this message.' : 'Saved. Full cards will not get a message.');
   const links = [settings?.details?.address ? 'Find Us' : null, rev.bookingUrl ? 'Book A Visit' : null, 'Privacy'].filter(Boolean) as string[];
-  const [mo, setMo] = useState<RewardMoment>(() => structuredClone(cfg.moment ?? { effect: 'confetti', headline: '{name}, the card is full!', message: '{visits} visits, thank you. {reward} is ready for you.', thankYouStamps: 0, selfRedeem: true }) as RewardMoment);
-  const [preview, setPreview] = useState(0);
-  const [play, setPlay] = useState(0);
+  const [mo, setMo] = useState<RewardMoment>(() => structuredClone(cfg.moment ?? { effect: 'finale', headline: '{name}, you made it!', message: 'Thanks for coming back {visits} times. Your reward: {reward}.', thankYouStamps: 0, selfRedeem: true }) as RewardMoment);
   const webSaver = useSaver();
   const dirty = JSON.stringify(mo) !== JSON.stringify(cfg.moment ?? null);
   const saveWeb = () => webSaver.run(async () => {
@@ -237,15 +237,80 @@ export function RewardPage() {
     setM((x) => { x.message = next; });
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + t.length, at + t.length); });
   };
-  const bonusMax = Math.min(5, visits - 1);
-  const choose = (e: Effect) => { setM((x) => { x.effect = e; }); setPlay((n) => n + 1); };
-  const effectButtons = (keys: Effect[]) => keys.map((k) => (
-    <button key={k} type="button" data-celebration-choice={k} aria-pressed={mo.effect === k} onClick={() => choose(k)}>
-      <span className="full-choice-icon"><LineIcon d={EFFECTS[k].icon} /></span><span><strong>{EFFECTS[k].name}</strong></span>
+  const [stage, setStage] = useState<MomentStage>('reveal');
+  const [anim, setAnim] = useState<{ n: number; on: boolean }>({ n: 0, on: false });
+  const [receiptAt, setReceiptAt] = useState<Date | null>(null);
+  const who = useSampleMember(tid);
+  const person = who.name === 'Sample member' ? 'Sam' : who.name.split(/\s+/)[0]!;
+  const pe = toProto(mo.effect);
+  const play = (st: MomentStage = 'reveal') => { setStage(st); setAnim((a) => ({ n: a.n + 1, on: st === 'reveal' })); };
+  // Prototype click handler (desk.js): choosing an effect redraws the phone and plays its reveal.
+  const choose = (e: ProtoEffect) => { setM((x) => { x.effect = fromProto(e) as RewardMoment['effect']; }); play('reveal'); };
+  const effectButtons = (keys: ProtoEffect[]) => keys.map((k) => (
+    <button key={k} type="button" data-celebration-choice={k} data-hp-id={`reward.effect.${k}`} aria-pressed={pe === k} onClick={() => choose(k)}>
+      <span className="full-choice-icon" dangerouslySetInnerHTML={{ __html: rewardLineIcon(k) }} /><span><strong>{celebrationOptions[k].name}</strong></span>
     </button>
   ));
-  const colours = { bg: rev.design.cardColor, ink: inkOn(rev.design.cardColor), accent: rev.design.stampColor, accentInk: inkOn(rev.design.stampColor) };
-  const notices = wallet === 'google' && auto?.enabled && msg.trim() ? <div className="wallet-google-fields hp-pass-message"><div><dt>{notificationTitle(shopName)}</dt><dd>{msg.trim()}</dd></div></div> : null;
+  const card: MomentCard = { name: shopName, reward: rewardText, count: visits, design: rev.design, logoUrl: rev.logoUrl };
+  const copy: MomentCopy = { effect: pe, headline: mo.headline, message: mo.message, bonus: mo.thankYouStamps };
+  const panelHtml = momentPanelHtml({ stage, card, copy, person, animate: anim.on, receiptTime: new Intl.DateTimeFormat('en-IE', { hour: 'numeric', minute: '2-digit' }).format(receiptAt ?? new Date()) });
+  const panel = useRef<HTMLDivElement>(null);
+  const redeem = () => {
+    if (stage !== 'reveal') return;
+    const at = new Date();
+    setReceiptAt(at);
+    if (pe !== 'finale') { setStage('redeemed'); setAnim((a) => ({ n: a.n + 1, on: false })); return; }
+    setStage('confirming'); setAnim((a) => ({ n: a.n + 1, on: false }));
+    setTimeout(() => setStage((st) => (st === 'confirming' ? 'redeemed' : st)), 760);
+  };
+  const redeemRef = useRef(redeem);
+  redeemRef.current = redeem;
+  // Prototype swipe-to-redeem (desk.js fullSwipePaint / fullSwipeEnd): drag the knob from the left edge to 90 % of the
+  // track, or press Enter / Space on it. Native listeners on the panel, as the prototype binds them on the document.
+  useEffect(() => {
+    const root = panel.current;
+    if (!root) return;
+    let sw: { id: number; x: number; travel: number } | null = null;
+    const paint = (el: HTMLInputElement, v: number) => { el.value = String(v); el.parentElement?.style.setProperty('--swipe-progress', `${v}%`); };
+    const isSwipe = (t: EventTarget | null): t is HTMLInputElement => (t as Element | null)?.id === 'reward-swipe-input';
+    const down = (e: PointerEvent) => {
+      const el = e.target;
+      if (!isSwipe(el) || !e.isPrimary || e.button !== 0) return;
+      e.preventDefault(); el.focus({ preventScroll: true });
+      const box = el.getBoundingClientRect();
+      paint(el, 0);
+      if (sw || e.clientX > box.left + 56) return;
+      sw = { id: e.pointerId, x: e.clientX, travel: Math.max(1, box.width - 49) };
+      el.parentElement!.dataset.dragging = 'true';
+      el.setPointerCapture(e.pointerId);
+    };
+    const move = (e: PointerEvent) => { const el = e.target; if (!isSwipe(el) || sw?.id !== e.pointerId) return; paint(el, Math.round(Math.max(0, Math.min(100, ((e.clientX - sw.x) / sw.travel) * 100)))); };
+    const end = (commit: boolean) => (e: PointerEvent) => {
+      const el = e.target; if (!isSwipe(el) || sw?.id !== e.pointerId) return;
+      const done = commit && e.clientX - sw.x >= sw.travel * 0.9; sw = null;
+      el.parentElement!.dataset.dragging = 'false';
+      if (done) redeemRef.current(); else paint(el, 0);
+    };
+    const key = (e: KeyboardEvent) => { if (isSwipe(e.target) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); redeemRef.current(); } };
+    const input = (e: Event) => { if (isSwipe(e.target)) paint(e.target, Number(e.target.value)); };
+    const click = (e: MouseEvent) => { if ((e.target as Element).closest?.('[data-reward-dismiss]')) { setStage('card'); setAnim((a) => ({ n: a.n + 1, on: false })); } };
+    const up = end(true), cancel = end(false);
+    root.addEventListener('pointerdown', down); root.addEventListener('pointermove', move); root.addEventListener('pointerup', up);
+    root.addEventListener('pointercancel', cancel); root.addEventListener('lostpointercapture', cancel); root.addEventListener('keydown', key);
+    root.addEventListener('input', input); root.addEventListener('click', click);
+    return () => {
+      root.removeEventListener('pointerdown', down); root.removeEventListener('pointermove', move); root.removeEventListener('pointerup', up);
+      root.removeEventListener('pointercancel', cancel); root.removeEventListener('lostpointercapture', cancel); root.removeEventListener('keydown', key);
+      root.removeEventListener('input', input); root.removeEventListener('click', click);
+    };
+  }, []);
+  // focus as the prototype does: the swipe after a replay, the receipt heading after a redeem
+  useEffect(() => {
+    const root = panel.current;
+    if (!root || anim.n === 0) return;
+    if (stage === 'redeemed') root.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+  }, [stage, anim.n]);
+  const bonusMax = Math.min(3, visits - 1);
   return (
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
@@ -263,10 +328,10 @@ export function RewardPage() {
             <form id="full-card-form" className="full-choice-panel" onSubmit={(e) => { e.preventDefault(); if (stampKind && mo.headline.trim() && mo.message.trim()) saveWeb(); }}>
               <fieldset>
                 <legend>Effect</legend>
-                <div className="full-reference-effects" role="group" aria-label="Celebration effects">{effectButtons(CORE_EFFECTS)}</div>
-                <details className="full-more" open={EXTRA_EFFECTS.includes(mo.effect as Effect) || undefined}>
-                  <summary>More HuhPerks effects <span id="full-extra-selected">{EXTRA_EFFECTS.includes(mo.effect as Effect) ? EFFECTS[mo.effect as Effect].name : ''}</span></summary>
-                  <div className="full-reference-effects full-extra-grid" role="group" aria-label="More HuhPerks effects">{effectButtons(EXTRA_EFFECTS)}</div>
+                <div className="full-reference-effects" role="group" aria-label="Celebration effects">{effectButtons(rewardCoreEffects)}</div>
+                <details className="full-more">
+                  <summary data-hp-id="reward.effect.more">More HuhPerks effects <span id="full-extra-selected">{rewardExtraEffects.includes(pe) ? celebrationOptions[pe].name : ''}</span></summary>
+                  <div className="full-reference-effects full-extra-grid" role="group" aria-label="More HuhPerks effects">{effectButtons(rewardExtraEffects)}</div>
                 </details>
               </fieldset>
               <div className="full-copy-fields">
@@ -290,7 +355,7 @@ export function RewardPage() {
               <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} />
               <div className="desk-actions">
                 <button type="submit" className="desk-btn" disabled={!stampKind || webSaver.busy || !dirty || !mo.headline.trim() || !mo.message.trim()}>Save reward moment</button>
-                <button type="button" className="desk-btn desk-btn-alt full-mobile-replay" onClick={() => setPreview((n) => n + 1)}>See phone preview</button>
+                <button type="button" className="desk-btn desk-btn-alt full-mobile-replay" onClick={() => { play('reveal'); if (innerWidth < 780) document.querySelector('.reward-phone')?.scrollIntoView({ block: 'start' }); }}>See phone preview</button>
               </div>
               <p id="celebration-feedback" role="status">{webSaver.status?.text ?? (dirty ? 'Unsaved changes.' : '')}</p>
 
@@ -316,38 +381,39 @@ export function RewardPage() {
               </fieldset>
             </form>
             <aside className="full-reference-device" aria-label="Phone preview">
-              <div className="full-preview-bar"><strong>Phone preview</strong><button type="button" className="full-play-moment" onClick={() => setPreview((n) => n + 1)}><span aria-hidden="true">▷</span> Play the moment</button></div>
+              <div className="full-preview-bar"><strong>Phone preview</strong><button type="button" className="full-play-moment" data-celebration-replay onClick={() => play('reveal')}><span aria-hidden="true">▷</span> Play the moment</button></div>
               <figure aria-label="Preview on a customer’s phone">
-                <div className="reward-phone" style={{ ['--reward-ink' as string]: rev.design.stampColor, position: 'relative' }}>
+                <div className="reward-phone" style={{ ['--reward-ink' as string]: rev.design.stampColor }}>
                   <div className="reward-phone-notch" aria-hidden="true" />
-                  <div className="reward-phone-card studio-workspace" id="full-wallet-frame">
-                    <p className="full-wallet-status">{mo.effect === 'foil' ? 'One stamp to go' : 'Reward ready'}</p>
-                    <div className="full-wallet-screen" role="region" aria-label={`${wallet === 'apple' ? 'Apple' : 'Google'} Wallet preview, scroll for card details`} tabIndex={0}>
+                  <div className="reward-phone-card studio-workspace" id="full-wallet-frame" aria-hidden={stage !== 'card' || undefined}>
+                    <p className="full-wallet-status">{pe === 'foil' ? 'One stamp to go' : 'Reward ready'}</p>
+                    <div className="full-wallet-screen" role="region" aria-label={`${wallet === 'apple' ? 'Apple' : 'Google'} Wallet preview, scroll for card details`} tabIndex={0} data-hp-id="reward.preview.wallet">
                       <StudioFrame
                         platform={wallet}
                         compact
                         design={rev.design}
                         shopName={shopName}
-                        title={programTitle({ rewardText, stampsRequired: visits, shopName, wallet: { cardName: rev.design.cardName ?? null, kind: rev.kind } })}
+                        title={shopName}
                         reward={rewardText}
                         rule={`${rewardText} after ${visits} paid visits`}
                         logoUrl={rev.logoUrl}
-                        n={mo.effect === 'foil' ? visits - 1 : visits}
+                        n={pe === 'foil' ? visits - 1 : visits}
                         count={visits}
-                        member="Lena M."
-                        code="Q7K2ZD"
+                        member={who.name}
+                        code={who.code}
                         kind={rev.kind}
                       />
                     </div>
                   </div>
-                  <div className="hp-inline-burst"><Burst effect={mo.effect as Effect} play={play} colours={celebrationColours(rev.design.cardColor, rev.design.stampColor)} /></div>
+                  {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: momentPanelHtml() escapes every shop value (esc) and builds the rest from constants (desk/protoMoment.ts) */}
+                  <div id="full-effect" ref={panel} key={anim.n} dangerouslySetInnerHTML={{ __html: panelHtml }} />
                 </div>
-                <figcaption>Lena is a sample customer. The celebration opens on the HuhPerks card page, not inside Wallet.</figcaption>
+                <figcaption>Sample reward. The celebration opens in HuhPerks, not inside Wallet.</figcaption>
               </figure>
               <div className="full-wallet-picker" role="group" aria-label="Full card Wallet preview">
-                {(['apple', 'google'] as const).map((k) => <button key={k} type="button" data-celebration-wallet={k} aria-pressed={wallet === k} onClick={() => setWallet(k)}>{k === 'apple' ? 'Apple Wallet' : 'Google Wallet'}</button>)}
+                {(['apple', 'google'] as const).map((k) => <button key={k} type="button" data-celebration-wallet={k === 'google' ? 'android' : 'apple'} data-hp-id={`reward.preview.${k}`} aria-pressed={stage === 'card' && wallet === k} onClick={() => { setWallet(k); setStage('card'); }}>{k === 'apple' ? 'Apple Wallet' : 'Google Wallet'}</button>)}
               </div>
-              <p className="studio-note">{links.length ? `Pass links: ${links.join(', ')}.` : ''} {rev.rewardTerms ? `Terms: ${rev.rewardTerms}` : ''}</p>
+              {(links.length > 0 || rev.rewardTerms) && <p className="studio-note">{links.length ? `Pass links: ${links.join(', ')}.` : ''} {rev.rewardTerms ? `Terms: ${rev.rewardTerms}` : ''}</p>}
             </aside>
           </div>
           <div className="full-studio-next">
@@ -355,19 +421,6 @@ export function RewardPage() {
             <A href="/app/join-page">The page they join on <span aria-hidden="true">→</span></A>
           </div>
         </div>
-        {preview > 0 && (
-          <MomentSheet
-            key={preview}
-            shopName={shopName}
-            reward={rewardText}
-            name="Lena"
-            visits={visits}
-            moment={{ effect: mo.effect as Effect, headline: mo.headline, message: mo.message, thankYouStamps: mo.thankYouStamps, selfRedeem: mo.selfRedeem }}
-            colours={colours}
-            onRedeem={async () => setPreview(0)}
-            onClose={() => setPreview(0)}
-          />
-        )}
       </div></div></div></div>
     </div>
   );
