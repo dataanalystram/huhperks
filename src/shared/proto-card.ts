@@ -1,0 +1,294 @@
+/**
+ * Ram's card face, PORTED from the chatgpt/ prototype (chatgpt/dist on main 1c33ff3 + review/chatgpt-dashboard-8d1edf8):
+ *   app.js         renderStampArt, stampSymbols
+ *   card-design.js cardDesignClean, cardTextInk, cardInitials, cardPatternPaths, cardBackdropMarkup, challengeProgress
+ *   desk.js        studioSampleQR
+ *
+ * The geometry, colours, opacities and SVG markup are the prototype's own. Only the data plumbing is ours: a saved
+ * CardDesign + kind config is mapped to the prototype's `design` object (protoDesign) instead of its localStorage state.
+ *
+ * The stamp band is built as a small model first (bandModel) and then serialised to the prototype's exact SVG markup
+ * (bandSvg). The Worker rasterises the SAME model into the Google Wallet hero (src/worker/wallet/hero-gen.ts,
+ * drawBand), so the real pass carries the prototype band.
+ *
+ * Every string that reaches markup goes through esc(); the rest is numbers and constants from this file.
+ */
+import type { CardDesign, StampSymbol } from './schemas/design';
+import { BACKGROUNDS, photoTone, photoUrl } from './schemas/design';
+
+export const esc = (x: unknown) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/** Prototype stampSymbols (app.js), keyed by OUR symbol ids (prototype key in the comment). */
+export const PROTO_SYMBOLS: Record<StampSymbol | 'custom', string> = {
+  scissors: '<circle cx="7" cy="7" r="3.2"/><circle cx="7" cy="17" r="3.2"/><path d="M10 9l11 9M10 15l11-9"/>', // barber
+  cup: '<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8ZM17 9h2a2 2 0 1 1 0 4h-2M3 22h17M8 3v2m4-2v2"/>', // cafe
+  sparkle: '<path d="M12 2c1.6 6 3.5 8 9.5 10-6 2-8 4-9.5 10C10 16 8 14 2 12c6-2 8-4 10-10Z"/>', // beauty
+  croissant: '<path d="M2 16c1-6 5-10 10-10s9 4 10 10l-6-3-4 4-4-4-6 3Zm6-8 2 7m6-7-2 7"/>', // bakery
+  dumbbell: '<path d="M3 7v10M6 4v16M18 4v16M21 7v10M6 12h12"/>', // fitness
+  paw: '<ellipse cx="5" cy="9" rx="1.7" ry="2.7"/><ellipse cx="10" cy="5" rx="1.6" ry="2.5"/><ellipse cx="15" cy="6" rx="1.6" ry="2.5"/><ellipse cx="20" cy="10" rx="1.65" ry="2.6"/><path d="M5 18c0-2 4-6 7-6s7 4 7 6c0 3-3 4-7 2-4 2-7 1-7-2Z"/>', // pet
+  cloche: '<path d="M3 16h18v2H3zM5 15a7 7 0 1 1 14 0M12 6V3"/>', // restaurant
+  bag: '<path d="M5 7h14l2 14H3L5 7Zm4 2V5a3 3 0 1 1 6 0v4"/>', // retail
+  flower: '<path d="M12 14c-6 2-9-4-4-6-2-5 5-7 6-2 5-3 8 3 3 5 1 4-4 5-5 3Zm0 0v8m0-4c-3-3-6-2-7-1 2 3 5 4 7 1Z"/>', // florist
+  car: '<path d="M3 17v3m18-3v3M5 10l2-5h10l2 5M3 11h18v6H3zM6 14h2m8 0h2"/>', // auto
+  star: '<path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z"/>', // custom
+  custom: '<path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 10-13h-7z"/>',
+  heart: '<path d="M12 21 3.8 13A5 5 0 0 1 12 7a5 5 0 0 1 8.2 6Z"/>',
+  gift: '<path d="M4 10h16v11H4zM3 6h18v5H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z"/>',
+  // ours only (no prototype key): same 24x24 line style
+  leaf: '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15Zm0 0 8-8"/>',
+  drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z"/>',
+};
+export const protoGlyph = (s: string, stroke = 'currentColor', width = 1.5) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROTO_SYMBOLS[s as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>`;
+
+// ------------------------------------------------------------------------------------------------ card-design.js
+
+function cardLum(hex: string) {
+  const v = hex.slice(1).match(/../g)!.map((x) => parseInt(x, 16) / 255).map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+  return v[0]! * 0.2126 + v[1]! * 0.7152 + v[2]! * 0.0722;
+}
+/** Prototype cardTextInk. */
+export const cardTextInk = (hex: string) => (cardLum(hex) > 0.179 ? '#08080c' : '#ffffff');
+/** Prototype cardInitials. */
+export function cardInitials(v: string): string {
+  return ((String(v || '').trim().match(/[\p{L}\p{N}]+/gu) || []).slice(0, 2).map((s) => Array.from(s)[0]).join('').toUpperCase().slice(0, 4)) || 'HP';
+}
+
+/** Prototype cardPatternPaths (card-design.js). */
+export function cardPatternPaths(mode: string): string {
+  const list = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  const path = (d: string) => `<path d="${d}"/>`;
+  switch (mode) {
+    case 'rings': return list(19, (i) => `<ellipse cx="437" cy="107" rx="${13 + i * 19}" ry="${11 + i * 16}" />`);
+    case 'contour': return list(15, (i) => { const y = 12 * i - 65; return path(`M-16 ${y} C70 ${y + 70} 128 ${y - 28} 239 ${y + 35} S411 ${y + 112} 503 ${y + 21}`); });
+    case 'maze': return list(11, (i) => { const y = i * 19 - 17; return path(`M-4 ${y} H${49 + (i % 3) * 15} l32 32 h67 l17 -17 h${63 + (i % 4) * 19} l32 32 H508`); });
+    case 'ribbon': return list(19, (i) => { const y = 8 * i - 31; return path(`M-12 ${y + 94} C174 ${y + 125} 298 ${y - 75} 499 ${y + 10}`); });
+    case 'pinstripe': return list(32, (i) => { const x = i * 25 - 260; return path(`M${x} 188 l215 -200`) + (i % 4 === 0 ? path(`M${x + 4} 188 l215 -200`) : ''); });
+    case 'grid': return list(19, (i) => path(`M${i * 27} 0 v185`)) + list(9, (i) => path(`M0 ${i * 24} H480`));
+    case 'dots': return `<g fill="currentColor" stroke="none">${list(14, (j) => list(42, (i) => `<circle cx="${i * 12}" cy="${j * 15}" r="${Math.round((0.5 + 3 * (i / 41) ** 1.7) * 10) / 10}"/>`))}</g>`;
+    default: return '';
+  }
+}
+
+/** The prototype's card design object (cardDesignClean), built from our saved CardDesign. */
+export interface ProtoDesign {
+  mode: 'legacy' | 'photo' | 'plain' | 'rings' | 'contour' | 'maze' | 'ribbon' | 'pinstripe' | 'grid' | 'dots';
+  base: string; line: string; fill: string; same: boolean; opacity: number; shade: number; crop: number;
+  photo: string; badge: 'symbol' | 'seal' | 'logo'; watermark: boolean;
+}
+const MODE_OF: Record<string, ProtoDesign['mode']> = { legacy: 'legacy', plain: 'plain', rings: 'rings', contours: 'contour', contour: 'contour', maze: 'maze', ribbon: 'ribbon', pinstripe: 'pinstripe', grid: 'grid', halftone: 'dots', dots: 'dots' };
+const lc = (h: string | undefined, f: string) => (h && /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : f);
+export function protoDesign(d: CardDesign): ProtoDesign {
+  const mode: ProtoDesign['mode'] = d.background === 'photo' ? 'photo' : MODE_OF[d.pattern] ?? 'legacy';
+  const fill = lc(d.stampColor, '#d5ff39');
+  return {
+    mode,
+    base: lc(d.cardColor, '#14141a'),
+    line: lc(d.lineColor, fill),
+    fill,
+    same: d.lineSame || !d.lineColor,
+    opacity: d.lineOpacity ?? BACKGROUNDS.line.default,
+    shade: d.photoShade ?? BACKGROUNDS.photo.shadeDefault,
+    crop: d.photoCrop ?? 50,
+    photo: d.photo,
+    badge: d.stampStyle,
+    watermark: !!d.watermark,
+  };
+}
+
+/** Prototype cardBackdropMarkup (patterns and photos; the original artwork is drawn by bandSvg). */
+export function cardBackdropMarkup(d: ProtoDesign, stampColor: string, label: string): string {
+  const tint = d.same ? stampColor : d.line;
+  let out = `<rect width="480" height="185" fill="${d.base}"/>`;
+  if (d.mode === 'photo') {
+    const position = d.crop < 34 ? 'xMinYMin' : d.crop > 66 ? 'xMaxYMax' : 'xMidYMid';
+    out += `<image data-artwork-photo href="${esc(photoUrl(d.photo))}" width="480" height="185" preserveAspectRatio="${position} slice"/><rect width="480" height="185" fill="${d.base}" opacity="${d.shade / 100}"/>`;
+  } else {
+    out += `<g data-linework="${d.mode}" fill="none" stroke="${tint}" color="${tint}" stroke-width="1.25" opacity="${d.opacity / 100}">${cardPatternPaths(d.mode === 'legacy' ? 'contour' : d.mode)}</g>`;
+  }
+  if (d.watermark) out += `<text x="452" y="175" text-anchor="end" font-family="system-ui,sans-serif" font-weight="850" font-size="142" fill="${cardTextInk(d.base)}" opacity=".055">${esc(cardInitials(label))}</text>`;
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ app.js renderStampArt
+
+/** Prototype "Original artwork" (renderStampArt, look 'arcade', not layered): navy card with 13 wave lines. */
+export const ORIGINAL_ART = { bg: '#142143', ink: '#f3f5ff', opacity: 0.27, width: 0.75 } as const;
+export const wavePath = (i: number) => `M-25 ${i * 15 - 9} Q103 ${i * 14 - 45} 240 ${i * 15 + 9} T505 ${i * 15 + 10}`;
+/** The wave as points (quadratic + its smooth reflection), for the Worker raster. */
+export function wavePoints(i: number, steps = 40): [number, number][] {
+  const p0: [number, number] = [-25, i * 15 - 9], c1: [number, number] = [103, i * 14 - 45], p1: [number, number] = [240, i * 15 + 9];
+  const c2: [number, number] = [2 * p1[0] - c1[0], 2 * p1[1] - c1[1]], p2: [number, number] = [505, i * 15 + 10];
+  const q = (a: [number, number], c: [number, number], b: [number, number], t: number): [number, number] => [(1 - t) ** 2 * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]];
+  const pts: [number, number][] = [];
+  for (let s = 0; s <= steps; s++) pts.push(q(p0, c1, p1, s / steps));
+  for (let s = 1; s <= steps; s++) pts.push(q(p1, c2, p2, s / steps));
+  return pts;
+}
+
+export type BandIcon =
+  | { t: 'glyph'; name: string; color: string }
+  | { t: 'num'; text: string; color: string }
+  | { t: 'initials'; text: string; color: string }
+  | { t: 'logo' };
+export interface BandSlot {
+  n: number; x: number; y: number; r: number; state: 'filled' | 'reward' | 'empty';
+  fill: string; fillOpacity: number; stroke: string; strokeWidth: number; dashed: boolean; opacity: number;
+  inner: { r: number; color: string; opacity: number } | null;
+  icon: BandIcon;
+}
+export interface BandModel {
+  bg: string; ink: string; brand: string; label: string; n: number; count: number; redeemed: boolean;
+  /** 'original' = the prototype's navy wave artwork; otherwise the layered backdrop (pattern or photo). */
+  art: { t: 'original'; color: string } | { t: 'layered'; design: ProtoDesign; brand: string };
+  slots: BandSlot[];
+}
+
+export interface BandInput {
+  design: CardDesign;
+  n: number;
+  count: number;
+  shopName: string;
+  logoUrl?: string | null;
+  redeemed?: boolean;
+  /** fullTicketCard: the final slot shows the stamp itself once it is filled. */
+  finishWithStamp?: boolean;
+}
+
+/** Prototype renderStampArt, as a model (geometry and colours exactly as the prototype computes them). */
+export function bandModel(p: BandInput): BandModel {
+  const d = protoDesign(p.design);
+  const count = Math.max(1, Math.min(12, Math.round(p.count)));
+  const n = Math.max(0, Math.min(count, Math.round(p.n)));
+  const layered = d.mode !== 'legacy';
+  const photoBackdrop = layered && d.mode === 'photo';
+  const ink = layered ? (photoBackdrop ? '#f3f5ff' : cardTextInk(d.base)) : ORIGINAL_ART.ink;
+  const bg = photoBackdrop ? '#111116' : layered ? d.base : ORIGINAL_ART.bg;
+  const brand = d.fill;
+  const fillInk = cardTextInk(brand);
+  const cols = Math.ceil(count / 2), gap = Math.min(122, Math.floor(432 / cols)), radius = Math.min(28, Math.round(gap * 0.34));
+  const label = p.shopName;
+  const symbol = p.design.symbol;
+  const slots: BandSlot[] = Array.from({ length: count }, (_, i) => {
+    const row = i < cols ? 0 : 1, j = row ? i - cols : i, rowCount = row ? count - cols : cols;
+    const x = 240 + (j - (rowCount - 1) / 2) * gap, y = row ? 127 : 57, last = i === count - 1, on = i < n;
+    const stroke = on ? brand : last ? brand : ink, opacity = on || last || photoBackdrop ? 1 : 0.52;
+    let icon: BandIcon;
+    if (on && !last && d.badge !== 'symbol') icon = d.badge === 'logo' && p.logoUrl ? { t: 'logo' } : { t: 'initials', text: cardInitials(label), color: fillInk };
+    else if (on || last) icon = { t: 'glyph', name: last && !(on && p.finishWithStamp) ? 'gift' : symbol, color: on ? fillInk : ink };
+    else icon = { t: 'num', text: String(i + 1), color: ink };
+    return {
+      n: i + 1, x, y, r: radius, state: on ? 'filled' : last ? 'reward' : 'empty',
+      fill: on ? brand : bg, fillOpacity: on ? 1 : photoBackdrop ? 0.78 : 0.38, stroke, strokeWidth: on ? 2 : 1.75, dashed: !on, opacity,
+      inner: on ? { r: radius - 5, color: fillInk, opacity: 0.46 } : null,
+      icon,
+    };
+  });
+  return { bg, ink, brand, label, n, count, redeemed: !!p.redeemed, art: layered ? { t: 'layered', design: d, brand } : { t: 'original', color: brand }, slots };
+}
+
+/** The band's SVG, byte-for-byte the prototype's renderStampArt markup (plus data-hp-id on interactive slots). */
+export function bandSvg(m: BandModel, opts: { interactive?: boolean; logoUrl?: string | null; idPrefix?: string } = {}): string {
+  const { interactive, logoUrl } = opts;
+  const slot = (s: BandSlot) => {
+    const shape = `<circle cx="0" cy="0" r="${s.r}" fill="${s.fill}" fill-opacity="${s.fillOpacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" ${s.dashed ? 'stroke-dasharray="4 4"' : ''} opacity="${s.opacity}"/>` +
+      (s.inner ? `<circle cx="0" cy="0" r="${s.inner.r}" fill="none" stroke="${s.inner.color}" stroke-opacity="${s.inner.opacity}"/>` : '');
+    const ic = s.icon;
+    const icon = ic.t === 'logo' ? `<image x="-12" y="-12" width="24" height="24" href="${esc(logoUrl ?? '')}"/>`
+      : ic.t === 'initials' ? `<text x="0" y="5" text-anchor="middle" fill="${ic.color}" font-size="13" font-weight="850">${esc(ic.text)}</text>`
+      : ic.t === 'glyph' ? `<svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="${ic.color}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS[ic.name as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>`
+      : `<text x="0" y="6" text-anchor="middle" fill="${ic.color}" fill-opacity=".72" font-size="17" font-weight="700">${ic.text}</text>`;
+    const act = interactive ? `role="button" tabindex="0" aria-label="Preview ${s.n} of ${m.count} stamps" data-studio-slot="${s.n}" data-hp-id="${esc(opts.idPrefix ?? 'card.preview.slot')}-${s.n}" ` : '';
+    return `<g data-slot="${s.n}" data-state="${s.state}" ${act}transform="translate(${s.x} ${s.y})">${shape}${icon}${interactive ? `<circle r="${s.r + 8}" fill="transparent"/>` : ''}</g>`;
+  };
+  const art = m.art.t === 'layered'
+    ? cardBackdropMarkup(m.art.design, m.art.brand, m.label)
+    : `<g fill="none" stroke="${m.art.color}" opacity="${ORIGINAL_ART.opacity}" stroke-width="${ORIGINAL_ART.width}">${Array.from({ length: 13 }, (_, i) => `<path d="${wavePath(i)}"/>`).join('')}</g>`;
+  return `<svg class="stamp-panel" viewBox="0 0 480 185" role="${interactive ? 'group' : 'img'}" aria-label="${m.n} of ${m.count} stamps${m.redeemed ? ', reward redeemed' : ''}"><rect width="480" height="185" fill="${m.bg}"/>${art}<line x1="20" y1="167" x2="460" y2="167" stroke="${m.ink}" opacity=".22"/>${m.slots.map(slot).join('')}</svg>`;
+}
+
+/** Convenience: renderStampArt(design, balance) as markup. */
+export const renderStampArt = (p: BandInput, opts: { interactive?: boolean; idPrefix?: string } = {}) => bandSvg(bandModel(p), { ...opts, logoUrl: p.logoUrl });
+
+/** The colour the photo backdrop is drawn in on the Wallet hero (the Worker cannot decode the photo). */
+export const heroPhotoBase = (d: CardDesign) => lc(photoTone(d.photo) ?? undefined, '#111116');
+
+// ------------------------------------------------------------------------------------------------ card-design.js challengeProgress
+
+export type ChallengeKind = 'weeks' | 'calendar' | 'count' | 'ring' | 'stamps';
+export interface ChallengeArt { base: string; accent: string; pattern?: string; design?: ProtoDesign | null; name?: string; mark?: string; branding?: string | null; previewTiming?: { time: string } | null }
+/** Prototype challengeProgress, unchanged apart from types (480x185 SVG markup). */
+export function challengeProgress(layout: string, length: number, progress: number, art: ChallengeArt, closed: readonly boolean[] = []): string {
+  const accent = art.accent, base = art.base, ink = cardTextInk(base), full = progress >= length;
+  const kind: ChallengeKind = (['weeks', 'calendar', 'count', 'ring', 'stamps'] as const).includes(layout as ChallengeKind) ? (layout as ChallengeKind) : 'weeks';
+  const count = Math.max(0, Math.min(length, progress)), pending = count < length;
+  const windowSize = kind === 'calendar' || kind === 'stamps' ? 30 : kind === 'weeks' ? 35 : length;
+  const start = windowSize < length ? Math.min(length - windowSize, Math.floor(count / windowSize) * windowSize) : 0;
+  const stop = Math.min(length, start + windowSize);
+  const inactive = ink + '32';
+  const svgText = (x: number, y: number, n: number, value: string | number, extra = '') => `<text x="${x}" y="${y}" font-size="${n}" ${extra}>${value}</text>`;
+  let artBody = '';
+  if (['weeks', 'ring', 'count'].includes(kind)) {
+    const showTiming = kind === 'ring' && !!art.previewTiming;
+    artBody += svgText(25, 40, 13, showTiming ? 'TODAY COUNTS AT' : kind === 'weeks' ? 'YOUR CHALLENGE' : kind === 'ring' ? 'DAILY PROGRESS' : `${length}-DAY CHALLENGE`, `fill="${showTiming ? accent : ink}" letter-spacing="2.1"`);
+    artBody += svgText(23, 91, 47, showTiming ? esc(art.previewTiming!.time) : `Day ${count}`, 'font-weight="850"');
+    artBody += svgText(25, 118, 17, showTiming ? 'Sample scan at 6:05 am' : full ? 'Reward ready' : `${length - count}${length - count === 1 ? ' day to go' : ' days to go'}`, 'font-weight="560"');
+  }
+  for (let i = start; i < stop; i++) {
+    const j = i - start, done = i < count, final = i === length - 1, off = !!closed[i % 7], today = i === count && pending;
+    const tone = done ? accent : off ? ink + '14' : base;
+    const stroke = done || today || final ? accent : inactive;
+    if (kind === 'ring' || kind === 'count') {
+      const a = -Math.PI / 2 + ((i + 0.5) / length) * Math.PI * 2;
+      const x = kind === 'ring' ? 379 + 67 * Math.cos(a) : 24 + (j * 432) / length, y = kind === 'ring' ? 88 + 67 * Math.sin(a) : 153;
+      const width = kind === 'ring' ? Math.min(14, 330 / length) : Math.max(3, 432 / length - 2);
+      artBody += `<rect data-day="${i + 1}" width="${width}" height="${kind === 'ring' ? 11 : 16}" rx="1.5" x="${kind === 'ring' ? -width / 2 : 0}" y="${kind === 'ring' ? -5 : 0}" transform="translate(${x} ${y})${kind === 'ring' ? ` rotate(${(a * 180) / Math.PI + 90})` : ''}" fill="${done ? accent : inactive}" stroke="${today ? accent : 'none'}"/>`;
+    } else {
+      const cols = kind === 'weeks' ? 7 : 10, gap = kind === 'weeks' ? 27 : 42, x = (kind === 'weeks' ? 267 : 51) + (j % cols) * gap, y = (kind === 'weeks' ? 40 : 43) + Math.floor(j / cols) * (kind === 'weeks' ? 29 : 44);
+      const r = kind === 'weeks' ? 8.5 : 15, shape = kind === 'stamps' ? `<circle r="${r}"` : `<rect x="${-r}" y="${-r}" width="${r * 2}" height="${r * 2}" rx="4"`;
+      const glyphInk = done ? cardTextInk(accent) : ink;
+      const stampSymbol = art.mark ?? 'custom';
+      const badge = art.design?.badge;
+      const custom = kind === 'stamps' && done && !final && badge && badge !== 'symbol'
+        ? (badge === 'logo' && art.branding ? `<image x="-11" y="-11" width="22" height="22" href="${esc(art.branding)}"/>` : svgText(0, 4, 10, esc(cardInitials(art.name ?? '')), `text-anchor="middle" fill="${glyphInk}" font-weight="830"`)) : '';
+      const stamps = custom || (kind === 'stamps' && (done || final) ? `<svg x="-10" y="-10" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${glyphInk}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS[(final ? 'gift' : stampSymbol) as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>` : '');
+      artBody += `<g data-day="${i + 1}" transform="translate(${x} ${y})">${shape} fill="${tone}" stroke="${stroke}" stroke-width="${today ? 2 : 1.2}"/>${off && !done ? `<path d="M-${r - 2} ${r - 2} L${r - 2} -${r - 2}" stroke="${inactive}"/>` : ''}` +
+        (stamps || (kind === 'weeks' && !final ? '' : svgText(0, 4, kind === 'weeks' ? 10 : 12, final ? '✧' : i + 1, `text-anchor="middle" fill="${done ? cardTextInk(accent) : ink}" font-weight="${done || today ? 800 : 560}"`))) + '</g>';
+    }
+  }
+  if (kind === 'ring') artBody += svgText(379, 98, 27, `${Math.round((count / length) * 100)}%`, 'text-anchor="middle" font-weight="830"');
+  if (start > 0 || stop < length) artBody += svgText(25, 173, 10, `Days ${start + 1}–${stop} of ${length}`);
+  const bd: ProtoDesign = art.design ? { ...art.design, base } : { mode: (MODE_OF[art.pattern ?? 'plain'] ?? 'plain'), base, line: accent, fill: '', same: true, opacity: 12, shade: 22, crop: 50, photo: 'topography', badge: 'symbol', watermark: false };
+  const background = cardBackdropMarkup(bd, accent, art.name ?? '');
+  return `<svg class="challenge-art" viewBox="0 0 480 185" role="img" aria-label="Day ${count} of ${length}" data-challenge-layout="${kind}" fill="${ink}" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="185" fill="${base}"/>${background}${artBody}</svg>`;
+}
+
+// ------------------------------------------------------------------------------------------------ desk.js studioSampleQR
+
+/** Prototype studioSampleQR: a decorative QR pattern that deliberately carries no QR format or payload. */
+export const studioSampleQR = (() => {
+  const size = 29, cells: string[] = [];
+  const finders = [[0, 0], [22, 0], [0, 22]] as const;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const box = finders.find(([a, b]) => x >= a - 1 && x < a + 8 && y >= b - 1 && y < b + 8);
+    let dark: boolean;
+    if (box) { const u = x - box[0], v = y - box[1]; dark = u >= 0 && u <= 6 && v >= 0 && v <= 6 && (u === 0 || u === 6 || v === 0 || v === 6 || (u >= 2 && u <= 4 && v >= 2 && v <= 4)); }
+    else dark = ((x * 89 + y * 41 + x * y * 23 + (x ^ y) * 11) % 101) < 49;
+    if (dark) cells.push(`M${x} ${y}h1v1h-1z`);
+  }
+  return `<svg aria-hidden="true" viewBox="-2 -2 33 33" shape-rendering="crispEdges"><path fill="#111" d="${cells.join('')}"/></svg>`;
+})();
+
+/**
+ * The pass title the prototype's Google face shows (desk.js studioFrame: `<name> stamp card`; program-studio.js
+ * programmeWallet: `<name> <kind> card`). Design preview only: the real Google pass keeps programTitle()
+ * (src/shared/wallet-rules.ts), which follows Google's rule that the program name does not repeat the issuer name.
+ */
+const KIND_TITLE: Record<string, string> = { stamps: 'stamp', spin: 'spin to win', challenge: 'challenge', points: 'points', levels: 'levels', prepaid: 'prepaid', membership: 'membership', visit_pack: 'visit pack', pack: 'visit pack', coupon: 'coupon' };
+export function protoPassTitle(shopName: string, kind = 'stamps', cardName?: string | null): string {
+  const own = cardName?.trim(), shop = shopName.trim();
+  // a card name that only repeats the shop name (the designer saves that by default) is not a title of its own
+  if (own && own.toLowerCase().replace(/\s+/g, ' ') !== shop.toLowerCase().replace(/\s+/g, ' ')) return own;
+  return `${shop} ${KIND_TITLE[kind] ?? 'loyalty'} card`;
+}

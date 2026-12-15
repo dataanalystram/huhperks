@@ -337,7 +337,6 @@ export function RewardPage() {
                         member="Lena M."
                         code="Q7K2ZD"
                         kind={rev.kind}
-                        notices={notices}
                       />
                     </div>
                   </div>

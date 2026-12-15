@@ -19,8 +19,17 @@ import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
+import { protoPassTitle } from '../../../shared/proto-card';
 import '../desk/proto.css';
 import '../desk/studio.css';
+
+/** Who a studio sample face shows (prototype hpPracticeMember): the shop's most recent customer, else a sample member. */
+interface SampleRow { name: string | null; code: string }
+export function useSampleMember(tid: string): { name: string; code: string } {
+  const list = useApi<{ members: SampleRow[] }>(`/api/t/${tid}/members?status=everyone`);
+  const m = list.data?.members?.[0];
+  return m ? { name: m.name || `Card ${m.code.slice(-4)}`, code: m.code } : { name: 'Sample member', code: 'HP-SAMPLE' };
+}
 
 // ================================================================== hub
 export function CardHubPage() {
@@ -37,6 +46,7 @@ export function CardHubPage() {
   const n = stampKind ? sampleFilled(total) : 0;
   const effect = cfg.moment?.effect as string | undefined;
   const qr = useQr(program!.joinUrl, 216);
+  const who = useSampleMember(tid);
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
   return (
     <div className="hp-desk hp-studio-page">
@@ -47,7 +57,6 @@ export function CardHubPage() {
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
-            <FitBox className="card-hub-fit">
             {stampKind ? (
             <StudioFrame
               platform="apple"
@@ -60,18 +69,17 @@ export function CardHubPage() {
               logoUrl={rev.logoUrl}
               n={n}
               count={total}
-              member="Lena M."
-              code="Q7K2ZD"
+              member={who.name}
+              code={who.code}
             />
             ) : (
               <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="Q7K2ZD" sample />
             )}
-            </FitBox>
             <small>Sample Wallet preview · no live passes shown</small>
           </aside>
           <div className="card-hub-actions">
             <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="earn" href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{earn.line}</span></div>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="earn" href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'}, then ${reward}` : earn.line}</span></div>{arrow}</A>
             <A className="card-hub-tile" data-hub-tile="full" href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
             <A className="card-hub-tile" data-hub-tile="join" href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
             <A className="card-hub-tile" data-hub-tile="print" href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
@@ -99,6 +107,7 @@ export function DesignPage() {
   const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
   const cards = nums.data?.cards ?? 0;
   const heading = useRef<HTMLHeadingElement>(null);
+  const who = useSampleMember(tid);
 
   useEffect(() => {
     if (!dirty) return;
@@ -160,7 +169,8 @@ export function DesignPage() {
   const shown = stampKind ? Math.min(total!, partSample ?? sampleFilled(total!)) : 0;
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
-  const title = programTitle({ rewardText: cfg.reward ?? reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
+  // Ram's prototype title ("<Shop> stamp card"); see protoPassTitle for how it relates to the real pass title.
+  const title = protoPassTitle(shopLabel, d.kind, d.design.cardName);
   // design-2: stamp-like kinds draw the studio phone; every other kind draws its one shared pass (a single Google
   // phone or the Apple card), never a pass nested inside the studio phone.
   const frame = !stampKind ? (
@@ -177,8 +187,9 @@ export function DesignPage() {
       logoUrl={d.logoUrl}
       n={shown}
       count={total ?? 1}
-      member="Lena M."
-      code="Q7K2ZD"
+      member={who.name}
+      code={who.code}
+      inStudio
       onSlot={stampKind ? tapSlot : undefined}
     />
   );

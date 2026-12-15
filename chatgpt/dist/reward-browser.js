@@ -2,7 +2,7 @@
 const hpBrowserRewardPage=(()=> {
  const wallet='/api/wallet-test',practice='/api/reward-browser';
  let host,native,run,error='',demo=false,playing=false,played=false,busy=false,pointer=null;
- const moneyFree='Practice only. No live stamp, purchase, or payment is recorded.';
+ const moneyFree='No live stamp, purchase, or payment is recorded.';
  const venue=()=>run?.config?.shop||'Flat Out Coffee';
  const gift=()=>run?.config?.reward||'Free regular coffee (demo)';
  const textFor=(s)=>String(s||'').replace(/\{(name|visits|reward)\}/g,(_,k)=>k==='name'?'Ram':k==='visits'?'9':gift());

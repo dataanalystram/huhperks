@@ -1,0 +1,198 @@
+#!/usr/bin/env node
+/**
+ * Card parity gate: Ram's chatgpt/ prototype (chatgpt/dist, served here) vs our app, SAME demo card, SAME viewport.
+ *
+ * Demo card (prototype localStorage seed / our synthetic shop): Open Shelf Books, shopping-bag stamp, 7 stamps, 3 shown,
+ * reward "Free accessory", lime stamps, "Original artwork" background, member Ram, Arcade Finale.
+ *
+ * For each surface it crops the same card region (a CSS selector) on both sides, scales ours to the prototype crop's
+ * size when they differ by more than a few pixels (pads/crops otherwise), masks the QR modules and the member code
+ * under them (the prototype encodes its practice member HP-TEST-RAM, ours a sample member's code: different data) and counts differing pixels with pixelmatch. A surface fails when
+ * more than THRESHOLD (default 3 %) of its pixels differ.
+ *
+ *   node scripts/card-parity.mjs                         # every surface, 1440x900 and 390x844
+ *   ONLY=hub,designer-google node scripts/card-parity.mjs
+ *   BASE=http://localhost:8788 OUT=test-results/card-parity node scripts/card-parity.mjs
+ *
+ * Needs the app on BASE (wrangler dev) and Playwright's Chromium (CHROMIUM_PATH to use a system build).
+ * Writes OUT/<w>/<surface>.png (prototype | ours | diff) and OUT/report.json. Exit 1 when any surface fails.
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { chromium } from '@playwright/test';
+import pixelmatch from 'pixelmatch';
+import { PNG } from 'pngjs';
+import sharp from 'sharp';
+
+const BASE = process.env.BASE ?? 'http://localhost:8788';
+const OUT = process.env.OUT ?? 'test-results/card-parity';
+const THRESHOLD = Number(process.env.THRESHOLD ?? 0.03);
+const PROTO_PORT = Number(process.env.PROTO_PORT ?? 4190);
+const ROOT = path.resolve('chatgpt/dist');
+const TT = 'XXXX.DUMMY.TOKEN.XXXX';
+const CK = process.env.CK ?? 'test-results/card-parity/.cookie';
+
+export const DEMO = { shopName: 'Open Shelf Books', stamps: 7, reward: 'Free accessory', member: 'Ram', design: { cardColor: '#14141A', stampColor: '#D5FF39', background: 'pattern', pattern: 'legacy', symbol: 'bag', stampStyle: 'symbol' } };
+const PROTO_SEED = { step: 8, version: 2, tpl: 'retail', shop: DEMO.shopName, count: DEMO.stamps, reward: DEMO.reward, color: '#d5ff39', mark: 'custom', look: 'arcade', cardDesign: { mode: 'legacy' }, done: true, qualify: 'Eligible purchase', weeks: 3, days: 21, progress: 'progress' };
+
+const click = (sel) => async (p) => { await p.locator(sel).first().click({ timeout: 4000 }); };
+/** name, prototype hash, our path, crop selector (same class on both sides: the port keeps the prototype markup), action. */
+export const SURFACES = [
+  { name: 'hub', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone' },
+  { name: 'designer-google', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone' },
+  { name: 'designer-apple', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone', act: click('[data-card-preview="apple"]:visible') },
+  { name: 'reward-card', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('[data-reward-dismiss]:visible') },
+  { name: 'reward-moment', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('.full-play-moment') },
+  { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]' },
+];
+
+function serveProto() {
+  const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.gif': 'image/gif', '.json': 'application/json' };
+  return http.createServer((q, r) => {
+    let p = decodeURIComponent(q.url.split('?')[0]);
+    if (p === '/' || p === '/reward') p = '/index.html';
+    const f = path.join(ROOT, p);
+    if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'content-type': T[path.extname(f)] ?? 'application/octet-stream' });
+    fs.createReadStream(f).pipe(r);
+  }).listen(PROTO_PORT);
+}
+
+async function seedOurs() {
+  let cookie = fs.existsSync(CK) ? fs.readFileSync(CK, 'utf8').trim() : '';
+  if (cookie) {
+    const r = await fetch(`${BASE}/api/auth/me`, { headers: { cookie, origin: BASE } });
+    if (r.ok) return cookie;
+    cookie = '';
+  }
+  const rnd = () => Math.random().toString(36).slice(2, 8);
+  const ip = `10.77.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+  const call = async (m, p, b, extra = {}, own = true) => {
+    const r = await fetch(BASE + p, { method: m, headers: { origin: BASE, 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(own && cookie ? { cookie } : {}), ...extra }, body: b ? JSON.stringify(b) : undefined });
+    const sc = r.headers.get('set-cookie');
+    if (own && sc && /hp_session=/.test(sc)) cookie = sc.split(';')[0];
+    const t = await r.text();
+    if (!r.ok) throw new Error(`${m} ${p} ${r.status} ${t.slice(0, 200)}`);
+    return t ? JSON.parse(t) : null;
+  };
+  await call('POST', '/api/auth/signup', { email: `parity-${Date.now()}${rnd()}@example.test`, password: `pw-${crypto.randomUUID()}`, displayName: 'Demo Owner', turnstileToken: TT });
+  const program = { template: 'cafe', shopName: DEMO.shopName, accent: DEMO.design.stampColor, stampIcon: 'cup', stampsRequired: DEMO.stamps, rewardText: DEMO.reward, rewardTerms: 'One stamp per eligible purchase.', bookingUrl: null };
+  const moment = { effect: 'finale', headline: '{name}, you made it!', message: 'Thanks for coming back {visits} times. Your reward: {reward}.', thankYouStamps: 0, selfRedeem: true };
+  const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: DEMO.stamps, reward: DEMO.reward, earn: { cooldownHours: 0 }, moment }, design: DEMO.design, placeType: 'retail' } }, { 'idempotency-key': `k-${rnd()}${rnd()}` });
+  const st = await call('POST', `/api/t/${shop.tenantId}/program/status`, { status: 'test' });
+  const tok = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+  await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: tok, turnstileToken: TT, details: { firstName: DEMO.member, consent: true } }, {}, false);
+  fs.mkdirSync(path.dirname(CK), { recursive: true });
+  fs.writeFileSync(CK, cookie, { mode: 0o600 });
+  return cookie;
+}
+
+/** Element box (page coords) and the QR boxes inside it, relative to the element. */
+async function grab(page, sel) {
+  const loc = page.locator(sel).filter({ visible: true }).first();
+  await loc.waitFor({ timeout: 8000 });
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
+  await loc.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  await loc.scrollIntoViewIfNeeded();
+  const png = await loc.screenshot({ animations: 'disabled' });
+  const masks = await loc.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return [...el.querySelectorAll('.studio-scan-paper > svg, .studio-scan-paper > img, .kind-demo-code > svg, .kind-demo-code > img, .studio-scan span')].map((q) => { const r = q.getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height]; });
+  });
+  return { png, masks };
+}
+
+async function toRaw(png, w, h) {
+  const m = await sharp(png).metadata();
+  // A few pixels of rounding: pad or crop at the bottom/right instead of rescaling (rescaling blurs every edge).
+  const img = Math.abs(m.width - w) <= 4 && Math.abs(m.height - h) <= 4
+    ? sharp(await sharp(png).extend({ right: Math.max(0, w - m.width), bottom: Math.max(0, h - m.height), background: '#ffffff' }).png().toBuffer()).extract({ left: 0, top: 0, width: w, height: h })
+    : sharp(png).resize(w, h, { fit: 'fill' });
+  const { data, info } = await sharp(await img.png().toBuffer()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  return { data, w: info.width, h: info.height };
+}
+function paintMasks(raw, masks, sx = 1, sy = 1) {
+  for (const [x, y, w, h] of masks) {
+    for (let yy = Math.max(0, Math.floor(y * sy)); yy < Math.min(raw.h, Math.ceil((y + h) * sy)); yy++)
+      for (let xx = Math.max(0, Math.floor(x * sx)); xx < Math.min(raw.w, Math.ceil((x + w) * sx)); xx++) {
+        const i = (yy * raw.w + xx) * 4;
+        raw.data[i] = 255; raw.data[i + 1] = 0; raw.data[i + 2] = 255; raw.data[i + 3] = 255;
+      }
+  }
+}
+
+export async function compare(protoShot, ourShot, outFile) {
+  const pm = await sharp(protoShot.png).metadata();
+  const om = await sharp(ourShot.png).metadata();
+  const w = pm.width, h = pm.height;
+  const a = await toRaw(protoShot.png, w, h);
+  const b = await toRaw(ourShot.png, w, h);
+  paintMasks(a, protoShot.masks);
+  const near = Math.abs(om.width - w) <= 4 && Math.abs(om.height - h) <= 4;
+  paintMasks(b, ourShot.masks, near ? 1 : w / om.width, near ? 1 : h / om.height);
+  const diff = new PNG({ width: w, height: h });
+  const bad = pixelmatch(a.data, b.data, diff.data, w, h, { threshold: 0.1, includeAA: false });
+  const pct = bad / (w * h);
+  const gap = 12;
+  const sheet = sharp({ create: { width: w * 3 + gap * 2, height: h, channels: 4, background: '#ffffff' } }).composite([
+    { input: a.data, raw: { width: w, height: h, channels: 4 }, left: 0, top: 0 },
+    { input: b.data, raw: { width: w, height: h, channels: 4 }, left: w + gap, top: 0 },
+    { input: PNG.sync.write(diff), left: (w + gap) * 2, top: 0 },
+  ]);
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  await sheet.png().toFile(outFile);
+  return { pct, proto: [pm.width, pm.height], ours: [om.width, om.height] };
+}
+
+async function main() {
+  const only = process.env.ONLY?.split(',');
+  const sizes = (process.env.SIZES ?? '1440x900,390x844').split(',').map((s) => s.split('x').map(Number));
+  const srv = serveProto();
+  const cookie = await seedOurs();
+  const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-proxy-server'] });
+  const report = [];
+  try {
+    for (const [vw, vh] of sizes) {
+      const mobile = vw < 600;
+      const opts = { viewport: { width: vw, height: vh }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'reduce' };
+      const pctx = await browser.newContext(opts);
+      await pctx.addInitScript((s) => { try { if (!sessionStorage.getItem('hp-parity')) { localStorage.clear(); localStorage.setItem('huhperks-demo-v1', JSON.stringify(s)); sessionStorage.setItem('hp-parity', '1'); } } catch { /* storage off */ } }, PROTO_SEED);
+      const octx = await browser.newContext(opts);
+      const [cn, ...cv] = cookie.split('=');
+      await octx.addCookies([{ name: cn, value: cv.join('='), url: BASE }]);
+      const pp = await pctx.newPage(), op = await octx.newPage();
+      for (const s of SURFACES) {
+        if (only && !only.includes(s.name)) continue;
+        const row = { surface: s.name, size: `${vw}x${vh}` };
+        try {
+          await pp.goto(`http://127.0.0.1:${PROTO_PORT}/#${s.proto}`, { waitUntil: 'load' });
+          await pp.waitForTimeout(1000);
+          if (s.act) { await s.act(pp); await pp.waitForTimeout(700); }
+          const a = await grab(pp, s.crop);
+          await op.goto(BASE + s.ours, { waitUntil: 'load' });
+          await op.waitForTimeout(1500);
+          if (s.act) { await s.act(op); await op.waitForTimeout(700); }
+          const b = await grab(op, s.crop);
+          const file = path.join(OUT, String(vw), `${s.name}.png`);
+          Object.assign(row, await compare(a, b, file), { file });
+          row.ok = row.pct <= THRESHOLD;
+        } catch (e) {
+          row.ok = false; row.error = String(e.message ?? e).slice(0, 300);
+        }
+        report.push(row);
+        console.log(`${row.ok ? 'PASS' : 'FAIL'} ${row.size} ${s.name} ${row.pct != null ? (row.pct * 100).toFixed(2) + '%' : row.error}`);
+      }
+      await pctx.close(); await octx.close();
+    }
+  } finally {
+    await browser.close();
+    srv.close();
+  }
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ threshold: THRESHOLD, report }, null, 1));
+  if (report.some((r) => !r.ok)) process.exit(1);
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e); process.exit(1); });

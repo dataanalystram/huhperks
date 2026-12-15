@@ -82,3 +82,11 @@
 }
 @media(max-width:400px){.hp-starter-pricetag{min-width:0;padding:7px 8px}.hp-starter-pricetag small{font-size:.65rem}}
 .hp-shop-hub[data-shop-page=billing] .hp-plan-help p{color:#34445c}
+.hp-starter-actions{display:flex;align-items:center;gap:4px}
+.hp-starter-dismiss{
+ display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;
+ background:transparent;border:0;border-radius:10px;color:#e9e1f8;cursor:pointer;
+}
+.hp-starter-dismiss:hover{background:#393048;color:#fff}
+.hp-starter-dismiss:focus-visible{outline:2px solid #ded0ff;outline-offset:-3px}
+@media(max-width:355px){.dark-desk .hp-starter-today .hp-starter-action svg{display:none}}

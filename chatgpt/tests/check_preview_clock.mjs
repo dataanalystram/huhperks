@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const js=readFileSync(new URL('../dist/merchant-messaging.js',import.meta.url),'utf8');
+const sandbox={};
+runInNewContext(js,sandbox);
+const parts=sandbox.huhMerchantPracticeRules.previewClockParts;
+const stamp=new Date('2026-12-15T00:01:00Z');
+const dublin=parts(stamp,'en-IE',{timeZone:'Europe/Dublin',hour12:false});
+assert.match(dublin.date,/Tuesday.*15 December/);
+assert.match(dublin.face,/^0?0:01$/);
+const newYork=parts(stamp,'en-US',{timeZone:'America/New_York',hour12:true});
+assert.match(newYork.date,/Monday.*December 14/);
+assert.equal(newYork.face,'7:01');assert.equal(newYork.period,'PM');
+assert.equal(parts(new Date('2026-07-14T09:05:00Z'),'en-IE',{timeZone:'Europe/Dublin',hour12:false}).face,'10:05');
+console.log('PASS: preview clock honors locale, timezone, midnight and daylight saving.');

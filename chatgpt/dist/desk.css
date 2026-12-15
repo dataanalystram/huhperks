@@ -2562,3 +2562,270 @@ body.desk-mode header.hp-join-success-head{background:transparent!important;posi
 .full-studio.full-editorial{width:min(calc(100% - clamp(24px,4vw,56px)),1480px);padding-inline:0}
 .full-editorial .full-studio-head h1[tabindex="-1"]:focus{outline:none}
 .full-editorial :is(#reward-headline,#reward-message){font-family:inherit}
+
+/* Desktop workspace rail. The compact rail never displays labels, including on selection. */
+.desk-rail-column{display:none}
+@media screen and (min-width:801px){
+ .dark-desk .arcade-deck .arcade-deck-nav,.dark-desk .arcade-deck-meta .desk-btn{display:none}
+ .dark-desk .arcade-deck .arcade-deck-inner{display:block;max-width:1440px}
+ .dark-desk .arcade-deck .arcade-deck-mast{display:flex;min-height:60px}
+ .dark-desk .arcade-deck .arcade-deck-shop,.dark-desk .arcade-deck .dark-practice-label{display:block}
+ .desk-sidebar-layout{--rail-width:64px;display:grid;grid-template-columns:var(--rail-width) minmax(0,1fr);align-items:start;gap:14px;max-width:1440px;margin:0 auto;padding-inline:clamp(10px,1.5vw,22px);transition:grid-template-columns 190ms cubic-bezier(.2,.8,.2,1)}
+ .dark-desk[data-rail-expanded] .desk-sidebar-layout{--rail-width:188px}
+ .desk-sidebar-layout>.desk-workarea{min-width:0}
+ .desk-rail-column{--desk-rail-face:rgba(21,20,27,.985);--desk-rail-edge:rgba(40,38,51,.88);display:block;position:sticky;top:76px;margin-top:16px;padding:8px 0;background:var(--desk-rail-face);border:1px solid var(--desk-rail-edge);border-radius:22px;color:#eeebf7;color-scheme:dark;max-height:calc(100dvh - 88px);overflow-x:hidden;overflow-y:auto;scrollbar-width:thin}
+ .desk-rail-nav{--rail-row:0;--rail-step:46px;position:relative;display:grid;grid-auto-rows:var(--rail-step)}
+ .desk-rail-selection{display:none;pointer-events:none;position:absolute;inset:2px 6px auto;height:42px;border-radius:12px;background:#d0b8ff;box-shadow:inset 0 0 0 1px #e6d9ff;transform:translateY(calc(var(--rail-row) * var(--rail-step)));transition:transform 240ms cubic-bezier(.22,.85,.25,1)}
+ .desk-rail-nav[data-selected] .desk-rail-selection{display:block}
+ .desk-rail-selection:after{content:"";position:absolute;right:-7px;top:10px;width:13px;height:22px;border-radius:50%;background:#15141b}
+ .desk-rail-item,.desk-rail-toggle{box-sizing:border-box;z-index:1;position:relative;display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:4px;min-height:44px;width:calc(100% - 14px);margin:0 7px;padding:0 2px;color:#eeebf7;background:transparent;border:0;border-radius:12px;text-align:left;text-decoration:none;font:inherit;white-space:nowrap;cursor:pointer}
+ .desk-rail-item svg,.desk-rail-toggle svg{justify-self:center;flex:none}
+ .desk-rail-label{display:none;font-size:.875rem;line-height:1.15;font-weight:650}
+ .dark-desk[data-rail-expanded] .desk-rail-label{display:block}
+ .desk-rail-item:hover,.desk-rail-toggle:hover{background:#2b2838;color:#fff}
+ .desk-rail-item:focus-visible,.desk-rail-toggle:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+ .desk-rail-item[aria-current=page]{background:transparent;color:#1b142c}
+ .desk-rail-item[aria-current=page]:focus-visible{outline-color:#291c43}
+ .desk-rail-actions{grid-row:7;display:grid;grid-auto-rows:46px;gap:4px;padding-top:8px;margin-top:4px;border-top:1px solid #474451}
+ .desk-rail-nav{padding-bottom:64px}
+ .desk-rail-item.desk-rail-counter{color:#15141b;background:#d8f746}
+ .desk-rail-item.desk-rail-counter:hover,.desk-rail-item.desk-rail-counter[aria-current=page]{background:#e5ff78;color:#15141b}
+ .desk-rail-item.desk-rail-counter:focus-visible{outline-color:#15141b}
+ .desk-rail-exit{color:#d1c9de}
+}
+@media(prefers-reduced-motion:reduce){.desk-sidebar-layout,.desk-rail-selection{transition:none!important}}
+
+/* Carve the actual rail edge around the active icon, not the inner highlight. */
+.desk-rail-shape{display:none}
+@media screen and (min-width:801px) and (min-height:570px){
+ .desk-rail-column{background:transparent;border-color:transparent;overflow:visible}
+ .desk-rail-shape{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+ .desk-rail-selection{z-index:2;inset:4px -3px auto auto;width:38px;height:38px;border-radius:50%;display:none;
+  transform:translateY(var(--rail-offset,0px));transition:none;place-items:center;color:#1b142c
+ }
+ .desk-rail-nav[data-selected] .desk-rail-selection{display:grid}
+ .desk-rail-selection:after{display:none}
+ .desk-rail-item[aria-current=page]:not(.desk-rail-counter){width:calc(100% + 2px);color:#e8d9ff}
+ .desk-rail-item[aria-current=page]:not(.desk-rail-counter) svg{visibility:hidden}
+ .desk-rail-item[aria-current=page]:not(.desk-rail-counter) .desk-rail-label{grid-column:2}
+ .desk-rail-item[aria-current=page]:not(.desk-rail-counter):focus-visible{outline-color:#fff}
+}
+@media screen and (min-width:801px) and (max-height:569px){
+ .desk-rail-selection{transform:translateY(var(--rail-offset,0px))}
+ .desk-rail-selection svg{display:none}
+}
+
+/* A seated, raised icon; keep the composer untouched. */
+@media screen and (min-width:801px){
+ .desk-rail-selection{
+  background:linear-gradient(151deg,#eee2ff 4%,#d1b4f8 61%,#bb9de9 100%);
+  border:1px solid #e8dafa;
+  box-shadow:inset 0 1px 1px #fff9,inset 0 -2px 2px #53358b35,0 2px 4px #160d2b45
+ }
+ .desk-rail-selection svg{filter:drop-shadow(0 1px 0 #fff7)}
+}
+@media screen and (min-width:801px) and (min-height:570px){
+ .desk-rail-selection{right:3px;border-radius:12px}
+ .desk-rail-shape path{fill:var(--desk-rail-face);stroke:var(--desk-rail-edge)}
+}
+
+/* Invite confirmation: card-first on phones, asymmetric bento on desktop. */
+.hp-join-success,.hp-join-success.hp-join-success-phone{
+ --join-ink:#17263d;--join-paper:#f6f7f3;--join-edge:#dbe1db;
+ display:grid;place-items:start center;min-height:100svh;background:var(--join-paper);color:var(--join-ink);
+ padding:clamp(14px,3vw,34px)
+}
+body.desk-mode .hp-join-success>.hp-join-success-inner{
+ box-sizing:border-box;width:min(100%,520px);max-width:none;min-width:0;margin:0;padding:0;
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;border:0;border-radius:0;
+ background:transparent;box-shadow:none;color:inherit;text-align:left
+}
+body.desk-mode .hp-join-success .hp-join-success-head{
+ margin:0;padding:4px 2px 6px;justify-items:start;gap:8px;color:var(--join-ink)
+}
+.hp-join-success-eyebrow{display:flex;align-items:center;gap:8px 11px;flex-wrap:wrap}
+.hp-join-success-merchant{font-size:.84rem;font-weight:650;color:#35495b;overflow-wrap:anywhere}
+.hp-join-success .hp-join-success-tag{font-size:.74rem;background:#e8efd9;color:#33442b;border-color:#d6e0c3}
+.hp-join-success .hp-join-success-head :is(h1,h3){color:inherit;text-wrap:pretty;font-size:clamp(1.63rem,4vw,2.1rem);line-height:1.04}
+.hp-join-success .hp-join-success-head p{color:#4b5c62;font-size:.95rem;line-height:1.32}
+.hp-join-card-stage{display:grid;place-items:center;min-width:0;padding:clamp(9px,2.7vw,21px);background:#dce7e5;border:1px solid #d5e0dc;border-radius:24px}
+.hp-join-success .hp-join-card-face .studio-wallet-preview{box-shadow:0 10px 24px #17263826}
+.hp-join-platform-tile,.hp-join-reward-tile{min-width:0;border-radius:19px;border:1px solid var(--join-edge);padding:13px 15px}
+.hp-join-platform-tile{background:#fff}
+.hp-join-tile-kicker{font-size:.79rem;line-height:1.3;font-weight:720;color:#40535d}
+.hp-join-success .hp-join-wallet-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:8px 0 0}
+.hp-join-success .hp-join-wallet-button{justify-content:center;min-width:0;gap:7px;min-height:44px;padding:5px 6px;border:1px solid #d5dedc;background:#f1f5f2;color:#182538;line-height:1.12;text-align:center}
+.hp-join-success .hp-join-wallet-button strong{font-size:.79rem;font-weight:720;overflow-wrap:anywhere}
+.hp-join-success .hp-join-wallet-button[aria-pressed=true]{border-color:#182a43;background:#182a43;color:#fff;box-shadow:none}
+.hp-join-success .hp-join-wallet-button:not([aria-pressed=true]):hover{background:#e2ebe6}
+.hp-join-success .hp-join-wallet-symbol{width:15px;height:12px}
+.hp-join-reward-tile{background:#eef1de;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:baseline;color:#1b342c}
+.hp-join-reward-tile .hp-join-tile-kicker{grid-column:1/-1;margin-bottom:4px}
+.hp-join-reward-tile strong{font-size:clamp(1rem,3.8vw,1.35rem);line-height:1.13;overflow-wrap:anywhere}
+.hp-join-reward-tile>span{font-size:.79rem;color:#3d5147;text-align:right}
+.hp-join-success-bottom{padding:0 2px;font-size:.78rem;color:#4b5c62}
+.hp-join-success-bottom .hp-join-success-status{margin:2px 0 4px;line-height:1.4;outline:none}
+.hp-join-success .hp-join-success-links{justify-content:flex-start}
+.hp-join-success-links :is(button,a){display:inline-flex;align-items:center;min-height:44px}
+.hp-join-success.hp-join-success-phone{min-height:100%;padding:35px 9px 13px}
+.hp-join-success-phone .hp-join-card-stage{padding:8px}
+.hp-join-success-phone .hp-join-success-head :is(h3,p){margin:0}
+.hp-join-success-phone .hp-join-platform-tile,.hp-join-success-phone .hp-join-reward-tile{padding:10px}
+.hp-join-success-phone .hp-join-wallet-button strong{font-size:.72rem}
+@media(min-width:840px){
+ body.desk-mode .hp-join-success:not(.hp-join-success-phone)>.hp-join-success-inner{
+  width:min(100%,1050px);grid-template-columns:minmax(0,1fr) minmax(0,1.13fr);
+  grid-template-areas:"welcome card" "reward card" "platform card" "more card";gap:12px;align-items:stretch
+ }
+ body.desk-mode .hp-join-success:not(.hp-join-success-phone) .hp-join-success-head{
+  grid-area:welcome;padding:23px;background:#e6ede8;border:1px solid #dce5df;border-radius:24px;align-content:center
+ }
+ .hp-join-success:not(.hp-join-success-phone) .hp-join-success-head h1{font-size:clamp(2.4rem,4.2vw,3.55rem)}
+ .hp-join-success:not(.hp-join-success-phone) .hp-join-card-stage{grid-area:card}
+ .hp-join-success:not(.hp-join-success-phone) .hp-join-reward-tile{grid-area:reward}
+ .hp-join-success:not(.hp-join-success-phone) .hp-join-platform-tile{grid-area:platform}
+ .hp-join-success:not(.hp-join-success-phone) .hp-join-success-bottom{grid-area:more}
+}
+body.desk-mode .hp-join-success>.hp-join-success-inner{justify-items:stretch}
+body.desk-mode #main .hp-join-success .hp-join-success-status[role=status]{color:#45565c}
+@media(min-width:840px){
+ body.desk-mode .hp-join-success:not(.hp-join-success-phone) header.hp-join-success-head{background:#e6ede8!important}
+}
+
+/* Keep the existing light operations canvas continuous beneath the shared rail. */
+/* A clean shared mast, with Today’s artwork remaining on its own colored tiles. */
+.dark-desk .arcade-deck .arcade-deck-shop{border-inline-start:0;padding-inline-start:0}
+/* The shared workspace canvas is pure white, independent of the selected tab. */
+@media screen{
+ body.desk-mode:has(#main .desk-shell.dark-desk),
+ body.desk-mode #main .desk-shell.dark-desk{
+  --hp-workspace-paper:#fff;--hp-workspace-text:#19192b;--hp-workspace-muted:#51495c;
+  background:var(--hp-workspace-paper);color:var(--hp-workspace-text);color-scheme:light;
+ }
+ body.desk-mode #main .desk-shell.dark-desk .desk-workarea[data-desk-page]{
+  background:var(--hp-workspace-paper);color:var(--hp-workspace-text);color-scheme:light;
+ }
+ body.desk-mode #main .desk-shell.dark-desk .desk-foot{
+  background:var(--hp-workspace-paper);color:var(--hp-workspace-muted);border-color:#e4dfe8;
+ }
+ body.desk-mode #main .desk-shell.dark-desk .desk-foot a{color:inherit}
+ body.desk-mode #main .desk-shell.dark-desk .desk-heading h1{color:var(--hp-workspace-text)}
+ body.desk-mode #main .desk-shell.dark-desk .desk-heading :is(.desk-eyebrow,p){color:var(--hp-workspace-muted)}
+}
+.dark-desk .desk-workarea[data-desk-page=today]::before{content:none}
+.dark-desk .desk-workarea[data-desk-page=today] .desk-content>.desk-heading{
+ border-color:transparent;
+}
+.dark-desk .desk-workarea[data-desk-page=today] .desk-content>.desk-heading h1{color:#19192b}
+.dark-desk .desk-workarea[data-desk-page=today] .desk-content>.desk-heading :is(.desk-eyebrow,p){color:#51495c}
+.dark-desk .desk-workarea[data-desk-page=today] .desk-content>.desk-heading .desk-btn:focus-visible{
+ outline-color:#5c427e;
+}
+
+/* Shared merchant mast: one white surface, the HuhPerks wordmark and the shop's real mark. */
+body.desk-mode .desk-shell.dark-desk{
+ --hp-display-ink:#19192b;--hp-display-blue:#234dff;
+}
+body.desk-mode .desk-shell.dark-desk .arcade-deck{
+ background:#fff;color:var(--hp-display-ink);border-color:#e8e5ee;color-scheme:light;
+}
+body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-brand{
+ min-width:0;gap:clamp(8px,2vw,24px);
+}
+body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-brand .word{color:#171720}
+body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-brand .word span{
+ color:#fff;background:var(--hp-display-blue);border-color:#fff;
+}
+.arcade-deck-identity{
+ display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;
+}
+body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-shop{
+ display:block;color:#222033;padding:0;border:0;margin:0;
+ font-size:clamp(.76rem,1.34vw,.98rem);font-weight:770;letter-spacing:-.018em;
+}
+.arcade-deck-shop-mark{
+ display:grid;place-items:center;flex:none;width:32px;height:32px;overflow:hidden;
+ background:#f0eafa;border:1px solid #e4dbf1;border-radius:10px;color:#422873;
+}
+.arcade-deck-shop-mark :is(img,svg){display:block;width:19px;height:19px;object-fit:contain}
+.arcade-deck-shop-mark img{width:24px;height:24px}
+body.desk-mode .desk-shell.dark-desk .arcade-deck :is(nav a,summary){color:#302941}
+body.desk-mode .desk-shell.dark-desk .arcade-deck :is(nav a,summary):hover{background:#f0eaf8;color:#211832}
+body.desk-mode .desk-shell.dark-desk .arcade-deck :is(nav [aria-current=page],summary[data-active]){background:#e6dcfc;color:#241637}
+body.desk-mode .desk-shell.dark-desk .arcade-deck .desk-nav-icon{color:#55436e}
+body.desk-mode .desk-shell.dark-desk .arcade-deck .dark-more>div{background:#fff;border-color:#dfd7eb}
+body.desk-mode .desk-shell.dark-desk .arcade-deck :is(a,summary):focus-visible{outline:2px solid #5241a5;outline-offset:3px}
+@media(max-width:800px){
+ body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-mast{gap:7px}
+ body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-brand .word{font-size:clamp(1rem,4vw,1.35rem)}
+ body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-meta{flex:none}
+ body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-meta .desk-btn{padding-inline:7px;font-size:.73rem}
+ .arcade-deck-identity{gap:4px}
+ .arcade-deck-shop-mark{width:25px;height:25px;border-radius:8px}
+ .arcade-deck-shop-mark :is(img,svg){width:15px;height:15px}
+}
+
+/* Today shows the Wallet face itself rather than a card inside another tile. */
+.dark-desk [data-desk-page=today] .arcade-card-shelf{
+ min-width:0;display:block;align-self:start;text-decoration:none;border-radius:20px;
+}
+.dark-desk [data-desk-page=today] .arcade-card-shelf:focus-visible{outline:2px solid #564199;outline-offset:4px}
+.arcade-card-shelf .studio-wallet-preview.wallet-apple{
+ width:100%;margin:0;padding:0;overflow:hidden;border:1px solid #69788b;
+ border-radius:20px;background:var(--wallet-base,#182a43);color:var(--wallet-text,#f7f9ff);
+ box-shadow:0 10px 24px #17263826;
+}
+.arcade-card-shelf:hover .studio-wallet-preview.wallet-apple{border-color:#6b56b4;box-shadow:0 12px 27px #17263835}
+.arcade-card-shelf .studio-wallet-preview[data-device=apple] .studio-pass{
+ width:100%;padding:0 0 12px;gap:0;border:0;border-radius:0;background:inherit;color:inherit;
+}
+.arcade-card-shelf .wallet-apple .studio-pass-head{
+ grid-template-columns:34px minmax(0,1fr) max-content;gap:9px;padding:12px 13px 10px;
+}
+.arcade-card-shelf .studio-pass-head strong{font-size:.92rem;line-height:1.15}
+.arcade-card-shelf .studio-logo{outline:1px solid currentColor;outline-offset:-4px}
+.arcade-card-shelf .studio-balance{white-space:nowrap}
+.arcade-card-shelf .studio-score,.arcade-card-shelf .studio-score>span{font-size:1.02rem}
+.arcade-card-shelf .wallet-apple-fields{grid-template-columns:minmax(0,1.48fr) minmax(0,.82fr) minmax(0,.88fr);padding:11px 13px 8px;gap:8px}
+.arcade-card-shelf .wallet-apple-fields :is(b,strong){font-size:.8rem}
+.arcade-card-shelf .wallet-apple-fields span,.arcade-card-shelf .studio-balance>span{
+ color:color-mix(in srgb,var(--wallet-text,#f7f9ff) 77%,var(--merchant-ink) 23%);
+}
+.arcade-card-shelf .studio-wallet-preview[data-device=apple] .studio-scan{border:0;padding:12px 0 0;color:inherit}
+.arcade-card-shelf .studio-scan-paper{width:clamp(90px,31%,118px);border-radius:7px}
+.arcade-card-shelf .studio-scan small{color:inherit;opacity:.86;font-size:.57rem}
+@media(min-width:851px){
+ .dark-desk [data-desk-page=today] .arcade-workbench{grid-template-columns:minmax(0,1.72fr) minmax(280px,1fr)}
+}
+@media(max-width:680px){
+ .dark-desk [data-desk-page=today] .arcade-workbench-side{grid-template-columns:minmax(0,1fr)}
+}
+
+/* The near-black-and-cobalt treatment is for banner surfaces, not the content below. */
+body.desk-mode .desk-shell.dark-desk :is(.hp-ops-directory .hp-ops-directory-head,.hp-shop-hub.hp-shop-detail .hp-shop-hero,.full-editorial .full-studio-head,.join-manager.join-manager-refined .join-manager-hero){
+ background-color:var(--hp-display-ink);
+ background-image:linear-gradient(112deg,transparent 58%,#234dff35);
+ color:#fff;border-color:#37334a;
+}
+body.desk-mode .desk-shell.dark-desk .hp-ops-directory .hp-ops-directory-head::after{
+ background:repeating-radial-gradient(ellipse at 87% 175%,transparent 0 20px,#5577ff4a 21px 22px,transparent 23px 34px);
+}
+body.desk-mode .desk-shell.dark-desk .hp-ops-directory .hp-ops-directory-head .hp-ops-download{
+ background:var(--hp-display-blue);border-color:#7290ff;color:#fff;
+}
+body.desk-mode .desk-shell.dark-desk .hp-ops-directory .hp-ops-directory-head .hp-ops-download:hover{background:#365bff}
+body.desk-mode .desk-shell.dark-desk .hp-shop-hub.hp-shop-detail .hp-shop-hero .hp-shop-brand-mark{
+ width:clamp(78px,23%,270px);right:5%;top:50%;rotate:-11deg;
+ background:var(--hp-display-blue);color:#fff;border-color:#88a1ff;
+ box-shadow:inset 0 0 0 4px #dce5ff55,0 8px 0 #0c102b6b;
+}
+body.desk-mode .desk-shell.dark-desk .hp-shop-hub.hp-shop-detail .hp-shop-hero :is(h1,p){max-width:67%}
+body.desk-mode .desk-shell.dark-desk :is(.full-editorial .full-hero-stamp,.join-manager-refined .join-manager-seal){
+ background-color:var(--hp-display-blue);color:#fff;border-color:#92aaff;
+}
+@media(max-width:430px){
+ body.desk-mode .desk-shell.dark-desk .arcade-deck .arcade-deck-shop{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.12;
+ }
+}

@@ -11,9 +11,8 @@
 html body .hp-desk .studio-wallet-preview.wallet-google,
 html body .hp-desk .studio-wallet-preview.wallet-apple,
 html body .hp-desk .studio-editorial-page .studio-wallet-preview.wallet-apple,
-html body .hp-desk .studio-editorial-page .studio-wallet-preview.wallet-google,
-html body .hp-desk .card-hub .card-hub-preview .studio-wallet-preview.wallet-apple { width: min(100%, 328px); max-width: 100%; }
-html body .hp-desk .studio-wallet-preview .studio-scan-paper { width: min(47%, 155px); }
+html body .hp-desk .studio-editorial-page .studio-wallet-preview.wallet-google { width: min(100%, 328px); max-width: 100%; }
+/* the hub keeps the prototype's own card width (desk.css: min(100%, 324px)) */
 .k-pass { width: min(100%, 328px); }
 html body .hp-setup-card > * { width: min(100%, 328px); }
 html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
@@ -112,7 +111,6 @@ html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
 /* chatgpt/ prototype sizes: one Google phone about 310px wide; the Apple card's stamp area is a short strip band
    (Apple's store-card strip is 375 × 144 pt), so the whole card, QR included, stays on screen. */
 .k-gphone { width: min(100%, 310px); }
-html body .hp-desk .studio-wallet-preview.wallet-apple .stamp-panel { display: block; width: 100%; height: auto; aspect-ratio: 375 / 144; }
 
 /* Desktop fit, as the prototype does it: the phone keeps its ~310px width and is as tall as the panel allows; a card
    longer than that scrolls inside the phone screen (the page never scrolls). The Apple card does the same. */
@@ -120,6 +118,7 @@ html body .hp-desk .studio-wallet-preview.wallet-apple .stamp-panel { display: b
   html body .k-app[data-fit] :is(.hp-setup-card, .studio-frame) > .k-gphone { max-height: 100%; display: flex; flex-direction: column; box-sizing: border-box; }
   html body .k-app[data-fit] :is(.hp-setup-card, .studio-frame) > .k-gphone > .k-gscreen { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
   html body .k-app[data-fit] :is(.hp-setup-card, .studio-frame) > .k-pass { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
-  html body .k-app[data-fit] .hp-desk .studio-frame > .studio-wallet-preview.wallet-google-editor { width: min(100%, 310px); height: 100%; max-height: 100%; min-height: 0; }
+  /* cards pass: the Google phone keeps the prototype's own height (desk.css: min(610px, 100dvh - 132px)) */
+  html body .k-app[data-fit] .hp-desk .studio-frame > .studio-wallet-preview.wallet-google-editor { width: min(100%, 310px); }
   html body .k-app[data-fit] .hp-desk .studio-frame > .studio-wallet-preview.wallet-apple { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
 }

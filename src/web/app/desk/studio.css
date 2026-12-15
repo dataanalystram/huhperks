@@ -24,3 +24,6 @@
 .hp-desk #hp-campaign-form .k-help{color:#d8deea}
 .hp-desk .hp-campaign-presets button,.hp-desk .hp-compose-inline,.hp-desk .hp-campaign-audiences button,.hp-desk .hp-auto-switch,.hp-desk .hp-ops-directory-filters button,.hp-desk .hp-ops-period button,.hp-desk .hp-shop-text-button,.hp-desk .hp-num-jump,.hp-desk .hp-remove-offer{min-height:44px}
 .hp-desk p.is-error{color:#b42318}
+/* cards pass: Ram's prototype ships no web font. Everything inside a ported page inherits the prototype's
+   system-ui stack from .hp-desk (SF Pro on his Mac and iPhone); the app theme's Figtree never reaches these surfaces. */
+:is(.hp-desk.hp-studio-page, .hp-desk .studio-phone, .hp-desk .reward-phone) :is(p, h1, h2, h3, h4, span, strong, b, i, em, small, dt, dd, dl, label, legend, button, input, select, textarea, summary, a, li, output, code, figcaption) { font-family: inherit; }
