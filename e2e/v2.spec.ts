@@ -275,8 +275,12 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   const phone = page.getByRole('figure', { name: 'Preview on a customer’s phone' });
   await expect(phone).toContainText(/Stamps\s*8\s*\/\s*8/);
   await expect(phone).toContainText('Reward ready');
-  // design-3 reward port: the phone is the prototype's reward moment; it no longer echoes the Wallet pass message
-  // (open gap, see docs/cards/REVIEW.md). The message itself is checked through save + reload below.
+  // the Google preview echoes the typed pass message as the prototype's Wallet update on the pass (.hp-pass-updates);
+  // Apple passes do not get it, so the Apple face does not show it
+  await page.getByRole('button', { name: 'Google Wallet', exact: true }).click();
+  await expect(phone.locator('.hp-pass-updates')).toContainText('Card full! Your free coffee is waiting at the counter, Lena.');
+  await page.getByRole('button', { name: 'Apple Wallet', exact: true }).click();
+  await expect(phone.locator('.hp-pass-updates')).toHaveCount(0);
   await pass.getByRole('button', { name: 'Save pass message' }).click();
   await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
   await page.reload();

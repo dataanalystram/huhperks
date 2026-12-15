@@ -18,6 +18,9 @@ test('the workspace nav is identical on every tab', async ({ page, context }, in
     const nav = page.getByTestId('workspace-nav');
     await expect(nav, t).toBeVisible();
     await expect(page.locator('main#main')).not.toHaveAttribute('aria-busy', 'true');
+    // the shop mark (logo or stamp symbol) draws once the shop's card has loaded, which some tabs do not wait for:
+    // compare the settled nav, not a frame where only the shop name is in
+    await expect(nav.locator('.hp-deck-mark > :is(svg, img)'), `${t} shop mark`).toHaveCount(1);
     const snap = await nav.evaluate((el) => {
       const c = el.cloneNode(true) as HTMLElement;
       c.querySelectorAll('[aria-current]').forEach((a) => a.removeAttribute('aria-current'));

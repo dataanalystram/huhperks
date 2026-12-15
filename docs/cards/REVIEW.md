@@ -179,8 +179,11 @@ welcome stamp + birthday on, email off).
   stamp band (renderStampArt, 480x185). The Google pass still carries the card-scene hero (walletHero → hero-gen
   drawScene, 1032x812). They are different pictures until the Worker rasterises the band model; the old "preview =
   Wallet hero" claim in proto-card.ts / studio.tsx is corrected, and tests/unit/hero-parity.test.ts now asserts the split.
-- **Pass message preview.** The ported /app/reward phone is the prototype's reward moment; it no longer shows the typed
-  Wallet pass message (the message still saves, validates at 79 characters and reaches the pass).
+- **Pass message preview (closed 15 Dec 2026).** The prototype's reward phone has no message slot, so the /app/reward
+  Google preview shows the typed reward-ready message the way the prototype shows Wallet messages on a pass
+  (studioFrame `notices` -> `.hp-pass-updates`, a "SHOP UPDATE" article below the details), capped at the 79
+  characters the pass takes. Google only (only Google passes get it). It sits below the fold of the phone's scrolling
+  Wallet screen, so the reward-* parity captures are unchanged (all PASS, max 1.19 %).
 
 ## Checks
 
