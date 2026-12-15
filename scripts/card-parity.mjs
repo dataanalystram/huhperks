@@ -10,6 +10,9 @@
  * under them (the prototype encodes its practice member HP-TEST-RAM, ours a sample member's code: different data) and counts differing pixels with pixelmatch. A surface fails when
  * more than THRESHOLD (default 3 %) of its pixels differ.
  *
+ * Reward surfaces (/app/reward vs #dashboard/card/full) crop the phone (.reward-phone) and come in three captures:
+ * reduced motion, motion paused at one moment (every animation's currentTime set alike) and motion run to its end frame.
+ *
  *   node scripts/card-parity.mjs                         # every surface, 1440x900 and 390x844
  *   ONLY=hub,designer-google node scripts/card-parity.mjs
  *   BASE=http://localhost:8788 OUT=test-results/card-parity node scripts/card-parity.mjs
