@@ -125,7 +125,7 @@ try {
 
   // a second customer who does not consent to messages
   const anon2 = new Client('customer2');
-  const join2 = await anon2.call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: token(), turnstileToken: TT, details: { firstName: 'Quiet', consent: false } });
+  const join2 = await anon2.call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: token(), turnstileToken: TT, details: { consent: false } }); // no consent: the form keeps no details (a name needs the box ticked)
   const member2 = (await owner.call('POST', `/api/t/${tid}/lookup`, { code: join2.card.memberCode })).member;
 
   // ------------------------------------------------------------ staff counter stamp, cooldown, override
