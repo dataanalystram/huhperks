@@ -64,6 +64,19 @@ export const UI = {
     sheet: { front: 'poster.preview.front', back: 'poster.preview.back' },
     story: { download: 'poster.story.download', copy: 'poster.story.copy', link: 'poster.story.link' },
   },
+  /** The join page port (/app/join-page): link, website buttons, settings form and the practice phone. Style buttons add `-<style>`. */
+  joinPage: {
+    hero: { back: 'join-page.hero.back' },
+    link: { url: 'join-page.link.url', copy: 'join-page.link.copy', open: 'join-page.link.open' },
+    widgets: { style: 'join-page.widgets.style', copy: 'join-page.widgets.copy', viewHtml: 'join-page.widgets.view-html', html: 'join-page.widgets.html' },
+    settings: { headline: 'join-page.settings.headline', welcome: 'join-page.settings.welcome', welcomeStamp: 'join-page.settings.welcome-stamp', birthday: 'join-page.settings.birthday', email: 'join-page.settings.email', hours: 'join-page.settings.hours', instagram: 'join-page.settings.instagram', address: 'join-page.settings.address', save: 'join-page.settings.save', discard: 'join-page.settings.discard' },
+    preview: { phone: 'join-page.preview.phone', open: 'join-page.preview.open', firstName: 'join-page.preview.first-name', birthdayMonth: 'join-page.preview.birthday-month', birthdayDay: 'join-page.preview.birthday-day', email: 'join-page.preview.email', consent: 'join-page.preview.consent', getCard: 'join-page.preview.get-card', privacy: 'join-page.preview.privacy', walletApple: 'join-page.preview.wallet-apple', walletGoogle: 'join-page.preview.wallet-google', tryAgain: 'join-page.preview.try-again' },
+  },
+  /** The customer join screen (/j/<code>), ported from the prototype. */
+  join: {
+    form: { firstName: 'join.form.first-name', birthdayMonth: 'join.form.birthday-month', birthdayDay: 'join.form.birthday-day', email: 'join.form.email', consent: 'join.form.consent', getCard: 'join.form.get-card', privacy: 'join.form.privacy' },
+    card: { open: 'join.card.open', another: 'join.card.another' },
+  },
   messages: {
     composer: { serviceNotice: 'messages.composer.service-notice', send: 'messages.composer.send' },
     history: { newer: 'messages.history.newer', older: 'messages.history.older' },
