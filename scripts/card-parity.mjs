@@ -82,7 +82,13 @@ export const SURFACES = [
   { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
   { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: redeemKey(1200) },
   { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
-  { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]' },
+  // "Which card fits your shop?" coverflow: the centre card of each of the nine kinds (a dot brings it to the middle), then the
+  // whole showcase (neighbours, reflections, "Your card now" chip, title, arrows and dots).
+  { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate' },
+  ...['challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'].map((k, i) => ({ name: `kinds-${k}`, proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate', act: click(`[data-studio-kind-dot="${i + 1}"]`) })),
+  // The showcase is as wide as the page: the prototype's document shows a classic 15 px scrollbar where our app shell
+  // shows none, so both sides hide the document scrollbar first (same page width, same coverflow geometry).
+  { name: 'kinds-gallery', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-gallery', snap: true, act: async (p) => { await p.addStyleTag({ content: 'html{scrollbar-width:none}' }); await p.waitForTimeout(300); } },
 ];
 
 function serveProto() {
@@ -140,7 +146,9 @@ async function grab(page, sel, s = {}) {
   }
   // sub-pixel snap: each page puts the element at its own fractional y (what sits above it differs), which shifts how
   // every glyph inside rasterises. Move it by that fraction (< 1 px) to a whole pixel on both sides; nothing inside moves.
-  if (s.snap) await loc.evaluate((el) => { const r = el.getBoundingClientRect(); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; el.style.left = `${-(r.x % 1)}px`; el.style.top = `${-(r.y % 1)}px`; });
+  // an absolutely placed element (the coverflow card) keeps its left/top: nudge it with the independent CSS translate instead
+  if (s.snap === 'translate') await loc.evaluate((el) => { const r = el.getBoundingClientRect(); el.style.translate = `${-(r.x % 1)}px ${-(r.y % 1)}px`; });
+  else if (s.snap) await loc.evaluate((el) => { const r = el.getBoundingClientRect(); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; el.style.left = `${-(r.x % 1)}px`; el.style.top = `${-(r.y % 1)}px`; });
   if (s.motion === 'frame') await freeze(page, s.frameMs ?? 500);
   const png = await loc.screenshot({ animations: s.motion === 'frame' ? 'allow' : 'disabled' });
   const masks = await loc.evaluate((el) => {

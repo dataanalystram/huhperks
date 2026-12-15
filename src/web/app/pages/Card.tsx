@@ -17,6 +17,7 @@ import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type P
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
+import { StudioKindChooser } from '../desk/KindChooser';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
 import { protoPassTitle } from '../../../shared/proto-card';
@@ -144,22 +145,12 @@ export function DesignPage() {
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
 
-  if (part === 'kind') {
-    return (
-      <KindPicker
-        draft={d}
-        current={rev.kind}
-        cards={cards}
-        onUse={(k) => {
-          if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
-          // Stamps stays in the designer; navigate directly (open() would read the old kind before the state update lands)
-          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x) }));
-          navigate(`/app/card/design${k === d.kind ? '' : `/${PARTS[k][1]!}`}`);
-        }}
-        onBack={() => open(null)}
-      />
-    );
-  }
+  const useKind = (k: ProgramKind) => {
+    if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
+    // Stamps stays in the designer; navigate directly (open() would read the old kind before the state update lands)
+    if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x) }));
+    navigate(`/app/card/design${k === d.kind ? '' : `/${PARTS[k][1]!}`}`);
+  };
 
   const idx = part ? parts.indexOf(part) : -1;
   const next = idx >= 0 && idx < parts.length - 1 ? parts[idx + 1]! : null;
@@ -168,6 +159,9 @@ export function DesignPage() {
   // Tap a stamp to preview a balance (sample only, nothing is stamped); otherwise follow the part being edited.
   const shown = stampKind ? Math.min(total!, partSample ?? sampleFilled(total!)) : 0;
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
+  // The kind showcase's Stamps face reads the shop's stamp card (or the stamp card it would get); the others show the prototype's samples.
+  const stampCfg = (d.kind === 'stamps' ? d.config : kindDefaults('stamps', d.placeType, d)) as { stamps: number; reward?: string };
+  const kindCard = { name: shopLabel, count: stampCfg.stamps, reward: stampCfg.reward ?? '', design: d.design, logoUrl: d.logoUrl, member: who.code === 'HP-SAMPLE' ? who.name : `${who.name} (sample)` };
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
   // Ram's prototype title ("<Shop> stamp card"); see protoPassTitle for how it relates to the real pass title.
   const title = protoPassTitle(shopLabel, d.kind, d.design.cardName);
@@ -241,6 +235,12 @@ export function DesignPage() {
                     <button type="button" onClick={() => open(null)}>‹ Back to your card</button>
                     <span id="studio-focus-position">{String(idx + 1).padStart(2, '0')} / {String(parts.length).padStart(2, '0')} · {PART_LABEL[part]}</span>
                   </div>
+                  {part === 'kind' ? (
+                  <fieldset data-studio-panel="kind">
+                    <legend ref={heading as unknown as React.RefObject<HTMLLegendElement>} tabIndex={-1}>Which card fits your shop?</legend>
+                    <StudioKindChooser card={kindCard} current={rev.kind} onUse={useKind} />
+                  </fieldset>
+                  ) : (
                   <fieldset data-studio-panel={TILE_KEY[part] ?? part} className="k-part hp-studio-part">
                     {part === 'stamp' ? (
                       <>
@@ -258,6 +258,7 @@ export function DesignPage() {
                       <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid} />
                     )}
                   </fieldset>
+                  )}
                   <div className="studio-focus-actions desk-actions">
                     <button type="button" className="desk-btn desk-btn-alt" onClick={() => open(null)}>Done</button>
                     {next && <button type="button" className="desk-btn" onClick={() => open(next)}>Next: {PART_LABEL[next]} →</button>}

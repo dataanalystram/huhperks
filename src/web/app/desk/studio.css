@@ -34,3 +34,6 @@
    prototype's p inherits its line-height and its buttons keep the browser's padding unless a prototype rule sets them. */
 :where(.reward-phone) :where(p, small, h1, h2, h3, h4, h5, h6) { line-height: revert; }
 :where(.reward-phone) :where(button) { padding: revert; }
+/* The kind showcase's legend takes focus when the panel opens (as the prototype's studioShowPanel does) so a screen
+   reader lands on the question; it is not a control, so it draws no ring (the prototype's legend draws none either). */
+.k-app .hp-desk #desk-card-form legend[tabindex="-1"]:focus { outline: none; }
