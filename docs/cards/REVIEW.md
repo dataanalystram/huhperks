@@ -1,3 +1,173 @@
+# Card port, step 5: hub card + setup/designer phones for the eight other kinds — REVIEW
+
+Branch `wip/reward-port`. Every kind except Stamps now draws the prototype's own programme phone
+(`chatgpt/dist/program-studio.js` programmeWallet) on the hub, in the setup stepper and in the designer.
+
+## What changed (step 5)
+
+1. `src/web/app/desk/protoProgramme.ts` — PORT of `programmeWallet` + the `programmeArt` mapping, `setupSampleState`,
+   `challengeSampleTime`, and `program-rules.js` `ProgramRules.start / view / money`. `programmeConfig(kind, saved)` maps
+   each kind's saved settings (`src/shared/schemas/programs.ts`) onto the prototype's config model; where our API has no
+   field the prototype's own default stands in (table below). Every value is escaped (`esc`), the logo goes through
+   `safeImageUrl` (src/shared/proto-card.ts), and colours are only used when they pass the `#rrggbb` check.
+   Levels generalise the prototype's three fixed tiers to our 2–5 (level 0's own name replaces the hard-coded "Starter").
+   Coupon reads the prototype's percent / fixed offer out of our one-line offer text ("20% off", "€5 off").
+2. `src/web/app/desk/programme-demo.json` — the prototype's demo settings per kind, written as our saved config + design
+   (validated by the unit test; the gate publishes them).
+3. `src/web/app/desk/ProgrammeFrame.tsx` — the phone (`.studio-phone` itself, no wrapper). `mode="setup"` = the stepper's
+   sample customer and its practice run; `mode="start"` = the dashboard face (start state) for the designer.
+4. `src/web/app/desk/ProgrammeScope.tsx` — the prototype page structure the CSS expects (setup: `.programme-onboarding
+   [data-programme] > aside.programme-preview > .programme-wallet[data-setup-preview]`, opened inside the desk chain because
+   the stepper is not a desk page; dashboard: `[data-programme-editor] > aside.programme-preview.desk-panel >
+   .programme-wallet[data-programme-wallet]`; hub: the setup structure).
+5. `src/web/app/desk/programme.css` — those wrappers are `display: contents` (the desk chain with `!important`, proto.css
+   gives `.desk-shell` a white box otherwise); the prototype's phone widths (Google 312 × 624, Apple 370, both page − 52 px
+   on narrow screens, hub 324); the copied `[data-programme=challenge]:has(#programme-setup)` rules (stage variables and the
+   Apple QR spacing) keyed on the scope instead; two lowest-specificity fallbacks for our base styles inside the phone
+   (Astryx `:where(small)` leading, the reset's `svg` vertical-align).
+6. `src/shared/ui-ids.ts` — `UI.card.programme.{scope,preview,wallet,phone,viewport}`, on every element of the scope and the phone.
+7. Hub (`Card.tsx`): every kind except Stamps draws the Apple face (the setup phone); Spin is off the stamp studio frame.
+   Designer (`Card.tsx`): the programme dashboard face in its start state; the "tap the stamps" note is Stamps only.
+8. `ProgramSetup.tsx`: the stepper preview draws the ported phone (practice run kept: Challenge days, Spin stamps, Visit
+   pack visits). `setup.css`: on desktop the preview column scrolls rather than clipping the 312 × 624 phone.
+9. `src/web/app/fit.css`: the narrow-screen `max-width:100%` guard skips the programme phone (it widened the points meter
+   past the prototype's 90 %).
+10. `scripts/card-parity.mjs`: `hub-<kind>`, `setup-<kind>-google`, `setup-<kind>-apple`, `designer-<kind>-google` for the
+    eight kinds, on a second test shop that gets the demo settings published (and checked) before each kind. The prototype
+    hub only draws stamps, so `hub-<kind>` compares against the prototype's setup phone (Apple) set to the hub card's
+    324 px. Setup captures pin sticky chrome (our app header's bottom rule otherwise covers the phone's top row at 390).
+11. `tests/unit/proto-markup-xss.test.ts`: the programme phone for every kind, both platforms, setup and start, editor on
+    and off, with hostile strings, hostile numbers, bad logo URLs and bad colours; plus the demo settings parse as saved configs.
+
+## Parity, programme phones (32 surfaces × 2 sizes, all PASS; worst 0.23 % at 1440, 0.32 % at 390)
+
+No horizontal overflow at 390 or 360 on /app/card, /app/card/setup/<kind> and /app/card/design for any of the eight kinds
+(the phone stays inside the viewport too).
+
+| Surface | 1440×900 | 390×844 |
+|---|---|---|
+| hub-challenge | 0.20% PASS | 0.03% PASS |
+| setup-challenge-google | 0.00% PASS | 0.00% PASS |
+| setup-challenge-apple | 0.00% PASS | 0.00% PASS |
+| designer-challenge-google | 0.00% PASS | 0.00% PASS |
+| hub-spin | 0.04% PASS | 0.03% PASS |
+| setup-spin-google | 0.23% PASS | 0.23% PASS |
+| setup-spin-apple | 0.11% PASS | 0.32% PASS |
+| designer-spin-google | 0.00% PASS | 0.00% PASS |
+| hub-points | 0.04% PASS | 0.24% PASS |
+| setup-points-google | 0.00% PASS | 0.00% PASS |
+| setup-points-apple | 0.00% PASS | 0.19% PASS |
+| designer-points-google | 0.00% PASS | 0.00% PASS |
+| hub-levels | 0.04% PASS | 0.26% PASS |
+| setup-levels-google | 0.00% PASS | 0.00% PASS |
+| setup-levels-apple | 0.00% PASS | 0.21% PASS |
+| designer-levels-google | 0.00% PASS | 0.00% PASS |
+| hub-prepaid | 0.04% PASS | 0.26% PASS |
+| setup-prepaid-google | 0.00% PASS | 0.00% PASS |
+| setup-prepaid-apple | 0.00% PASS | 0.00% PASS |
+| designer-prepaid-google | 0.00% PASS | 0.00% PASS |
+| hub-membership | 0.04% PASS | 0.24% PASS |
+| setup-membership-google | 0.00% PASS | 0.00% PASS |
+| setup-membership-apple | 0.00% PASS | 0.20% PASS |
+| designer-membership-google | 0.00% PASS | 0.00% PASS |
+| hub-visit_pack | 0.04% PASS | 0.26% PASS |
+| setup-visit_pack-google | 0.00% PASS | 0.00% PASS |
+| setup-visit_pack-apple | 0.00% PASS | 0.10% PASS |
+| designer-visit_pack-google | 0.00% PASS | 0.00% PASS |
+| hub-coupon | 0.04% PASS | 0.26% PASS |
+| setup-coupon-google | 0.00% PASS | 0.00% PASS |
+| setup-coupon-apple | 0.00% PASS | 0.24% PASS |
+| designer-coupon-google | 0.00% PASS | 0.00% PASS |
+
+What is left in each diff is anti-aliasing at the phone's rounded corners: the prototype's setup stage is lime, ours is
+the card's own stamp colour (purple for the Spin demo, hence spin's 0.23 % at 1440), and the hub card's corners sit on
+our hub panel. Every sheet was opened and looked at; the faces are the same.
+
+## Regression re-run on this commit (hub, designer, kinds, reward: 52 surfaces × 2 sizes, all PASS)
+
+| Surface | 1440×900 | 390×844 |
+|---|---|---|
+| hub | 1.31% PASS | 0.81% PASS |
+| designer-google | 1.82% PASS | 1.05% PASS |
+| designer-apple | 2.31% PASS | 0.81% PASS |
+| kinds | 2.81% PASS | 1.30% PASS |
+| kinds-challenge | 2.33% PASS | 0.87% PASS |
+| kinds-spin | 2.67% PASS | 0.85% PASS |
+| kinds-points | 1.94% PASS | 1.35% PASS |
+| kinds-levels | 2.12% PASS | 1.31% PASS |
+| kinds-prepaid | 1.88% PASS | 1.04% PASS |
+| kinds-membership | 1.66% PASS | 0.81% PASS |
+| kinds-visit_pack | 2.66% PASS | 0.86% PASS |
+| kinds-coupon | 2.53% PASS | 1.00% PASS |
+| kinds-gallery | 0.78% PASS | 0.81% PASS |
+| reward-card | 0.38% PASS | 0.46% PASS |
+| reward-google | 0.41% PASS | 0.46% PASS |
+| reward-apple | 0.38% PASS | 0.46% PASS |
+| reward-moment | 0.00% PASS | 0.00% PASS |
+| reward-finale | 0.00% PASS | 0.00% PASS |
+| reward-foil | 0.00% PASS | 0.00% PASS |
+| reward-confetti | 0.00% PASS | 0.00% PASS |
+| reward-rain | 0.00% PASS | 0.00% PASS |
+| reward-fireworks | 0.00% PASS | 0.00% PASS |
+| reward-sparkle | 0.00% PASS | 0.00% PASS |
+| reward-burst | 0.00% PASS | 0.00% PASS |
+| reward-arcade | 0.00% PASS | 0.00% PASS |
+| reward-quiet | 0.00% PASS | 0.00% PASS |
+| reward-moment-f | 0.00% PASS | 0.00% PASS |
+| reward-finale-f | 0.00% PASS | 0.00% PASS |
+| reward-foil-f | 0.00% PASS | 1.17% PASS |
+| reward-confetti-f | 0.00% PASS | 0.00% PASS |
+| reward-rain-f | 0.00% PASS | 0.00% PASS |
+| reward-fireworks-f | 0.00% PASS | 0.00% PASS |
+| reward-sparkle-f | 0.00% PASS | 0.00% PASS |
+| reward-burst-f | 0.00% PASS | 0.00% PASS |
+| reward-arcade-f | 0.00% PASS | 0.00% PASS |
+| reward-quiet-f | 0.00% PASS | 0.00% PASS |
+| reward-moment-end | 0.00% PASS | 0.00% PASS |
+| reward-finale-end | 0.00% PASS | 0.00% PASS |
+| reward-foil-end | 0.00% PASS | 1.19% PASS |
+| reward-confetti-end | 0.00% PASS | 0.00% PASS |
+| reward-rain-end | 0.00% PASS | 0.00% PASS |
+| reward-swipe | 0.00% PASS | 0.00% PASS |
+| reward-fireworks-end | 0.00% PASS | 0.00% PASS |
+| reward-sparkle-end | 0.00% PASS | 0.00% PASS |
+| reward-burst-end | 0.00% PASS | 0.00% PASS |
+| reward-arcade-end | 0.00% PASS | 0.00% PASS |
+| reward-quiet-end | 0.00% PASS | 0.00% PASS |
+| reward-confirming | 0.25% PASS | 0.30% PASS |
+| reward-redeemed | 0.24% PASS | 0.98% PASS |
+| reward-redeemed-foil | 0.24% PASS | 0.29% PASS |
+| reward-effects | 0.10% PASS | 0.18% PASS |
+| reward-effects-more | 0.06% PASS | 0.12% PASS |
+
+`reward-redeemed` at 390 now reads 0.98 % (0.30 % before): the focus ring on the "Redeemed" heading after the keyboard
+redeem draws in our ring colour. It reads the same with the previous `fit.css`, so it is not from this change. The join
+surfaces were not re-run (unchanged code).
+
+## Fields the prototype has that our API lacks
+
+The phone shows the prototype's default for these (never as something the shop chose); none is on the Wallet pass.
+
+| Kind | Prototype has | Ours |
+|---|---|---|
+| Points | minimum eligible spend; points per €1 1–1000; points per visit 1–1000 | no minimum; per €1 1–20; per visit 5–50 |
+| Prepaid | minimum top-up, bonus cap per top-up, practice purchase amount; 4 preset top-ups; bonus 0–100 % | none of the three; 3 presets; bonus 0–30 % |
+| Membership | unused-visit rollover | none |
+| Visit pack | eligible service | none (pack name stands in) |
+| Coupon | structured percent / fixed offer, minimum order | one line of offer text (the phone reads "20%" / "€5" out of it) |
+| Spin | empty tagline allowed (then the prize names show) | a line is required (the demo line repeats the prize names) |
+| Levels | 3 fixed tiers | 2–5 levels |
+| Art | per-kind art (each kind keeps its own colours) | one design per shop |
+
+## Not done (step 5)
+
+- The prototype onboarding has no kind step, so `src/web/app/Wizard.tsx` is unchanged (old `KindPicker`), awaiting
+  Ram's decision.
+- The Spin prize-wheel stage (the setup's "What can they win?" step swaps the phone for a weighted wheel) is not ported;
+  the phone stays on that step.
+
+---
+
 # Card port, steps 3–4: kind picker + other kinds, join page — REVIEW
 
 Branch `wip/reward-port` (dataanalystram/huhperks). Gate: `scripts/card-parity.mjs` (prototype `chatgpt/dist` served
@@ -162,17 +332,7 @@ welcome stamp + birthday on, email off).
 
 ## Not done (honest)
 
-- **Step 2 — hub card and designer phones (Google + Apple) for the other eight kinds: NOT ported.** The prototype draws
-  those in `chatgpt/dist/program-studio.js` `programmeWallet(kind, art, view, config, run, editor)` with
-  `programmeArt` (defaults: cafe mark, `#191918` rings / challenge `#192a42` plain / spin `#2d2040` + `#d47aff`),
-  `setupSampleState` and `ProgramRules.view/defaults` (`program-rules.js`), inside `#dashboard/program/<kind>/setup`.
-  The CSS is already in `desk/proto.css` (programme-* classes). Our hub and setup stepper still draw `<Pass scene>`.
-  Plan: port `programmeWallet` + `ProgramRules.view/start/defaults` + `setupSampleState` to `src/web/app/desk/protoProgramme.ts`;
-  map our saved `KindConfig` per kind onto the prototype config shape (points tiers, levels, prepaid bonus, membership
-  period/visits, pack visits/days, coupon percent/fixed/days, challenge length/layout/closed, spin target/prizes);
-  render it in `ProgramSetup.tsx`'s preview and the hub for non-stamp kinds; gate `program-<kind>-google|apple` against
-  `#dashboard/program/<proto kind>/setup` crop `[data-setup-preview] .studio-phone`, seeding our side with the
-  prototype's demo config through the setup draft.
+- ~~Step 2 — hub card and designer phones for the other eight kinds: NOT ported.~~ Done in step 5 (top of this file).
 - The onboarding wizard (`src/web/app/Wizard.tsx`) still uses the old `KindPicker`; only the designer's kind panel is ported.
 
 - **Studio band vs the real Wallet hero.** Since 9614679 the hub, Today and both designer faces draw the prototype's
