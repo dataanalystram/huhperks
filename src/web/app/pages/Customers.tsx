@@ -9,9 +9,9 @@ import { renderStampArt } from '../../../shared/proto-card';
 import { merchantBranding } from '../desk/protoJoin';
 import { CustomerProgrammeCard } from '../desk/ProgrammeFrame';
 import { isProgrammeKind, type CustomerCardProgress } from '../desk/protoProgramme';
-import '../desk/programme.css';
 import { inkOn } from '../../../shared/schemas/design';
 import '../desk/proto.css';
+import '../desk/programme.css';
 import '../desk/studio.css';
 
 interface Row { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; joinedAt: number; stamps: number; required: number; rewardsReady: number; spendCents: number }

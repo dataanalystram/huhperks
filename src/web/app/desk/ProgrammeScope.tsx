@@ -12,6 +12,9 @@
 import type { ReactNode } from 'react';
 import { UI } from '../../../shared/ui-ids';
 import { programmeId, PROGRAMME_CATALOG, type ProgrammeKind } from './protoProgramme';
+// proto.css first: programme.css's wrapper rules tie desk/proto.css on specificity and must come after it in the
+// bundle, whichever page pulls this module in first (the customer pages import it before proto.css)
+import './proto.css';
 import './programme.css';
 
 export function ProgrammeScope({ kind, variant, children }: { kind: ProgrammeKind; variant: 'setup' | 'dashboard' | 'hub'; children: ReactNode }) {

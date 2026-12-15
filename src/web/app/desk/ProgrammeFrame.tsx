@@ -9,6 +9,9 @@ import { UI } from '../../../shared/ui-ids';
 import { customerProgrammePhone, programmePhone, type CustomerCardProgress, type ProgrammeKind } from './protoProgramme';
 import { ProgrammeScope } from './ProgrammeScope';
 import { useQr } from '../../components/cards';
+// proto.css first: programme.css's wrapper rules tie desk/proto.css on specificity and must come after it in the
+// bundle, whichever page pulls this module in first (the customer pages import it before proto.css)
+import './proto.css';
 import './programme.css';
 
 export interface ProgrammeFrameProps {
