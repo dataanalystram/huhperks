@@ -68,6 +68,8 @@ const programId = st.program.id;
 // A new card on a stamp shop gets 1 welcome stamp (ledger bonus, source welcome) while the join page offers it. One
 // customer proves it here; the main flow below then counts paid stamps from 0 with it off (2 joins in total).
 {
+  // a reused shop keeps the setting the last run left (off, below): turn it on first, so the check is re-runnable
+  await call('PUT', `/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: true } });
   const wTok = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   const wj = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: wTok, turnstileToken: TT, details: {} }, {}, false);
   const wm = (await call('POST', `/api/t/${tid}/lookup`, { code: wj.card.memberCode })).member;
