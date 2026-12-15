@@ -60,6 +60,36 @@ const swipeTo = (f) => async (p) => {
 };
 /** Pause every running animation at the same moment after its start. */
 const freeze = (p, ms) => p.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } }, ms);
+export const JOIN_DEMO = { headline: 'Get your stamp card', welcome: 'One stamp every time you visit. The first one is on us.', hours: 'Tue–Sat, 9am–6pm', instagram: 'openshelfbooks', address: '12 Market Street, Limerick', welcomeStamp: true, birthday: true, email: false };
+/** Type the join page settings into the editor form (same ids on both sides), switches included. */
+const fillJoin = (over = {}) => async (p) => {
+  const v = { ...JOIN_DEMO, ...over };
+  // clear first: retyping the saved value fires no React change, while the prototype marks any input 'Not saved yet.'
+  for (const k of ['headline', 'welcome', 'hours', 'instagram', 'address']) { const f = p.locator(`#join-settings-${k}`); await f.fill('', { timeout: 4000 }); await f.fill(v[k]); }
+  for (const k of ['welcomeStamp', 'birthday', 'email']) await p.locator(`#join-manager-settings input[name="${k}"]`).setChecked(v[k], { force: true, timeout: 4000 });
+  // no field keeps focus (our focus ring is the a11y floor's, the prototype draws its own): compare the resting form
+  await p.evaluate(() => document.activeElement?.blur?.());
+  await p.waitForTimeout(300);
+};
+/** Fill the settings, then join on the phone as Ram (consent ticked). */
+const joinIn = () => async (p) => {
+  await fillJoin()(p);
+  await p.locator('[data-join-phone] input[name="firstName"]').fill(DEMO.member);
+  await p.locator('[data-join-phone] input[name="consent"]').setChecked(true, { force: true });
+  await p.locator('[data-join-phone] [type="submit"]').click();
+  await p.waitForTimeout(500);
+  await p.locator('[data-join-phone]').evaluate((el) => { el.scrollTop = 0; });
+};
+/** Save the settings, then open the customer join screen (prototype #join-preview; ours the shop's join link). */
+const joinCustomer = async (p, side) => {
+  await fillJoin()(p);
+  await p.locator('#join-manager-settings [type="submit"]').click();
+  await p.waitForTimeout(1200);
+  const url = side === 'ours' ? await p.locator('.join-manager-url').inputValue() : p.url().replace(/#.*$/, '#join-preview');
+  await p.goto('about:blank');
+  await p.goto(url, { waitUntil: 'load' });
+  await p.waitForTimeout(1500);
+};
 /** name, prototype hash, our path, crop selector (same class on both sides: the port keeps the prototype markup), action. */
 export const SURFACES = [
   { name: 'hub', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone' },
@@ -92,6 +122,30 @@ export const SURFACES = [
   // The showcase is as wide as the page: the prototype's document shows a classic 15 px scrollbar where our app shell
   // shows none, so both sides hide the document scrollbar first (same page width, same coverflow geometry).
   { name: 'kinds-gallery', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-gallery', snap: true, act: async (p) => { await p.addStyleTag({ content: 'html{scrollbar-width:none}' }); await p.waitForTimeout(300); } },
+  // "The page they join on" (/app/join-page vs #dashboard/card/join). Both sides get the same settings typed into the
+  // form (fillJoin), so the live phone shows the same page. join-editor = the settings form, join-preview* = the phone
+  // in each state the prototype has (form, form asking for email, "You're in" with the Apple and the Google card).
+  { name: 'join-hero', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-hero', snap: true },
+  { name: 'join-link', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-link-panel', snap: true },
+  { name: 'join-widgets', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-widget-panel', snap: true },
+  ...['button', 'outline', 'banner', 'corner'].map((k) => ({ name: `join-widgets-${k}`, unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-widget-panel', snap: true, act: click(`[data-join-widget="${k}"]`) })),
+  { name: 'join-editor', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '#join-manager-settings', snap: true, unstick: true, act: fillJoin() },
+  { name: 'join-preview', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin() },
+  { name: 'join-preview-plain', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ welcomeStamp: false, birthday: false, hours: '', instagram: '', address: '' }) },
+  { name: 'join-preview-email', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ email: true }) },
+  { name: 'join-preview-in', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: joinIn() },
+  { name: 'join-preview-in-google', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: async (p) => { await joinIn()(p); await p.waitForTimeout(300); await click('[data-join-phone] [data-join-wallet="android"]')(p); } },
+  // the customer's own join screen (what the poster QR opens): the prototype's #join-preview vs our /j/<code>, after
+  // both sides saved the same settings. Ours opens the shop's real join link (the editor's link field).
+  // The real page asks for the shop's own consent (shared/messaging-policy.ts joinConsentText, three lines) where the
+  // prototype's practice page has one practice line, and first name is optional on ours: everything below the consent sits
+  // lower. So the whole screen is a sheet to look at (info: drawn, not counted) and each part is gated on its own.
+  { name: 'join-customer', info: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-preview-stack', snap: true, act: joinCustomer },
+  { name: 'join-customer-hero', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-hero', snap: true, act: joinCustomer },
+  { name: 'join-customer-name', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-field', snap: true, act: joinCustomer },
+  { name: 'join-customer-birthday', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-birthday', snap: true, act: joinCustomer },
+  { name: 'join-customer-button', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-primary', snap: true, act: joinCustomer },
+  { name: 'join-customer-visit', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-visit', snap: true, act: joinCustomer },
 ];
 
 function serveProto() {
@@ -139,6 +193,13 @@ async function seedOurs() {
 async function grab(page, sel, s = {}) {
   const loc = page.locator(sel).filter({ visible: true }).first();
   await loc.waitFor({ timeout: 8000 });
+  // a crop taller than the screen (the join settings form) scrolls under sticky chrome (our app header): pin that chrome
+  // in place (relative keeps its spot in the flow) so it scrolls away instead of covering the crop. Both sides alike.
+  // The capture of such a crop also draws the prototype's off-screen skip link (fixed, top:-8rem) over it: hide that link.
+  if (s.unstick) await loc.evaluate((el) => {
+    for (const x of document.querySelectorAll('*')) if (!x.contains(el) && !el.contains(x) && getComputedStyle(x).position === 'sticky') x.style.position = 'relative';
+    for (const x of document.querySelectorAll('a.skip')) x.style.visibility = 'hidden';
+  });
   if (!s.fast) {
     await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
     // centre it (a sticky column, like the reward phone, can otherwise sit half below the fold)
@@ -230,22 +291,23 @@ async function main() {
             await pp.goto('about:blank');
             await pp.goto(`http://127.0.0.1:${PROTO_PORT}/#${s.proto}`, { waitUntil: 'load' });
             await pp.waitForTimeout(1000);
-            if (s.act) { await s.act(pp); if (!s.fast) await pp.waitForTimeout(700); }
+            if (s.act) { await s.act(pp, 'proto'); if (!s.fast) await pp.waitForTimeout(700); }
             const a = await grab(pp, s.crop, s);
             await pp.mouse.up().catch(() => undefined);
             await op.goto(BASE + s.ours, { waitUntil: 'load' });
             await op.waitForTimeout(1500);
-            if (s.act) { await s.act(op); if (!s.fast) await op.waitForTimeout(700); }
+            if (s.act) { await s.act(op, 'ours'); if (!s.fast) await op.waitForTimeout(700); }
             const b = await grab(op, s.crop, s);
             await op.mouse.up().catch(() => undefined);
             const file = path.join(OUT, String(vw), `${s.name}.png`);
             Object.assign(row, await compare(a, b, file), { file });
             row.ok = row.pct <= THRESHOLD;
+            if (s.info) row.info = true;
           } catch (e) {
             row.ok = false; row.error = String(e.message ?? e).slice(0, 300);
           }
           report.push(row);
-          console.log(`${row.ok ? 'PASS' : 'FAIL'} ${row.size} ${s.name} ${row.pct != null ? (row.pct * 100).toFixed(2) + '%' : row.error}`);
+          console.log(`${row.info ? 'INFO' : row.ok ? 'PASS' : 'FAIL'} ${row.size} ${s.name} ${row.pct != null ? (row.pct * 100).toFixed(2) + '%' : row.error}`);
         }
         await pctx.close(); await octx.close();
       }
@@ -259,7 +321,7 @@ async function main() {
   const prev = only && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).report ?? [] : [];
   const merged = [...prev.filter((r) => !report.some((n) => n.surface === r.surface && n.size === r.size)), ...report];
   fs.writeFileSync(file, JSON.stringify({ threshold: THRESHOLD, report: merged }, null, 1));
-  if (report.some((r) => !r.ok)) process.exit(1);
+  if (report.some((r) => !r.ok && !r.info)) process.exit(1);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.error(e); process.exit(1); });
