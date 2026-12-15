@@ -35,6 +35,7 @@ async function groomer(o: { thankYouStamps?: number; selfRedeem?: boolean; coold
   const shop = await a.call('POST', '/api/shops', { program, v2: { kind, config: kind === 'stamps' ? config : {}, design: { cardColor: preset.card, stampColor: preset.stamp, background: 'pattern', pattern: 'rings', symbol: o.symbol ?? 'paw' }, placeType: 'pet' } }, { 'idempotency-key': `k-${rnd()}` });
   const tid = shop.tenantId as string;
   const st = await a.call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+  await a.call('PUT', `/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0 (no join welcome stamp)
   return { a, tid, joinCode: st.program.joinCode as string };
 }
 async function customer(joinCode: string, name: string) {

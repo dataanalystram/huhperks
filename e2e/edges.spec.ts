@@ -112,11 +112,12 @@ test('existing-account sign-in keeps the draft; copy link; staff limits; concurr
 
   // Two concurrent submits for the same checkout -> exactly one stamp
   const member = (await (await staff.request.post(`/api/t/${tid}/lookup`, { data: { code }, headers: origin(staff) })).json()).member;
+  expect(member.stamps, 'the join page welcome stamp (on by default) is on the new card').toBe(1);
   const ref = `edge-race-${uniq()}`;
   const rs = await Promise.all([1, 2].map((i) => staff.request.post(`/api/t/${tid}/visits`, { data: { memberId: member.id, checkoutRef: ref }, headers: { ...origin(staff), 'idempotency-key': `${ref}-${i}` } })));
   expect(rs.map((r) => r.status()).sort()).toEqual([200, 201]);
   const after = (await (await staff.request.post(`/api/t/${tid}/lookup`, { data: { code }, headers: origin(staff) })).json()).member;
-  expect(after.stamps).toBe(1);
+  expect(after.stamps).toBe(member.stamps + 1);
 
   await noWait(page);
   // Measured checkout on /app/stamp: type code -> find -> give a stamp -> confirmed

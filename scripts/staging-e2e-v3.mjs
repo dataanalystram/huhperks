@@ -64,6 +64,20 @@ const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' }
 must(st.program.wallet.mode === 'google', `wallet mode google (got ${st.program.wallet.mode})`);
 const programId = st.program.id;
 
+// ---------------------------------------------------------------- join page welcome stamp (on by default)
+// A new card on a stamp shop gets 1 welcome stamp (ledger bonus, source welcome) while the join page offers it. One
+// customer proves it here; the main flow below then counts paid stamps from 0 with it off (2 joins in total).
+{
+  const wTok = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+  const wj = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: wTok, turnstileToken: TT, details: {} }, {}, false);
+  const wm = (await call('POST', `/api/t/${tid}/lookup`, { code: wj.card.memberCode })).member;
+  must(wm.stamps === 1, `welcome stamp on a new card (got ${wm.stamps})`);
+  const again = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: wTok, turnstileToken: TT, details: {} }, {}, false);
+  must(again.card.memberCode === wj.card.memberCode && (await call('POST', `/api/t/${tid}/lookup`, { code: wj.card.memberCode })).member.stamps === 1, 'a join retry adds no second welcome stamp');
+  await call('PUT', `/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
+  step('join page welcome stamp', '1 stamp on a new card, none on a retry; then turned off for the main flow');
+}
+
 // ---------------------------------------------------------------- join -> save link (+ welcome note)
 const cardToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
 const join = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken, turnstileToken: TT, details: { firstName: 'Testy', consent: true } }, {}, false);

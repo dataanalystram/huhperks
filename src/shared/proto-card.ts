@@ -8,8 +8,9 @@
  * CardDesign + kind config is mapped to the prototype's `design` object (protoDesign) instead of its localStorage state.
  *
  * The stamp band is built as a small model first (bandModel) and then serialised to the prototype's exact SVG markup
- * (bandSvg). The Worker rasterises the SAME model into the Google Wallet hero (src/worker/wallet/hero-gen.ts,
- * drawBand), so the real pass carries the prototype band.
+ * (bandSvg). NOT YET on the pass: the Google Wallet hero is still the shared card scene (cardScene ->
+ * src/worker/wallet/hero-gen.ts drawScene), so the studio band and the real hero differ until the Worker rasterises
+ * this model too (tests/unit/hero-parity.test.ts records the split).
  *
  * Every string that reaches markup goes through esc(); the rest is numbers and constants from this file.
  */

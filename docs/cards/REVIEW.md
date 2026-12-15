@@ -175,7 +175,27 @@ welcome stamp + birthday on, email off).
   prototype's demo config through the setup draft.
 - The onboarding wizard (`src/web/app/Wizard.tsx`) still uses the old `KindPicker`; only the designer's kind panel is ported.
 
+- **Studio band vs the real Wallet hero.** Since 9614679 the hub, Today and both designer faces draw the prototype's
+  stamp band (renderStampArt, 480x185). The Google pass still carries the card-scene hero (walletHero → hero-gen
+  drawScene, 1032x812). They are different pictures until the Worker rasterises the band model; the old "preview =
+  Wallet hero" claim in proto-card.ts / studio.tsx is corrected, and tests/unit/hero-parity.test.ts now asserts the split.
+- **Pass message preview.** The ported /app/reward phone is the prototype's reward moment; it no longer shows the typed
+  Wallet pass message (the message still saves, validates at 79 characters and reaches the pass).
+
 ## Checks
+
+Gates on e6a057f + the gate fixes (15 Dec 2026):
+
+- `npm run typecheck`: clean.
+- `vitest --project unit`: 216/216 (hero-parity: the Card tab and designer faces assert the ported band, not the scene).
+- `vitest --project integration`: 204/204.
+- Playwright (workers=1): desktop 68 passed / 4 skipped (one run lost flow.spec to a local workerd crash; it passed on
+  re-run); Pixel 7 65 passed / 7 skipped; iPhone 14 63 passed / 9 skipped. Spec updates: the welcome stamp (seeded shops
+  turn it off, the wizard flow asserts it), the ported kind coverflow, band-based picture parity, select-controls on /j/,
+  and the fit spec (card pages scroll; only no-sideways-overflow holds there; clipped coverflow cards are not overflow).
+- Staging: scripts/staging-e2e-v3.mjs passes, now including the welcome stamp (1 on a new card, none on a retry).
+
+Earlier (before the gates):
 
 - `npm run typecheck`: clean.
 - `vitest --project unit`: 215/216; the one failure is the known pre-existing `tests/unit/hero-parity.test.ts`

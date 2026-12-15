@@ -83,6 +83,7 @@ import { StudioFrame } from '../../src/web/app/desk/studio';
 import { Pass } from '../../src/web/app/pass';
 import { ArcadeCard } from '../../src/web/components/arcadeCard';
 import { kindDefaults } from '../../src/web/app/cardState';
+import { renderStampArt } from '../../src/shared/proto-card';
 
 const LOGO = `${ORIGIN}/media/ast_AAAAAAAAAAAAAAAAAAAAAA`;
 function snapshotWho(kind: ProgramKind, d: CardDesign, stamps: number, shopName: string, logoUrl: string | null): ProgramSnapshot {
@@ -136,19 +137,26 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
     expect(genVersion(cjk.route!.spec!)).toBe('v2');
   });
 
-  it('Today, the Card tab, both designer faces, the kind picker, the counter and the wizard draw the same SVG', () => {
+  it('Today, the kind picker, the counter and the wizard draw the same SVG; the Card tab and designer draw the ported prototype band', () => {
     for (const f of faces) for (const stamps of [6, 9, 12]) {
       const d = cardDesign.parse({ cardColor: '#111116', stampColor: '#D5FF39', pattern: PATTERNS[2], symbol: 'cup', ...f });
       const n = sampleFilled(stamps);
       const common = { design: d, shopName: 'Flat Out Coffee', logoUrl: LOGO };
       const base = sceneSvg(renderToStaticMarkup(createElement(CardScene, { kind: 'stamps', total: stamps, ...common })));
       expect(base.length).toBeGreaterThan(500);
-      const frame = (platform: 'apple' | 'google') => sceneSvg(renderToStaticMarkup(createElement(StudioFrame, { platform, kind: 'stamps', ...common, title: 't', reward: 'r', rule: 'x', n, count: stamps, member: 'Lena M.', code: 'Q7K2ZD' })));
       const config = { ...(kindDefaults('stamps', 'cafe', { shopName: 'Flat Out Coffee' } as never) as object), stamps } as never;
       const pass = (wallet?: 'google') => sceneSvg(renderToStaticMarkup(createElement(Pass, { scene: true, kind: 'stamps', config, ...common, wallet })));
       const shelf = sceneSvg(renderToStaticMarkup(createElement(ArcadeCard, { name: 'Flat Out Coffee', reward: 'r', color: d.stampColor, symbol: 'cup', n, count: stamps, art: createElement(CardScene, { kind: 'stamps', total: stamps, filled: n, ...common }) })));
-      const screens = { 'Today shelf': shelf, 'Card tab (Apple face)': frame('apple'), 'designer Google face': frame('google'), 'designer Apple face': frame('apple'), 'kind picker / wizard (Apple)': pass(), 'counter / wizard (Google)': pass('google') };
+      const screens = { 'Today shelf': shelf, 'kind picker / wizard (Apple)': pass(), 'counter / wizard (Google)': pass('google') };
       for (const [name, svg] of Object.entries(screens)) expect(svg, `${name} ${JSON.stringify(f)} ${stamps}`).toBe(base);
+      // Card tab + designer (StudioFrame, both faces) are the PORTED prototype studio since 9614679 (Ram's call): they
+      // draw the prototype's renderStampArt band (480x185), not <CardScene>. Assert that band, for the same inputs.
+      const band = renderStampArt({ design: d, n, count: stamps, shopName: 'Flat Out Coffee', logoUrl: LOGO });
+      for (const platform of ['apple', 'google'] as const) {
+        const html = renderToStaticMarkup(createElement(StudioFrame, { platform, kind: 'stamps', ...common, title: 't', reward: 'r', rule: 'x', n, count: stamps, member: 'Lena M.', code: 'Q7K2ZD' }));
+        expect(sceneSvg(html), `StudioFrame ${platform} draws no CardScene`).toBe('');
+        expect(html.includes(band), `StudioFrame ${platform} ${JSON.stringify(f)} ${stamps} draws the prototype band`).toBe(true);
+      }
     }
   });
 });

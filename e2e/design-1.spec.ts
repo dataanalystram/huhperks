@@ -2,18 +2,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { seedShop, signIn } from './v2-seed';
 
-/** The scene SVG markup without per-instance ids and classes, so two screens can be compared. */
-async function sceneOf(page: Page, scope: string): Promise<string> {
-  const el = page.locator(`${scope} [data-hp-id="card.preview.scene"]`).first();
+/** The ported prototype stamp band (renderStampArt) in a scope: its label, backdrop and each slot's state and fill. */
+async function bandOf(page: Page, scope: string): Promise<{ label: string; bg: string; slots: string[] }> {
+  const el = page.locator(`${scope} svg.stamp-panel`).first();
   await expect(el).toBeVisible();
-  return (await el.evaluate((n) => n.outerHTML))
-    .replace(/(clip-path="url\(#|id=")[a-zA-Z0-9]+/g, '$1X')
-    .replace(/url\(#h[a-zA-Z0-9]+\)/g, 'url(#hX)')
-    .replace(/^<svg class="[^"]*"/, '<svg')
-    .replace(/ role="(group|img)"/, '')
-    .replace(/ (tabindex|data-studio-slot|data-hp-id|style)="[^"]*"/g, '')
-    .replace(/ role="button"| aria-label="Preview [^"]*"/g, '')
-    .replace(/<circle[^>]*fill="transparent"[^>]*><\/circle>/g, '');
+  return el.evaluate((n) => ({
+    label: n.getAttribute('aria-label') ?? '',
+    bg: n.querySelector(':scope > rect')?.getAttribute('fill') ?? '',
+    slots: [...n.querySelectorAll(':scope > g[data-slot]')].map((g) => `${g.getAttribute('data-slot')} ${g.getAttribute('data-state')} ${g.querySelector('circle')?.getAttribute('fill')} ${g.querySelector('text')?.textContent ?? ''}`),
+  }));
 }
 
 test('P1: the card designer, card hub, shop and poster run full width; the preview clears the sticky nav', async ({ page, context }, info) => {
@@ -44,21 +41,25 @@ test('P1: the card designer, card hub, shop and poster run full width; the previ
 });
 
 test('P2–P4: the Card tab and the designer show the same card picture at the same sample balance; Today shows the card with a real customer\'s progress', async ({ page, context }) => {
+  // design-3: Today, the hub and both designer faces are the PORTED prototype studio (StudioFrame), so each draws the
+  // prototype's stamp band (svg.stamp-panel, renderStampArt), not <CardScene>. Same design + balance -> same band.
   const s = await seedShop({ design: { stampStyle: 'seal', watermark: true } });
   await signIn(context, s.api);
   await page.goto('/app');
-  const today = await sceneOf(page, '.arcade-card-shelf');
+  const today = await bandOf(page, '.arcade-card-shelf');
   await page.goto('/app/card');
-  const hub = await sceneOf(page, '.card-hub-preview');
+  const hub = await bandOf(page, '.card-hub-preview');
   await page.goto('/app/card/design');
-  const google = await sceneOf(page, '#studio-frame');
+  const google = await bandOf(page, '#studio-frame');
   await page.locator('[data-card-preview="apple"]').click();
-  const apple = await sceneOf(page, '#studio-frame');
-  expect(google).toBe(hub);
-  expect(apple).toBe(hub);
-  expect(hub).toContain('3 of 8 stamps');
-  // design-3 (Ram's deskTodayCard): Today draws the same card scene, at the most recent customer's balance or a sample member at 0
-  expect(today).toContain('0 of 8 stamps');
+  const apple = await bandOf(page, '#studio-frame');
+  expect(google).toEqual(hub);
+  expect(apple).toEqual(hub);
+  expect(hub.label).toBe('3 of 8 stamps');
+  // design-3 (Ram's deskTodayCard): Today draws the same band, at the most recent customer's balance or a sample member at 0
+  expect(today.label).toBe('0 of 8 stamps');
+  expect(today.slots.map((x) => x.split(' ')[1])).toEqual(hub.slots.map((_, i) => (i === 7 ? 'reward' : 'empty')));
+  expect(today.bg).toBe(hub.bg);
 });
 
 test('P6: Arcade is the default poster, the table tent shows both faces, and choices are saved', async ({ page, context }) => {

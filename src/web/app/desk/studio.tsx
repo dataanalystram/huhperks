@@ -3,9 +3,9 @@
  * studioStampShowcase / studio-stamp-stage), redrawn in React with the prototype's own markup and class names so
  * desk/proto.css (scoped under .hp-desk) draws it. Every value comes from the shop's saved card or the open draft.
  *
- * The Google face shows the SAME hero picture the server puts on the real pass (walletHero: pre-rendered theme or the
- * generated /brand/wallet/gen/v2 PNG), so what the designer shows is what Google Wallet shows. The Apple face (design
- * preview only) draws the same shared card scene (design-2: the unused StampArt strip and its Backdrop were removed).
+ * Since 9614679 both faces draw the prototype's stamp band (renderStampArt), not the shared card scene; the hero on the
+ * real Google pass is still the card scene (walletHero / hero-gen drawScene), so the two differ until the Worker draws
+ * the band too.
  */
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { photoUrl, type CardDesign, type StampSymbol, STAMP_SYMBOLS, PHOTO_LABELS, PATTERN_LABELS } from '../../../shared/schemas/design';
@@ -58,7 +58,7 @@ export interface StudioFrameProps {
 /**
  * Prototype studioFrame(p, {editor:true}) — desk.js, PORTED: the same markup, class names and order, with the
  * prototype's illustrative QR (studioSampleQR, "PREVIEW · NOT SCANNABLE") because every studio face is a sample.
- * The stamp band is the ported renderStampArt (src/shared/proto-card.ts), the picture the Wallet hero is drawn from.
+ * The stamp band is the ported renderStampArt (src/shared/proto-card.ts); the Wallet hero is still the card scene.
  */
 export function studioFrameParts(p: StudioFrameProps): { cls: string; device: 'apple' | 'android'; style: Record<string, string>; inner: string } {
   const apple = p.platform === 'apple', n = Math.max(0, Math.min(p.count, p.n));

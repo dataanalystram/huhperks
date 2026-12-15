@@ -92,18 +92,23 @@ test('P11: a Challenge check-in at the counter shows on the counter and on the c
   expect(errors).toEqual([]);
 });
 
-// design-2 viewport fit: the card hub fills the screen on desktop sizes (no page scroll); nothing is ever wider
-// than the screen. Runs once (desktop project) and sets each size itself.
+// design-2 viewport fit: the other signed-in studio pages fill the screen on desktop sizes (no page scroll); nothing is
+// ever wider than the screen. The ported card pages (hub, designer, kind picker, reward, join page) scroll like the
+// prototype (Ram, design-3), so for them only the no-sideways-overflow half holds. Runs once (desktop project) and sets
+// each size itself.
 const FIT = [[1280, 720], [1440, 900], [1920, 1080], [2000, 1093]] as const;
 const PHONES = [[390, 844], [360, 740]] as const;
-test('fit: /app/card and the studio pages fit desktop screens; phones stack with no sideways overflow', async ({ page, context }, info) => {
+test('fit: studio pages fit desktop screens, card pages scroll; nothing overflows sideways on any size', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop', 'sets its own viewport sizes');
   const s = await seedShop();
   await signIn(context, s.api);
-  const pages = ['/app/card', '/app/card/design', '/app/card/design/kind', '/app/card/setup/challenge/length', '/app/poster'];
+  const SCROLLS = new Set(['/app/card', '/app/card/design', '/app/card/design/kind', '/app/reward', '/app/join-page']);
+  const pages = [...SCROLLS, '/app/card/setup/challenge/length', '/app/poster'];
   const wide = () => page.evaluate(() => {
     const vw = innerWidth;
-    const out = [...document.querySelectorAll('body *')].filter((el) => { if (el instanceof SVGElement && el.tagName.toLowerCase() !== 'svg') return false; const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > vw + 1 || r.left < -1) && getComputedStyle(el).position !== 'fixed' && !el.closest('[aria-hidden="true"]'); });
+    // an element clipped by an on-screen overflow:hidden/clip ancestor (the kind picker's coverflow ring) is not wider than the screen
+    const clipped = (el: Element) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { const ox = getComputedStyle(a).overflowX; if (ox === 'hidden' || ox === 'clip') { const b = a.getBoundingClientRect(); if (b.left >= -1 && b.right <= vw + 1) return true; } } return false; };
+    const out = [...document.querySelectorAll('body *')].filter((el) => { if (el instanceof SVGElement && el.tagName.toLowerCase() !== 'svg') return false; const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > vw + 1 || r.left < -1) && getComputedStyle(el).position !== 'fixed' && !el.closest('[aria-hidden="true"]') && !clipped(el); });
     return { scrollW: document.scrollingElement!.scrollWidth, vw, n: out.length, first: out.slice(0, 3).map((e) => e.className.toString()) };
   });
   for (const [w, h] of [...FIT, ...PHONES]) {
@@ -113,7 +118,7 @@ test('fit: /app/card and the studio pages fit desktop screens; phones stack with
       await expect(page.locator('main#main')).not.toHaveAttribute('aria-busy', 'true');
       await page.waitForTimeout(400);
       const m = await page.evaluate(() => ({ sh: document.scrollingElement!.scrollHeight, ih: innerHeight }));
-      if (w >= 900 && h >= 700) expect(m.sh, `${w}x${h} ${path} page height`).toBeLessThanOrEqual(m.ih);
+      if (w >= 900 && h >= 700 && !SCROLLS.has(path)) expect(m.sh, `${w}x${h} ${path} page height`).toBeLessThanOrEqual(m.ih);
       const o = await wide();
       expect(o.scrollW, `${w}x${h} ${path} scroll width`).toBeLessThanOrEqual(o.vw);
       expect(o.n, `${w}x${h} ${path} wider than the screen: ${o.first.join(', ')}`).toBe(0);
@@ -132,16 +137,20 @@ test('fit: /app/card and the studio pages fit desktop screens; phones stack with
 });
 
 test('kind picker: one card in the middle, and it is the kind the page names (nine kinds round the ring)', async ({ page, context }) => {
+  // design-3: the prototype's coverflow (KindChooser, card-kind.js): data-position 0 is the middle card
   const s = await seedShop();
   await signIn(context, s.api);
   await page.goto('/app/card/design/kind');
-  const shown = page.locator('.k-flow-card:not([aria-hidden="true"])');
+  const mid = page.locator('.studio-kind-pass[data-position="0"]');
+  const seen = new Set<string>();
   for (let n = 0; n < 9; n++) {
-    await expect(shown).toHaveCount(1);
-    const name = (await page.locator('.k-flow-meta h2').textContent())!.trim();
-    await expect(shown).toHaveAttribute('aria-label', `${name}, shown`);
-    const mid = await page.locator('.k-flow-card').evaluateAll((els) => els.filter((e) => (e as HTMLElement).style.zIndex === '10').length); // z-index 10 = offset 0
-    expect(mid, `cards in the middle with ${name} shown`).toBe(1);
-    await page.getByRole('button', { name: 'Next card' }).click();
+    await expect(mid).toHaveCount(1);
+    await expect(page.locator('.studio-kind-pass[aria-current="true"]')).toHaveCount(1);
+    const name = (await page.locator('#studio-kind-name').textContent())!.trim();
+    await expect(mid).toHaveAttribute('aria-label', `Preview ${name}`);
+    await expect(mid).toHaveAttribute('aria-current', 'true');
+    seen.add(name);
+    await page.getByRole('button', { name: 'Next card type' }).click();
   }
+  expect(seen.size).toBe(9);
 });

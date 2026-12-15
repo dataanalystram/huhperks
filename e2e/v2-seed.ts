@@ -20,7 +20,7 @@ export class Api {
 
 export const program = { template: 'cafe', shopName: 'E2E Milk Bar', accent: '#B8F000', stampIcon: 'cup', stampsRequired: 8, rewardText: 'A free coffee', rewardTerms: 'One stamp per paid visit. No cash value.', bookingUrl: null };
 
-export async function seedShop(opts: { kind?: string; config?: Record<string, unknown>; design?: Record<string, unknown>; customers?: { name: string; visits: number }[] } = {}) {
+export async function seedShop(opts: { kind?: string; config?: Record<string, unknown>; design?: Record<string, unknown>; customers?: { name: string; visits: number }[]; welcomeStamp?: boolean } = {}) {
   const a = new Api();
   const email = `v2-${Date.now().toString(36)}${rnd()}@example.test`;
   await a.call('POST', '/api/auth/signup', { email, password: 'correct-horse-9', displayName: 'Owner', turnstileToken: TT });
@@ -28,6 +28,9 @@ export async function seedShop(opts: { kind?: string; config?: Record<string, un
   const tid = shop.tenantId as string;
   const st = await a.call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
   const joinCode = st.program.joinCode as string;
+  // A new shop gives 1 welcome stamp at join (join page settings, on by default). These specs count paid stamps from 0,
+  // so their shops turn it off, as tests/integration/client.ts does; pass welcomeStamp: true to keep it.
+  if (!opts.welcomeStamp) await a.call('PUT', `/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
   const members: { id: string; code: string; name: string }[] = [];
   for (const c of opts.customers ?? []) {
     const cust = new Api();
