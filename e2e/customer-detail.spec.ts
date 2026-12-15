@@ -31,9 +31,11 @@ test('customer page: card, till, activity and the messages they were sent, newes
   await expect(rows.first().locator('time')).toHaveText(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   await expect(panel.locator('[data-hp-id="customer-detail.messages.range"]')).toHaveText('Showing 1–5');
   await panel.locator('[data-hp-id="customer-detail.messages.older"]').click();
-  await expect(rows).toHaveCount(2);
-  await expect(rows.last()).toContainText(sent[0]!);
-  await expect(panel.locator('[data-hp-id="customer-detail.messages.range"]')).toHaveText('Showing 6–7');
+  // page 2: the two oldest notes, then the automatic welcome message the saved pass got first (8 messages in all)
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText(sent[0]!);
+  await expect(rows.last()).toContainText('Welcome (automatic)');
+  await expect(panel.locator('[data-hp-id="customer-detail.messages.range"]')).toHaveText('Showing 6–8');
   await expect(panel.locator('[data-hp-id="customer-detail.messages.older"]')).toBeDisabled();
   await panel.locator('[data-hp-id="customer-detail.messages.newer"]').click();
   await expect(rows.first()).toContainText(sent[6]!);
