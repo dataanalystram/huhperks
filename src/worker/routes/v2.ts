@@ -5,6 +5,8 @@
  */
 import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
+import { customRange, lastDays } from '../../shared/report';
+import { dayKeyIn, periodReport } from '../services/report';
 import { challengeState } from '../services/challenge';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
@@ -244,9 +246,16 @@ export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ Numbers
   .get('/numbers', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
-    const days = Number(c.req.query('days') ?? '30');
-    if (![7, 30, 90].includes(days)) throw new ApiError(400, 'VALIDATION_FAILED', 'days must be 7, 30 or 90');
+    const tz = await shopZone(c.env.DB, t);
     const now = Date.now();
+    const todayKey = dayKeyIn(tz, now);
+    // design-3: 7/30/90 days, or a custom inclusive range (?from=&to=, shop-local days; Ram's hpOpsRange rules)
+    const custom = c.req.query('from') !== undefined || c.req.query('to') !== undefined;
+    const range = custom ? customRange(c.req.query('from'), c.req.query('to'), todayKey) : null;
+    if (custom && !range) throw new ApiError(400, 'VALIDATION_FAILED', 'from and to must be days (YYYY-MM-DD), from on or before to, and to not after today');
+    const days = custom ? range!.days : Number(c.req.query('days') ?? '30');
+    if (!custom && ![7, 30, 90].includes(days)) throw new ApiError(400, 'VALIDATION_FAILED', 'days must be 7, 30 or 90');
+    const report = await periodReport(c.env.DB, t, tz, range ?? lastDays(days, todayKey), todayKey, now);
     const since = now - days * DAY;
     const prev = since - days * DAY;
     const one = async (sql: string, ...b: unknown[]) => (await c.env.DB.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
@@ -274,6 +283,7 @@ export const v2Routes = new Hono<AppEnv>()
     const inWallet = await one(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active' AND w.saved_at IS NOT NULL`, t);
     const visitsInPeriod = weeks.reduce((a, w) => a + w.visits, 0);
     return c.json({
+      report,
       days, newRegulars, broughtBack, broughtBackCents: broughtBack * settings.money.avgSpendCents,
       comeAgainPct: people ? Math.round((returning / people) * 100) : 0, people, peopleDelta: people - peoplePrev,
       weeks, visitsInPeriod, segments, cards: all.results.length, inWalletPct: all.results.length ? Math.round((inWallet / all.results.length) * 100) : 0,

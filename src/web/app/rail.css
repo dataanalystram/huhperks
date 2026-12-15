@@ -8,7 +8,7 @@
 /* mast */
 .hp-deck { background: #fff; border-bottom-color: #e8e5ee; color: #19192b; }
 .hp-deck .hp-word { color: #171720; }
-.hp-deck .hp-word span { color: #fff; background: #234dff; border-color: #fff; }
+.hp-deck .hp-word span { color: #fff; background: #234dff; border-color: #fff; box-shadow: none; }
 .hp-deck-brand { gap: clamp(8px, 2vw, 24px); }
 .hp-deck-identity { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
 .hp-deck .hp-deck-shop { display: block; color: #222033; font-size: clamp(0.76rem, 1.34vw, 0.98rem); font-weight: 770; letter-spacing: -0.018em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
