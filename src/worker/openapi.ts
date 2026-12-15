@@ -77,6 +77,8 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/today': { get: { tag: 'v2', summary: 'Today: who is in today, last 7 days of visits, latest event', auth: 'owner|staff' } },
   '/api/t/{tid}/members': { get: { tag: 'v2', summary: 'Customers list: ?q= name or card code, ?status=everyone|today|regular; counts per filter', auth: 'owner|staff', errors: ['VALIDATION_FAILED'] } },
   '/api/t/{tid}/members/{id}': { get: { tag: 'v2', summary: 'Customer detail + timeline from ledger_events', auth: 'owner|staff', errors: ['NOT_FOUND'] } },
+  '/api/t/{tid}/members/{id}/messages': { get: { tag: 'v2', summary: 'Messages this card was sent (campaigns, notices, automatic messages, reward alerts), newest first; ?limit 1-50, ?cursor', auth: 'owner', errors: ['NOT_FOUND', 'VALIDATION_FAILED'] } },
+  '/api/t/{tid}/members/{id}/activity': { get: { tag: 'v2', summary: 'Stamp, visit and reward history of a card, newest first; ?limit 1-50, ?cursor', auth: 'owner|staff', errors: ['NOT_FOUND', 'VALIDATION_FAILED'] } },
   '/api/t/{tid}/numbers': { get: { tag: 'v2', summary: 'Numbers for ?days=7|30|90: new regulars, come again, people, weekly visits, segments, estimates', auth: 'owner', errors: ['VALIDATION_FAILED'] } },
   '/api/t/{tid}/campaigns': {
     get: { tag: 'v2', summary: 'Audience counts, messages (draft/scheduled/sent + delivered count), automations, quiet hours, wallet sending mode', auth: 'owner' },

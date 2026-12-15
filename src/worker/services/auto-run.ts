@@ -202,7 +202,7 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
         const notify = await notifyBudgetLeft(db, [c.object_id, c.class_id], now);
         try {
           const r = await provider.addMessage({ type: 'object', id: c.object_id }, { id: messageId, header: notificationTitle(c.shop), body, notify, until: now + AUTO_MESSAGE_DAYS * DAY });
-          await record(db, { tenantId: tid, campaignId: null, provider: provider.mode, type: 'object', target: c.object_id, messageId, notify, ok: r.ok, detail: r.detail, now });
+          await record(db, { tenantId: tid, campaignId: null, provider: provider.mode, type: 'object', target: c.object_id, messageId, notify, ok: r.ok, detail: r.detail, now, body });
           await phase(r.ok ? 'accepted' : 'alert_uncertain');
           if (!r.ok) { skip('provider_failed'); continue; }
           report.sent++;

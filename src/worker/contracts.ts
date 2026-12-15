@@ -99,6 +99,14 @@ export const CONTRACTS: Record<string, Contract> = {
   'GET /api/t/{tid}/today': legacy(none),
   'GET /api/t/{tid}/members': legacy(none),
   'GET /api/t/{tid}/members/{id}': legacy(none),
+  'GET /api/t/{tid}/members/{id}/messages': strict(none, z.object({ limit: z.number().int().min(1).max(50), nextCursor: z.string().nullable(), messages: z.array(z.object({
+    id: z.string(), at: z.number(), atIso: z.string(), sentAt: z.string().nullable(), channel: z.literal('wallet'),
+    type: z.enum(['message', 'everyone', 'notice', 'welcome', 'birthday', 'slipping_away', 'win_back', 'review_request', 'reward_alert', 'streak_reminder', 'automatic']),
+    text: z.string().nullable(), status: z.enum(['queued', 'sent', 'failed', 'skipped', 'withdrawn']), alert: z.boolean(), reason: z.string().nullable(),
+  })) })),
+  'GET /api/t/{tid}/members/{id}/activity': strict(none, z.object({ limit: z.number().int().min(1).max(50), nextCursor: z.string().nullable(), activity: z.array(z.object({
+    id: z.string(), kind: z.string(), quantity: z.number().int(), at: z.number(), atIso: z.string(), by: z.string().nullable(), sourceId: z.string().nullable(), meta: obj,
+  })) })),
   'GET /api/t/{tid}/numbers': legacy(none),
   'GET /api/t/{tid}/campaigns': legacy(none),
   'POST /api/t/{tid}/campaigns': legacy(campaignDraft.extend({ send: z.boolean().optional() })),

@@ -20,6 +20,7 @@ import { MESSAGE_CONSENT_SQL, sendCampaign, serviceNoticeWindow, withdrawBatch }
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
 import { loadAutomations } from '../services/wallet-auto';
+import { memberActivity, memberMessages, pageLimit, parseCursor } from '../services/member-history';
 import { AUDIENCES, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
@@ -244,6 +245,16 @@ export const v2Routes = new Hono<AppEnv>()
       },
       timeline: tl.results.map((e) => ({ id: e.id, kind: e.kind, quantity: e.quantity, sourceId: e.source_id, at: e.created_at, by: e.actor, meta: JSON.parse(e.meta_json) })),
     });
+  })
+  // feat/customer-detail: the messages this card was sent and its stamp/visit history, newest first, a page at a time
+  // (?limit 1..50, ?cursor from the previous page). Tenant-scoped, one bounded index range per source.
+  .get('/members/:id/messages', requireRole('owner'), async (c) => {
+    const q = (k: string) => c.req.query(k);
+    return c.json(await memberMessages(c.env.DB, actor(c).tenantId, c.req.param('id'), { limit: pageLimit(q('limit')), cursor: parseCursor(q('cursor')) }));
+  })
+  .get('/members/:id/activity', requireRole('owner', 'staff'), async (c) => {
+    const q = (k: string) => c.req.query(k);
+    return c.json(await memberActivity(c.env.DB, actor(c).tenantId, c.req.param('id'), { limit: pageLimit(q('limit')), cursor: parseCursor(q('cursor')) }));
   })
   // ------------------------------------------------------------ Numbers
   .get('/numbers', requireRole('owner'), async (c) => {
