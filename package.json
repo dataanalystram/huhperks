@@ -19,7 +19,8 @@
     "test:int": "vitest run --project integration",
     "e2e": "playwright test",
     "openapi": "tsx scripts/openapi.ts",
-    "deploy:staging": "npm run build && wrangler deploy --env staging"
+    "deploy:staging": "npm run build && wrangler deploy --env staging",
+    "size:worker": "node scripts/worker-size.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.23",

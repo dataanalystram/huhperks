@@ -31,6 +31,12 @@ for (const p of files) {
   // v4 round 3: two more files nothing at runtime references (titanium.webp is only named in backgrounds.json as the
   // artwork's source; hero-templates.jpg is a design reference), left out to keep the embedded Worker under 3 MiB.
   if ((rel === '/brand/proto/titanium.webp' || rel === '/brand/wallet/hero-templates.jpg') && process.env.EMBED_PROTO_ALL !== '1') continue;
+  // celebration-lottie (15 Dec 2026): the celebration player chunk (lottie_light, ~42 KiB in the upload) and its four
+  // animations (~10 KiB) ARE embedded by default, so the sandbox staging deploy plays them too. If the embedded Worker
+  // ever nears the Free plan's 3 MiB again, EMBED_LOTTIE=0 leaves them out: the player then fails to load and every
+  // moment falls back to the existing CSS/canvas effects, with nothing broken (src/web/lib/lottie.ts never throws).
+  // Normal deploys serve them from Workers Static Assets, which do not count toward the script size.
+  if (process.env.EMBED_LOTTIE === '0' && (/^\/lottie\//.test(rel) || /^\/assets\/lottie_light-[^/]+\.js$/.test(rel))) continue;
   const type = TYPES[extname(p)];
   if (!type) continue;
   // Text (JS, CSS, HTML, SVG, JSON) is embedded as a plain string: base64 hides its redundancy from the upload's gzip
