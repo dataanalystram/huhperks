@@ -11,13 +11,11 @@ import { A } from '../../lib/router';
 import { useShop, useShopZone } from '../shell';
 import { useApi } from '../ui';
 import { useQr } from '../../components/cards';
-import { ArcadeCard } from '../../components/arcadeCard';
-import { CardScene } from '../../components/CardScene';
+import { StudioFrame } from '../desk/studio';
+import { Pass } from '../pass';
 import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
-import { sampleFilled } from '../../../shared/card-scene';
 import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
 import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
-import type { StampSymbol } from '../../../shared/schemas/design';
 
 interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }
 interface TodayData {
@@ -127,6 +125,71 @@ function CounterPrint({ kind }: { kind: string }) {
   );
 }
 
+/** Today's day in the browser's own calendar: the strip hides until tomorrow (prototype hpStarterDismiss). */
+const STRIP_KEY = 'huhperks-starter-dismissed-day';
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function stripDismissed(day = localDay()): boolean {
+  try { return localStorage.getItem(STRIP_KEY) === day; } catch { return false; }
+}
+
+/**
+ * Prototype hpStarterMeter({link:true}) (starter-plan.js): the plan strip at the top of Today with "See plans" and a
+ * close button that hides it for the rest of the day. HuhPerks is a free pilot with no visit allowance, so the strip
+ * says that and counts real paid visits instead of the prototype's practice "0 of 100" meter.
+ */
+function PilotStrip({ visits }: { visits: number | undefined }) {
+  const [hidden, setHidden] = useState(() => stripDismissed());
+  if (hidden) return null;
+  const close = () => {
+    try { localStorage.setItem(STRIP_KEY, localDay()); } catch { /* private mode: hide for this visit only */ }
+    setHidden(true);
+    document.querySelector<HTMLElement>('.hp-today-page h1')?.focus({ preventScroll: true });
+  };
+  const n = visits ?? 0;
+  return (
+    <section className="hp-starter-meter hp-starter-today hp-pilot-strip" aria-label="Your plan" data-starter-usage data-usage-state="open">
+      <div className="hp-starter-meter-inner">
+        <div className="hp-starter-meter-label"><span>Free pilot</span><strong>{visits === undefined ? 'Paid visits this week' : `${new Intl.NumberFormat('en-IE').format(n)} paid ${n === 1 ? 'visit' : 'visits'} this week`}</strong></div>
+        <p>No card needed · no visit limit while the pilot runs</p>
+      </div>
+      <div className="hp-starter-actions">
+        <A className="desk-btn hp-starter-action" href="/app/billing">See plan <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg></A>
+        <button type="button" className="hp-starter-dismiss" data-hp-starter-dismiss aria-label="Hide this for today" onClick={close}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+      </div>
+    </section>
+  );
+}
+
+interface MemberRow { id: string; name: string | null; code: string; stamps: number; required: number }
+/** Who Today's card shows (prototype deskTodayCard): the most recent customer, else a sample member at 0. */
+export function todayMember(rows: MemberRow[] | undefined, count: number): { name: string; balance: number } {
+  const m = rows?.[0];
+  if (!m) return { name: 'Sample member', balance: 0 };
+  return { name: m.name || `Card ${m.code.slice(-4)}`, balance: Math.max(0, Math.min(count, m.stamps)) };
+}
+
+/**
+ * Prototype deskTodayCard (desk.js, 1c33ff3): Today shows the Wallet face itself, read-only, as one link to Your card,
+ * with an illustrative (not scannable) QR. Drawn by the same studio pass as the card hub (shared card scene).
+ */
+function TodayCard({ staff }: { staff: boolean }) {
+  const { tid, program, shopName } = useShop();
+  const rev = program!.revision!;
+  const list = useApi<{ members: MemberRow[] }>(`/api/t/${tid}/members?status=everyone`);
+  const count = Math.min(12, Math.max(1, Number((rev.config as { stamps?: number }).stamps ?? rev.stampsRequired ?? 1)));
+  const who = todayMember(list.data?.members, count);
+  const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
+  return (
+    <A className="arcade-card-shelf hp-today-card" href={staff ? '/app/stamp' : '/app/card'} aria-label={staff ? 'Open the counter' : 'Open Your card'} data-hp-id="today.card.open">
+      {stampKind ? (
+        <StudioFrame platform="apple" kind={rev.kind} design={rev.design} shopName={shopName} title={shopName} reward={rev.rewardText} rule="" logoUrl={rev.logoUrl} n={who.balance} count={count} member={who.name} code="HP-SAMPLE" />
+      ) : (
+        <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="HP-SAMPLE" sample />
+      )}
+    </A>
+  );
+}
+
 export function TodayPage() {
   const { tid, program, role, shopName } = useShop();
   const tz = useShopZone();
@@ -135,9 +198,6 @@ export function TodayPage() {
   const design = rev.design;
   const kind = brandKind(design.symbol, rev.placeType);
   const total = Math.max(1, rev.stampsRequired || 1);
-  // The shelf shows the same card and sample balance as the Card tab and the designer (src/shared/card-scene.ts).
-  const shelfTotal = Math.min(12, Math.max(1, Number((rev.config as { stamps?: number }).stamps ?? total)));
-  const shelfN = sampleFilled(shelfTotal);
   const totals = data?.totals ?? { members: 0, repeats: 0, rewards: 0 };
   const staff = role === 'staff';
   const time = (ms: number) => new Intl.DateTimeFormat('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(ms));
@@ -145,6 +205,7 @@ export function TodayPage() {
   return (
     <div className="hp-desk hp-today-page">
       <div className="desk-shell dark-desk"><div className="dark-main"><div className="desk-workarea" data-desk-page="today"><div className="desk-content">
+        {!staff && <PilotStrip visits={data?.visits7} />}
         <div className="desk-heading">
           <div>
             <span className="desk-eyebrow">Today at {shopName}</span>
@@ -190,22 +251,7 @@ export function TodayPage() {
               <strong>{data ? data.counter.visits : '–'}</strong>
               <span>{staff ? 'See who came in' : 'See the numbers'}</span>
             </A>
-            <article className="desk-panel arcade-card-shelf">
-              <div>
-                <h2>Your card</h2>
-                <A className="desk-btn desk-btn-alt" href={staff ? '/app/stamp' : '/app/card'}>Preview</A>
-              </div>
-              <ArcadeCard
-                name={shopName}
-                reward={rev.rewardText}
-                color={design.stampColor}
-                symbol={design.symbol as StampSymbol}
-                n={shelfN}
-                count={shelfTotal}
-                note="Your card with a sample balance, as Google Wallet shows it"
-                art={<CardScene className="stamp-panel" kind={rev.kind} design={design} total={shelfTotal} filled={shelfN} shopName={shopName} logoUrl={rev.logoUrl} />}
-              />
-            </article>
+            <TodayCard staff={staff} />
           </div>
         </div>
 

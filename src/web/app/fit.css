@@ -38,9 +38,9 @@ html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
 /* ---------------------------------------------------------------- desktop: fit the screen */
 @media (min-width: 900px) and (min-height: 700px) {
   html body .k-app[data-fit] { position: relative; height: 100dvh; min-height: 0; overflow: hidden; }
-  html body .k-app[data-fit] > .k-main, html body .k-app[data-fit] .hp-poster-tools, html body .k-app[data-fit] .hp-poster-extras, html body .k-app[data-fit] .studio-side, html body .k-app[data-fit] .hp-setup-main { position: relative; }
-  html body .k-app[data-fit] > .k-main { height: calc(100dvh - var(--k-chrome-h, 0px)); min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
-  html body .k-app[data-fit] > .k-main > * { flex: 1 1 auto; min-height: 0; }
+  html body .k-app[data-fit] > .hp-rail-layout > .k-main, html body .k-app[data-fit] .hp-poster-tools, html body .k-app[data-fit] .hp-poster-extras, html body .k-app[data-fit] .studio-side, html body .k-app[data-fit] .hp-setup-main { position: relative; }
+  html body .k-app[data-fit] > .hp-rail-layout > .k-main { height: calc(100dvh - var(--k-chrome-h, 0px)); min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  html body .k-app[data-fit] > .hp-rail-layout > .k-main > * { flex: 1 1 auto; min-height: 0; }
   html body .k-app[data-fit] .hp-desk,
   html body .k-app[data-fit] .hp-desk .desk-shell,
   html body .k-app[data-fit] .hp-desk .dark-main,

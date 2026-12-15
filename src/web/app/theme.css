@@ -772,7 +772,7 @@ img, svg, video, canvas { max-width: 100%; }
 .hp-deck-cta:hover { filter: brightness(0.95); }
 .hp-deck-mobile { display: none; }
 .hp-deck-icon { color: #4d5342; font-size: 1rem; line-height: 1; }
-@media (max-width: 860px) {
+@media (max-width: 800px) {
   .hp-deck-in { grid-template-columns: 1fr auto; min-height: 56px; padding: 6px 12px; }
   .hp-deck-nav { display: none; }
   .hp-deck-mobile { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 8px 6px; }
