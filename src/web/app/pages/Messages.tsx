@@ -53,7 +53,7 @@ export function NotifyCounter({ text, id }: { text: string; id: string }) {
   const over = n > max;
   const long = !over && n >= WALLET_LIMITS.notifyCollapsed;
   return (
-    <small id={id} className="k-help" role="status" aria-live="polite" data-over={over || undefined}>
+    <small id={id} className="k-help" role="status" aria-live="polite" data-over={over || undefined} data-long={long || undefined}>
       {n}/{max} characters{over ? ' — too long for a Wallet notification. Shorten it to send.' : long ? ' — fine; the collapsed alert shows the first 39.' : ''}
     </small>
   );

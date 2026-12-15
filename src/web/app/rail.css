@@ -94,3 +94,14 @@ html body .hp-desk .arcade-card-shelf.hp-today-card .studio-wallet-preview .stud
   .hp-counter-phone .k-gphone > .k-gscreen { border-radius: 20px; overflow: hidden; }
   .hp-counter-phone .k-gstatus, .hp-counter-phone .k-gtop { display: none !important; }
 }
+/* design-3 compare: pages that are not drawn in the prototype's .hp-desk markup (the counter) keep a phone gutter
+   (fit.css resets .k-main's padding to the safe area on phones) */
+@media (max-width: 800px) {
+  html body .k-app:not([data-layout='bleed']):not([data-tab='today']) .k-main:not(:has(> .hp-desk)) { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-top: 14px; }
+}
+/* the counter on narrow screens: with nobody chosen yet, Find a customer comes first (prototype order); once a customer
+   is chosen, their panel leads */
+@media (max-width: 900px) { .hp-counter:has(.hp-counter-none) .k-stamp-find { order: 0; } }
+/* kind picker heading as in the prototype's card-kind page: sentence case, heavy, with the browse line under it */
+html body .k-flow > h1 { text-transform: none; font-weight: 800; letter-spacing: -0.045em; line-height: 1.04; }
+.k-flow-intro { margin: -8px 0 0; text-align: center; color: #4a4658; font-size: clamp(.92rem, 1.2vw, 1.05rem); }

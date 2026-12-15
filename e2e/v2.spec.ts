@@ -116,9 +116,9 @@ test('Messages: audience counts, template, offer, notification length counter, s
   await page.getByRole('group', { name: 'Choose an audience' }).getByRole('button', { name: /^More/ }).click();
   await expect(page.getByRole('group', { name: 'More audiences' }).getByRole('button', { name: /Birthday this month/ })).toBeVisible();
   await page.getByRole('button', { name: 'Rainy day' }).click();
-  await expect(page.getByLabel('Lock screen preview')).toContainText('Grey out there?');
+  await expect(page.getByLabel('Sample lock screen', { exact: true })).toContainText('Grey out there?');
   await page.getByRole('button', { name: 'Add an offer' }).click();
-  await expect(page.getByLabel('Lock screen preview')).toContainText('20% off');
+  await expect(page.getByLabel('Sample lock screen', { exact: true })).toContainText('20% off');
   // Google's notification limit: body (message + offer) < 80 characters, counted live; too long blocks Save/Send
   await expect(page.locator('#msg-count')).toContainText('/79 characters');
   await page.getByLabel('Your message').fill('x'.repeat(70));
@@ -238,7 +238,7 @@ test('Card designer: stamps parts change the live preview; colours, background, 
   await page.getByRole('radio', { name: 'Navy' }).click();
   await page.getByRole('button', { name: 'Next: Background' }).click();
   await page.getByRole('group', { name: 'Background source' }).getByRole('button', { name: 'Photo or gallery' }).click();
-  await page.getByRole('radio', { name: /Jade screen/ }).click();
+  await page.getByRole('radio', { name: 'Jade CRT', exact: true }).click();
   await page.getByRole('button', { name: 'Next: Stamp' }).click();
   await page.getByRole('group', { name: 'Stamp symbols' }).getByRole('button', { name: 'Scissors' }).click();
   await page.getByRole('button', { name: 'Publish changes' }).click();
@@ -292,16 +292,21 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByRole('figure', { name: 'Poster preview' })).toHaveClass(/k-poster--tent/);
 });
 
-test('Numbers: period in the URL, KPIs, weekly bars, segment links', async ({ page, context }) => {
+test('Numbers: period in the URL, KPIs, visit trend, segment links', async ({ page, context }) => {
   const s = await seedShop({ customers: [{ name: 'Lena', visits: 4 }, { name: 'Tom', visits: 1 }] });
   await signIn(context, s.api);
   await page.goto('/app/numbers');
   await expect(page.getByRole('heading', { level: 1, name: 'Your numbers' })).toBeVisible();
-  await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Come again' }) })).toContainText('1 new regular');
+  // design-3 (Ram's report layout): second-visit / paid visits / rewards waiting
+  const paid = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Paid visits' }) });
+  await expect(paid.locator('strong')).toHaveText('5');
+  await expect(paid).toContainText('2 unique customers');
+  await expect(page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Rewards waiting now' }) })).toBeVisible();
   await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' }).click();
   await expect(page).toHaveURL(/days=7/);
-  await expect(page.getByText('Last 7 days')).toBeVisible();
-  await expect(page.getByText(/^5 paid visits/).first()).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '7 days' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.hp-num-trend-total strong')).toHaveText('5');
+  await expect(page.getByRole('group', { name: 'Paid visits compared with previous period' }).getByRole('button')).toHaveCount(7);
   await page.getByRole('region', { name: 'Find a customer group' }).getByRole('link', { name: /^Regulars 1/ }).click();
   await expect(page).toHaveURL(/status=regular/);
 });
