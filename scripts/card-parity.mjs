@@ -134,7 +134,9 @@ export const SURFACES = [
   { name: 'join-preview-plain', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ welcomeStamp: false, birthday: false, hours: '', instagram: '', address: '' }) },
   { name: 'join-preview-email', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ email: true }) },
   { name: 'join-preview-in', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: joinIn() },
-  { name: 'join-preview-in-google', platform: 'google', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: async (p) => { await joinIn()(p); await p.waitForTimeout(300); await click('[data-join-phone] [data-join-wallet="android"]')(p); } },
+  // starts on Apple and its act picks Google on the phone, as the prototype's capture does (a press on the Wallet already
+  // shown changes nothing, so the phone would stay scrolled to the buttons)
+  { name: 'join-preview-in-google', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: async (p) => { await joinIn()(p); await p.waitForTimeout(300); await click('[data-join-phone] [data-join-wallet="android"]')(p); } },
   // the customer's own join screen (what the poster QR opens): the prototype's #join-preview vs our /j/<code>, after
   // both sides saved the same settings. Ours opens the shop's real join link (the editor's link field).
   // The real page asks for the shop's own consent (shared/messaging-policy.ts joinConsentText, three lines) where the
