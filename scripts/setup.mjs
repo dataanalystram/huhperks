@@ -119,7 +119,7 @@ async function main() {
     ok(`demo ready (${secs(t)})`);
   }
 
-  console.log(`\n${c.green(c.bold(`Setup finished in ${secs(t0)}.`))} Start the app with:  ${c.bold('npm run dev:local')}`);
+  console.log(`\n${c.green(c.bold(`Setup finished in ${secs(t0)}.`))} Start the app with:  ${c.bold(process.env.PORT ? `PORT=${PORT} npm run dev:local` : 'npm run dev:local')}`);
   printUrls(appOrigin(PORT), demo ?? undefined, 'Once it is running');
   console.log('');
   process.exit(0);

@@ -54,7 +54,7 @@ jobs:
         run: npm run doctor
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: Smoke e2e (desktop + Pixel 7)
+      - name: Smoke e2e (desktop, Pixel 7, iPhone 14 viewport)
         run: npm run e2e:smoke
         env:
           E2E_BASE_URL: http://localhost:8788

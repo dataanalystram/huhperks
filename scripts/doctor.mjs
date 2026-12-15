@@ -103,7 +103,8 @@ try {
 {
   const r = capture(process.execPath, [binJs('@playwright/test', 'cli.js'), 'install', '--dry-run', 'chromium'], { timeout: 30_000 });
   const dirs = [...r.out.matchAll(/Install location:\s+(.+)/g)].map((m) => m[1].trim());
-  const chromiumOk = process.env.CHROMIUM_PATH ? existsSync(process.env.CHROMIUM_PATH) : dirs.length > 0 && dirs.every((d) => existsSync(d));
+  // Headless runs need only one of the listed builds (the headless shell or full Chromium).
+  const chromiumOk = process.env.CHROMIUM_PATH ? existsSync(process.env.CHROMIUM_PATH) : dirs.some((d) => existsSync(d));
   if (chromiumOk) ok('Playwright Chromium available (for npm run e2e:smoke)');
   else hint('Playwright Chromium not installed (only needed for e2e tests)', `npx playwright install chromium${IS_WIN ? '' : '   (Linux CI: --with-deps)'}`);
 }

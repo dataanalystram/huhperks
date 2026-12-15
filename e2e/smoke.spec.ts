@@ -3,7 +3,7 @@
  * Uses the demo shop setup seeded (.wrangler/huhperks-demo.json, local only): the owner signs in through the real
  * sign-in form, opens the card hub, and a customer opens the shop's join page and an existing card.
  *
- *   npm run e2e:smoke                      # against http://localhost:8788 (desktop + Pixel 7)
+ *   npm run e2e:smoke                      # against http://localhost:8788 (desktop, Pixel 7, iPhone 14 viewport)
  */
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
