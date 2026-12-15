@@ -8,7 +8,7 @@
 .hp-programme-chain .desk-content,
 .hp-desk .hp-programme-scope,
 .hp-desk .hp-programme-scope > .programme-preview,
-.hp-desk .hp-programme-scope > .programme-preview > .programme-wallet { display: contents; }
+.hp-desk .hp-programme-scope > .programme-preview > .programme-wallet { display: contents !important; }
 
 /* The prototype's phone widths (measured on chatgpt/dist: Google 312 x 624, Apple 370 wide on the setup and dashboard
    pages; both shrink to the page less 52 px on narrow screens; the hub's Apple card is 324 wide). */
