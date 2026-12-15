@@ -387,7 +387,10 @@ async function main() {
   const wantProgramme = SURFACES.some((s) => s.shop && (!only || only.includes(s.name)));
   // the second test shop (programme phones): its own owner, so the stamp shop above keeps its card
   const pshop = wantProgramme ? await seedOurs(CK + '-programme', true) : null;
-  if (pshop && SURFACES.some((s) => s.card && (!only || only.includes(s.name)))) cardCustomer = await seedCardCustomer(pshop);
+  // the card-<kind> customer lives in a third shop of its own: a second customer in the programme shop would change the
+  // member name its hub/setup previews draw (they show the shop's newest customer, '<name> (sample)')
+  const cshop = pshop && SURFACES.some((s) => s.card && (!only || only.includes(s.name))) ? await seedOurs(CK + '-cards', true) : null;
+  if (cshop) cardCustomer = await seedCardCustomer(cshop);
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-proxy-server'] });
   const report = [];
   try {
@@ -403,7 +406,8 @@ async function main() {
         const [cn, ...cv] = cookie.split('=');
         await octx.addCookies([{ name: cn, value: cv.join('='), url: BASE }]);
         const pp = await pctx.newPage(), op = await octx.newPage();
-        let qctx = null, qp = null, published = null;
+        let qctx = null, qp = null;
+        const published = new Map(); // shop tid -> kind last published there
         if (pshop && list.some((s) => s.shop)) {
           qctx = await browser.newContext(opts);
           const [qn, ...qv] = pshop.cookie.split('=');
@@ -423,16 +427,17 @@ async function main() {
             const a = await grab(pp, s.crop, s);
             await pp.mouse.up().catch(() => undefined);
             const page = s.shop ? qp : op;
-            if (s.shop && published !== s.shop.kind) { await publishDemo(pshop, s.shop.kind); published = s.shop.kind; }
+            const target = s.card ? cshop : pshop;
+            if (s.shop && published.get(target.tid) !== s.shop.kind) { await publishDemo(target, s.shop.kind); published.set(target.tid, s.shop.kind); }
             if (s.shop) await page.goto('about:blank');
             await pinPlatform(page, s.platform);
             await page.goto(BASE + (typeof s.ours === 'function' ? s.ours() : s.ours), { waitUntil: 'load' });
             await page.waitForTimeout(1500);
             // the programme shop: make sure the page draws the kind just published (one reload if it raced the publish)
-            if (s.shop && !(await demoLive(pshop, s.shop.kind) && await page.locator(`[data-programme-scope][data-programme="${s.shop.id}"]`).count())) {
+            if (s.shop && !(await demoLive(target, s.shop.kind) && await page.locator(`[data-programme-scope][data-programme="${s.shop.id}"]`).count())) {
               if (s.card) await page.waitForTimeout(2500); // the card page polls every 4 s: let it pick up the publish
 
-              await publishDemo(pshop, s.shop.kind);
+              await publishDemo(target, s.shop.kind);
               await pinPlatform(page, s.platform);
               await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
             }
