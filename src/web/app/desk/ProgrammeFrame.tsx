@@ -42,8 +42,8 @@ export function ProgrammeFrame(p: ProgrammeFrameProps) {
 
 /**
  * The customer's own card page (/card#…): the prototype's Apple Wallet pass for this kind (protoProgramme.ts
- * customerProgrammePhone), in the customer's REAL state, with the card's real QR and code. Drawn inside the hub scope
- * (the prototype's 324 px Apple card) and the .hp-desk root that desk/proto.css is scoped under.
+ * customerProgrammePhone), in the customer's REAL state, with the card's real QR and code. Drawn inside the dashboard
+ * scope (the prototype's start-state face, #dashboard/program/<id>) at the hub card's 324 px and the .hp-desk root that desk/proto.css is scoped under.
  */
 export function CustomerProgrammeCard(p: { kind: ProgrammeKind; config: unknown; design: CardDesign; shopName: string; logoUrl?: string | null; member: string; code: string; progress: CustomerCardProgress }) {
   const svg = useQr(p.code, 200);
@@ -51,7 +51,9 @@ export function CustomerProgrammeCard(p: { kind: ProgrammeKind; config: unknown;
   const f = customerProgrammePhone({ ...p, qr: { svg: svg ?? '<svg viewBox="0 0 29 29" width="200" height="200" aria-hidden="true"></svg>', code: p.code } });
   return (
     <div className="hp-desk hp-card-face" data-hp-id={UI.customerCard.plan.face} data-kind={p.kind}>
-      <ProgrammeScope kind={p.kind} variant="hub">
+      {/* the prototype draws this face on its editorial dashboard page: that ancestor carries the QR spacing rules */}
+      <div className="studio-editorial-page hp-card-face-page">
+      <ProgrammeScope kind={p.kind} variant="dashboard">
         <div
           className={f.cls}
           data-device={f.device}
@@ -61,6 +63,7 @@ export function CustomerProgrammeCard(p: { kind: ProgrammeKind; config: unknown;
           dangerouslySetInnerHTML={{ __html: f.inner }}
         />
       </ProgrammeScope>
+      </div>
     </div>
   );
 }

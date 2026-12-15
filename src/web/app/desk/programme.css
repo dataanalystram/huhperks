@@ -38,3 +38,6 @@
 .hp-desk.hp-card-face .hp-programme-scope,
 .hp-desk.hp-card-face .hp-programme-scope > .programme-preview,
 .hp-desk.hp-card-face .hp-programme-scope > .programme-preview > .programme-wallet { display: contents !important; }
+/* the card page draws the dashboard face at the hub card's width (324 px, never wider than the page) */
+.hp-desk.hp-card-face .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(324px, 100%); }
+.hp-desk.hp-card-face .hp-card-face-page { display: contents !important; }
