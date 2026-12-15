@@ -48,8 +48,8 @@ test('custom 30 minutes: the counter explains the wait and the owner overrides; 
   await page.goto('/app/stamp');
   await expect(page.locator('[data-hp-id^="activity.feed.override-"]').first()).toHaveText('Stamp again (override)');
   await page.goto(`/app/customers/${s.members[0]!.id}`);
-  await expect(page.locator('.k-cd-timeline [data-hp-id^="activity.feed.override-"]')).toHaveCount(1);
-  await expect(page.locator('.k-cd-timeline').getByText('Stamp again (override)')).toBeVisible();
+  await expect(page.locator('.profile-history [data-hp-id^="activity.feed.override-"]')).toHaveCount(1);
+  await expect(page.locator('.profile-history').getByText('Stamp again (override)')).toBeVisible();
 });
 
 test('idempotent retry: the same checkout sent twice is one stamp, with the wait off', async ({ page, context }) => {

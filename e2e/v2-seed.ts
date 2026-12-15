@@ -31,14 +31,14 @@ export async function seedShop(opts: { kind?: string; config?: Record<string, un
   // A new shop gives 1 welcome stamp at join (join page settings, on by default). These specs count paid stamps from 0,
   // so their shops turn it off, as tests/integration/client.ts does; pass welcomeStamp: true to keep it.
   if (!opts.welcomeStamp) await a.call('PUT', `/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
-  const members: { id: string; code: string; name: string }[] = [];
+  const members: { id: string; code: string; name: string; token: string }[] = [];
   for (const c of opts.customers ?? []) {
     const cust = new Api();
     const tok = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
     const j = await cust.call('POST', `/api/public/join/${joinCode}`, { cardToken: tok, turnstileToken: TT, details: { firstName: c.name, consent: true } });
     const m = await a.call('POST', `/api/t/${tid}/lookup`, { code: j.card.memberCode });
     for (let i = 0; i < c.visits; i++) await a.call('POST', `/api/t/${tid}/visits`, { memberId: m.member.id, checkoutRef: `chk-${rnd()}${rnd()}` }, { 'idempotency-key': `k-${rnd()}${rnd()}` });
-    members.push({ id: m.member.id, code: j.card.memberCode, name: c.name });
+    members.push({ id: m.member.id, code: j.card.memberCode, name: c.name, token: tok });
   }
   return { api: a, email, tid, joinCode, members };
 }

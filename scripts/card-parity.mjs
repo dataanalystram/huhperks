@@ -176,6 +176,53 @@ SURFACES.push(...PROGRAMME_KINDS.flatMap((k) => {
   ];
 }));
 
+// feat/customer-detail: the customer's own card page (/card#…) for the same eight kinds. Ours draws the prototype's Apple
+// card (desk/protoProgramme.ts customerProgrammePhone) for a real customer of the programme shop, first name 'Ram (sample)'
+// like the prototype's member; the prototype side is its dashboard face (#dashboard/program/<id>, Apple) at the same
+// 324 px. The prototype's dashboard face is its START state, the state a new customer of these kinds is really in.
+//   Spin: the prototype draws 3 of 6 stamps as its preview, so our customer gets 3 stamps (one visit of +3) first.
+//   Challenge: the prototype's dashboard face shows its sample customer on day 12; a real new customer is on day 0, so
+//   that sheet is drawn for the eye (info) and not counted: the data differ, not the face.
+export const CARD_CUSTOMER = { firstName: 'Ram (sample)' };
+let cardCustomer = null; // { token, memberId, code }
+SURFACES.push(...PROGRAMME_KINDS.map((k) => {
+  const id = protoId(k), shop = { kind: k, id };
+  return {
+    name: `card-${k}`, shop, card: true, snap: true, ...(k === 'challenge' ? { info: true } : {}),
+    proto: `dashboard/program/${id}`, ours: () => `/card#${cardCustomer.token}`,
+    crop: '[data-programme-wallet] .studio-phone', cropOurs: '[data-hp-id="customer-card.plan.face"] .studio-phone',
+    act: async (p, side) => {
+      if (side === 'proto') {
+        await p.locator('[data-programme-platform="apple"]').first().click({ timeout: 4000 });
+        await p.waitForTimeout(300);
+        await p.locator('[data-programme-wallet] .studio-phone').first().evaluate((el, w) => { el.style.width = `${w}px`; }, HUB_WIDTH);
+        await p.waitForTimeout(300);
+        return;
+      }
+      if (k === 'spin' && cardCustomer.spun !== true) {
+        await pcall(cardCustomer.shop, 'POST', `/api/t/${cardCustomer.shop.tid}/visits`, { memberId: cardCustomer.memberId, checkoutRef: `parity-spin-${cardCustomer.memberId.slice(-8)}`, quantity: 3 }, { 'idempotency-key': `parity-spin-${cardCustomer.memberId.slice(-8)}` }).catch(() => undefined);
+        cardCustomer.spun = true;
+        await p.reload({ waitUntil: 'load' }); await p.waitForTimeout(1500);
+      }
+    },
+  };
+}));
+
+async function pcall(shop, m, pth, b, extra = {}) {
+  const r = await fetch(BASE + pth, { method: m, headers: { origin: BASE, 'content-type': 'application/json', cookie: shop.cookie, ...extra }, body: b ? JSON.stringify(b) : undefined });
+  const t = await r.text();
+  if (!r.ok) throw new Error(`${m} ${pth} ${r.status} ${t.slice(0, 200)}`);
+  return t ? JSON.parse(t) : null;
+}
+/** A real customer of the programme shop (consented first name 'Ram (sample)'), for the card-<kind> surfaces. */
+async function seedCardCustomer(shop) {
+  const prog = (await pcall(shop, 'GET', `/api/t/${shop.tid}/program`)).program;
+  const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
+  const j = await fetch(`${BASE}/api/public/join/${prog.joinCode}`, { method: 'POST', headers: { origin: BASE, 'content-type': 'application/json', 'cf-connecting-ip': `10.78.${crypto.getRandomValues(new Uint8Array(1))[0] % 250}.9` }, body: JSON.stringify({ cardToken: token, turnstileToken: TT, details: { firstName: CARD_CUSTOMER.firstName, consent: true } }) }).then((r) => r.json());
+  const m = (await pcall(shop, 'POST', `/api/t/${shop.tid}/lookup`, { code: j.card.memberCode })).member;
+  return { token, memberId: m.id, code: j.card.memberCode, shop };
+}
+
 /** Publish one kind's demo settings to the programme test shop (the same body the designer's Publish sends). */
 async function publishDemo(shop, kind) {
   const h = { origin: BASE, 'content-type': 'application/json', cookie: shop.cookie };
@@ -272,7 +319,7 @@ async function grab(page, sel, s = {}) {
   const png = await loc.screenshot({ animations: s.motion === 'frame' ? 'allow' : 'disabled' });
   const masks = await loc.evaluate((el) => {
     const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll('.studio-scan-paper > svg, .studio-scan-paper > img, .kind-demo-code > svg, .kind-demo-code > img, .studio-scan span')].map((q) => { const r = q.getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height]; });
+    return [...el.querySelectorAll('.studio-scan-paper > svg, .studio-scan-paper > img, .kind-demo-code > svg, .kind-demo-code > img, .studio-scan span, .studio-scan small')].map((q) => { const r = q.getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height]; });
   });
   return { png, masks };
 }
@@ -327,6 +374,7 @@ async function main() {
   const wantProgramme = SURFACES.some((s) => s.shop && (!only || only.includes(s.name)));
   // the second test shop (programme phones): its own owner, so the stamp shop above keeps its card
   const pshop = wantProgramme ? await seedOurs(CK + '-programme', true) : null;
+  if (pshop && SURFACES.some((s) => s.card && (!only || only.includes(s.name)))) cardCustomer = await seedCardCustomer(pshop);
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-proxy-server'] });
   const report = [];
   try {
@@ -364,10 +412,12 @@ async function main() {
             const page = s.shop ? qp : op;
             if (s.shop && published !== s.shop.kind) { await publishDemo(pshop, s.shop.kind); published = s.shop.kind; }
             if (s.shop) await page.goto('about:blank');
-            await page.goto(BASE + s.ours, { waitUntil: 'load' });
+            await page.goto(BASE + (typeof s.ours === 'function' ? s.ours() : s.ours), { waitUntil: 'load' });
             await page.waitForTimeout(1500);
             // the programme shop: make sure the page draws the kind just published (one reload if it raced the publish)
             if (s.shop && !(await demoLive(pshop, s.shop.kind) && await page.locator(`[data-programme-scope][data-programme="${s.shop.id}"]`).count())) {
+              if (s.card) await page.waitForTimeout(2500); // the card page polls every 4 s: let it pick up the publish
+
               await publishDemo(pshop, s.shop.kind);
               await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
             }

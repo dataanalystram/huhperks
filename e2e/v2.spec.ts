@@ -97,12 +97,12 @@ test('Customers: counts, filters in the URL, search, detail with stamps and dele
   await page.getByRole('link', { name: /^Tom / }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
   await page.getByRole('button', { name: 'Give 2 stamps' }).click();
-  await expect(page.getByRole('group', { name: 'Their card' })).toContainText('3/8');
+  await expect(page.getByRole('group', { name: 'Their card' })).toContainText('3 of 8 stamps');
   await expect(page.getByText('Got 2 stamps at once')).toBeVisible();
-  await page.getByRole('button', { name: 'Delete this card' }).click();
+  await page.getByRole('button', { name: 'Delete card' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete this card' }).click();
+  await page.getByRole('button', { name: 'Delete card' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete the card' }).click();
   await expect(page).toHaveURL(/\/app\/customers$/);
   await expect(page.getByRole('region', { name: 'Customers' }).locator('p').filter({ hasText: '2 customers' }).first()).toBeVisible();
