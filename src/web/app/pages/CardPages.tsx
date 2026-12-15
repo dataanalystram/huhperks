@@ -2,24 +2,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { A } from '../../lib/router';
 import { api } from '../../lib/api';
+import { UI } from '../../../shared/ui-ids';
 import { useCurrency, useShop } from '../shell';
-import { Field, Hero, Icon, Options, Seg, Status, Stepper, Switch, useApi, useSaver } from '../ui';
+import { Field, Hero, Icon, Options, Status, Stepper, Switch, useApi, useSaver } from '../ui';
 import { NotifyCounter } from './Messages';
-import { EMBED_STYLES, embedSnippet, type EmbedStyle } from '../../../shared/embed';
 import { WALLET_LIMITS, notificationTitle, programTitle } from '../../../shared/wallet-rules';
-import { Glyph, Pass, Seal } from '../pass';
+import { Glyph, Pass } from '../pass';
 import { draftFrom, isStampKind, publish, type StampCfg } from '../cardState';
 import { fillPlaceholders, lowerFirst, KIND_META } from '../../../shared/card-model';
 import type { EarnRules, RewardMoment } from '../../../shared/schemas/programs';
-import { inkOn } from '../../../shared/schemas/design';
 import type { Settings } from '../../../shared/schemas/settings';
 import { RewardMoment as MomentSheet, Burst, type Effect } from '../../components/celebrate';
 import { celebrationColours } from '../../../shared/schemas/design';
 import { StudioFrame } from '../desk/studio';
 import { celebrationOptions, fromProto, momentPanelHtml, rewardCoreEffects, rewardExtraEffects, rewardLineIcon, toProto, type MomentCard, type MomentCopy, type MomentStage, type ProtoEffect } from '../desk/protoMoment';
 import { useSampleMember } from './Card';
+import { startSelectControls } from '../desk/selectControls';
+import { JOIN_LIMITS, customerJoinPhoneMarkup, daysIn, joinInstagram, joinOptions, joinSettingsFrom, joinSettingsTo, joinSuccessMarkup, joinWidgetCode, joinWidgetHints, joinWidgetOptions, joinWidgetPreview, merchantBranding, type JoinCard, type JoinSettings, type JoinWidget } from '../desk/protoJoin';
 import '../desk/proto.css';
 import '../desk/studio.css';
+import '../desk/join.css';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_LONG = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -432,122 +434,145 @@ export function RewardPage() {
 }
 
 // ================================================================== Join page settings
+/**
+ * "The page they join on" — PORTED from the prototype (desk.js deskJoinPage + its click / input / change / submit
+ * handlers, markup in ../desk/protoJoin.ts): the join link, the website buttons, the settings form and the interactive
+ * customer phone. Our wiring: the form saves to the API (join_page + details sections); the phone is a practice preview.
+ */
 export function JoinPageSettings() {
   const { tid, program, settings, setSettings, shopName } = useShop();
   const rev = program!.revision!;
-  const [jp, setJp] = useState<Settings['join_page']>(() => ({ ...settings!.join_page }));
-  const [det, setDet] = useState<Settings['details']>(() => ({ ...settings!.details }));
-  const [copied, setCopied] = useState(false);
-  const saver = useSaver();
-  const save = () =>
-    saver.run(async () => {
-      const a = await api<{ value: Settings['join_page'] }>('PUT', `/api/t/${tid}/settings/join_page`, { value: jp });
-      const b = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: det });
+  const cfg = rev.config as { stamps?: number; reward?: string; line?: string };
+  const card: JoinCard = { name: shopName, reward: cfg.reward ?? cfg.line ?? rev.rewardText, count: cfg.stamps ?? rev.stampsRequired ?? 8, design: rev.design, logoUrl: rev.logoUrl };
+  const savedSettings = () => joinSettingsFrom(settings!.join_page, settings!.details);
+  const [js, setJs] = useState<JoinSettings>(savedSettings);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  // the phone: null = the join form, else the "You're in" sample (prototype hpJoinPhoneIdentity)
+  const [who, setWho] = useState<{ firstName: string; balance: number; bonus: boolean; platform: 'apple' | 'google' } | null>(null);
+  const [widget, setWidget] = useState<JoinWidget>('card');
+  const [feedback, setFeedback] = useState<{ link: string; snippet: string }>({ link: '', snippet: '' });
+  const igRef = useRef<HTMLInputElement>(null);
+  const phone = useRef<HTMLDivElement>(null);
+  const snippetRef = useRef<HTMLTextAreaElement>(null);
+  const joinUrl = program!.joinUrl;
+  useEffect(() => startSelectControls(), []);
+  const snippet = joinWidgetCode(widget, joinUrl, card);
+  const edit = (patch: Partial<JoinSettings>) => { setJs((x) => ({ ...x, ...patch })); setWho(null); setStatus('Not saved yet.'); };
+  const field = (k: 'headline' | 'welcome' | 'hours' | 'instagram' | 'address') => ({ name: k, value: js[k], onChange: (e: { target: HTMLInputElement | HTMLTextAreaElement }) => { if (k === 'instagram') (e.target as HTMLInputElement).setCustomValidity(''); edit({ [k]: e.target.value }); } });
+  const save = async () => {
+    const ig = igRef.current!;
+    if (js.instagram.trim() && !joinInstagram(js.instagram)) { ig.setCustomValidity('Enter an Instagram handle or a profile link on instagram.com.'); ig.reportValidity(); return; }
+    setBusy(true);
+    try {
+      const next = joinSettingsTo(js, settings!.details);
+      const a = await api<{ value: Settings['join_page'] }>('PUT', `/api/t/${tid}/settings/join_page`, { value: next.join_page });
+      const b = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: next.details });
       setSettings({ ...settings!, join_page: a.value, details: b.value });
-    }, 'Saved. Your join page shows the new version now.');
-  const copy = async () => {
-    await navigator.clipboard.writeText(program!.joinUrl).catch(() => undefined);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+      setJs((x) => ({ ...x, instagram: joinInstagram(b.value.instagram) }));
+      setStatus('Saved. Your join page shows the new version now.');
+    } catch (e) {
+      setStatus((e as Error).message || 'Could not save. Try again.');
+    } finally { setBusy(false); }
   };
-  return (
-    <section aria-labelledby="jp-title">
-      <Hero title="The page they join on" sub="What customers see when they scan your poster, before the card goes into their Wallet." back={['/app/card', 'Card']} navy />
-      <div className="k-sidegrid">
-        <div className="k-stack-col">
-          <article className="k-tile">
-            <h2 id="jp-title" className="k-tile-label">Your join link</h2>
-            <p className="k-help">Your poster opens this page. Share the link in your Instagram bio too.</p>
-            <span className="k-actions" style={{ flexWrap: 'nowrap' }}>
-              <input className="k-input" readOnly aria-label="Join link" value={program!.joinUrl} onFocus={(e) => e.target.select()} />
-              <button type="button" className="k-btn k-btn--dark" onClick={copy} aria-label="Copy the join link">{copied ? 'Copied' : 'Copy link'}</button>
-              <a className="k-link" href={program!.joinUrl} target="_blank" rel="noreferrer">Open</a>
-            </span>
-            <span role="status" className="k-status">{copied ? 'Join link copied.' : ''}</span>
-          </article>
-          <WebsiteButtons />
-          <article className="k-tile">
-            <Field label="Headline" help="The big line at the top."><input className="k-input" maxLength={60} value={jp.headline} onChange={(e) => setJp({ ...jp, headline: e.target.value })} /></Field>
-            <Field label="Welcome text" help={`${jp.welcome.length}/200`}><textarea className="k-textarea" maxLength={200} value={jp.welcome} onChange={(e) => setJp({ ...jp, welcome: e.target.value })} /></Field>
-            <Switch label="Welcome stamp" sub="The first stamp is on you." checked={jp.welcomeStamp} onChange={(v) => setJp({ ...jp, welcomeStamp: v })} />
-            <Switch label="Ask for their birthday" sub="Optional for them. Used for the birthday stamp." checked={jp.askBirthday} onChange={(v) => setJp({ ...jp, askBirthday: v })} />
-            <Switch label="Ask for their email" sub="Optional for them. Helps them get the card back on a new phone." checked={jp.askEmail} onChange={(v) => setJp({ ...jp, askEmail: v })} />
-            <span className="k-grid2">
-              <Field label="Opening hours"><input className="k-input" placeholder="Tue to Sat, 8 to 6" maxLength={80} value={det.hours} onChange={(e) => setDet({ ...det, hours: e.target.value })} /></Field>
-              <Field label="Instagram"><input className="k-input" placeholder="@yourshop" maxLength={31} value={det.instagram} onChange={(e) => setDet({ ...det, instagram: e.target.value })} /></Field>
-            </span>
-            <Field label="Address"><input className="k-input" placeholder="12 Market Street" maxLength={160} value={det.address} onChange={(e) => setDet({ ...det, address: e.target.value })} /></Field>
-            <span className="k-actions">
-              <button type="button" className="k-btn k-btn--lime" disabled={saver.busy || !jp.headline.trim()} onClick={save}>Save join page</button>
-              <Status text={saver.status?.text ?? null} error={saver.status?.error} />
-            </span>
-          </article>
-        </div>
-        <aside className="k-stack-col k-sticky">
-          <span className="k-phone" role="group" aria-label="Live preview of your join page on a phone">
-            <span className="k-phone-screen" style={{ background: rev.design.cardColor, color: inkOn(rev.design.cardColor), padding: 18, gap: 12 }}>
-              <Seal design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} size={44} />
-              <small style={{ fontWeight: 800 }}>{shopName}</small>
-              <strong style={{ fontSize: '1.6rem', fontWeight: 900, lineHeight: 1.05 }}>{jp.headline || 'Get your stamp card'}</strong>
-              <span style={{ fontSize: '0.9rem' }}>{jp.welcome}</span>
-              <span className="k-form-mini">
-                <label>First name<input placeholder="Lena" readOnly tabIndex={-1} /></label>
-                {jp.askEmail && <label>Email <small>Optional</small><input placeholder="you@email.com" readOnly tabIndex={-1} /></label>}
-                {jp.askBirthday && <label>Birthday <small>Optional</small><span style={{ display: 'flex', gap: 6 }}><input placeholder="Month" readOnly tabIndex={-1} /><input placeholder="Day" readOnly tabIndex={-1} /></span></label>}
-                <span className="k-btn k-btn--lime k-btn--sm" aria-hidden="true">Get my card</span>
-              </span>
-              <span style={{ fontSize: '0.8rem' }}>Then add it to your phone&apos;s Wallet. No app needed.</span>
-              {(det.hours || det.address) && (
-                <span style={{ fontSize: '0.8rem' }}>
-                  <strong style={{ display: 'block', letterSpacing: '.08em' }}>VISIT US</strong>
-                  {det.hours && <span style={{ display: 'block' }}>{det.hours}</span>}
-                  {det.address && <span style={{ display: 'block' }}>{det.address}</span>}
-                </span>
-              )}
-            </span>
-          </span>
-          <p className="k-help">Customers see changes after you save.</p>
-        </aside>
-      </div>
-    </section>
+  const discard = () => { setJs(savedSettings()); setWho(null); igRef.current?.setCustomValidity(''); setStatus('Restored your saved settings.'); };
+  const copy = async (kind: 'link' | 'snippet') => {
+    const text = kind === 'link' ? joinUrl : snippet;
+    try { await navigator.clipboard.writeText(text); setFeedback((f) => ({ ...f, [kind]: kind === 'link' ? 'Join link copied.' : 'HTML copied.' })); }
+    catch {
+      const el = kind === 'link' ? document.querySelector<HTMLInputElement>('.join-manager-url') : snippetRef.current;
+      if (kind === 'snippet') (el?.closest('details') as HTMLDetailsElement | null)?.setAttribute('open', '');
+      el?.focus(); el?.select();
+      setFeedback((f) => ({ ...f, [kind]: 'Selected for copying. Use your device’s Copy command.' }));
+    }
+  };
+  const phoneHtml = who ? joinSuccessMarkup(card, { surface: 'phone', ...who }) : customerJoinPhoneMarkup(card, js);
+  // Prototype handlers for the phone (desk.js): the practice form, its birthday lists, the Wallet choice, Try again.
+  useEffect(() => {
+    const root = phone.current;
+    if (!root) return;
+    const submit = (e: Event) => {
+      const form = e.target as HTMLFormElement;
+      if (!form.matches('[data-join-form]')) return;
+      e.preventDefault();
+      const name = form.elements.namedItem('firstName') as HTMLInputElement, month = form.elements.namedItem('month') as HTMLSelectElement | null, day = form.elements.namedItem('day') as HTMLSelectElement | null;
+      if (!name.value.trim()) { name.setCustomValidity('Enter a sample first name.'); name.reportValidity(); return; }
+      if (month && day && Boolean(month.value) !== Boolean(day.value)) { const f = month.value ? day : month; f.setCustomValidity('Choose both a month and a day, or leave both blank.'); f.reportValidity(); return; }
+      const bonus = js.welcomeStamp;
+      setWho({ firstName: name.value.trim(), balance: bonus ? 1 : 0, bonus, platform: 'apple' });
+    };
+    const change = (e: Event) => {
+      const f = e.target as HTMLSelectElement, form = f.form;
+      if (!form?.matches('[data-join-form]') || !['month', 'day'].includes(f.name)) return;
+      const month = form.elements.namedItem('month') as unknown as HTMLSelectElement, day = form.elements.namedItem('day') as unknown as HTMLSelectElement, previous = day.value;
+      const count = daysIn(month.value ? Number(month.value) : null);
+      if (f === month) { day.innerHTML = `<option value="">Day</option>${joinOptions(count)}`; day.value = Number(previous) <= count ? previous : ''; }
+      month.setCustomValidity(''); day.setCustomValidity('');
+    };
+    const input = (e: Event) => { const t = e.target as HTMLInputElement; if (t.name === 'firstName' && t.form?.matches('[data-join-form]')) t.setCustomValidity(''); };
+    const click = (e: MouseEvent) => {
+      const t = e.target as Element;
+      const wallet = t.closest?.('[data-join-wallet]');
+      if (wallet) { const k = wallet.getAttribute('data-join-wallet'); setWho((w) => (w ? { ...w, platform: k === 'android' ? 'google' : 'apple' } : w)); return; }
+      if (t.closest?.('[data-join-restart]')) setWho(null);
+    };
+    root.addEventListener('submit', submit); root.addEventListener('change', change); root.addEventListener('input', input); root.addEventListener('click', click);
+    return () => { root.removeEventListener('submit', submit); root.removeEventListener('change', change); root.removeEventListener('input', input); root.removeEventListener('click', click); };
+  }, [js.welcomeStamp]);
+  // prototype hpRenderPhoneJoin: focus the status after a save, the first name after Try again; the Wallet choice keeps its button
+  const lastWho = useRef<typeof who>(null);
+  useEffect(() => {
+    const root = phone.current;
+    if (!root) return;
+    const prev = lastWho.current;
+    lastWho.current = who;
+    if (who && !prev) { root.scrollTop = 0; root.querySelector<HTMLElement>('[role=status]')?.focus({ preventScroll: true }); }
+    else if (who && prev && prev.platform !== who.platform) root.querySelector<HTMLElement>(`[data-join-wallet="${who.platform === 'google' ? 'android' : 'apple'}"]`)?.focus({ preventScroll: true });
+    else if (!who && prev) { root.scrollTop = 0; root.querySelector<HTMLElement>('input[name=firstName]')?.focus({ preventScroll: true }); }
+  }, [who]);
+  const sw = (name: 'welcomeStamp' | 'birthday' | 'email', title: string, help: string) => (
+    <label className="join-setting-switch"><span><strong>{title}</strong><small>{help}</small></span><input type="checkbox" name={name} aria-label={title} data-hp-id={UI.joinPage.settings[name]} checked={js[name]} onChange={(e) => edit({ [name]: e.target.checked })} /></label>
   );
-}
-
-// ================================================================== Buttons for your website (read-only snippets)
-function WebsiteButtons() {
-  const { program, shopName } = useShop();
-  const rev = program!.revision!;
-  const [style, setStyle] = useState<EmbedStyle>('card');
-  const [show, setShow] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const cfg = rev.config as { stamps?: number; reward?: string };
-  const html = embedSnippet(style, {
-    joinUrl: program!.joinUrl,
-    shopName,
-    cardColor: rev.design.cardColor,
-    stampColor: rev.design.stampColor,
-    stamps: isStampKind(rev.kind) ? cfg.stamps ?? null : null,
-    reward: cfg.reward ?? rev.rewardText,
-    logoUrl: rev.logoUrl ? new URL(rev.logoUrl, window.location.origin).href : null,
-  });
-  const doc = `<!doctype html><html><body style="margin:0;padding:24px;min-height:220px;background:#f4f4f2;font-family:system-ui">${html}</body></html>`;
   return (
-    <article className="k-tile" data-testid="website-buttons">
-      <h2 className="k-tile-label">Buttons for your website</h2>
-      <p className="k-help">Pick the one you like and copy the code. Each one opens your join page, where people get your card.</p>
-      <Seg label="Button styles" value={style} onChange={(v) => { setStyle(v); setCopied(false); }} options={EMBED_STYLES.map(([id, label]) => [id, label] as [EmbedStyle, string])} />
-      <span className="k-browser" aria-label="Preview of the button on a website">
-        <span className="k-browser-bar" aria-hidden="true"><i /><i /><i /></span>
-        <iframe title="Button preview" className="k-browser-frame" sandbox="" srcDoc={doc} />
-      </span>
-      <p className="k-help">Your card&apos;s colours and words. When you change your card, the code changes too: copy it again.</p>
-      <span className="k-actions">
-        <button type="button" className="k-btn k-btn--lime" onClick={async () => { await navigator.clipboard.writeText(html).catch(() => undefined); setCopied(true); setTimeout(() => setCopied(false), 2500); }}>{copied ? 'Code copied' : 'Copy code'}</button>
-        <button type="button" className="k-btn" aria-expanded={show} onClick={() => setShow(!show)}>{show ? 'Hide the code' : 'Show the code'}</button>
-      </span>
-      {show && <textarea className="k-textarea k-code" readOnly aria-label="The code for your website" value={html} rows={6} onFocus={(e) => e.target.select()} />}
-      <p className="k-help">To add one, paste the code into an HTML or Embed block on your website. Wix, Squarespace, Shopify and WordPress all have one. People who join from it show as Your website on the Posters page.</p>
-    </article>
+    <div className="hp-desk hp-studio-page">
+      <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
+        <section className="join-manager join-manager-refined" aria-labelledby="join-manager-title">
+          <header className="join-manager-hero"><div>
+            <A href="/app/card" className="join-manager-back" data-hp-id={UI.joinPage.hero.back}>‹ Your card</A><h1 id="join-manager-title" tabIndex={-1}>The page they join on</h1>
+            <p>What people see after scanning your poster or opening your join link.</p></div>
+            <div className="join-manager-seal" aria-hidden="true" dangerouslySetInnerHTML={{ __html: merchantBranding({ ...card, logoUrl: null }) }} /></header>
+          <div className="join-manager-grid"><div className="join-manager-tools">
+            <section className="join-manager-panel join-manager-link-panel" aria-labelledby="join-link-title"><h2 id="join-link-title">Your join link</h2><p>Open the same page as the QR on your printed poster.</p>
+              <div className="join-manager-link-row"><input className="join-manager-url" aria-label="Join link" value={joinUrl} readOnly spellCheck={false} data-hp-id={UI.joinPage.link.url} onFocus={(e) => e.target.select()} />
+                <button type="button" className="join-manager-primary" data-join-copy="link" data-hp-id={UI.joinPage.link.copy} onClick={() => void copy('link')}>Copy link</button><a className="join-manager-secondary" href={joinUrl} target="_blank" rel="noopener" data-hp-id={UI.joinPage.link.open}>Open</a></div>
+              <small>Your public join link. Anyone who opens it can get your card.</small><p className="join-manager-feedback" role="status" data-join-feedback="link">{feedback.link}</p></section>
+            <section className="join-manager-panel join-manager-widget-panel" aria-labelledby="join-widgets-title" data-testid="website-buttons"><h2 id="join-widgets-title">Buttons for your website</h2><p>Pick a style and see exactly how the button looks on a sample site.</p>
+              <div className="join-widget-options" role="group" aria-label="Website button style">{joinWidgetOptions.map(([key, label]) => <button key={key} type="button" data-join-widget={key} data-hp-id={`${UI.joinPage.widgets.style}-${key}`} aria-pressed={widget === key} onClick={() => { setWidget(key); setFeedback((f) => ({ ...f, snippet: '' })); }}>{label}</button>)}</div>
+              {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: joinWidgetPreview() escapes every shop value (esc) */}
+              <div data-join-widget-preview dangerouslySetInnerHTML={{ __html: joinWidgetPreview(widget, joinUrl, card) }} /><p className="join-widget-hint" data-join-variant-hint>{joinWidgetHints[widget]}</p>
+              <div className="join-widget-export"><div><strong>Use this design</strong><small>Paste it into an HTML or Embed block. It opens your join page.</small></div><button type="button" className="join-manager-primary" data-join-copy="snippet" data-hp-id={UI.joinPage.widgets.copy} onClick={() => void copy('snippet')}>Copy HTML</button></div>
+              <details className="join-widget-source"><summary data-hp-id={UI.joinPage.widgets.viewHtml}>View HTML</summary><label className="join-widget-code"><span className="join-sr-only">Website button HTML</span><textarea ref={snippetRef} data-join-snippet readOnly rows={4} spellCheck={false} value={snippet} data-hp-id={UI.joinPage.widgets.html} /></label></details>
+              <p className="join-manager-feedback" role="status" data-join-feedback="snippet">{feedback.snippet}</p></section>
+            <form className="join-manager-panel join-manager-settings" id="join-manager-settings" aria-labelledby="join-settings-title" onSubmit={(e) => { e.preventDefault(); if (!busy) void save(); }}><h2 id="join-settings-title">Join page settings</h2><p>Try changes on the phone first. Your customers see the last saved version, so save when you’re happy.</p>
+              <fieldset className="join-settings-group"><legend>Welcome</legend><label htmlFor="join-settings-headline">Headline</label><input id="join-settings-headline" {...field('headline')} placeholder="Get your stamp card" maxLength={JOIN_LIMITS.headline} data-hp-id={UI.joinPage.settings.headline} />
+                <label htmlFor="join-settings-welcome">Welcome text</label><textarea id="join-settings-welcome" {...field('welcome')} rows={3} placeholder="Collect a stamp every paid visit." maxLength={JOIN_LIMITS.welcome} aria-describedby="join-welcome-count" data-hp-id={UI.joinPage.settings.welcome} /><output id="join-welcome-count" htmlFor="join-settings-welcome">{js.welcome.length}/200</output></fieldset>
+              <fieldset className="join-settings-group"><legend>When they join</legend>
+                {sw('welcomeStamp', 'Welcome stamp', 'Promise one welcome stamp on the join page. It does not count as a paid visit.')}
+                {sw('birthday', 'Ask for their birthday', 'Optional month and day. Used for the birthday stamp.')}
+                {sw('email', 'Ask for their email', 'Optional email. It helps them get their card back if they change to a new phone.')}</fieldset>
+              <fieldset className="join-settings-group join-settings-contact"><legend>Find your shop</legend><div className="join-settings-pair"><div>
+                <label htmlFor="join-settings-hours">Opening hours</label><input id="join-settings-hours" {...field('hours')} placeholder="Mon–Fri, 9am–5pm" maxLength={JOIN_LIMITS.hours} data-hp-id={UI.joinPage.settings.hours} /></div><div>
+                <label htmlFor="join-settings-instagram">Instagram</label><input id="join-settings-instagram" ref={igRef} {...field('instagram')} placeholder="@yourshop or Instagram link" maxLength={JOIN_LIMITS.instagram} spellCheck={false} autoComplete="off" data-hp-id={UI.joinPage.settings.instagram} /></div></div>
+                <label htmlFor="join-settings-address">Address</label><input id="join-settings-address" {...field('address')} placeholder="Street, town or city" maxLength={JOIN_LIMITS.address} data-hp-id={UI.joinPage.settings.address} /></fieldset>
+              <div className="join-manager-actions"><button type="submit" className="join-manager-primary" disabled={busy} data-hp-id={UI.joinPage.settings.save}>Save join page</button><button type="button" className="join-manager-secondary" data-join-reset data-hp-id={UI.joinPage.settings.discard} onClick={discard}>Discard edits</button><span className="join-manager-feedback" role="status" data-join-settings-status>{status}</span></div></form></div>
+            <section className="join-manager-phone-column" aria-labelledby="join-phone-title"><h2 id="join-phone-title" className="join-sr-only">Customer preview</h2>
+              <div className="join-manager-phone"><div className="join-manager-notch" aria-hidden="true" />
+                {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: protoJoin.ts escapes every shop and typed value (esc) */}
+                <div ref={phone} className="join-phone-screen" data-join-phone role="region" aria-label="Interactive customer preview" tabIndex={0} data-hp-id={UI.joinPage.preview.phone} dangerouslySetInnerHTML={{ __html: phoneHtml }} /></div>
+              <div className="join-phone-footer"><span>Interactive practice preview</span><a className="join-phone-open" href={joinUrl} target="_blank" rel="noopener" data-hp-id={UI.joinPage.preview.open}>Open full page</a></div></section></div>
+        </section>
+      </div></div></div></div>
+    </div>
   );
 }
 

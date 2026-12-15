@@ -282,8 +282,8 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   await expect(page.getByRole('button', { name: 'Save pass message' })).toBeDisabled();
   await page.goto('/app/join-page');
   await page.getByLabel('Headline').fill('Get our coffee card');
-  await page.getByRole('switch', { name: 'Ask for their email' }).click();
-  await expect(page.getByRole('group', { name: /Live preview of your join page/ })).toContainText('Email');
+  await page.getByRole('checkbox', { name: 'Ask for their email' }).check({ force: true });
+  await expect(page.getByRole('region', { name: 'Interactive customer preview' })).toContainText('Email');
   await page.getByRole('button', { name: 'Save join page' }).click();
   await expect(page.getByText('Saved. Your join page shows the new version now.')).toBeVisible();
   await page.goto('/app/poster');
