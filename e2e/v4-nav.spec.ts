@@ -35,11 +35,11 @@ test('the workspace nav is identical on every tab', async ({ page, context }, in
       expect(snap.word, `${t} wordmark colour`).toBe(first.word);
     }
     // exactly one tab is current, and it is the right one
-    const current = page.getByTestId('workspace-nav').locator(info.project.name === 'desktop' ? '.hp-deck-nav [aria-current=page]' : '.hp-deck-mobile > a[aria-current=page], .hp-deck-mobile summary[data-active]');
+    const current = info.project.name === 'desktop' ? page.getByTestId('workspace-rail').locator('[aria-current=page]') : page.getByTestId('workspace-nav').locator('.hp-deck-mobile > a[aria-current=page], .hp-deck-mobile summary[data-active]');
     await expect(current, t).toHaveCount(1);
   }
-  // the nav is the light Card-tab nav, not the dark arcade deck
-  expect(first!.bg).toBe('rgb(246, 242, 234)');
+  // design-3: Ram's white mast (pure white workspace)
+  expect(first!.bg).toBe('rgb(255, 255, 255)');
 });
 
 test('every nav link opens its tab (desktop row or phone quick row + More)', async ({ page, context }, info) => {
@@ -55,7 +55,8 @@ test('every nav link opens its tab (desktop row or phone quick row + More)', asy
       if (inMore) await row.locator('summary').click();
       await row.getByRole('link', { name: label, exact: true }).click();
     } else {
-      await nav.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name: label, exact: true }).click();
+      // design-3: desktop uses Ram's curved rail (Counter is its lime "Open counter" action)
+      await page.getByTestId('workspace-rail').getByRole('link', { name: label === 'Counter' ? 'Open counter' : label, exact: true }).click();
     }
     await expect(page).toHaveURL(url);
   };

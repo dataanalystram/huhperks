@@ -19,10 +19,11 @@ async function sceneOf(page: Page, scope: string): Promise<string> {
 test('P1: the card designer, card hub, shop and poster run full width; the preview clears the sticky nav', async ({ page, context }, info) => {
   const s = await seedShop();
   await signIn(context, s.api);
-  const vw = page.viewportSize()!.width;
   await page.goto('/app/card/design');
+  // design-3: the studio runs edge to edge in the column beside the workspace rail
+  const main = await page.locator('main#main').boundingBox();
   const bento = await page.locator('.card-editor-bento').boundingBox();
-  expect(bento!.width).toBeGreaterThanOrEqual(vw * 0.98);
+  expect(bento!.width).toBeGreaterThanOrEqual(main!.width * 0.98);
   await expect(page.locator('.k-app')).toHaveAttribute('data-layout', 'bleed');
   const top = await page.locator('.k-app').evaluate((n) => getComputedStyle(n).getPropertyValue('--k-sticky-top'));
   const head = await page.locator('.hp-deck').boundingBox();
@@ -42,7 +43,7 @@ test('P1: the card designer, card hub, shop and poster run full width; the previ
   await expect(page.locator('.k-app')).toHaveAttribute('data-layout', 'boxed');
 });
 
-test('P2–P4: Today, the Card tab and the designer show the same card picture at the same sample balance', async ({ page, context }) => {
+test('P2–P4: the Card tab and the designer show the same card picture at the same sample balance; Today shows the card with a real customer\'s progress', async ({ page, context }) => {
   const s = await seedShop({ design: { stampStyle: 'seal', watermark: true } });
   await signIn(context, s.api);
   await page.goto('/app');
@@ -53,10 +54,11 @@ test('P2–P4: Today, the Card tab and the designer show the same card picture a
   const google = await sceneOf(page, '#studio-frame');
   await page.locator('[data-card-preview="apple"]').click();
   const apple = await sceneOf(page, '#studio-frame');
-  expect(hub).toBe(today);
-  expect(google).toBe(today);
-  expect(apple).toBe(today);
-  expect(today).toContain('3 of 8 stamps');
+  expect(google).toBe(hub);
+  expect(apple).toBe(hub);
+  expect(hub).toContain('3 of 8 stamps');
+  // design-3 (Ram's deskTodayCard): Today draws the same card scene, at the most recent customer's balance or a sample member at 0
+  expect(today).toContain('0 of 8 stamps');
 });
 
 test('P6: Arcade is the default poster, the table tent shows both faces, and choices are saved', async ({ page, context }) => {
