@@ -140,6 +140,7 @@ function eventText(e: Detail['timeline'][number], required: number): { text: str
     case 'redeem': return { text: 'Used the reward', badge: String(e.meta.reward ?? '') || undefined };
     case 'redeem_reversal': return { text: 'A reward was put back' };
     case 'prize': return { text: 'Spun the wheel', badge: String(e.meta.prize ?? '') || undefined };
+    case 'bonus': return { text: e.meta.reason === 'welcome' || e.meta.source === 'welcome' ? 'Got the welcome stamp' : e.quantity > 1 ? `Got ${e.quantity} bonus stamps` : 'Got a bonus stamp' };
     default: return { text: e.kind.replace(/_/g, ' ') };
   }
   void required;

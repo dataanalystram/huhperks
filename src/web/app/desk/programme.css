@@ -33,3 +33,8 @@
    Stamps. .hp-desk is only the root proto.css is scoped under: no desk background, the page's own colours around it,
    and the card never wider than the page (no horizontal overflow on phones). */
 .hp-desk.hp-card-face { background: transparent; color: inherit; display: grid; justify-items: center; width: 100%; min-width: 0; max-width: 100%; }
+/* proto.css lays the setup page out as a grid/flex at desktop widths (higher specificity than the scope rule above);
+   on the card page the scope wrappers must stay cascade-only, or the phone collapses into the setup grid's column. */
+.hp-desk.hp-card-face .hp-programme-scope,
+.hp-desk.hp-card-face .hp-programme-scope > .programme-preview,
+.hp-desk.hp-card-face .hp-programme-scope > .programme-preview > .programme-wallet { display: contents !important; }

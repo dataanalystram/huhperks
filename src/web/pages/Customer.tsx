@@ -434,7 +434,7 @@ export function CardPage({ t }: { t: string }) {
           <p data-hp-id={UI.customerCard.challenge.line} data-status={challenge.status}>{chCopy.line}</p>
         )}
         {stampKind && <p>{card.view.rewardsReady > 0 ? 'Show this card at the counter to use it.' : `${card.view.filled} of ${card.view.required} stamps. ${p.rewardText} when it is full.`}</p>}
-        <span style={{ display: 'grid', placeItems: 'center' }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined} {...(challenge ? { 'data-hp-id': UI.customerCard.challenge.state, 'data-status': challenge.status } : {})}>
+        <span style={{ display: 'grid', placeItems: 'center', width: '100%', minWidth: 0 }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined} {...(challenge ? { 'data-hp-id': UI.customerCard.challenge.state, 'data-status': challenge.status } : {})}>
           {p.kind && p.kind !== 'stamps' && isProgrammeKind(p.kind) && Boolean(p.config) ? (
             // feat/customer-detail: every kind but Stamps draws the PROTOTYPE's card face (program-studio.js programmeWallet,
             // ported in desk/protoProgramme.ts) in the customer's REAL state, not a sample customer's progress.
