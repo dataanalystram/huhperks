@@ -20,6 +20,11 @@ import { Pass, Seal } from '../app/pass';
 import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
 import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
 import { joinConsentText } from '../../shared/messaging-policy';
+import { JOIN_MONTHS, WELCOME_BADGE, daysIn, joinSettingsFrom, joinWelcomeLine, merchantBranding, type JoinCard } from '../app/desk/protoJoin';
+import type { CardDesign } from '../../shared/schemas/design';
+import '../app/desk/proto-join.css';
+import '../app/desk/join.css';
+import { startSelectControls } from '../app/desk/selectControls';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
 const PENDING_KEY = 'huhperks.pendingJoin.v1';
@@ -97,6 +102,7 @@ export function JoinPage({ code }: { code: string }) {
   const [busy, setBusy] = useState(false);
   const [details, setDetails] = useState({ firstName: '', email: '', birthdayMonth: null as number | null, birthdayDay: null as number | null, consent: false });
   const existing = cards()[code];
+  useEffect(() => startSelectControls(), []);
   const human = useTurnstile(data && data.accepting && !existing ? data.turnstileSiteKey : null, 'join');
 
   const load = useCallback(async () => {
@@ -154,74 +160,71 @@ export function JoinPage({ code }: { code: string }) {
   }
   const p = data.program as PublicProgram & PublicV2;
   const jp = p.joinPage ?? { headline: 'Get your stamp card', welcome: '', welcomeStamp: true, askBirthday: true, askEmail: false };
-  const design = p.design ?? { ...cardDesign.parse({}), stampColor: p.accent };
-  const ink = inkOn(design.cardColor);
+  const design = (p.design ?? { ...cardDesign.parse({}), stampColor: p.accent }) as CardDesign;
+  const cfg = (p.config ?? {}) as { stamps?: number; reward?: string; line?: string };
+  // Ram's customer join screen, PORTED from the prototype (desk.js hpCustomerJoinMarkup, surface 'page'; markup helpers in
+  // app/desk/protoJoin.ts, CSS in app/desk/proto-join.css + join.css). Real wiring: the shop's saved settings, consent, Turnstile, the card.
+  const card: JoinCard = { name: p.shopName, reward: cfg.reward ?? cfg.line ?? p.rewardText, count: cfg.stamps ?? p.stampsRequired, design, logoUrl: p.logoUrl };
+  const js = joinSettingsFrom({ ...jp }, { address: p.visit?.address ?? '', hours: p.visit?.hours ?? '', instagram: p.visit?.instagram ?? '', website: '' });
   const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
+  const days = daysIn(details.birthdayMonth);
+  const test = data.mode !== 'live';
   return (
-    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
-      <section className="k-public-in" aria-labelledby="join-h">
-        <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
-          <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
-          <strong>{p.shopName}</strong>
-          {data.mode !== 'live' && <span className="k-badge" style={{ background: '#fff4d6', color: '#4a3200' }}>Test card</span>}
-        </span>
-        <h1 id="join-h">{jp.headline}</h1>
-        {jp.welcome && <p>{jp.welcome}</p>}
-        {p.kind && Boolean(p.config) && (
-          <span style={{ display: 'grid', placeItems: 'center' }}>
-            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member="You" filled={jp.welcomeStamp ? 1 : 0} hideCode />
-          </span>
-        )}
-        {!data.accepting ? (
-          <p className="k-form">{p.shopName} is not taking new cards right now. Existing cards still work.</p>
-        ) : existing ? (
-          <span className="k-form">
-            <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => navigate(`/card#${existing}`)}>Open my card</button>
-            <span className="k-help">You already joined on this phone.</span>
-            {data.mode !== 'live' && (
-              // Test cards only: lets the owner try the counter with several customers from one phone.
-              <button type="button" className="k-btn k-btn--block" onClick={() => { forgetCode(code); window.location.reload(); }}>Test card: start another customer on this phone</button>
-            )}
-          </span>
-        ) : (
-          <form className="k-form" onSubmit={(e) => { e.preventDefault(); void join(); }} aria-label="Get your card">
-            <label className="k-field"><span>First name</span><input className="k-input" id="join-firstName" autoComplete="given-name" placeholder="Lena" maxLength={40} value={details.firstName} onChange={(e) => setDetails({ ...details, firstName: e.target.value })} /><small className="k-help">Optional. Staff see it when they stamp your card.</small></label>
-            {jp.askEmail && <label className="k-field"><span>Email <small className="k-help">Optional</small></span><input className="k-input" type="email" autoComplete="email" placeholder="you@email.com" maxLength={120} value={details.email} onChange={(e) => setDetails({ ...details, email: e.target.value })} /></label>}
-            {jp.askBirthday && (
-              <fieldset className="k-field" style={{ border: 0, padding: 0, margin: 0 }}>
-                <legend className="k-label">Birthday <small className="k-help">Optional, for a birthday stamp</small></legend>
-                <span className="k-grid2" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                  <select className="k-select" id="join-birthday" aria-label="Birthday, month" value={details.birthdayMonth ?? ''} onChange={(e) => setDetails({ ...details, birthdayMonth: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">Month</option>{MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
+    <main className="hp-desk hp-join-public">
+      <section className="join-preview-page hp-customer-join" aria-labelledby="join-heading"><div className="join-preview-stack">
+        <header className="join-hero">
+          {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: merchantBranding() escapes the logo URL (esc) and draws constant symbol paths */}
+          <div className="join-merchant-mark" dangerouslySetInnerHTML={{ __html: merchantBranding(card) }} />
+          <p className="join-merchant">{p.shopName}</p>
+          <h1 id="join-heading" className="join-screen-title">{js.headline || 'Get your stamp card'}</h1>
+          <p>{joinWelcomeLine(js, card)}</p>
+          {js.welcomeStamp && <span className="join-welcome-badge">{WELCOME_BADGE}</span>}
+        </header>
+        <article className="join-preview-shell">
+          {!data.accepting ? (
+            <p className="join-wallet-note">{p.shopName} is not taking new cards right now. Existing cards still work.</p>
+          ) : existing ? (
+            <div className="join-existing">
+              <button type="button" className="join-primary" data-hp-id={UI.join.card.open} onClick={() => navigate(`/card#${existing}`)}>Open my card</button>
+              <p className="join-wallet-note">You already joined on this phone.</p>
+              {test && (
+                // Test cards only: lets the owner try the counter with several customers from one phone.
+                <button type="button" className="join-secondary" data-hp-id={UI.join.card.another} onClick={() => { forgetCode(code); window.location.reload(); }}>Test card: start another customer on this phone</button>
+              )}
+            </div>
+          ) : (
+            <form id="join-preview-form" data-join-form="page" onSubmit={(e) => { e.preventDefault(); void join(); }} aria-label="Get your card">
+              <div className="join-field"><label htmlFor="join-first-name">First name <small>Optional</small></label><input id="join-first-name" name="firstName" autoComplete="given-name" placeholder="Your first name" maxLength={40} data-hp-id={UI.join.form.firstName} value={details.firstName} onChange={(e) => setDetails({ ...details, firstName: e.target.value })} /></div>
+              {js.birthday && (
+                <fieldset className="join-field join-birthday"><legend>Birthday <small>Optional</small></legend><div>
+                  <select name="month" aria-label="Birthday, month" data-hp-id={UI.join.form.birthdayMonth} value={details.birthdayMonth ?? ''} onChange={(e) => { const m = e.target.value ? Number(e.target.value) : null; setDetails({ ...details, birthdayMonth: m, birthdayDay: details.birthdayDay && details.birthdayDay <= daysIn(m) ? details.birthdayDay : null }); }}>
+                    <option value="">Month</option>{JOIN_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                   </select>
-                  <select className="k-select" aria-label="Birthday, day" value={details.birthdayDay ?? ''} onChange={(e) => setDetails({ ...details, birthdayDay: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">Day</option>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
+                  <select name="day" aria-label="Birthday, day" data-hp-id={UI.join.form.birthdayDay} value={details.birthdayDay ?? ''} onChange={(e) => setDetails({ ...details, birthdayDay: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">Day</option>{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
                   </select>
-                </span>
-              </fieldset>
-            )}
-            <label className="k-check-row">
-              <input type="checkbox" id="join-consent" checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} />
-              <span>{joinConsentText(p.shopName)} <A href="/privacy">Privacy</A></span>
-            </label>
-            <div ref={human.ref} className="hp-humancheck" />
-            <button type="submit" className="k-btn k-btn--lime k-btn--block" disabled={busy || (needsConsent && !details.consent)}>Get my card</button>
-            {needsConsent && !details.consent && <small className="k-help">Tick the box to keep your name or birthday, or leave them empty.</small>}
-            <small className="k-help">Then add it to your phone&apos;s Wallet. No app needed.</small>
-          </form>
-        )}
-        {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
-        {(p.visit?.hours || p.visit?.address) && (
-          <section aria-labelledby="visit-h">
-            <h2 id="visit-h" style={{ fontSize: '0.9rem', letterSpacing: '0.1em' }}>VISIT US</h2>
-            <dl className="k-dl" style={{ color: 'inherit' }}>
-              {p.visit.hours && <><dt style={{ color: 'inherit', opacity: 0.75 }}>Opening hours</dt><dd>{p.visit.hours}</dd></>}
-              {p.visit.address && <><dt style={{ color: 'inherit', opacity: 0.75 }}>Address</dt><dd><a href={`https://www.google.com/maps/search/${encodeURIComponent(p.visit.address)}`} target="_blank" rel="noreferrer">{p.visit.address}</a></dd></>}
-            </dl>
-          </section>
-        )}
-        <p className="k-foot">Stamp card by HuhPerks · <A href="/privacy">Privacy</A></p>
-      </section>
+                </div></fieldset>
+              )}
+              {js.email && <div className="join-field"><label htmlFor="join-email">Email <small>Optional</small></label><input id="join-email" name="customerEmail" type="email" placeholder="you@example.com" autoComplete="email" maxLength={120} data-hp-id={UI.join.form.email} value={details.email} onChange={(e) => setDetails({ ...details, email: e.target.value })} /></div>}
+              <label className="join-consent"><input type="checkbox" name="consent" id="join-consent" data-hp-id={UI.join.form.consent} checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} /><span>{joinConsentText(p.shopName)}</span></label>
+              <div ref={human.ref} className="hp-humancheck" />
+              <button className="join-primary" type="submit" id="join-preview-save" data-hp-id={UI.join.form.getCard} disabled={busy || (needsConsent && !details.consent)}>Get my card</button>
+              {needsConsent && !details.consent && <p className="join-wallet-note">Tick the box to keep your name or birthday, or leave them empty.</p>}
+              <p className="join-wallet-note">No extra app needed. Add it to your phone’s Wallet.</p>
+              <details className="join-privacy"><summary data-hp-id={UI.join.form.privacy}>Privacy</summary><p>Your details are kept only with the tick above. You can delete your card any time. <A href="/privacy">Privacy notice</A></p></details>
+            </form>
+          )}
+          {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
+          {(js.hours || js.address || js.instagram) && (
+            <aside className="join-visit" aria-labelledby="join-visit-title"><h3 id="join-visit-title">Visit us</h3><dl>
+              {js.hours && <div><dt>Opening hours</dt><dd>{js.hours}</dd></div>}
+              {js.address && <div><dt>Address</dt><dd><a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(js.address)}`} target="_blank" rel="noopener noreferrer">{js.address}</a></dd></div>}
+              {js.instagram && <div><dt>Instagram</dt><dd><a href={`https://www.instagram.com/${encodeURIComponent(js.instagram)}/`} target="_blank" rel="noopener noreferrer">@{js.instagram}</a></dd></div>}
+            </dl></aside>
+          )}
+          <footer><span><b>HuhPerks</b> stamp card</span><span>{test ? 'Test card' : <A href="/privacy">Privacy</A>}</span></footer>
+        </article>
+      </div></section>
     </main>
   );
 }
