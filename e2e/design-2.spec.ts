@@ -236,3 +236,21 @@ test('every preview opens on Google Wallet, and the owner\'s last pick follows t
   await expect(page.locator('[data-hp-id="card.setup.preview-google"]')).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
+
+test('Shop banners keep the seal whole inside the banner, the words clear of it, and nothing wider than the screen', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  for (const p of ['/app/feedback', '/app/settings', '/app/station', '/app/friends', '/app/team', '/app/locations', '/app/account', '/app/billing', '/app/programs']) {
+    await page.goto(p);
+    const hero = page.locator('header.k-hero').first();
+    await expect(hero).toBeVisible();
+    const m = await hero.evaluate((h) => {
+      const r = h.getBoundingClientRect(), c = h.querySelector('.k-coin')!.getBoundingClientRect();
+      const words = [...h.querySelectorAll('h1, p, .k-back')].map((e) => e.getBoundingClientRect());
+      return { inside: c.left >= r.left && c.right <= r.right + 0.5 && c.top >= r.top && c.bottom <= r.bottom + 0.5, clear: words.every((w) => w.right <= c.left + 0.5 || w.bottom <= c.top || w.top >= c.bottom), wide: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(m.inside, `${p}: seal inside the banner`).toBe(true);
+    expect(m.clear, `${p}: words clear of the seal`).toBe(true);
+    expect(m.wide, `${p}: no sideways scroll`).toBeLessThanOrEqual(0);
+  }
+});
