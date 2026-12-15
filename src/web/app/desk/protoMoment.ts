@@ -7,7 +7,7 @@
  * Shop text goes through esc(); everything else is numbers and constants.
  */
 import type { CardDesign } from '../../../shared/schemas/design';
-import { PROTO_SYMBOLS, esc, renderStampArt } from '../../../shared/proto-card';
+import { PROTO_SYMBOLS, esc, renderStampArt, safeImageUrl } from '../../../shared/proto-card';
 
 /** Prototype effect keys. Ours stores 'stamp_rain' for the prototype's 'rain'. */
 export type ProtoEffect = 'finale' | 'foil' | 'confetti' | 'rain' | 'fireworks' | 'sparkle' | 'burst' | 'arcade' | 'quiet';
@@ -51,7 +51,7 @@ export interface MomentCopy { effect: ProtoEffect; headline: string; message: st
 
 const symbolOf = (p: MomentCard) => PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom;
 /** Prototype hpMerchantBranding(p, 'stamp'): the shop's logo, else its stamp symbol. */
-const merchantMark = (p: MomentCard) => (p.logoUrl ? `<img class="hp-merchant-logo" alt="" src="${esc(p.logoUrl)}">` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbolOf(p)}</svg>`);
+const merchantMark = (p: MomentCard) => (safeImageUrl(p.logoUrl) ? `<img class="hp-merchant-logo" alt="" src="${esc(safeImageUrl(p.logoUrl))}">` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${symbolOf(p)}</svg>`);
 
 /** Prototype fullCopy: {name}, {visits} and {reward}. */
 export function fullCopy(template: string, p: MomentCard, person: string, visits = p.count): string {
@@ -86,11 +86,12 @@ export function arcadeFinale(p: MomentCard, motion: boolean): string {
 /** Prototype fullTicketCard (the full card, and for Foil stamp the brass press on the last slot). */
 export function fullTicketCard(p: MomentCard, animate: boolean, foil = false): string {
   const art = (n: number) => renderStampArt({ design: p.design, n, count: p.count, shopName: p.name, logoUrl: p.logoUrl, finishWithStamp: true });
-  const emblem = p.logoUrl ? `<img alt="" src="${esc(p.logoUrl)}">` : studioGlyph(symbolOf(p));
+  const logo = safeImageUrl(p.logoUrl);
+  const emblem = logo ? `<img alt="" src="${esc(logo)}">` : studioGlyph(symbolOf(p));
   // Match the exact last-slot geometry used by renderStampArt (480 × 185).
   const cols = Math.ceil(p.count / 2), gap = Math.min(122, Math.floor(432 / cols)), r = Math.min(28, Math.round(gap * 0.34));
   const x = 240 + ((p.count - cols - 1) / 2) * gap, y = p.count > 1 ? 127 : 57;
-  const mark = p.logoUrl ? emblem : merchantMark(p);
+  const mark = logo ? emblem : merchantMark(p);
   const seal = foil ? `<div class="hp-foil-target" aria-hidden="true" style="--foil-x:${x / 4.8}%;--foil-y:${y / 1.85}%;--foil-size:${r / 2.4}%"><div class="hp-foil-imprint"><span>${mark}</span><i></i></div>${animate ? `<div class="hp-foil-die"><div class="hp-foil-die-face">${mark}</div></div>` : ''}</div>` : '';
   return `<article class="reward-ticket-card" data-foil="${foil}" data-press="${animate}"><header><span class="reward-ticket-brand">${emblem}</span><strong>${esc(p.name)}</strong><b aria-label="${p.count} of ${p.count} stamps"><span aria-hidden="true">${animate ? `<i class="reward-count-before">${p.count - 1}</i>` : ''}<i class="reward-count-after">${p.count}</i> / ${p.count}</span></b></header><div class="reward-ticket-art"><div class="reward-art-after">${art(p.count)}</div>${animate ? `<div class="reward-art-before" aria-hidden="true">${art(p.count - 1)}</div><i class="reward-art-sheen" aria-hidden="true"></i>` : ''}${seal}</div></article>`;
 }

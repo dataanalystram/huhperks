@@ -217,6 +217,10 @@ export function RewardPage() {
   const msg = auto?.config.message ?? '';
   const max = WALLET_LIMITS.notifyExpanded - 1;
   const set = (a: Auto) => { saver.setStatus(null); setRr(a); };
+  // The pass message on the Google preview, the way the prototype shows Wallet messages on a pass (studioFrame notices ->
+  // .hp-pass-updates). Google only: the reward_ready message goes to Google Wallet passes. Never more than the 79
+  // characters the pass takes (WALLET_LIMITS.notifyExpanded - 1); saving longer text is blocked below.
+  const passMessage = wallet === 'google' && auto?.enabled && msg.trim() ? [{ kicker: 'SHOP UPDATE', title: notificationTitle(shopName), text: msg.trim().slice(0, max) }] : undefined;
   const save = () => saver.run(async () => {
     const r = await api<Auto>('PUT', `/api/t/${tid}/automations/reward_ready`, { enabled: auto!.enabled, config: { ...auto!.config, message: msg.trim() } });
     setRr(r);
@@ -409,6 +413,7 @@ export function RewardPage() {
                         member={who.name}
                         code={who.code}
                         kind={rev.kind}
+                        updates={passMessage}
                       />
                     </div>
                   </div>

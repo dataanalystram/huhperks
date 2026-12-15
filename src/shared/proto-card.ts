@@ -12,12 +12,41 @@
  * src/worker/wallet/hero-gen.ts drawScene), so the studio band and the real hero differ until the Worker rasterises
  * this model too (tests/unit/hero-parity.test.ts records the split).
  *
- * Every string that reaches markup goes through esc(); the rest is numbers and constants from this file.
+ * Every string that reaches markup goes through esc(); every URL first goes through safeImageUrl()/safeLinkUrl() (https:
+ * only, or a same-site path); the rest is numbers and constants from this file.
  */
 import type { CardDesign, StampSymbol } from './schemas/design';
 import { BACKGROUNDS, photoTone, photoUrl } from './schemas/design';
 
 export const esc = (x: unknown) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** An absolute https: URL, plain http: only for the loopback dev origin (wrangler dev), or a same-site path ("/media/…"). */
+function webUrl(v: string): string {
+  if (/^\/(?![/\\])/.test(v)) return /[\s\\]/.test(v) ? '' : v; // same-site path; never protocol-relative "//host" or "/\host"
+  let u: URL;
+  try { u = new URL(v); } catch { return ''; }
+  if (u.protocol === 'https:' && u.hostname) return u.href;
+  if (u.protocol === 'http:' && LOOPBACK.has(u.hostname)) return u.href;
+  return '';
+}
+/**
+ * A URL that ported markup may put in a link href: https: (or a same-site path / the loopback dev origin). Anything else
+ * (javascript:, data:, vbscript:, mailto:, protocol-relative …) becomes ''. The caller still esc()s the result.
+ */
+export function safeLinkUrl(x: unknown): string {
+  return typeof x === 'string' ? webUrl(x.trim()) : '';
+}
+/**
+ * A URL that ported markup may put in an <img src> / SVG <image href>: what safeLinkUrl allows, plus an inline raster
+ * data: URL (the wizard's not-yet-uploaded logo). SVG data URLs and every other scheme become ''. The caller still esc()s it.
+ */
+export function safeImageUrl(x: unknown): string {
+  if (typeof x !== 'string') return '';
+  const v = x.trim();
+  if (/^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[a-z0-9+/]+=*$/i.test(v)) return v;
+  return webUrl(v);
+}
 
 /** Prototype stampSymbols (app.js), keyed by OUR symbol ids (prototype key in the comment). */
 export const PROTO_SYMBOLS: Record<StampSymbol | 'custom', string> = {
@@ -104,7 +133,7 @@ export function cardBackdropMarkup(d: ProtoDesign, stampColor: string, label: st
   let out = `<rect width="480" height="185" fill="${d.base}"/>`;
   if (d.mode === 'photo') {
     const position = d.crop < 34 ? 'xMinYMin' : d.crop > 66 ? 'xMaxYMax' : 'xMidYMid';
-    out += `<image data-artwork-photo href="${esc(photoUrl(d.photo))}" width="480" height="185" preserveAspectRatio="${position} slice"/><rect width="480" height="185" fill="${d.base}" opacity="${d.shade / 100}"/>`;
+    out += `<image data-artwork-photo href="${esc(safeImageUrl(photoUrl(d.photo)))}" width="480" height="185" preserveAspectRatio="${position} slice"/><rect width="480" height="185" fill="${d.base}" opacity="${d.shade / 100}"/>`;
   } else {
     out += `<g data-linework="${d.mode}" fill="none" stroke="${tint}" color="${tint}" stroke-width="1.25" opacity="${d.opacity / 100}">${cardPatternPaths(d.mode === 'legacy' ? 'contour' : d.mode)}</g>`;
   }
@@ -176,7 +205,7 @@ export function bandModel(p: BandInput): BandModel {
     const x = 240 + (j - (rowCount - 1) / 2) * gap, y = row ? 127 : 57, last = i === count - 1, on = i < n;
     const stroke = on ? brand : last ? brand : ink, opacity = on || last || photoBackdrop ? 1 : 0.52;
     let icon: BandIcon;
-    if (on && !last && d.badge !== 'symbol') icon = d.badge === 'logo' && p.logoUrl ? { t: 'logo' } : { t: 'initials', text: cardInitials(label), color: fillInk };
+    if (on && !last && d.badge !== 'symbol') icon = d.badge === 'logo' && safeImageUrl(p.logoUrl) ? { t: 'logo' } : { t: 'initials', text: cardInitials(label), color: fillInk };
     else if (on || last) icon = { t: 'glyph', name: last && !(on && p.finishWithStamp) ? 'gift' : symbol, color: on ? fillInk : ink };
     else icon = { t: 'num', text: String(i + 1), color: ink };
     return {
@@ -196,7 +225,7 @@ export function bandSvg(m: BandModel, opts: { interactive?: boolean; logoUrl?: s
     const shape = `<circle cx="0" cy="0" r="${s.r}" fill="${s.fill}" fill-opacity="${s.fillOpacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" ${s.dashed ? 'stroke-dasharray="4 4"' : ''} opacity="${s.opacity}"/>` +
       (s.inner ? `<circle cx="0" cy="0" r="${s.inner.r}" fill="none" stroke="${s.inner.color}" stroke-opacity="${s.inner.opacity}"/>` : '');
     const ic = s.icon;
-    const icon = ic.t === 'logo' ? `<image x="-12" y="-12" width="24" height="24" href="${esc(logoUrl ?? '')}"/>`
+    const icon = ic.t === 'logo' ? `<image x="-12" y="-12" width="24" height="24" href="${esc(safeImageUrl(logoUrl))}"/>`
       : ic.t === 'initials' ? `<text x="0" y="5" text-anchor="middle" fill="${ic.color}" font-size="13" font-weight="850">${esc(ic.text)}</text>`
       : ic.t === 'glyph' ? `<svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="${ic.color}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS[ic.name as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>`
       : `<text x="0" y="6" text-anchor="middle" fill="${ic.color}" fill-opacity=".72" font-size="17" font-weight="700">${ic.text}</text>`;
@@ -252,7 +281,7 @@ export function challengeProgress(layout: string, length: number, progress: numb
       const stampSymbol = art.mark ?? 'custom';
       const badge = art.design?.badge;
       const custom = kind === 'stamps' && done && !final && badge && badge !== 'symbol'
-        ? (badge === 'logo' && art.branding ? `<image x="-11" y="-11" width="22" height="22" href="${esc(art.branding)}"/>` : svgText(0, 4, 10, esc(cardInitials(art.name ?? '')), `text-anchor="middle" fill="${glyphInk}" font-weight="830"`)) : '';
+        ? (badge === 'logo' && safeImageUrl(art.branding) ? `<image x="-11" y="-11" width="22" height="22" href="${esc(safeImageUrl(art.branding))}"/>` : svgText(0, 4, 10, esc(cardInitials(art.name ?? '')), `text-anchor="middle" fill="${glyphInk}" font-weight="830"`)) : '';
       const stamps = custom || (kind === 'stamps' && (done || final) ? `<svg x="-10" y="-10" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="${glyphInk}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS[(final ? 'gift' : stampSymbol) as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>` : '');
       artBody += `<g data-day="${i + 1}" transform="translate(${x} ${y})">${shape} fill="${tone}" stroke="${stroke}" stroke-width="${today ? 2 : 1.2}"/>${off && !done ? `<path d="M-${r - 2} ${r - 2} L${r - 2} -${r - 2}" stroke="${inactive}"/>` : ''}` +
         (stamps || (kind === 'weeks' && !final ? '' : svgText(0, 4, kind === 'weeks' ? 10 : 12, final ? '✧' : i + 1, `text-anchor="middle" fill="${done ? cardTextInk(accent) : ink}" font-weight="${done || today ? 800 : 560}"`))) + '</g>';

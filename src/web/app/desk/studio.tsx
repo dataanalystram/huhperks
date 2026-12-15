@@ -10,7 +10,7 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { photoUrl, type CardDesign, type StampSymbol, STAMP_SYMBOLS, PHOTO_LABELS, PATTERN_LABELS } from '../../../shared/schemas/design';
 import { SYMBOLS, SYMBOL_LABEL } from '../pass';
-import { ORIGINAL_ART, PROTO_SYMBOLS, cardPatternPaths, cardTextInk as protoInk, esc, protoDesign, renderStampArt, studioSampleQR } from '../../../shared/proto-card';
+import { ORIGINAL_ART, PROTO_SYMBOLS, cardPatternPaths, cardTextInk as protoInk, esc, protoDesign, renderStampArt, safeImageUrl, studioSampleQR } from '../../../shared/proto-card';
 import type { ProgramKind } from '../../../shared/schemas/programs';
 
 /** Prototype cardTextInk (WCAG luminance pick), lower-case like the prototype. */
@@ -53,6 +53,11 @@ export interface StudioFrameProps {
   inStudio?: boolean;
   /** fullTicketCard: the final slot shows the stamp once it is filled. */
   finishWithStamp?: boolean;
+  /**
+   * Prototype studioFrame `notices` (merchant-messaging.js huhWalletUpdates -> walletCurrent): the Wallet messages on the
+   * pass, as .hp-pass-updates articles after the Google details (after the QR on Apple). Plain text; escaped here.
+   */
+  updates?: { kicker: string; title: string; text: string }[];
 }
 
 /**
@@ -65,7 +70,8 @@ export function studioFrameParts(p: StudioFrameProps): { cls: string; device: 'a
   const remain = p.count - n, ready = remain === 0 && !p.redeemed;
   const pd = protoDesign(p.design);
   const art = renderStampArt({ design: p.design, n, count: p.count, shopName: p.shopName, logoUrl: p.logoUrl, redeemed: p.redeemed, finishWithStamp: p.finishWithStamp }, { interactive: !!p.onSlot });
-  const logoHTML = p.logoUrl ? `<img alt="" src="${esc(p.logoUrl)}">` : `<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom}</svg></span>`;
+  const logo = safeImageUrl(p.logoUrl);
+  const logoHTML = logo ? `<img alt="" src="${esc(logo)}">` : `<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom}</svg></span>`;
   const nLabel = `${n} of ${p.count} stamps`;
   const code = esc(p.code);
   const qrLabel = 'Illustrative QR, not scannable', qrNote = 'PREVIEW · NOT SCANNABLE';
@@ -78,15 +84,16 @@ export function studioFrameParts(p: StudioFrameProps): { cls: string; device: 'a
   const details = `<dl class="wallet-google-fields">${data('Member name', member)}${data('Member ID', code)}<div><dt>Reward</dt><dd>${reward.replace('<span>Reward</span>', '')}</dd></div>${data('To go', remaining)}</dl>`;
   const custom = pd.mode !== 'legacy';
   const style: Record<string, string> = { '--merchant-ink': pd.fill, ...(custom ? { '--wallet-base': pd.base, '--wallet-text': cardTextInk(pd.base) } : {}) };
+  const notices = p.updates?.length ? `<div class="hp-pass-updates" aria-label="Current updates">${p.updates.map((u) => `<article><small>${esc(u.kicker)}</small><strong>${esc(u.title)}</strong><p>${esc(u.text)}</p></article>`).join('')}</div>` : '';
   const title = `<strong>${esc(p.shopName)}</strong>`;
   const label = `${esc(p.shopName)} loyalty card`;
-  if (apple) return { cls: 'studio-phone studio-wallet-preview wallet-apple', device: 'apple', style, inner: `<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}${score}</div>${art}<div class="wallet-apple-fields">${reward}<div><span>To go</span><b>${remaining}</b></div><div><span>Member</span><b>${member}</b></div></div>${qr}</article>` };
+  if (apple) return { cls: 'studio-phone studio-wallet-preview wallet-apple', device: 'apple', style, inner: `<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}${score}</div>${art}<div class="wallet-apple-fields">${reward}<div><span>To go</span><b>${remaining}</b></div><div><span>Member</span><b>${member}</b></div></div>${qr}${notices}</article>` };
   const inStudio = !!p.inStudio;
   const displayQr = inStudio ? `<div class="studio-scan wallet-google-code" aria-label="${qrLabel}"><div class="studio-scan-paper">${studioSampleQR}</div><span>${code}</span></div>` : qr;
   const info = inStudio ? `<details class="wallet-google-how"><summary data-hp-id="card.preview.how">How it works</summary><p>${esc(p.rule)}</p></details>` : '';
   const compact = !!p.compact;
   const chrome = compact ? '' : '<div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>◢ ▰ ▮</span></div><div class="wallet-google-nav" aria-hidden="true"><span>←</span><span>☆</span></div>';
-  const face = `${chrome}<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}<p>${compact ? 'Stamp card' : esc(p.title)}</p></div>${displayQr}${score}${art}${details}${info}</article>`;
+  const face = `${chrome}<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}<p>${compact ? 'Stamp card' : esc(p.title)}</p></div>${displayQr}${score}${art}${details}${notices}${info}</article>`;
   return { cls: `studio-phone studio-wallet-preview wallet-google${inStudio ? ' wallet-google-editor' : ''}`, device: 'android', style, inner: inStudio ? `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="card.preview.viewport">${face}</div>` : face };
 }
 
@@ -105,7 +112,7 @@ export function StudioFrame(p: StudioFrameProps) {
       className={f.cls} data-device={f.device} style={f.style as CSSProperties}
       onClick={onSlot ? pick : undefined}
       onKeyDown={onSlot ? (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') pick(e); } : undefined}
-      // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: studioFrameParts() escapes every shop value (esc) and builds the rest from constants (src/shared/proto-card.ts)
+      // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: studioFrameParts() escapes every shop value (esc), passes every URL through safeImageUrl (https: or same-site only) and builds the rest from constants; proven by tests/unit/proto-markup-xss.test.ts
       dangerouslySetInnerHTML={{ __html: f.inner }}
     />
   );

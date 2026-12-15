@@ -11,7 +11,7 @@
  */
 import type { CardDesign } from '../../../shared/schemas/design';
 import type { ProgramKind } from '../../../shared/schemas/programs';
-import { PROTO_SYMBOLS, cardTextInk, challengeProgress, esc, protoDesign, renderStampArt, studioSampleQR } from '../../../shared/proto-card';
+import { PROTO_SYMBOLS, cardTextInk, challengeProgress, esc, protoDesign, renderStampArt, safeImageUrl, studioSampleQR } from '../../../shared/proto-card';
 
 /** Prototype studioKindTypes: [our kind, title, description] in the prototype's order. */
 export const studioKindTypes: [ProgramKind, string, string][] = [
@@ -46,8 +46,8 @@ export interface KindCard { name: string; count: number; reward: string; design:
 
 const studioGlyph = (path: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 /** Prototype hpMerchantBranding(p): the shop's logo, else its stamp symbol. */
-const merchantBranding = (p: KindCard) => (p.logoUrl
-  ? `<img class="hp-merchant-logo" alt="" src="${esc(p.logoUrl)}">`
+const merchantBranding = (p: KindCard) => (safeImageUrl(p.logoUrl)
+  ? `<img class="hp-merchant-logo" alt="" src="${esc(safeImageUrl(p.logoUrl))}">`
   : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom}</svg>`);
 
 /** Prototype studioKindArt(p, i): one kind's face. */

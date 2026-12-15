@@ -167,8 +167,11 @@ async function seedOurs() {
     if (r.ok) return cookie;
     cookie = '';
   }
-  const rnd = () => Math.random().toString(36).slice(2, 8);
-  const ip = `10.77.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+  // Test-only seed values (a unique sign-up email, an idempotency key, a private 10.77.x.y address for the local rate
+  // limiter), drawn from the Web Crypto CSPRNG anyway so the gate script carries no insecure-random pattern.
+  const rnd = () => crypto.randomUUID().replace(/-/g, '').slice(0, 6);
+  const [o3, o4] = crypto.getRandomValues(new Uint8Array(2));
+  const ip = `10.77.${o3 % 250}.${o4 % 250}`;
   const call = async (m, p, b, extra = {}, own = true) => {
     const r = await fetch(BASE + p, { method: m, headers: { origin: BASE, 'content-type': 'application/json', 'cf-connecting-ip': ip, ...(own && cookie ? { cookie } : {}), ...extra }, body: b ? JSON.stringify(b) : undefined });
     const sc = r.headers.get('set-cookie');

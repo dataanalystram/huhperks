@@ -6,11 +6,13 @@
  * The markup, class names and data attributes are the prototype's own, so desk/proto.css draws them. Only the data
  * plumbing is ours: the shop's saved join_page + details settings and its card.
  *
- * Every shop value goes through esc(); everything else is numbers and constants.
+ * Every shop value goes through esc(); every URL goes through safeImageUrl()/safeLinkUrl() first (https: only, or a
+ * same-site path), and the Maps / Instagram links are fixed https: origins with an encodeURIComponent()'d tail.
+ * Everything else is numbers and constants.
  */
 import type { CardDesign } from '../../../shared/schemas/design';
 import type { Settings } from '../../../shared/schemas/settings';
-import { PROTO_SYMBOLS, esc } from '../../../shared/proto-card';
+import { PROTO_SYMBOLS, esc, safeImageUrl, safeLinkUrl } from '../../../shared/proto-card';
 import { studioFrameParts } from './studio';
 import { UI } from '../../../shared/ui-ids';
 
@@ -50,14 +52,15 @@ export function joinSettingsTo(s: JoinSettings, det: Settings['details']): { joi
 
 /** Prototype hpMerchantBranding(p): the shop's logo, else its stamp symbol. */
 export function merchantBranding(p: JoinCard): string {
-  if (p.logoUrl) return `<img class="hp-merchant-logo" alt="" src="${esc(p.logoUrl)}">`;
+  const logo = safeImageUrl(p.logoUrl);
+  if (logo) return `<img class="hp-merchant-logo" alt="" src="${esc(logo)}">`;
   const art = PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom;
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${art}</svg>`;
 }
 
 export const JOIN_MONTHS = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, i, 1))));
 /** Prototype hpJoinOptions. */
-export const joinOptions = (count: number, labels?: string[]) => Array.from({ length: count }, (_, i) => `<option value="${i + 1}">${labels?.[i] ?? i + 1}</option>`).join('');
+export const joinOptions = (count: number, labels?: string[]) => Array.from({ length: count }, (_, i) => `<option value="${i + 1}">${esc(labels?.[i] ?? i + 1)}</option>`).join('');
 /** Days in a month (the prototype rebuilds the Day list when the month changes). */
 export const daysIn = (month: number | null) => (month ? new Date(Date.UTC(2024, month, 0)).getUTCDate() : 31);
 
@@ -89,7 +92,7 @@ export function joinSuccessMarkup(p: JoinCard, o: { surface: 'phone' | 'page'; f
     + `<p class="hp-join-wallet-feedback sr-only" aria-live="polite">Showing ${platform === 'apple' ? 'Apple' : 'Google'} Wallet preview</p></div>`
     + `<div class="hp-join-reward-tile"><div class="hp-join-tile-kicker">Your reward</div><strong>${esc(p.reward)}</strong><span>${esc(rewardInfo)}</span></div>`
     + `<div class="hp-join-success-bottom"><p class="hp-join-success-status" role="status" tabindex="-1"><span class="sr-only">Sample card ready for ${first}. </span>No real account, Wallet pass or stamp was created.${o.bonus ? '<span class="sr-only"> One welcome stamp is shown on your sample. No paid visit was recorded.</span>' : ''}</p>`
-    + `<div class="hp-join-success-links"><button type="button" data-join-restart="${o.surface}" data-hp-id="${UI.joinPage.preview.tryAgain}">Try again</button>${phone ? '' : `<a href="${esc(o.backHref ?? '/app/card')}">Back to Your card</a>`}</div></div></div></section>`;
+    + `<div class="hp-join-success-links"><button type="button" data-join-restart="${o.surface}" data-hp-id="${UI.joinPage.preview.tryAgain}">Try again</button>${phone ? '' : `<a href="${esc(safeLinkUrl(o.backHref) || '/app/card')}">Back to Your card</a>`}</div></div></div></section>`;
 }
 
 /**
@@ -160,7 +163,9 @@ function widgetCard(p: JoinCard): string {
 /** Prototype hpJoinWidgetCode, pointing at the shop's real join link (?src=website, so joins count as Your website). */
 export function joinWidgetCode(key: JoinWidget, joinUrl: string, p: JoinCard): string {
   const opt = joinWidgetOptions.find((r) => r[0] === key) ?? joinWidgetOptions[0]!;
-  const url = `${joinUrl}${joinUrl.includes('?') ? '&' : '?'}src=website`;
+  const safe = safeLinkUrl(joinUrl);
+  // a join link that is not https: (or our own path) is never written into code a shop pastes into its website
+  const url = safe ? `${safe}${safe.includes('?') ? '&' : '?'}src=website` : '#';
   const text = opt[2];
   const content = key === 'card' ? widgetCard(p)
     : key === 'banner' ? `<span style="min-width:0;overflow-wrap:anywhere"><strong>${esc(p.name)}</strong><small style="display:block;color:#d4deed;font-size:12px;font-weight:500">${esc(p.reward)} after ${esc(p.count)} paid visits</small></span><span style="display:inline-flex;align-items:center;gap:8px;background:#b7ef20;color:#17263d;border-radius:7px;padding:8px 11px">${text}${widgetArrow}</span>`
