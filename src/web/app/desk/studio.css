@@ -32,5 +32,5 @@
 .k-app .reward-phone [tabindex="-1"]:focus-visible { outline: revert; outline-offset: revert; border-radius: revert; }
 /* reward phone: the design-system base (:where(p), button reset) must not reach the ported prototype markup; the
    prototype's p inherits its line-height and its buttons keep the browser's padding unless a prototype rule sets them. */
-:where(.reward-phone) :where(p) { line-height: revert; }
+:where(.reward-phone) :where(p, small, h1, h2, h3, h4, h5, h6) { line-height: revert; }
 :where(.reward-phone) :where(button) { padding: revert; }
