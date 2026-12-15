@@ -21,6 +21,9 @@ import { startSelectControls } from '../desk/selectControls';
 import { JOIN_LIMITS, customerJoinPhoneMarkup, daysIn, joinInstagram, joinOptions, joinSettingsFrom, joinSettingsTo, joinSuccessMarkup, joinWidgetCode, joinWidgetHints, joinWidgetOptions, joinWidgetPreview, merchantBranding, type JoinCard, type JoinSettings, type JoinWidget } from '../desk/protoJoin';
 import { readPreviewPlatform, rememberPreviewPlatform, usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
+import '../../components/lottie.css';
+import { playAll, prefetchLottie } from '../../lib/lottie';
+import { lottieFor } from '../../lib/lottie-manifest';
 import '../desk/studio.css';
 import '../desk/join.css';
 
@@ -261,7 +264,7 @@ export function RewardPage() {
   ));
   const card: MomentCard = { name: shopName, reward: rewardText, count: visits, design: rev.design, logoUrl: rev.logoUrl };
   const copy: MomentCopy = { effect: pe, headline: mo.headline, message: mo.message, bonus: mo.thankYouStamps };
-  const panelHtml = momentPanelHtml({ stage, card, copy, person, animate: anim.on, receiptTime: new Intl.DateTimeFormat('en-IE', { hour: 'numeric', minute: '2-digit' }).format(receiptAt ?? new Date()) });
+  const panelHtml = momentPanelHtml({ stage, card, copy, person, animate: anim.on, lottieSlot: true, receiptTime: new Intl.DateTimeFormat('en-IE', { hour: 'numeric', minute: '2-digit' }).format(receiptAt ?? new Date()) });
   const panel = useRef<HTMLDivElement>(null);
   const redeem = () => {
     if (stage !== 'reveal') return;
@@ -321,6 +324,18 @@ export function RewardPage() {
     // desk.js: a replay focuses the swipe (not while the Foil press plays); "Not now" / "Done" go back to "Play the moment"
     else if (stage === 'reveal' && anim.focus === 'swipe' && !(pe === 'foil' && anim.on && !reducedMotion())) root.querySelector<HTMLElement>('#reward-swipe-input')?.focus({ preventScroll: true });
     else if (stage === 'card' && anim.focus === 'play') document.querySelector<HTMLElement>('.full-play-moment')?.focus({ preventScroll: true });
+  }, [stage, anim.n]);
+  // celebration-lottie: the redeemed tick plays on the sample receipt, behind the shop's effect choice (Quiet: none).
+  // Async and pointer-events: none, so the swipe, Done and focus never wait for it; reduced motion draws nothing.
+  useEffect(() => { prefetchLottie(lottieFor('redeemed', pe)); }, [pe]);
+  useEffect(() => {
+    if (stage !== 'redeemed') return;
+    const slot = panel.current?.querySelector<HTMLElement>('.hp-lottie--receipt');
+    if (!slot) return;
+    const ac = new AbortController();
+    void playAll(slot, lottieFor('redeemed', pe), slot.dataset.hpId ?? 'reward.preview.lottie-redeemed', ac.signal);
+    return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stage, anim.n]);
   const bonusMax = Math.min(3, visits - 1);
   return (

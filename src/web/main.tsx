@@ -1,3 +1,4 @@
+import './zod-config';
 import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import './styles.css';
