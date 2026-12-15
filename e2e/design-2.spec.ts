@@ -154,3 +154,51 @@ test('kind picker: one card in the middle, and it is the kind the page names (ni
   }
   expect(seen.size).toBe(9);
 });
+
+test('Done on a setup step publishes what is set (defaults for the rest) without walking every step', async ({ page, context }) => {
+  const s = await seedShop(); // a Stamps card
+  await signIn(context, s.api);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const kicker = page.locator('[data-hp-id="card.setup.kicker"]');
+  const done = page.locator('[data-hp-id="card.setup.done"]');
+  const rev = async () => { const p = await s.api.call('GET', `/api/t/${s.tid}/program`); return p.program?.revision ?? p.revision; };
+  await page.goto('/app/card/setup/visit_pack');
+  await expect(kicker).toHaveText(/^Step 1 of \d+$/);
+  // Back and Next stay as they were, Done sits beside Next on every step
+  await expect(page.locator('[data-hp-id="card.setup.back"]')).toBeVisible();
+  await expect(page.locator('[data-hp-id="card.setup.next"]')).toBeVisible();
+  await expect(done).toBeVisible();
+  // change one thing on step 1, then Done: a first setup of this kind goes on to the card's next screen
+  await page.locator('[data-hp-id="card.setup.page"] input[type="range"]').first().fill('12');
+  await done.click();
+  await expect(page).toHaveURL(/\/app\/join-page$/, { timeout: 15_000 });
+  let r = await rev();
+  expect(r.kind).toBe('visit_pack');
+  expect(r.config.visits).toBe(12);
+  expect(r.config.validDays).toBe(180); // the price step was never opened: its defaults stand
+  expect(r.config.priceCents).toBe(9000);
+  // a later edit of the same kind: Done on a middle step goes back to the hub, with nothing to publish
+  await page.goto('/app/card/setup/visit_pack/2');
+  await expect(kicker).toHaveText(/^Step 2 of \d+$/);
+  await expect(done).toBeVisible();
+  await done.click();
+  await expect(page).toHaveURL(/\/app\/card$/);
+  r = await rev();
+  expect(r.config.visits).toBe(12);
+  // the phone layout keeps the actions inside the screen
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test('Done in the signed-out wizard keeps the suggested settings and goes on to make the card', async ({ page }) => {
+  await page.goto('/create/name');
+  await page.evaluate(() => localStorage.removeItem('huhperks.wizard.v2'));
+  await page.goto('/create/name');
+  const done = page.locator('[data-hp-id="wizard.actions.done"]');
+  await expect(done).toBeDisabled(); // the name is the one thing without a default
+  await page.getByLabel('Business name').fill('Synthetic Done Cafe');
+  await expect(done).toBeEnabled();
+  await done.click();
+  await expect(page).toHaveURL(/\/create\/(designing|save)$/);
+});

@@ -17,7 +17,7 @@ import { ProgrammeFrame } from '../desk/ProgrammeFrame';
 import { ProgrammeScope } from '../desk/ProgrammeScope';
 import '../desk/proto.css';
 import { CardScene } from '../../components/CardScene';
-import { draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
+import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
 import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupStepFromUrl, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
 import { CHALLENGE, ODDS_WEIGHT, PROGRAM_KINDS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
@@ -55,6 +55,8 @@ export default function ProgramSetupPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
+  // the kind the shop's card had when the stepper opened: Done after setting up a new kind goes on to its next screen
+  const [publishedKind] = useState<ProgramKind>(rev.kind);
 
   useEffect(() => { if (d.kind !== kind) setD((x) => ({ ...x, kind, config: kindDefaults(kind, x.placeType, x) })); }, [kind, d.kind]);
   useEffect(() => { keepDraft(tid, dirty ? d : null); }, [tid, d, dirty]);
@@ -74,6 +76,28 @@ export default function ProgramSetupPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
+  /**
+   * Done (every step): publish the draft as it stands and leave. Steps never opened keep the defaults the kind was
+   * given when it was picked (kindDefaults), the same values the full walk-through starts from. A link the owner
+   * typed but left unfinished is the one thing the server would refuse, so that step opens instead.
+   */
+  const doDone = async () => {
+    const target = doneTarget(kind, publishedKind !== kind);
+    const link = isCh ? ch.lastDayLink : null;
+    if (link?.url && !LINK_OK.test(link.url)) {
+      saver.setStatus({ text: 'Finish the last-day link (a full link that starts with https://) or clear it.', error: true });
+      if (step !== 'link') go('link');
+      return;
+    }
+    if (!dirty) { keepDraft(tid, null); navigate(target); return; }
+    const ok = await saver.run(async () => {
+      const p = await publish(tid, program!, d);
+      setProgram(p);
+      keepDraft(tid, null);
+      setD(draftFrom(p.revision!));
+    }, 'Published. Cards in Wallets update within a few minutes.');
+    if (ok) navigate(target);
+  };
 
   const c = d.config as any;
   const isCh = d.kind === 'challenge';
@@ -131,18 +155,23 @@ export default function ProgramSetupPage() {
             ) : (
               <A className="k-btn" href="/app/card/design/kind" data-hp-id={UI.setup.step.back}>← Kinds of card</A>
             )}
-            {next ? (
-              <button type="button" className="k-btn k-btn--lime" aria-label={`Next: ${label(next)}`} onClick={() => go(next)} data-hp-id={UI.setup.step.next}>Next: {label(next)} →</button>
-            ) : (
-              <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.review.publish}>{dirty ? 'Publish changes' : 'Published'}</button>
-            )}
+            <span className="hp-setup-actions-end" data-hp-id={UI.setup.step.end}>
+              <button type="button" className="k-btn hp-setup-done" aria-label={dirty ? 'Done: publish these settings and finish' : 'Done: finish'} disabled={saver.busy} onClick={doDone} data-hp-id={UI.setup.step.done}>Done</button>
+              {next ? (
+                <button type="button" className="k-btn k-btn--lime" aria-label={`Next: ${label(next)}`} onClick={() => go(next)} data-hp-id={UI.setup.step.next}>Next: {label(next)} →</button>
+              ) : (
+                <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.review.publish}>{dirty ? 'Publish changes' : 'Published'}</button>
+              )}
+            </span>
           </div>
+          {saver.status?.error && <p className="k-err hp-setup-done-error" data-hp-id={UI.setup.step.error}>{saver.status.text}</p>}
         </div>
       </section>
     </div>
   );
 }
 
+const LINK_OK = /^https:\/\/[^\s/]+\.[^\s]+$/;
 const CH_PARTS = ['length', 'link', 'timer', 'rest', 'closed', 'reminder', 'layout', 'reward'] as const;
 type ChPart = (typeof CH_PARTS)[number];
 const isChallengePart = (s: string): s is ChPart => (CH_PARTS as readonly string[]).includes(s);
@@ -204,7 +233,7 @@ function ChallengePart({ step, c, d, cfg, headingRef, done, quiet, tz }: { step:
     case 'link': {
       const l = c.lastDayLink ?? { label: '', url: '' };
       const setL = (k: 'label' | 'url', v: string) => cfg((x) => { const n = { ...(x.lastDayLink ?? { label: '', url: '' }), [k]: v }; x.lastDayLink = n.label || n.url ? n : null; });
-      const urlBad = !!l.url && !/^https:\/\/[^\s/]+\.[^\s]+$/.test(l.url);
+      const urlBad = !!l.url && !LINK_OK.test(l.url);
       return (
         <>
           <H headingRef={headingRef} sub="Optional. From the last day it sits on the back of the card in Apple and Google Wallet and on their card page, and it stays there.">A link for the last day?</H>

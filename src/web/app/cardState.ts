@@ -44,10 +44,9 @@ export function presetDesign(kind: ProgramKind, current: CardDesign): CardDesign
   return { ...current, cardColor: pr.card, stampColor: pr.stamp };
 }
 
-/** Save a new revision (= publish). The v1 columns are kept in step by the server. */
-export async function publish(tid: string, program: ProgramView, d: CardDraft): Promise<ProgramView> {
-  const rev = program.revision!;
-  const body = {
+/** The body "Publish changes" sends: the draft as the new revision; the v1 columns ride along unchanged. */
+export function publishBody(rev: Revision, d: CardDraft) {
+  return {
     program: {
       template: rev.template,
       shopName: d.shopName.trim() || rev.shopName,
@@ -61,8 +60,23 @@ export async function publish(tid: string, program: ProgramView, d: CardDraft): 
     v2: { kind: d.kind, config: d.config, design: { ...d.design, cardName: d.shopName.trim() || rev.shopName }, placeType: d.placeType },
     logoAssetId: d.logoAssetId,
   };
-  const r = await api<{ program: ProgramView }>('PUT', `/api/t/${tid}/program`, body);
+}
+
+/** Save a new revision (= publish). The v1 columns are kept in step by the server. */
+export async function publish(tid: string, program: ProgramView, d: CardDraft): Promise<ProgramView> {
+  const r = await api<{ program: ProgramView }>('PUT', `/api/t/${tid}/program`, publishBody(program.revision!, d));
   return r.program;
+}
+
+/**
+ * "Done" on any setup step (the stepper and the stamp designer): publish the draft as it stands, so a step the owner
+ * never opened keeps the default it was given when the kind was picked (kindDefaults), then leave. It is a first setup
+ * when the shop's published card is another kind; that goes on to the card's next screen, a later edit back to the hub.
+ */
+export const isFirstSetup = (publishedKind: ProgramKind, kind: ProgramKind) => publishedKind !== kind;
+export function doneTarget(kind: ProgramKind, firstSetup: boolean): string {
+  if (!firstSetup) return '/app/card';
+  return isStampKind(kind) ? '/app/reward' : '/app/join-page';
 }
 
 export async function uploadLogo(tid: string, file: File): Promise<{ assetId: string; url: string }> {

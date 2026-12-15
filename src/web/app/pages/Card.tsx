@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
@@ -24,6 +24,7 @@ import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
 import { protoPassTitle } from '../../../shared/proto-card';
+import { UI } from '../../../shared/ui-ids';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -153,6 +154,20 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
+  // the kind the shop's card had when the designer opened: Done after switching kinds goes on to the card's next screen
+  const [publishedKind] = useState<ProgramKind>(rev.kind);
+  /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
+  const doDone = async () => {
+    const target = doneTarget(d.kind, publishedKind !== d.kind);
+    if (!dirty) { keepDraft(tid, null); navigate(target); return; }
+    const ok = await saver.run(async () => {
+      const p = await publish(tid, program!, d);
+      setProgram(p);
+      keepDraft(tid, null);
+      setD(draftFrom(p.revision!));
+    }, 'Published. Cards in Wallets update within a few minutes.');
+    if (ok) navigate(target);
+  };
 
   const useKind = (k: ProgramKind) => {
     if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
@@ -272,7 +287,7 @@ export function DesignPage() {
                   </fieldset>
                   )}
                   <div className="studio-focus-actions desk-actions">
-                    <button type="button" className="desk-btn desk-btn-alt" onClick={() => open(null)}>Done</button>
+                    <button type="button" className="desk-btn desk-btn-alt" aria-label={dirty ? 'Done: publish these settings and finish' : 'Done: finish'} disabled={saver.busy} onClick={doDone} data-hp-id={UI.card.designer.done}>Done</button>
                     {next && <button type="button" className="desk-btn" onClick={() => open(next)}>Next: {PART_LABEL[next]} →</button>}
                   </div>
                 </>
