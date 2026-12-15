@@ -166,7 +166,7 @@ const HUB_WIDTH = 324;
 const protoApple = async (p) => { await p.locator('[data-setup-platform="apple"]').first().click({ timeout: 4000 }); await p.waitForTimeout(300); };
 const oursSetupApple = async (p) => { await p.locator('[data-hp-id="card.setup.preview-apple"]').first().click({ timeout: 4000 }); await p.waitForTimeout(300); };
 SURFACES.push(...PROGRAMME_KINDS.flatMap((k) => {
-  const id = protoId(k), shop = { kind: k };
+  const id = protoId(k), shop = { kind: k, id };
   return [
     { name: `hub-${k}`, shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true,
       act: async (p, side) => { if (side !== 'proto') return; await protoApple(p); await p.locator('[data-setup-preview] .studio-phone').first().evaluate((el, w) => { el.style.width = `${w}px`; }, HUB_WIDTH); await p.waitForTimeout(300); } },
@@ -187,6 +187,15 @@ async function publishDemo(shop, kind) {
   const body = { program: { template: rev.template, shopName: PROGRAMME_DEMO.shopName, accent: rev.accent, stampIcon: rev.stampIcon, stampsRequired: rev.stampsRequired, rewardText: rev.rewardText, rewardTerms: rev.rewardTerms, bookingUrl: rev.bookingUrl }, v2: { kind, config: k.config, design, placeType: rev.placeType ?? 'retail' } };
   const r = await fetch(`${BASE}/api/t/${shop.tid}/program`, { method: 'PUT', headers: h, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(`PUT program ${kind} ${r.status} ${(await r.text()).slice(0, 300)}`);
+}
+
+/** True when the programme shop's current card is that kind with exactly its demo settings. */
+async function demoLive(shop, kind) {
+  const g = await fetch(`${BASE}/api/t/${shop.tid}/program`, { headers: { origin: BASE, cookie: shop.cookie } });
+  if (!g.ok) return false;
+  const rev = (await g.json()).program.revision;
+  const want = PROGRAMME_DEMO.kinds[kind].config;
+  return rev.kind === kind && Object.keys(want).every((k) => JSON.stringify(rev.config[k]) === JSON.stringify(want[k]));
 }
 
 function serveProto() {
@@ -338,6 +347,8 @@ async function main() {
           qctx = await browser.newContext(opts);
           const [qn, ...qv] = pshop.cookie.split('=');
           await qctx.addCookies([{ name: qn, value: qv.join('='), url: BASE }]);
+          // no card draft carries from one capture to the next (the designer and the stepper share one per tab)
+          await qctx.addInitScript(() => { try { sessionStorage.clear(); } catch { /* storage off */ } });
           qp = await qctx.newPage();
         }
         for (const s of list) {
@@ -355,6 +366,11 @@ async function main() {
             if (s.shop) await page.goto('about:blank');
             await page.goto(BASE + s.ours, { waitUntil: 'load' });
             await page.waitForTimeout(1500);
+            // the programme shop: make sure the page draws the kind just published (one reload if it raced the publish)
+            if (s.shop && !(await demoLive(pshop, s.shop.kind) && await page.locator(`[data-programme-scope][data-programme="${s.shop.id}"]`).count())) {
+              await publishDemo(pshop, s.shop.kind);
+              await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
+            }
             if (s.act) { await s.act(page, 'ours'); if (!s.fast) await page.waitForTimeout(700); }
             const b = await grab(page, s.cropOurs ?? s.crop, s);
             await page.mouse.up().catch(() => undefined);
