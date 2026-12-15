@@ -148,6 +148,45 @@ export const SURFACES = [
   { name: 'join-customer-visit', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-visit', snap: true, act: joinCustomer },
 ];
 
+// ------------------------------------------------------------------------------------------------ programme phones
+// card port step 5: the eight kinds that are not Stamps (chatgpt/dist program-studio.js programmeWallet). A second test
+// shop takes each kind's demo settings (src/web/app/desk/programme-demo.json: the prototype's defaults written as our
+// saved config + design), published right before that kind's captures.
+//   hub-<kind>               our /app/card (Apple card)            vs the prototype's setup phone (Apple) at the hub card's width
+//   setup-<kind>-google|apple our /app/card/setup/<kind>          vs #dashboard/program/<id>/setup
+//   designer-<kind>-google   our /app/card/design (start state)    vs #dashboard/program/<id> (the dashboard face)
+// The prototype's hub only ever draws a stamp card, hence the setup phone for hub-<kind>.
+export const PROGRAMME_DEMO = JSON.parse(fs.readFileSync(path.resolve('src/web/app/desk/programme-demo.json'), 'utf8'));
+export const PROGRAMME_KINDS = ['challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
+const protoId = (k) => (k === 'spin' ? 'wheel' : k === 'visit_pack' ? 'pack' : k);
+/** The prototype hub card's width (desk.js #dashboard/card: the Apple studio phone). */
+const HUB_WIDTH = 324;
+const protoApple = async (p) => { await p.locator('[data-setup-platform="apple"]').first().click({ timeout: 4000 }); await p.waitForTimeout(300); };
+const oursSetupApple = async (p) => { await p.locator('[data-hp-id="card.setup.preview-apple"]').first().click({ timeout: 4000 }); await p.waitForTimeout(300); };
+SURFACES.push(...PROGRAMME_KINDS.flatMap((k) => {
+  const id = protoId(k), shop = { kind: k };
+  return [
+    { name: `hub-${k}`, shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true,
+      act: async (p, side) => { if (side !== 'proto') return; await protoApple(p); await p.locator('[data-setup-preview] .studio-phone').first().evaluate((el, w) => { el.style.width = `${w}px`; }, HUB_WIDTH); await p.waitForTimeout(300); } },
+    { name: `setup-${k}-google`, shop, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true },
+    { name: `setup-${k}-apple`, shop, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true, act: async (p, side) => (side === 'proto' ? protoApple(p) : oursSetupApple(p)) },
+    { name: `designer-${k}-google`, shop, proto: `dashboard/program/${id}`, ours: '/app/card/design', crop: '[data-programme-wallet] .studio-phone', snap: true },
+  ];
+}));
+
+/** Publish one kind's demo settings to the programme test shop (the same body the designer's Publish sends). */
+async function publishDemo(shop, kind) {
+  const h = { origin: BASE, 'content-type': 'application/json', cookie: shop.cookie };
+  const g = await fetch(`${BASE}/api/t/${shop.tid}/program`, { headers: h });
+  if (!g.ok) throw new Error(`GET program ${g.status}`);
+  const rev = (await g.json()).program.revision;
+  const k = PROGRAMME_DEMO.kinds[kind];
+  const design = { ...PROGRAMME_DEMO.design, ...(k.design ?? {}), cardName: PROGRAMME_DEMO.shopName };
+  const body = { program: { template: rev.template, shopName: PROGRAMME_DEMO.shopName, accent: rev.accent, stampIcon: rev.stampIcon, stampsRequired: rev.stampsRequired, rewardText: rev.rewardText, rewardTerms: rev.rewardTerms, bookingUrl: rev.bookingUrl }, v2: { kind, config: k.config, design, placeType: rev.placeType ?? 'retail' } };
+  const r = await fetch(`${BASE}/api/t/${shop.tid}/program`, { method: 'PUT', headers: h, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`PUT program ${kind} ${r.status} ${(await r.text()).slice(0, 300)}`);
+}
+
 function serveProto() {
   const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.png': 'image/png', '.gif': 'image/gif', '.json': 'application/json' };
   return http.createServer((q, r) => {
@@ -160,11 +199,13 @@ function serveProto() {
   }).listen(PROTO_PORT);
 }
 
-async function seedOurs() {
-  let cookie = fs.existsSync(CK) ? fs.readFileSync(CK, 'utf8').trim() : '';
+async function seedOurs(ck = CK, withTid = false) {
+  let cookie = fs.existsSync(ck) ? fs.readFileSync(ck, 'utf8').trim() : '';
+  let saved = null;
+  if (withTid && cookie) { try { saved = JSON.parse(cookie); cookie = saved.cookie; } catch { cookie = ''; } }
   if (cookie) {
     const r = await fetch(`${BASE}/api/auth/me`, { headers: { cookie, origin: BASE } });
-    if (r.ok) return cookie;
+    if (r.ok) return withTid ? saved : cookie;
     cookie = '';
   }
   // Test-only seed values (a unique sign-up email, an idempotency key, a private 10.77.x.y address for the local rate
@@ -187,9 +228,9 @@ async function seedOurs() {
   const st = await call('POST', `/api/t/${shop.tenantId}/program/status`, { status: 'test' });
   const tok = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken: tok, turnstileToken: TT, details: { firstName: DEMO.member, consent: true } }, {}, false);
-  fs.mkdirSync(path.dirname(CK), { recursive: true });
-  fs.writeFileSync(CK, cookie, { mode: 0o600 });
-  return cookie;
+  fs.mkdirSync(path.dirname(ck), { recursive: true });
+  fs.writeFileSync(ck, withTid ? JSON.stringify({ cookie, tid: shop.tenantId }) : cookie, { mode: 0o600 });
+  return withTid ? { cookie, tid: shop.tenantId } : cookie;
 }
 
 /** Element box (page coords) and the QR boxes inside it, relative to the element. */
@@ -272,6 +313,9 @@ async function main() {
   const sizes = (process.env.SIZES ?? '1440x900,390x844').split(',').map((s) => s.split('x').map(Number));
   const srv = serveProto();
   const cookie = await seedOurs();
+  const wantProgramme = SURFACES.some((s) => s.shop && (!only || only.includes(s.name)));
+  // the second test shop (programme phones): its own owner, so the stamp shop above keeps its card
+  const pshop = wantProgramme ? await seedOurs(CK + '-programme', true) : null;
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-proxy-server'] });
   const report = [];
   try {
@@ -287,6 +331,13 @@ async function main() {
         const [cn, ...cv] = cookie.split('=');
         await octx.addCookies([{ name: cn, value: cv.join('='), url: BASE }]);
         const pp = await pctx.newPage(), op = await octx.newPage();
+        let qctx = null, qp = null, published = null;
+        if (pshop && list.some((s) => s.shop)) {
+          qctx = await browser.newContext(opts);
+          const [qn, ...qv] = pshop.cookie.split('=');
+          await qctx.addCookies([{ name: qn, value: qv.join('='), url: BASE }]);
+          qp = await qctx.newPage();
+        }
         for (const s of list) {
           const row = { surface: s.name, size: `${vw}x${vh}`, motion: s.motion ?? 'reduce' };
           try {
@@ -297,11 +348,14 @@ async function main() {
             if (s.act) { await s.act(pp, 'proto'); if (!s.fast) await pp.waitForTimeout(700); }
             const a = await grab(pp, s.crop, s);
             await pp.mouse.up().catch(() => undefined);
-            await op.goto(BASE + s.ours, { waitUntil: 'load' });
-            await op.waitForTimeout(1500);
-            if (s.act) { await s.act(op, 'ours'); if (!s.fast) await op.waitForTimeout(700); }
-            const b = await grab(op, s.crop, s);
-            await op.mouse.up().catch(() => undefined);
+            const page = s.shop ? qp : op;
+            if (s.shop && published !== s.shop.kind) { await publishDemo(pshop, s.shop.kind); published = s.shop.kind; }
+            if (s.shop) await page.goto('about:blank');
+            await page.goto(BASE + s.ours, { waitUntil: 'load' });
+            await page.waitForTimeout(1500);
+            if (s.act) { await s.act(page, 'ours'); if (!s.fast) await page.waitForTimeout(700); }
+            const b = await grab(page, s.cropOurs ?? s.crop, s);
+            await page.mouse.up().catch(() => undefined);
             const file = path.join(OUT, String(vw), `${s.name}.png`);
             Object.assign(row, await compare(a, b, file), { file });
             row.ok = row.pct <= THRESHOLD;
@@ -312,7 +366,7 @@ async function main() {
           report.push(row);
           console.log(`${row.info ? 'INFO' : row.ok ? 'PASS' : 'FAIL'} ${row.size} ${s.name} ${row.pct != null ? (row.pct * 100).toFixed(2) + '%' : row.error}`);
         }
-        await pctx.close(); await octx.close();
+        await pctx.close(); await octx.close(); if (qctx) await qctx.close();
       }
     }
   } finally {

@@ -9,6 +9,9 @@
 @media (max-width: 380px) { .hp-setup-toggle button { padding: 0 10px; font-size: 0.8125rem; } }
 .hp-setup-card { flex: 1; display: grid; place-items: start center; min-height: 0; padding: 8px 0; overflow: auto; }
 .hp-setup-card > * { width: min(100%, 380px); }
+/* card port step 5: the ported programme phone is 312 x 624 (Google). On desktop the card area takes the phone's own
+   height and the preview column scrolls, so the phone is never clipped. */
+@media (min-width: 861px) { .hp-setup-card { flex: none; overflow: visible; min-height: auto; } }
 .hp-setup-note { font-size: 0.875rem; font-weight: 650; opacity: 0.86; text-align: center; }
 .hp-setup-publish { flex: none; min-height: 54px; border: 0; border-radius: var(--k-pill); background: var(--k-ink); color: var(--k-paper); font: inherit; font-weight: 900; cursor: pointer; }
 .hp-setup-publish:disabled { opacity: 0.55; cursor: default; }

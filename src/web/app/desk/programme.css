@@ -12,12 +12,18 @@
 
 /* The prototype's phone widths (measured on chatgpt/dist: Google 312 x 624, Apple 370 wide on the setup and dashboard
    pages; both shrink to the page less 52 px on narrow screens; the hub's Apple card is 324 wide). */
-.hp-desk .hp-programme-scope .studio-phone.wallet-google { width: min(312px, calc(100vw - 52px)); flex: none; margin-inline: auto; }
-.hp-desk .hp-programme-scope .studio-phone.wallet-apple { width: min(370px, calc(100vw - 52px)); max-width: none; flex: none; margin-inline: auto; }
-.hp-desk .hp-programme-scope[data-programme-scope='hub'] .studio-phone.wallet-apple { width: min(324px, 100%); }
+.hp-desk .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview { flex: none; margin-inline: auto; max-width: none; min-height: 0; max-height: none; justify-self: center; align-self: start; }
+.hp-desk .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-google { --hp-pw: min(312px, calc(100vw - 52px)); width: var(--hp-pw); height: calc(var(--hp-pw) * 2); aspect-ratio: auto; }
+.hp-desk .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(370px, calc(100vw - 52px)); height: auto; }
+.hp-desk .hp-programme-scope.hp-programme-scope[data-programme-scope='hub'] .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(324px, 100%); }
 
 /* Copied from desk/proto.css: the prototype keys these on the setup form beside the phone
    ([data-programme=challenge]:has(#programme-setup)); our stepper's form is not in that tree, so the scope says it. The hub card is drawn as the setup phone, so it
    takes the same spacing. */
 .hp-desk [data-programme='challenge'][data-programme-scope='setup'] { --challenge-sheet: #f7f9fc; --challenge-ink: #15253d; --challenge-stage: #c2f500; --challenge-lime: #b6ed20; }
 .hp-desk [data-programme='challenge']:is([data-programme-scope='setup'], [data-programme-scope='hub']) .wallet-apple .studio-scan { margin-top: clamp(24px, 4.4vw, 55px); }
+
+/* Our app's base styles (Astryx :where(small) leading, the reset's svg vertical-align) are not the prototype's: inside
+   the phone, fall back to what the prototype page inherits. Lowest specificity, so every desk/proto.css rule still wins. */
+:where(.hp-programme-scope .studio-phone) small { line-height: inherit; }
+:where(.hp-programme-scope .studio-phone) svg { vertical-align: baseline; }
