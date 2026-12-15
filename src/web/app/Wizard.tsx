@@ -18,6 +18,7 @@ import { Glyph, Pass, Seal } from './pass';
 import { Icon, Options } from './ui';
 import { KindPicker, PartEditor } from './pages/Card';
 import { kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
+import { UI } from '../../shared/ui-ids';
 import { KIND_META, PARTS, PART_LABEL, PLACES, SEGMENTS, placeById, type PartId } from '../../shared/card-model';
 import { PRESETS, inkOn, parseDesign, type CardDesign } from '../../shared/schemas/design';
 import type { ProgramKind } from '../../shared/schemas/programs';
@@ -95,6 +96,11 @@ export function Wizard({ step }: { step: string }) {
   const sampleFilled = cur === 'reward' ? (d.config as any).stamps - 1 : undefined;
   const msgs = walkMessages(d);
   const canNext = cur === 'name' ? d.shopName.trim().length >= 2 : cur === 'goal' ? Boolean(d.goal) : true;
+  // Done (every question once the kind is picked): the rest keeps the defaults the place and kind gave it, and the card
+  // goes straight on to "Designing your card…" and the save step. Only the name has no default.
+  const doneSteps = list.slice(list.indexOf('name'), list.indexOf('designing'));
+  const canDone = doneSteps.includes(cur) && d.shopName.trim().length >= 2;
+  const done = () => { if (!saved.current) localStorage.setItem(KEY, JSON.stringify(d)); go('designing'); };
 
   let body: React.ReactNode;
   if (cur === 'kind') {
@@ -212,6 +218,9 @@ export function Wizard({ step }: { step: string }) {
             <div className="q-actions">
               <button type="button" className="text-btn" onClick={back} aria-label={i === 0 ? 'Back to the home page' : 'Back'}>{i === 0 ? 'Back to home' : 'Back'}</button>
               <button type="button" className="text-btn k-wiz-exit" onClick={exit} aria-label={user ? 'Save and go to your dashboard' : 'Save and go to the home page'}>Save &amp; exit</button>
+              {doneSteps.includes(cur) && (
+                <button type="button" className="btn k-wiz-done" disabled={!canDone} onClick={done} aria-label="Done: keep the suggested settings for the rest and make my card" data-hp-id={UI.wizard.done}>Done</button>
+              )}
               {!['place', 'kind', 'designing', 'save'].includes(cur) && (
                 <button type="button" className="btn lime" disabled={!canNext} onClick={next}>{nextLabel}</button>
               )}

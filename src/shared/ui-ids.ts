@@ -38,6 +38,7 @@ export const UI = {
       colourStamp: 'card.designer.colour.stamp',
       previewGoogle: 'card.designer.preview.google',
       previewApple: 'card.designer.preview.apple',
+      done: 'card.designer.done',
     },
     /** card port step 5: the ported programme phone (every kind but Stamps) and the prototype structure around it. */
     programme: {
@@ -52,7 +53,7 @@ export const UI = {
   setup: {
     page: 'card.setup.page',
     preview: { panel: 'card.setup.preview', back: 'card.setup.preview-back', apple: 'card.setup.preview-apple', google: 'card.setup.preview-google', publish: 'card.setup.publish' },
-    step: { panel: 'card.setup.panel', kicker: 'card.setup.kicker', progress: 'card.setup.progress', back: 'card.setup.back', next: 'card.setup.next' },
+    step: { panel: 'card.setup.panel', kicker: 'card.setup.kicker', progress: 'card.setup.progress', back: 'card.setup.back', next: 'card.setup.next', end: 'card.setup.actions-end', done: 'card.setup.done', error: 'card.setup.done-error' },
     control: 'card.setup.control',
     review: { list: 'card.setup.review', change: 'card.setup.review-change', publish: 'card.setup.review-publish' },
     practice: { panel: 'card.setup.practice', action: 'card.setup.practice-action', result: 'card.setup.practice-result' },
@@ -80,6 +81,10 @@ export const UI = {
     settings: { headline: 'join-page.settings.headline', welcome: 'join-page.settings.welcome', welcomeStamp: 'join-page.settings.welcome-stamp', birthday: 'join-page.settings.birthday', email: 'join-page.settings.email', hours: 'join-page.settings.hours', instagram: 'join-page.settings.instagram', address: 'join-page.settings.address', save: 'join-page.settings.save', discard: 'join-page.settings.discard' },
     preview: { phone: 'join-page.preview.phone', open: 'join-page.preview.open', firstName: 'join-page.preview.first-name', birthdayMonth: 'join-page.preview.birthday-month', birthdayDay: 'join-page.preview.birthday-day', email: 'join-page.preview.email', consent: 'join-page.preview.consent', getCard: 'join-page.preview.get-card', privacy: 'join-page.preview.privacy', walletApple: 'join-page.preview.wallet-apple', walletGoogle: 'join-page.preview.wallet-google', tryAgain: 'join-page.preview.try-again' },
   },
+  /** The signed-out card wizard (/create/<step>). */
+  wizard: { done: 'wizard.actions.done' },
+  /** Every card preview's Apple / Google switch remembers the owner's last pick (this browser). */
+  previewPlatform: { hubGroup: 'card.hub.preview-platform', hubApple: 'card.hub.preview-apple', hubGoogle: 'card.hub.preview-google', counterApple: 'counter.preview.apple', counterGoogle: 'counter.preview.google' },
   /** The customer join screen (/j/<code>), ported from the prototype. */
   join: {
     form: { firstName: 'join.form.first-name', birthdayMonth: 'join.form.birthday-month', birthdayDay: 'join.form.birthday-day', email: 'join.form.email', consent: 'join.form.consent', getCard: 'join.form.get-card', privacy: 'join.form.privacy' },

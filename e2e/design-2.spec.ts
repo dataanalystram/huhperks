@@ -154,3 +154,103 @@ test('kind picker: one card in the middle, and it is the kind the page names (ni
   }
   expect(seen.size).toBe(9);
 });
+
+test('Done on a setup step publishes what is set (defaults for the rest) without walking every step', async ({ page, context }) => {
+  const s = await seedShop(); // a Stamps card
+  await signIn(context, s.api);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const kicker = page.locator('[data-hp-id="card.setup.kicker"]');
+  const done = page.locator('[data-hp-id="card.setup.done"]');
+  const rev = async () => { const p = await s.api.call('GET', `/api/t/${s.tid}/program`); return p.program?.revision ?? p.revision; };
+  await page.goto('/app/card/setup/visit_pack');
+  await expect(kicker).toHaveText(/^Step 1 of \d+$/);
+  // Back and Next stay as they were, Done sits beside Next on every step
+  await expect(page.locator('[data-hp-id="card.setup.back"]')).toBeVisible();
+  await expect(page.locator('[data-hp-id="card.setup.next"]')).toBeVisible();
+  await expect(done).toBeVisible();
+  // change one thing on step 1, then Done: a first setup of this kind goes on to the card's next screen
+  await page.locator('[data-hp-id="card.setup.page"] input[type="range"]').first().fill('12');
+  await done.click();
+  await expect(page).toHaveURL(/\/app\/join-page$/, { timeout: 15_000 });
+  let r = await rev();
+  expect(r.kind).toBe('visit_pack');
+  expect(r.config.visits).toBe(12);
+  expect(r.config.validDays).toBe(180); // the price step was never opened: its defaults stand
+  expect(r.config.priceCents).toBe(9000);
+  // a later edit of the same kind: Done on a middle step goes back to the hub, with nothing to publish
+  await page.goto('/app/card/setup/visit_pack/2');
+  await expect(kicker).toHaveText(/^Step 2 of \d+$/);
+  await expect(done).toBeVisible();
+  await done.click();
+  await expect(page).toHaveURL(/\/app\/card$/);
+  r = await rev();
+  expect(r.config.visits).toBe(12);
+  // the phone layout keeps the actions inside the screen
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
+test('Done in the signed-out wizard keeps the suggested settings and goes on to make the card', async ({ page }) => {
+  await page.goto('/create/name');
+  await page.evaluate(() => localStorage.removeItem('huhperks.wizard.v2'));
+  await page.goto('/create/name');
+  const done = page.locator('[data-hp-id="wizard.actions.done"]');
+  await expect(done).toBeDisabled(); // the name is the one thing without a default
+  await page.getByLabel('Business name').fill('Synthetic Done Cafe');
+  await expect(done).toBeEnabled();
+  await done.click();
+  await expect(page).toHaveURL(/\/create\/(designing|save)$/);
+});
+
+test('every preview opens on Google Wallet, and the owner\'s last pick follows them to every other preview', async ({ page, context }) => {
+  const s = await seedShop({ kind: 'visit_pack' });
+  await signIn(context, s.api);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/app/card');
+  const hubGoogle = page.locator('[data-hp-id="card.hub.preview-google"]');
+  const hubApple = page.locator('[data-hp-id="card.hub.preview-apple"]');
+  await expect(hubGoogle).toHaveAttribute('aria-pressed', 'true'); // Android first: Google until Apple is picked
+  await expect(page.locator('.card-hub-preview .studio-phone.wallet-google')).toBeVisible();
+  await page.goto('/app/card/setup/visit_pack');
+  await expect(page.locator('[data-hp-id="card.setup.preview-google"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-hp-id="card.setup.preview-apple"]').click();
+  // the pick is remembered in this browser: the hub, the designer and the reward preview open on Apple
+  await page.goto('/app/card');
+  await expect(hubApple).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.card-hub-preview .studio-phone.wallet-apple')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('huhperks.preview-platform'))).toBe('apple');
+  await page.goto('/app/card/design');
+  await expect(page.locator('[data-card-preview="apple"]')).toHaveAttribute('aria-pressed', 'true');
+  // a pick on the reward preview counts too
+  await page.goto('/app/reward');
+  await page.locator('[data-hp-id="reward.preview.google"]').click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('huhperks.preview-platform'))).toBe('google');
+  await page.goto('/app/card');
+  await expect(hubGoogle).toHaveAttribute('aria-pressed', 'true');
+  await hubApple.click();
+  await expect(hubApple).toHaveAttribute('aria-pressed', 'true');
+  await hubGoogle.click();
+  await page.goto('/app/card/setup/visit_pack');
+  await expect(page.locator('[data-hp-id="card.setup.preview-google"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});
+
+test('Shop banners keep the seal whole inside the banner, the words clear of it, and nothing wider than the screen', async ({ page, context }) => {
+  const s = await seedShop();
+  await signIn(context, s.api);
+  for (const p of ['/app/feedback', '/app/settings', '/app/station', '/app/friends', '/app/team', '/app/locations', '/app/account', '/app/billing', '/app/programs']) {
+    await page.goto(p);
+    const hero = page.locator('header.k-hero').first();
+    await expect(hero).toBeVisible();
+    const m = await hero.evaluate((h) => {
+      const r = h.getBoundingClientRect(), c = h.querySelector('.k-coin')!.getBoundingClientRect();
+      const words = [...h.querySelectorAll('h1, p, .k-back')].map((e) => e.getBoundingClientRect());
+      return { inside: c.left >= r.left && c.right <= r.right + 0.5 && c.top >= r.top && c.bottom <= r.bottom + 0.5, clear: words.every((w) => w.right <= c.left + 0.5 || w.bottom <= c.top || w.top >= c.bottom), wide: document.documentElement.scrollWidth - innerWidth };
+    });
+    expect(m.inside, `${p}: seal inside the banner`).toBe(true);
+    expect(m.clear, `${p}: words clear of the seal`).toBe(true);
+    expect(m.wide, `${p}: no sideways scroll`).toBeLessThanOrEqual(0);
+  }
+});

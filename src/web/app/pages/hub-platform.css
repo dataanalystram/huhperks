@@ -1,0 +1,5 @@
+/* The hub preview's Apple / Google switch: the same pill the setup stepper draws (setup.css .hp-setup-toggle). */
+.hp-desk .card-hub-preview .card-hub-platform { display: inline-flex; flex-wrap: nowrap; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(23, 28, 22, 0.12); max-width: 100%; }
+.hp-desk .card-hub-preview .card-hub-platform button { border: 0; background: transparent; color: #171c16; min-height: 44px; padding: 0 16px; white-space: nowrap; border-radius: 999px; font: inherit; font-weight: 800; font-size: 0.9375rem; cursor: pointer; box-shadow: none; }
+.hp-desk .card-hub-preview .card-hub-platform button[aria-pressed='true'] { background: #fff; color: #171c16; border: 0; }
+.hp-desk .card-hub-preview .card-hub-platform button:focus-visible { outline: 3px solid #171c16; outline-offset: 2px; }

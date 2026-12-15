@@ -92,60 +92,62 @@ const joinCustomer = async (p, side) => {
 };
 /** name, prototype hash, our path, crop selector (same class on both sides: the port keeps the prototype markup), action. */
 export const SURFACES = [
-  { name: 'hub', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone' },
-  { name: 'designer-google', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone' },
-  { name: 'designer-apple', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone', act: click('[data-card-preview="apple"]:visible') },
+  { name: 'hub', platform: 'apple', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone' },
+  { name: 'designer-google', platform: 'google', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone' },
+  { name: 'designer-apple', platform: 'apple', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone', act: click('[data-card-preview="apple"]:visible') },
   // "When it's full" (/app/reward vs #dashboard/card/full). Crop = the phone itself (.reward-phone: frame, notch, the
   // Wallet card underneath and the #full-effect overlay on top), the same element on both sides.
   //   motion 'reduce'  : prefers-reduced-motion (the prototype draws the still reveal, no particles)
   //   motion 'frame'   : motion allowed, every running animation paused at the same moment (frameMs after its start)
   //   motion 'end'     : motion allowed, finite animations run to their last frame (Playwright animations: 'disabled')
-  { name: 'reward-card', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('[data-reward-dismiss]:visible') },
-  { name: 'reward-google', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('[data-celebration-wallet="android"]') },
-  { name: 'reward-apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await click('[data-celebration-wallet="android"]')(p); await p.waitForTimeout(300); await click('[data-celebration-wallet="apple"]')(p); } },
+  { name: 'reward-card', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('[data-reward-dismiss]:visible') },
+  { name: 'reward-google', platform: 'google', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('[data-celebration-wallet="android"]') },
+  { name: 'reward-apple', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await click('[data-celebration-wallet="android"]')(p); await p.waitForTimeout(300); await click('[data-celebration-wallet="apple"]')(p); } },
   ...[['reduce', ''], ['frame', '-f'], ['end', '-end']].flatMap(([motion, suf]) => [
-    { name: `reward-moment${suf}`, motion, frameMs: 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('.full-play-moment') },
-    ...EFFECTS.map((k) => ({ name: `reward-${k}${suf}`, motion, frameMs: k === 'foil' ? 900 : 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: chooseEffect(k) })),
+    { name: `reward-moment${suf}`, platform: 'apple', motion, frameMs: 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('.full-play-moment') },
+    ...EFFECTS.map((k) => ({ name: `reward-${k}${suf}`, platform: 'apple', motion, frameMs: k === 'foil' ? 900 : 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: chooseEffect(k) })),
   ]),
-  { name: 'reward-swipe', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: swipeTo(0.5), still: true },
+  { name: 'reward-swipe', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: swipeTo(0.5), still: true },
   // confirming lasts 760 ms on both sides (desk.js fullPreviewRedeem): hold that one timer so the frame can be taken
-  { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
-  { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: redeemKey(1200) },
-  { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
+  { name: 'reward-confirming', platform: 'apple', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
+  { name: 'reward-redeemed', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: redeemKey(1200) },
+  { name: 'reward-redeemed-foil', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
   // The effect picker beside the phone: the Effect fieldset (five effects, "More HuhPerks effects" shut, then open).
-  { name: 'reward-effects', proto: 'dashboard/card/full', ours: '/app/reward', crop: '#full-card-form fieldset', snap: true },
-  { name: 'reward-effects-more', proto: 'dashboard/card/full', ours: '/app/reward', crop: '#full-card-form fieldset', snap: true, act: async (p) => { await p.evaluate(() => { for (const d of document.querySelectorAll('.full-more')) d.open = true; }); } },
+  { name: 'reward-effects', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '#full-card-form fieldset', snap: true },
+  { name: 'reward-effects-more', platform: 'apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '#full-card-form fieldset', snap: true, act: async (p) => { await p.evaluate(() => { for (const d of document.querySelectorAll('.full-more')) d.open = true; }); } },
   // "Which card fits your shop?" coverflow: the centre card of each of the nine kinds (a dot brings it to the middle), then the
   // whole showcase (neighbours, reflections, "Your card now" chip, title, arrows and dots).
-  { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate' },
-  ...['challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'].map((k, i) => ({ name: `kinds-${k}`, proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate', act: click(`[data-studio-kind-dot="${i + 1}"]`) })),
+  { name: 'kinds', platform: 'apple', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate' },
+  ...['challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'].map((k, i) => ({ name: `kinds-${k}`, platform: 'apple', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate', act: click(`[data-studio-kind-dot="${i + 1}"]`) })),
   // The showcase is as wide as the page: the prototype's document shows a classic 15 px scrollbar where our app shell
   // shows none, so both sides hide the document scrollbar first (same page width, same coverflow geometry).
-  { name: 'kinds-gallery', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-gallery', snap: true, act: async (p) => { await p.addStyleTag({ content: 'html{scrollbar-width:none}' }); await p.waitForTimeout(300); } },
+  { name: 'kinds-gallery', platform: 'apple', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-gallery', snap: true, act: async (p) => { await p.addStyleTag({ content: 'html{scrollbar-width:none}' }); await p.waitForTimeout(300); } },
   // "The page they join on" (/app/join-page vs #dashboard/card/join). Both sides get the same settings typed into the
   // form (fillJoin), so the live phone shows the same page. join-editor = the settings form, join-preview* = the phone
   // in each state the prototype has (form, form asking for email, "You're in" with the Apple and the Google card).
-  { name: 'join-hero', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-hero', snap: true },
-  { name: 'join-link', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-link-panel', snap: true },
-  { name: 'join-widgets', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-widget-panel', snap: true },
-  ...['button', 'outline', 'banner', 'corner'].map((k) => ({ name: `join-widgets-${k}`, unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-widget-panel', snap: true, act: click(`[data-join-widget="${k}"]`) })),
-  { name: 'join-editor', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '#join-manager-settings', snap: true, unstick: true, act: fillJoin() },
-  { name: 'join-preview', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin() },
-  { name: 'join-preview-plain', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ welcomeStamp: false, birthday: false, hours: '', instagram: '', address: '' }) },
-  { name: 'join-preview-email', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ email: true }) },
-  { name: 'join-preview-in', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: joinIn() },
-  { name: 'join-preview-in-google', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: async (p) => { await joinIn()(p); await p.waitForTimeout(300); await click('[data-join-phone] [data-join-wallet="android"]')(p); } },
+  { name: 'join-hero', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-hero', snap: true },
+  { name: 'join-link', platform: 'apple', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-link-panel', snap: true },
+  { name: 'join-widgets', platform: 'apple', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-widget-panel', snap: true },
+  ...['button', 'outline', 'banner', 'corner'].map((k) => ({ name: `join-widgets-${k}`, platform: 'apple', unstick: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-widget-panel', snap: true, act: click(`[data-join-widget="${k}"]`) })),
+  { name: 'join-editor', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '#join-manager-settings', snap: true, unstick: true, act: fillJoin() },
+  { name: 'join-preview', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin() },
+  { name: 'join-preview-plain', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ welcomeStamp: false, birthday: false, hours: '', instagram: '', address: '' }) },
+  { name: 'join-preview-email', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: fillJoin({ email: true }) },
+  { name: 'join-preview-in', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: joinIn() },
+  // starts on Apple and its act picks Google on the phone, as the prototype's capture does (a press on the Wallet already
+  // shown changes nothing, so the phone would stay scrolled to the buttons)
+  { name: 'join-preview-in-google', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-manager-phone', snap: true, act: async (p) => { await joinIn()(p); await p.waitForTimeout(300); await click('[data-join-phone] [data-join-wallet="android"]')(p); } },
   // the customer's own join screen (what the poster QR opens): the prototype's #join-preview vs our /j/<code>, after
   // both sides saved the same settings. Ours opens the shop's real join link (the editor's link field).
   // The real page asks for the shop's own consent (shared/messaging-policy.ts joinConsentText, three lines) where the
   // prototype's practice page has one practice line, and first name is optional on ours: everything below the consent sits
   // lower. So the whole screen is a sheet to look at (info: drawn, not counted) and each part is gated on its own.
-  { name: 'join-customer', info: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-preview-stack', snap: true, act: joinCustomer },
-  { name: 'join-customer-hero', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-hero', snap: true, act: joinCustomer },
-  { name: 'join-customer-name', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-field', snap: true, act: joinCustomer },
-  { name: 'join-customer-birthday', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-birthday', snap: true, act: joinCustomer },
-  { name: 'join-customer-button', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-primary', snap: true, act: joinCustomer },
-  { name: 'join-customer-visit', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-visit', snap: true, act: joinCustomer },
+  { name: 'join-customer', platform: 'apple', info: true, proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.join-preview-stack', snap: true, act: joinCustomer },
+  { name: 'join-customer-hero', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-hero', snap: true, act: joinCustomer },
+  { name: 'join-customer-name', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-field', snap: true, act: joinCustomer },
+  { name: 'join-customer-birthday', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-birthday', snap: true, act: joinCustomer },
+  { name: 'join-customer-button', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-primary', snap: true, act: joinCustomer },
+  { name: 'join-customer-visit', platform: 'apple', proto: 'dashboard/card/join', ours: '/app/join-page', crop: '.hp-customer-join .join-visit', snap: true, act: joinCustomer },
 ];
 
 // ------------------------------------------------------------------------------------------------ programme phones
@@ -168,13 +170,24 @@ const oursSetupApple = async (p) => { await p.locator('[data-hp-id="card.setup.p
 SURFACES.push(...PROGRAMME_KINDS.flatMap((k) => {
   const id = protoId(k), shop = { kind: k, id };
   return [
-    { name: `hub-${k}`, shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true,
+    { name: `hub-${k}`, platform: 'apple', shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true,
       act: async (p, side) => { if (side !== 'proto') return; await protoApple(p); await p.locator('[data-setup-preview] .studio-phone').first().evaluate((el, w) => { el.style.width = `${w}px`; }, HUB_WIDTH); await p.waitForTimeout(300); } },
-    { name: `setup-${k}-google`, shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true },
-    { name: `setup-${k}-apple`, shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true, act: async (p, side) => (side === 'proto' ? protoApple(p) : oursSetupApple(p)) },
-    { name: `designer-${k}-google`, shop, proto: `dashboard/program/${id}`, ours: '/app/card/design', crop: '[data-programme-wallet] .studio-phone', snap: true },
+    { name: `setup-${k}-google`, platform: 'google', shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true },
+    { name: `setup-${k}-apple`, platform: 'apple', shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true, act: async (p, side) => (side === 'proto' ? protoApple(p) : oursSetupApple(p)) },
+    { name: `designer-${k}-google`, platform: 'google', shop, proto: `dashboard/program/${id}`, ours: '/app/card/design', crop: '[data-programme-wallet] .studio-phone', snap: true },
   ];
 }));
+
+/**
+ * Every preview opens on the owner's last Apple / Google pick (localStorage, Google by default), so each surface pins
+ * the Wallet it compares: written into this browser context before our page loads. A surface without one fails here.
+ */
+const PLATFORM_KEY = 'huhperks.preview-platform';
+for (const s of SURFACES) if (s.platform !== 'apple' && s.platform !== 'google') throw new Error(`surface ${s.name} pins no platform`);
+async function pinPlatform(page, platform) {
+  if (!page.url().startsWith(BASE)) await page.goto(BASE + '/healthz', { waitUntil: 'load' });
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [PLATFORM_KEY, platform]);
+}
 
 /** Publish one kind's demo settings to the programme test shop (the same body the designer's Publish sends). */
 async function publishDemo(shop, kind) {
@@ -364,11 +377,13 @@ async function main() {
             const page = s.shop ? qp : op;
             if (s.shop && published !== s.shop.kind) { await publishDemo(pshop, s.shop.kind); published = s.shop.kind; }
             if (s.shop) await page.goto('about:blank');
+            await pinPlatform(page, s.platform);
             await page.goto(BASE + s.ours, { waitUntil: 'load' });
             await page.waitForTimeout(1500);
             // the programme shop: make sure the page draws the kind just published (one reload if it raced the publish)
             if (s.shop && !(await demoLive(pshop, s.shop.kind) && await page.locator(`[data-programme-scope][data-programme="${s.shop.id}"]`).count())) {
               await publishDemo(pshop, s.shop.kind);
+              await pinPlatform(page, s.platform);
               await page.reload({ waitUntil: 'load' }); await page.waitForTimeout(1500);
             }
             if (s.act) { await s.act(page, 'ours'); if (!s.fast) await page.waitForTimeout(700); }

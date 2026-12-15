@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
@@ -24,8 +24,11 @@ import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
 import { protoPassTitle } from '../../../shared/proto-card';
+import { UI } from '../../../shared/ui-ids';
+import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
 import '../desk/studio.css';
+import './hub-platform.css';
 
 /** Who a studio sample face shows (prototype hpPracticeMember): the shop's most recent customer, else a sample member. */
 interface SampleRow { name: string | null; code: string }
@@ -54,6 +57,7 @@ export function CardHubPage() {
   const effect = cfg.moment?.effect as string | undefined;
   const qr = useQr(program!.joinUrl, 216);
   const who = useSampleMember(tid);
+  const [wallet, setWallet] = usePreviewPlatform();
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
   return (
     <div className="hp-desk hp-studio-page">
@@ -64,9 +68,16 @@ export function CardHubPage() {
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
+            <div className="card-hub-platform" role="group" aria-label="Wallet preview" data-hp-id={UI.previewPlatform.hubGroup}>
+              {(['apple', 'google'] as const).map((k) => (
+                <button key={k} type="button" data-hub-preview={k} aria-pressed={wallet === k} onClick={() => setWallet(k)} data-hp-id={k === 'apple' ? UI.previewPlatform.hubApple : UI.previewPlatform.hubGoogle}>
+                  {k === 'apple' ? 'Apple Wallet' : 'Google Wallet'}
+                </button>
+              ))}
+            </div>
             {rev.kind === 'stamps' || !isProgrammeKind(rev.kind) ? (
             <StudioFrame
-              platform="apple"
+              platform={wallet}
               kind={rev.kind}
               design={rev.design}
               shopName={shopName}
@@ -80,9 +91,9 @@ export function CardHubPage() {
               code={who.code}
             />
             ) : (
-              // every other kind: the ported programme phone (Apple), as the prototype's setup stepper draws it
+              // every other kind: the ported programme phone, as the prototype's setup stepper draws it, on the remembered Wallet
               <ProgrammeScope kind={rev.kind} variant="hub">
-                <ProgrammeFrame kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={sampleName(who)} platform="apple" mode="setup" />
+                <ProgrammeFrame kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" />
               </ProgrammeScope>
             )}
             <small>Sample Wallet preview · no live passes shown</small>
@@ -111,7 +122,7 @@ export function DesignPage() {
   const [d, setD] = useState<CardDraft>(() => keptDraft(tid) ?? draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
-  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  const [wallet, setWallet] = usePreviewPlatform();
   const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full' | `n${number}`>('auto');
   const saver = useSaver();
   const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
@@ -153,6 +164,20 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
+  // the kind the shop's card had when the designer opened: Done after switching kinds goes on to the card's next screen
+  const [publishedKind] = useState<ProgramKind>(rev.kind);
+  /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
+  const doDone = async () => {
+    const target = doneTarget(d.kind, publishedKind !== d.kind);
+    if (!dirty) { keepDraft(tid, null); navigate(target); return; }
+    const ok = await saver.run(async () => {
+      const p = await publish(tid, program!, d);
+      setProgram(p);
+      keepDraft(tid, null);
+      setD(draftFrom(p.revision!));
+    }, 'Published. Cards in Wallets update within a few minutes.');
+    if (ok) navigate(target);
+  };
 
   const useKind = (k: ProgramKind) => {
     if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
@@ -272,7 +297,7 @@ export function DesignPage() {
                   </fieldset>
                   )}
                   <div className="studio-focus-actions desk-actions">
-                    <button type="button" className="desk-btn desk-btn-alt" onClick={() => open(null)}>Done</button>
+                    <button type="button" className="desk-btn desk-btn-alt" aria-label={dirty ? 'Done: publish these settings and finish' : 'Done: finish'} disabled={saver.busy} onClick={doDone} data-hp-id={UI.card.designer.done}>Done</button>
                     {next && <button type="button" className="desk-btn" onClick={() => open(next)}>Next: {PART_LABEL[next]} →</button>}
                   </div>
                 </>

@@ -25,6 +25,9 @@
 .hp-setup-form { display: grid; gap: 16px; min-width: 0; }
 .hp-setup-form h1 { font-size: var(--k-h2); }
 .hp-setup-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+/* Done sits beside Next (outlined, the quieter of the two): it publishes what is set and leaves */
+.hp-setup-actions-end { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; min-width: 0; }
+.hp-setup-done-error { margin: 0; }
 .hp-setup-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .hp-setup-chips button, .hp-setup-days button { min-height: 46px; padding: 0 16px; border-radius: var(--k-pill); border: 1px solid var(--k-line-strong); background: var(--k-paper); color: var(--k-ink); font: inherit; font-weight: 750; cursor: pointer; }
 .hp-setup-chips button[aria-pressed='true'], .hp-setup-days button[aria-pressed='true'] { background: var(--k-ink); color: var(--k-paper); border-color: var(--k-ink); }
