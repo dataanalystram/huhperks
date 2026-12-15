@@ -199,6 +199,9 @@ export interface ProgrammeWalletInput {
   /** programmeWallet `editor`: the studio's Google face (logo badge, card title, scrolling viewport). */
   editor?: boolean;
   member: string;
+  /** The customer's own card (/card#…): a real, scannable QR (an SVG from the qrcode library, built from the card's
+   * code only) and the code under it, in place of the prototype's sample QR and its "SAMPLE · NOT SCANNABLE" line. */
+  qr?: { svg: string; code: string } | null;
 }
 const svgMark = (mark: string) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">${PROTO_SYMBOLS[mark as keyof typeof PROTO_SYMBOLS] ?? PROTO_SYMBOLS.custom}</svg>`;
 const STATUS = '<div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>◢ ▰ ▮</span></div><div class="wallet-google-nav" aria-hidden="true"><span>←</span><span>☆</span></div>';
@@ -225,7 +228,11 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const strip = challenge
     ? challengeProgress(config.layout, config.length, progress, { base: art.base, accent: art.accent, pattern: art.pattern, design: art.design, name: art.name, mark: art.symbol, branding: art.logo, previewTiming: art.previewTiming ?? null }, closed)
     : `<div class="programme-strip programme-art-strip" data-pattern="${esc(art.pattern)}"><svg class="programme-art-underlay" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${cardBackdropMarkup({ ...art.design, base: art.base }, art.accent, art.name)}</svg>${kind === 'points' ? pointsStrip : pips}</div>`;
-  const qr = `<div class="studio-scan${editor && !apple ? ' wallet-google-code' : ''}" aria-label="Sample checkout QR, not scannable"><div class="studio-scan-paper">${studioSampleQR}</div><small>SAMPLE · NOT SCANNABLE</small></div>`;
+  // a real card never shows the sample QR: an SVG that fails the check is drawn as an empty square, the code stays
+  const real = p.qr ? { code: p.qr.code, svg: /^<svg[\s>]/.test(p.qr.svg) && !/<script|<foreignobject|\son\w+\s*=|javascript:/i.test(p.qr.svg) ? p.qr.svg : '<svg viewBox="0 0 29 29" aria-hidden="true"></svg>' } : null;
+  const qr = real
+    ? `<div class="studio-scan${editor && !apple ? ' wallet-google-code' : ''}" aria-label="Your card code, show it at the counter"><div class="studio-scan-paper">${real.svg}</div><small>${esc(real.code)}</small></div>`
+    : `<div class="studio-scan${editor && !apple ? ' wallet-google-code' : ''}" aria-label="Sample checkout QR, not scannable"><div class="studio-scan-paper">${studioSampleQR}</div><small>SAMPLE · NOT SCANNABLE</small></div>`;
   const field = (title: string, value: string) => `<div><dt>${esc(title)}</dt><dd>${esc(value)}</dd></div>`;
   const amount = Number(view[0]) || 0;
   const next = kind === 'points' ? config.tiers.find((t) => t.cost > amount) ?? config.tiers.at(-1)! : null;
@@ -246,7 +253,7 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const challengeRewardLine = challenge && apple ? `<p class="challenge-preview-reward"><span aria-hidden="true">◇</span> Day ${config.length}: ${esc(config.challengeReward)}</p>` : '';
   const header = `<div class="studio-pass-head"><span class="${editor && !apple ? 'studio-logo' : 'programme-pass-icon'}">${logo || svgMark(art.symbol)}</span><strong>${esc(art.name)}</strong>${apple ? score : editor ? `<p>${esc(`${art.name} ${d.name.toLowerCase()} card`)}</p>` : ''}</div>`;
   const style = { '--wallet-base': art.base, '--wallet-text': cardTextInk(art.base), '--merchant-ink': art.accent };
-  const content = `<article class="studio-pass" aria-label="${esc(d.name)} sample Wallet pass">${header}${apple ? strip + challengeRewardLine + fields + qr : qr + score + strip + fields}</article>`;
+  const content = `<article class="studio-pass" aria-label="${esc(real ? `${art.name} ${d.name.toLowerCase()} card` : `${d.name} sample Wallet pass`)}">${header}${apple ? strip + challengeRewardLine + fields + qr : qr + score + strip + fields}</article>`;
   if (!apple && editor) return { cls: 'studio-phone studio-wallet-preview wallet-google wallet-google-editor', device: 'android', style, inner: `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="${UI.card.programme.viewport}">${STATUS}${content}</div>` };
   return { cls: `studio-phone studio-wallet-preview ${apple ? 'wallet-apple' : 'wallet-google'}`, device: apple ? 'apple' : 'android', style, inner: content };
 }
@@ -288,4 +295,51 @@ function practiceState(kind: ProgrammeKind, c: ProtoProgrammeConfig, s: Programm
   else if (kind === 'spin') x.visits = Math.min(c.target, k);
   else if (kind === 'visit_pack') { x.issued = true; x.visits = Math.max(0, c.visits - k); }
   return x;
+}
+
+// ------------------------------------------------------------------------------------------------ the customer's card
+
+/** What the customer's own card page knows about this card (POST /api/public/card). */
+export interface CustomerCardProgress {
+  /** paid visits on this card */
+  visits: number;
+  /** stamps on the card (Spin) */
+  filled: number;
+  /** a Challenge card's days (null for other kinds) */
+  challenge?: { status: 'none' | 'active' | 'pending' | 'ready' | 'broken' | 'redeemed' | 'closed'; done: number; days: number; todayDone: boolean; countsAtText: string | null; startWeekday: number | null } | null;
+}
+/**
+ * The customer's REAL state on the prototype's state model (ProgramRules.empty + start, then what the server knows).
+ * Points, Prepaid, Membership, Visit pack and Coupon have no counter flow yet (COUNTER_READY_KINDS), so nothing can
+ * have been earned, loaded, started or issued on them: the card shows the prototype's start state (0 points, €0.00,
+ * "Not started", "Not issued"), never a sample customer's made-up progress. Levels follow the card's paid visits,
+ * Spin its stamps, Challenge its days.
+ */
+export function customerProgrammeState(kind: ProgrammeKind, c: ProtoProgrammeConfig, card: CustomerCardProgress): { state: ProgrammeState; view: [string, string] } {
+  const s = programmeStart(kind, c);
+  if (kind === 'levels') s.visits = Math.max(0, Math.trunc(card.visits) || 0);
+  if (kind === 'spin') s.visits = Math.max(0, Math.min(c.target, Math.trunc(card.filled) || 0));
+  if (kind === 'challenge') {
+    const ch = card.challenge;
+    const done = Math.max(0, Math.min(c.length, Math.trunc(ch?.done ?? 0) || 0));
+    Object.assign(s, { issued: !!ch && ch.status !== 'none' && ch.status !== 'broken', progress: done, ready: ch?.status === 'ready', redeemed: ch?.status === 'redeemed', broken: ch?.status === 'broken', issueDay: ch?.startWeekday ?? 0 });
+    // ProgramRules.view's words for each state; the server already knows today's (closed day, pending check-in, counted)
+    const line = !ch ? 'Check in today'
+      : ch.status === 'redeemed' ? 'Redeemed'
+      : ch.status === 'ready' ? 'Reward ready'
+      : ch.status === 'pending' ? (ch.countsAtText ? `Counts at ${ch.countsAtText}` : `Counts after ${c.delay} min`)
+      : ch.status === 'broken' ? 'Streak ended'
+      : ch.status === 'closed' ? 'Shop closed'
+      : ch.todayDone ? 'Today counted' : 'Check in today';
+    return { state: s, view: [`${done} / ${c.length}`, line] };
+  }
+  return { state: s, view: programmeView(kind, s, c) };
+}
+
+/** The customer card page's face: the prototype's Apple Wallet pass for this kind, in the customer's real state. */
+export function customerProgrammePhone(p: { kind: ProgrammeKind; config: unknown; design: CardDesign; shopName: string; logoUrl?: string | null; member: string; progress: CustomerCardProgress; qr: { svg: string; code: string } | null }): ProgrammePhoneParts {
+  const c = programmeConfig(p.kind, p.config);
+  const art = programmeArt(p.design, p.shopName, p.logoUrl);
+  const { state, view } = customerProgrammeState(p.kind, c, p.progress);
+  return programmeWallet({ kind: p.kind, platform: 'apple', art, view, config: c, state, editor: false, member: p.member, qr: p.qr });
 }

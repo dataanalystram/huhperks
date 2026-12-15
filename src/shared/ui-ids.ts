@@ -99,7 +99,21 @@ export const UI = {
     delete: { button: 'account.delete.button' },
   },
   /** design-2: the customer's own card page (/c/<token>) */
-  customerCard: { challenge: { state: 'customer-card.challenge.state', line: 'customer-card.challenge.line' } },
+  customerCard: {
+    challenge: { state: 'customer-card.challenge.state', line: 'customer-card.challenge.line' },
+    /** feat/customer-detail: the prototype's card face for every kind but Stamps, in the customer's real state */
+    plan: { face: 'customer-card.plan.face', phone: 'customer-card.plan.phone' },
+  },
+  /** feat/customer-detail: the owner's customer page (/app/customers/<id>), ported from the prototype's member view */
+  customerDetail: {
+    page: 'customer-detail.page.root', back: 'customer-detail.head.back', name: 'customer-detail.head.name',
+    card: { panel: 'customer-detail.card.panel', number: 'customer-detail.card.number', copy: 'customer-detail.card.copy' },
+    till: { panel: 'customer-detail.till.panel', give1: 'customer-detail.till.give-1', give2: 'customer-detail.till.give-2', give3: 'customer-detail.till.give-3', delete: 'customer-detail.till.delete' },
+    kpi: { visits: 'customer-detail.kpi.visits', rewards: 'customer-detail.kpi.rewards', spend: 'customer-detail.kpi.spend' },
+    details: 'customer-detail.details.panel',
+    activity: { panel: 'customer-detail.activity.panel', filter: 'customer-detail.activity.filter', row: 'customer-detail.activity.row', older: 'customer-detail.activity.older' },
+    messages: { panel: 'customer-detail.messages.panel', row: 'customer-detail.messages.row', range: 'customer-detail.messages.range', newer: 'customer-detail.messages.newer', older: 'customer-detail.messages.older', empty: 'customer-detail.messages.empty' },
+  },
   notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' }, public: { brand: 'not-found.public.brand', home: 'not-found.public.home', app: 'not-found.public.app' } },
 } as const;
 

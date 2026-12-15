@@ -60,7 +60,7 @@ export async function sendAutoMessages(
     }
     try {
       const r = await provider.addMessage({ type: 'object', id: objectId }, { id: messageId, header, body, notify });
-      await record(db, { tenantId: m.tenantId, campaignId: null, provider: provider.mode, type: 'object', target: objectId, messageId, notify, ok: r.ok, detail: r.detail, now });
+      await record(db, { tenantId: m.tenantId, campaignId: null, provider: provider.mode, type: 'object', target: objectId, messageId, notify, ok: r.ok, detail: r.detail, now, body });
       return r.ok ? (notify && !/without notification/.test(r.detail) ? 'sent with notification' : 'sent') : `failed: ${r.detail}`;
     } catch (e) {
       return `failed: ${e instanceof Error ? e.message.slice(0, 120) : 'error'}`;

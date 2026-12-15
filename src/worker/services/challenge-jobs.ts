@@ -43,7 +43,7 @@ export async function runChallengeJobs(db: D1Database, provider: WalletProvider 
     const notify = await notifyBudgetLeft(db, [pass.object_id, pass.class_id], now);
     try {
       const r = await provider.addMessage({ type: 'object', id: pass.object_id }, { id: messageId, header: notificationTitle(pass.shop), body, notify, until: now + DAY });
-      await record(db, { tenantId: row.tenant_id, campaignId: null, provider: provider.mode, type: 'object', target: pass.object_id, messageId, notify, ok: r.ok, detail: r.detail, now });
+      await record(db, { tenantId: row.tenant_id, campaignId: null, provider: provider.mode, type: 'object', target: pass.object_id, messageId, notify, ok: r.ok, detail: r.detail, now, body });
       if (r.ok) rep.sent++;
       else skip('provider_failed');
     } catch {

@@ -44,10 +44,12 @@ export async function notifyBudgetLeft(db: D1Database, targetIds: string[], now:
   return n < NOTIFY_PER_DAY;
 }
 
-export async function record(db: D1Database, r: { tenantId: string; campaignId: string | null; provider: string; type: 'class' | 'object'; target: string; messageId: string; notify: boolean; ok: boolean; detail: string; now: number }) {
+export async function record(db: D1Database, r: { tenantId: string; campaignId: string | null; provider: string; type: 'class' | 'object'; target: string; messageId: string; notify: boolean; ok: boolean; detail: string; now: number; body?: string | null }) {
+  // body (migration 0015): the per-pass text, so the owner's customer page can show what went out. Campaign text is
+  // on campaigns.message already, so campaign rows keep it null.
   await db
-    .prepare(`INSERT INTO wallet_messages (id, tenant_id, campaign_id, provider, target_type, target_id, message_id, notify, status, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(newId('wms'), r.tenantId, r.campaignId, r.provider, r.type, r.target, r.messageId, r.notify && r.ok && !/without notification/.test(r.detail) ? 1 : 0, r.ok ? 'sent' : 'failed', r.detail.slice(0, 300), r.now)
+    .prepare(`INSERT INTO wallet_messages (id, tenant_id, campaign_id, provider, target_type, target_id, message_id, notify, status, detail, created_at, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(newId('wms'), r.tenantId, r.campaignId, r.provider, r.type, r.target, r.messageId, r.notify && r.ok && !/without notification/.test(r.detail) ? 1 : 0, r.ok ? 'sent' : 'failed', r.detail.slice(0, 300), r.now, r.campaignId ? null : (r.body ?? null)?.slice(0, 300) ?? null)
     .run();
 }
 

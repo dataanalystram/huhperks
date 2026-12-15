@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
 import { useCash, useShop } from '../shell';
-import { Coin, Hero, ago, customerName, lastSeen, plural, useApi, useConfirm } from '../ui';
-import { Glyph } from '../pass';
-import { Progress } from './Stamp';
+import { customerName, lastSeen, plural, useApi, useConfirm } from '../ui';
+import { renderStampArt } from '../../../shared/proto-card';
+import { merchantBranding } from '../desk/protoJoin';
+import { CustomerProgrammeCard } from '../desk/ProgrammeFrame';
+import { isProgrammeKind, type CustomerCardProgress } from '../desk/protoProgramme';
+import '../desk/programme.css';
 import { inkOn } from '../../../shared/schemas/design';
 import '../desk/proto.css';
 import '../desk/studio.css';
@@ -137,18 +140,140 @@ function eventText(e: Detail['timeline'][number], required: number): { text: str
     case 'redeem': return { text: 'Used the reward', badge: String(e.meta.reward ?? '') || undefined };
     case 'redeem_reversal': return { text: 'A reward was put back' };
     case 'prize': return { text: 'Spun the wheel', badge: String(e.meta.prize ?? '') || undefined };
+    case 'bonus': return { text: e.meta.reason === 'welcome' || e.meta.source === 'welcome' ? 'Got the welcome stamp' : e.quantity > 1 ? `Got ${e.quantity} bonus stamps` : 'Got a bonus stamp' };
     default: return { text: e.kind.replace(/_/g, ' ') };
   }
   void required;
 }
 
+/** Message labels the customer page shows for each type (API: src/worker/services/member-history.ts). */
+export const MESSAGE_TYPE_LABEL: Record<string, string> = {
+  message: 'Message', everyone: 'Message to everyone', notice: 'Service notice', welcome: 'Welcome (automatic)', birthday: 'Birthday (automatic)',
+  slipping_away: 'Slipping away (automatic)', win_back: 'Win back (automatic)', review_request: 'Review ask (automatic)', reward_alert: 'Reward ready alert',
+  streak_reminder: 'Streak reminder (automatic)', automatic: 'Automatic message',
+};
+const STATUS_LABEL: Record<string, string> = { queued: 'Queued', sent: 'Sent', failed: 'Failed', skipped: 'Not sent', withdrawn: 'Withdrawn' };
+/** Absolute ISO time, to the second, in UTC (2026-12-15T10:04:12Z). */
+export const isoSecond = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+interface MessageRow { id: string; at: number; atIso: string; sentAt: string | null; channel: string; type: string; text: string | null; status: string; alert: boolean; reason: string | null }
+interface ActivityRow { id: string; kind: string; quantity: number; at: number; atIso: string; by: string | null; meta: Record<string, unknown> }
+const MESSAGE_PAGE = 5; // the prototype's profilePageSize
+const ACTIVITY_PAGE = 20;
+
+/** Prototype profileIcons (customer.js): visits, rewards, joined, wallet, birthday, arrow, other. */
+const PROFILE_ICONS: Record<string, string> = {
+  visits: 'M5 4h6v6H8v3H4V8h1zm10 6h5v5h1v5h-5v-3h-3v-4h2z',
+  rewards: 'M3 9h18v5H3zm2 5v8h14v-8M12 9v13m0-13C5 9 5 2 9 3c2 0 3 6 3 6zm0 0c7 0 7-7 3-6-2 0-3 6-3 6z',
+  purchases: 'M8 3h8v2h3v3h2v8h-2v3h-3v2H8v-2H5v-3H3V8h2V5h3zm4 5v8',
+  joined: 'M5 5h14v15H5zm0 5h14M8 3v4m8-4v4',
+  wallet: 'M3 6h16v13H3zm16 4h3v5h-7v-5zm-2 2.5h.2',
+  birthday: 'M4 13h16v8H4zm2-3v3m6-4v4m6-3v3M5 16c2 4 5-2 7 0s5 2 7 0',
+  arrow: 'M6 18 18 6M6 6h12v12',
+  other: 'M6 4h12v16H6zm3 5h6m-6 4h6m-6 4h3',
+};
+function ProfileIcon({ k }: { k: string }) {
+  return <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PROFILE_ICONS[k] ?? PROFILE_ICONS.other} /></svg>;
+}
+type Filter = 'all' | 'visits' | 'rewards';
+const FILTERS: [Filter, string][] = [['all', 'All'], ['visits', 'Visits'], ['rewards', 'Rewards']];
+const inFilter = (f: Filter, kind: string) => f === 'all' || (f === 'visits' ? ['stamp', 'stamp_reversal'].includes(kind) : ['redeem', 'redeem_reversal', 'prize'].includes(kind));
+
+/** Paged history from one of the customer page APIs (keyset cursor; newest first). */
+function useHistory<T>(path: string | null, limit: number) {
+  const [pages, setPages] = useState<{ rows: T[]; next: string | null }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = async (cursor: string | null, replace: boolean) => {
+    if (!path) return;
+    setBusy(true);
+    try {
+      const r = await api<{ nextCursor: string | null } & Record<string, unknown>>('GET', `${path}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      const rows = (r.messages ?? r.activity ?? []) as T[];
+      setPages((p) => (replace ? [{ rows, next: r.nextCursor }] : [...p, { rows, next: r.nextCursor }]));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { setPages([]); void load(null, true); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { pages, error, busy, more: (cursor: string | null) => load(cursor, false), reload: () => load(null, true) };
+}
+
+/** "Messages": everything this card was sent, newest first, five at a time (prototype huhProfileMessageHistory). */
+function MemberMessages({ path, name }: { path: string; name: string }) {
+  const h = useHistory<MessageRow>(path, MESSAGE_PAGE);
+  const [page, setPage] = useState(0);
+  useEffect(() => setPage(0), [path]);
+  const cur = h.pages[page];
+  const rows = cur?.rows ?? [];
+  const first = page * MESSAGE_PAGE + 1;
+  const go = async (to: number) => {
+    if (to > page && !h.pages[to]) await h.more(cur?.next ?? null);
+    setPage(to);
+  };
+  const icon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>;
+  const empty = h.pages.length > 0 && page === 0 && rows.length === 0;
+  return (
+    <section className="desk-panel hp-member-message-history" aria-labelledby="hp-member-message-title" data-hp-id={UI.customerDetail.messages.panel}>
+      <div className="hp-member-message-head">
+        <div className="hp-member-heading"><h2 id="hp-member-message-title">Messages</h2>{rows.length > 0 && <span className="hp-member-total">Newest first</span>}</div>
+        <A className="hp-member-history-link" href="/app/messages/history">View history <span aria-hidden="true">›</span></A>
+      </div>
+      {h.error && <p className="k-status k-status--err" role="alert">{h.error}</p>}
+      {empty ? (
+        <div className="hp-member-message-empty" data-hp-id={UI.customerDetail.messages.empty}><span className="hp-member-message-icon" aria-hidden="true">{icon}</span><div><strong>No messages for {name} yet</strong><p>Messages to this customer will appear here.</p></div></div>
+      ) : (
+        <>
+          <ul className="hp-member-message-rows" aria-label={`Messages to ${name}`} aria-busy={h.busy}>
+            {rows.map((x) => (
+              <li key={x.id} data-hp-history-row={x.id} data-hp-id={UI.customerDetail.messages.row} data-type={x.type}>
+                <span className="hp-member-message-icon" aria-hidden="true">{icon}</span>
+                <div className="hp-member-message-copy">
+                  <strong>{MESSAGE_TYPE_LABEL[x.type] ?? 'Message'}</strong>
+                  <p>{x.text ?? 'Text not kept for messages sent before 15 Dec 2026.'}</p>
+                  <small>Wallet <span aria-hidden="true">·</span> <time dateTime={x.atIso}>{isoSecond(x.at)}</time>{x.alert ? <> <span aria-hidden="true">·</span> with an alert</> : null}{x.reason ? <> <span aria-hidden="true">·</span> {x.reason}</> : null}</small>
+                </div>
+                <b className="hp-wallet-history-state hp-member-message-status" data-state={STATUS_LABEL[x.status] ?? x.status}>{STATUS_LABEL[x.status] ?? x.status}</b>
+              </li>
+            ))}
+          </ul>
+          {(rows.length > 0 || page > 0) && (
+            <footer className="hp-member-message-footer">
+              <span role="status" tabIndex={-1} data-hp-member-page-range data-hp-id={UI.customerDetail.messages.range}>{rows.length ? `Showing ${first}–${first + rows.length - 1}` : ''}</span>
+              {(page > 0 || cur?.next) && (
+                <nav aria-label="Message history pages">
+                  <button type="button" className="desk-btn desk-btn-alt" data-hp-page-dir="newer" data-hp-id={UI.customerDetail.messages.newer} disabled={page === 0 || h.busy} onClick={() => void go(page - 1)}>‹ Newer</button>
+                  <button type="button" className="desk-btn desk-btn-alt" data-hp-page-dir="older" data-hp-id={UI.customerDetail.messages.older} disabled={!cur?.next || h.busy} onClick={() => void go(page + 1)}>Older ›</button>
+                </nav>
+              )}
+            </footer>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The owner's customer page, PORTED from the prototype's member view (chatgpt/dist/customer.js deskCustomer: header,
+ * bento with the loyalty card and the till on the left; activity shortcuts, member details, "What happened" and
+ * "Messages" on the right). Markup and class names are the prototype's, so desk/proto.css draws it. Real wiring: the
+ * card's detail (/members/:id), its paged stamp/visit history (/members/:id/activity) and the messages it was sent
+ * (/members/:id/messages, owners and managers).
+ */
 export function CustomerDetailPage({ id }: { id: string }) {
   const { tid, role, program } = useShop();
   const cash = useCash();
   const rev = program!.revision!;
   const { data, error, reload } = useApi<Detail>(`/api/t/${tid}/members/${id}`, [id]);
+  const activity = useHistory<ActivityRow>(data ? `/api/t/${tid}/members/${id}/activity` : null, ACTIVITY_PAGE);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [copied, setCopied] = useState('');
   const confirm = useConfirm();
   if (error) return <p className="k-status k-status--err" role="alert">{error === 'Customer not found' ? 'This customer is not in your shop.' : error}</p>;
   if (!data) return <p aria-busy="true">Loading…</p>;
@@ -156,12 +281,14 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const name = customerName(c.name, c.code);
   const ready = Math.floor(c.stamps / c.required);
   const shown = ready > 0 ? c.required : c.stamps % c.required;
+  const stampKind = rev.kind === 'stamps';
   const give = async (qty: 1 | 2 | 3) => {
     setBusy(true);
     setMsg(null);
     try {
       await api('POST', `/api/t/${tid}/visits`, { memberId: c.id, checkoutRef: newKey('chk').slice(0, 40), quantity: qty }, { idempotencyKey: newKey('visit') });
       await reload();
+      await activity.reload();
     } catch (e) {
       const f = e as ApiFailure;
       setMsg(f.code === 'COOLDOWN' ? `${name} was stamped recently. Use Stamp a card to stamp again.` : f.message);
@@ -178,73 +305,118 @@ export function CustomerDetailPage({ id }: { id: string }) {
       setMsg((e as Error).message);
     }
   };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(c.fullCode); setCopied('Card number copied.'); } catch { setCopied('Card number selected. Use your device’s copy command.'); (document.getElementById('profile-card-number') as HTMLInputElement | null)?.select(); }
+  };
+  const tier = c.visits >= 10 ? 'VIP' : c.visits >= 4 ? 'Regular' : c.visits >= 2 ? 'Returning' : 'New';
+  const rows = activity.pages.flatMap((p) => p.rows);
+  const shownRows = rows.filter((e) => inFilter(filter, e.kind));
+  const lastVisit = c.lastVisitAt;
+  const next = activity.pages.at(-1)?.next ?? null;
+  const mark = (name.trim()[0] ?? 'H').toUpperCase();
   const style = { ['--pass-bg' as string]: rev.design.cardColor, ['--pass-ink' as string]: inkOn(rev.design.cardColor), ['--pass-stamp' as string]: rev.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(rev.design.stampColor) };
+  const kpis: [Filter | 'spend', string, string, string, string][] = [
+    ['visits', 'Visits', String(c.visits), 'View visits', UI.customerDetail.kpi.visits],
+    ['rewards', 'Rewards used', String(c.rewardsUsed), 'View rewards', UI.customerDetail.kpi.rewards],
+    ['spend', 'Spend with you', cash(c.spendCents), 'Estimate', UI.customerDetail.kpi.spend],
+  ];
+  const detail = (key: string, value: string, symbol: string) => <div><ProfileIcon k={symbol} /><dl><dt>{key}</dt><dd>{value}</dd></dl></div>;
   return (
-    <section aria-labelledby="cd-title" className="k-cd">
+    <div className="hp-desk hp-customer-detail" data-hp-id={UI.customerDetail.page}>
       {confirm.node}
-      <header className="k-hero k-cd-hero">
-        <A className="k-back" href="/app/customers">‹ Customers</A>
-        <h1 id="cd-title">{name}</h1>
-        <p>{c.visits >= 4 ? 'Regular. ' : ''}{plural(c.visits, 'visit')}. Last here {lastSeen(c.lastVisitAt)}.</p>
-        <Coin symbol={<path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8ZM17 9h2a2 2 0 1 1 0 4h-2" />} />
-      </header>
-      <div className="k-cd-grid">
-        <div className="k-cd-card">
-          <section className="k-minicard" style={style} role="group" aria-label="Their card">
-            <span className="k-minicard-top">
-              <span><small>Stamps</small><b>{shown}/{c.required}</b></span>
-              <span className="k-badge" style={{ background: 'var(--pass-stamp)', color: 'var(--pass-stamp-ink)' }}>{ready > 0 ? `${ready} reward ready` : `${c.required - shown} to go`}</span>
-            </span>
-            <span className="k-slots" style={{ ['--cols' as string]: c.required <= 8 ? Math.min(c.required, 4) : 6 }}>
-              {Array.from({ length: c.required }, (_, i) => (
-                <span key={i} className="k-slot" data-filled={i < shown} data-last={i === c.required - 1}>
-                  {i < shown ? <Glyph s={rev.design.symbol} /> : i === c.required - 1 ? <Glyph s={rev.kind === 'spin' ? 'wheel' : 'gift'} /> : i + 1}
-                </span>
-              ))}
-            </span>
-            <span className="k-minicard-foot"><small>{rev.kind === 'spin' ? 'Prizes' : 'Reward'}</small><b>{rev.rewardText}</b></span>
-          </section>
-          <span className="k-cd-actions">
-            <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={busy} onClick={() => give(1)}>Give a stamp</button>
-            <button type="button" className="k-btn k-btn--round" disabled={busy} aria-label="Give 2 stamps" onClick={() => give(2)}>+2</button>
-            <button type="button" className="k-btn k-btn--round" disabled={busy} aria-label="Give 3 stamps" onClick={() => give(3)}>+3</button>
-          </span>
-          {msg && <p className="k-banner k-banner--warn" role="status">{msg}</p>}
-        </div>
-        <dl className="k-cd-stats">
-          <div className="k-tile"><dt>Visits</dt><dd className="k-num">{c.visits}</dd></div>
-          <div className="k-tile k-tile--mint"><dt>Rewards used</dt><dd className="k-num">{c.rewardsUsed}</dd></div>
-          <div className="k-tile k-tile--dark"><dt>Spent with you</dt><dd className="k-num">{cash(c.spendCents)}</dd><dd className="k-help" style={{ color: 'rgba(255,255,255,.7)' }}>Estimate</dd></div>
-        </dl>
-        <article className="k-tile k-cd-timeline" aria-labelledby="tl-title">
-          <h2 id="tl-title" className="k-tile-label" style={{ fontSize: '1.3rem' }}>What happened</h2>
-          <ul className="k-rows" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {data.timeline.map((e, i) => {
-              const t = eventText(e, c.required);
-              return (
-                <li key={e.id} className="k-rowitem" style={{ cursor: 'default' }}>
-                  <span className="k-grow">
-                    <strong>{t.text}</strong>
-                    {e.by && <span className="k-muted">by {e.by}</span>}
-                  </span>
-                  {t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': `${UI.activity.override}-${i + 1}`, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}
-                  <span className="k-muted">{ago(e.at)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </article>
-        <article className="k-tile k-cd-facts" aria-label="Facts">
-          <dl className="k-dl">
-            <dt>Joined</dt><dd>{new Date(c.joinedAt).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' })}</dd>
-            <dt>Birthday</dt><dd>{c.birthday ? `${c.birthday.day} ${MONTHS[c.birthday.month - 1]}` : 'Not given'}</dd>
-            <dt>Card is in</dt><dd>{c.wallet ? (c.wallet.saved ? (c.wallet.provider === 'mock' ? 'Simulated Wallet' : 'Google Wallet') : 'Not saved yet') : 'Web card only'}</dd>
-            <dt>Card number</dt><dd>{c.code}</dd>
-            <dt>The last message you sent</dt><dd>{c.lastMessage ?? 'None yet'}</dd>
-          </dl>
-          {role !== 'staff' && <button type="button" className="k-link k-link--danger" style={{ alignSelf: 'flex-start', marginTop: 12 }} onClick={del}>Delete this card</button>}
-        </article>
-      </div>
-    </section>
+      <div className="desk-shell dark-desk"><div className="dark-main"><div className="desk-workarea" data-desk-page="customer"><div className="desk-content">
+        <section className="hp-ops hp-ops-profile" aria-labelledby="cd-title">
+          <div className="profile-head">
+            <A className="profile-crumb" href="/app/customers" data-hp-id={UI.customerDetail.back}><span aria-hidden="true">‹</span> Customers</A>
+            <div><span className="desk-avatar" data-tone="green" aria-hidden="true">{mark}</span><h1 id="cd-title" tabIndex={-1} data-hp-id={UI.customerDetail.name}>{name}</h1><span className="desk-pill">{tier}</span></div>
+          </div>
+          <div className="profile-bento">
+            <div className="profile-left">
+              <section className="desk-panel profile-card-panel" data-hp-id={UI.customerDetail.card.panel}>
+                <h2>Loyalty card</h2>
+                <div className="profile-pass" role="group" aria-label="Their card" style={style}>
+                  <div className="profile-brand"><strong>{rev.shopName}</strong>
+                    {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: merchantBranding() escapes the logo URL (esc via safeImageUrl) and draws constant symbol paths */}
+                    <span className="profile-brand-mark" aria-hidden="true" dangerouslySetInnerHTML={{ __html: merchantBranding({ name: rev.shopName, reward: rev.rewardText, count: c.required, design: rev.design, logoUrl: rev.logoUrl }) }} />
+                  </div>
+                  {stampKind ? (
+                    // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: renderStampArt (shared/proto-card.ts bandSvg) escapes the shop name and logo URL and takes only checked colours; proven by tests/unit/proto-markup-xss.test.ts
+                    <span className="profile-stamp-art" dangerouslySetInnerHTML={{ __html: renderStampArt({ design: rev.design, n: shown, count: c.required, shopName: rev.shopName, logoUrl: rev.logoUrl }) }} />
+                  ) : isProgrammeKind(rev.kind) ? (
+                    <CustomerProgrammeCard kind={rev.kind} config={rev.config} design={rev.design} shopName={rev.shopName} logoUrl={rev.logoUrl} member={c.name || name} code={c.fullCode} progress={{ visits: c.visits, filled: Math.min(c.stamps, c.required), challenge: (c as { challenge?: CustomerCardProgress['challenge'] }).challenge ?? null }} />
+                  ) : null}
+                  <div className="profile-card-progress"><strong>{stampKind || rev.kind === 'spin' ? `${shown} of ${c.required} stamps` : plural(c.visits, 'visit')}</strong><span>{ready > 0 && stampKind ? `${ready} reward ready` : rev.rewardText}</span></div>
+                </div>
+                <div className="profile-number">
+                  <label htmlFor="profile-card-number">Card number</label>
+                  <input id="profile-card-number" readOnly value={c.fullCode} data-hp-id={UI.customerDetail.card.number} />
+                  <button className="desk-btn desk-btn-alt" type="button" onClick={() => void copy()} data-hp-id={UI.customerDetail.card.copy}>{copied.startsWith('Card number copied') ? 'Copied' : 'Copy'}</button>
+                </div>
+                <p className="sr-only" role="status">{copied}</p>
+              </section>
+              <section className="desk-panel profile-till" data-hp-id={UI.customerDetail.till.panel}>
+                <h2>At the till</h2>
+                <div className="profile-stamp-buttons">
+                  <button type="button" className="desk-btn" aria-label="Give a stamp" disabled={busy} onClick={() => void give(1)} data-hp-id={UI.customerDetail.till.give1}>+1 stamp</button>
+                  <button type="button" className="desk-btn desk-btn-alt" aria-label="Give 2 stamps" disabled={busy} onClick={() => void give(2)} data-hp-id={UI.customerDetail.till.give2}>+2</button>
+                  <button type="button" className="desk-btn desk-btn-alt" aria-label="Give 3 stamps" disabled={busy} onClick={() => void give(3)} data-hp-id={UI.customerDetail.till.give3}>+3</button>
+                </div>
+                <div className="profile-till-hint"><p>{ready > 0 && stampKind ? 'Reward ready. Redeem it at Stamp a card.' : 'Give stamps after payment.'}</p></div>
+                {msg && <p className="k-banner k-banner--warn" role="status">{msg}</p>}
+                {role !== 'staff' && <button className="profile-delete" type="button" onClick={() => void del()} data-hp-id={UI.customerDetail.till.delete}>Delete card</button>}
+              </section>
+            </div>
+            <div className="profile-right">
+              <div className="profile-kpis" aria-label="Customer activity shortcuts">
+                {kpis.map(([k, label, value, act, hp]) => (
+                  <button key={k} type="button" data-profile-filter={k} data-profile-kpi="" aria-pressed={k === filter} disabled={k === 'spend'} data-hp-id={hp}
+                    onClick={() => { if (k === 'spend') return; setFilter(k); if (matchMedia('(max-width:760px)').matches) document.getElementById('profile-activity-heading')?.scrollIntoView({ block: 'start' }); }}>
+                    <span className="profile-kpi-icon"><ProfileIcon k={k === 'spend' ? 'purchases' : k} /></span>
+                    <span className="profile-kpi-text"><span>{label}</span><strong>{value}</strong></span>
+                    <small>{act}{k !== 'spend' && <span aria-hidden="true"><ProfileIcon k="arrow" /></span>}</small>
+                  </button>
+                ))}
+              </div>
+              <section className="desk-panel profile-details" data-hp-id={UI.customerDetail.details}>
+                <h2>Member details</h2>
+                <div>
+                  {detail('Joined', new Date(c.joinedAt).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' }), 'joined')}
+                  {detail('Birthday', c.birthday ? `${c.birthday.day} ${MONTHS[c.birthday.month - 1]}` : 'Not shared', 'birthday')}
+                  {detail('Wallet', c.wallet ? (c.wallet.saved ? (c.wallet.provider === 'mock' ? 'Simulated Wallet' : 'Google Wallet') : 'Not saved yet') : 'Web card only', 'wallet')}
+                </div>
+              </section>
+              <section className="desk-panel profile-history" data-hp-id={UI.customerDetail.activity.panel}>
+                <div>
+                  <div><h2 tabIndex={-1} id="profile-activity-heading">What happened</h2><p>{lastVisit ? `Last visit ${lastSeen(lastVisit)}` : 'No paid visits yet.'}</p></div>
+                  <div className="desk-filter" role="group" aria-label="Filter customer activity">
+                    {FILTERS.map(([k, l]) => <button key={k} type="button" data-profile-filter={k} aria-pressed={k === filter} onClick={() => setFilter(k)} data-hp-id={`${UI.customerDetail.activity.filter}-${k}`}>{l}</button>)}
+                  </div>
+                </div>
+                <div id="profile-activity" aria-live="polite">
+                  {activity.error && <p className="k-status k-status--err" role="alert">{activity.error}</p>}
+                  {shownRows.length ? (
+                    <ol className="profile-timeline">
+                      {shownRows.map((e, i) => {
+                        const t = eventText(e, c.required);
+                        const kind = ['redeem', 'redeem_reversal', 'prize'].includes(e.kind) ? 'rewards' : ['stamp', 'stamp_reversal'].includes(e.kind) ? 'visits' : 'other';
+                        return (
+                          <li key={e.id} data-hp-id={UI.customerDetail.activity.row}>
+                            <span className="profile-timeline-icon" data-kind={kind}><ProfileIcon k={kind} /></span>
+                            <div><strong>{t.text}</strong>{(e.by || t.badge) && <small>{[e.by ? `by ${e.by}` : ''].filter(Boolean).join('')}{t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': `${UI.activity.override}-${i + 1}`, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}</small>}</div>
+                            <time dateTime={e.atIso}>{isoSecond(e.at)}</time>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : activity.pages.length ? <p className="desk-empty">No {filter === 'all' ? 'activity' : filter === 'visits' ? 'visits' : 'reward activity'} {next ? 'in what is loaded' : 'yet for this card'}.</p> : <p aria-busy="true">Loading…</p>}
+                  {next && <button type="button" className="desk-btn desk-btn-alt profile-older" disabled={activity.busy} onClick={() => void activity.more(next)} data-hp-id={UI.customerDetail.activity.older}>Show older</button>}
+                </div>
+              </section>
+              {role !== 'staff' && <MemberMessages path={`/api/t/${tid}/members/${c.id}/messages`} name={name} />}
+            </div>
+          </div>
+        </section>
+      </div></div></div></div>
+    </div>
   );
 }

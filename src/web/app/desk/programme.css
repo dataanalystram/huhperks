@@ -28,3 +28,16 @@
    the phone, fall back to what the prototype page inherits. Lowest specificity, so every desk/proto.css rule still wins. */
 :where(.hp-programme-scope .studio-phone) small { line-height: inherit; }
 :where(.hp-programme-scope .studio-phone) svg { vertical-align: baseline; }
+
+/* feat/customer-detail: the customer's own card page (/card#…) draws the prototype's Apple card for every kind but
+   Stamps. .hp-desk is only the root proto.css is scoped under: no desk background, the page's own colours around it,
+   and the card never wider than the page (no horizontal overflow on phones). */
+.hp-desk.hp-card-face { background: transparent; color: inherit; display: grid; justify-items: center; width: 100%; min-width: 0; max-width: 100%; }
+/* proto.css lays the setup page out as a grid/flex at desktop widths (higher specificity than the scope rule above);
+   on the card page the scope wrappers must stay cascade-only, or the phone collapses into the setup grid's column. */
+.hp-desk.hp-card-face .hp-programme-scope,
+.hp-desk.hp-card-face .hp-programme-scope > .programme-preview,
+.hp-desk.hp-card-face .hp-programme-scope > .programme-preview > .programme-wallet { display: contents !important; }
+/* the card page draws the dashboard face at the hub card's width (324 px, never wider than the page) */
+.hp-desk.hp-card-face .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(324px, 100%); }
+.hp-desk.hp-card-face .hp-card-face-page { display: contents !important; }
