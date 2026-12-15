@@ -47,8 +47,9 @@ const chooseEffect = (k) => async (p) => {
 const redeemKey = (ms) => async (p) => { await p.locator('#reward-swipe-input').first().focus(); await p.keyboard.press('Enter'); if (ms) await p.waitForTimeout(ms); };
 /** Drag the swipe knob to a fraction of the track and hold it there (pointer still down). */
 const swipeTo = (f) => async (p) => {
+  await p.locator('.reward-phone').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await p.waitForTimeout(300);
   const el = p.locator('#reward-swipe-input').first();
-  await el.scrollIntoViewIfNeeded();
   const b = await el.boundingBox();
   const y = b.y + b.height / 2, x0 = b.x + 24;
   await p.mouse.move(x0, y); await p.mouse.down();
@@ -66,18 +67,18 @@ export const SURFACES = [
   //   motion 'reduce'  : prefers-reduced-motion (the prototype draws the still reveal, no particles)
   //   motion 'frame'   : motion allowed, every running animation paused at the same moment (frameMs after its start)
   //   motion 'end'     : motion allowed, finite animations run to their last frame (Playwright animations: 'disabled')
-  { name: 'reward-card', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('[data-reward-dismiss]:visible') },
-  { name: 'reward-google', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('[data-celebration-wallet="android"]') },
-  { name: 'reward-apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await click('[data-celebration-wallet="android"]')(p); await p.waitForTimeout(300); await click('[data-celebration-wallet="apple"]')(p); } },
+  { name: 'reward-card', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('[data-reward-dismiss]:visible') },
+  { name: 'reward-google', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('[data-celebration-wallet="android"]') },
+  { name: 'reward-apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await click('[data-celebration-wallet="android"]')(p); await p.waitForTimeout(300); await click('[data-celebration-wallet="apple"]')(p); } },
   ...[['reduce', ''], ['frame', '-f'], ['end', '-end']].flatMap(([motion, suf]) => [
-    { name: `reward-moment${suf}`, motion, frameMs: 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('.full-play-moment') },
-    ...EFFECTS.map((k) => ({ name: `reward-${k}${suf}`, motion, frameMs: k === 'foil' ? 900 : 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: chooseEffect(k) })),
+    { name: `reward-moment${suf}`, motion, frameMs: 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: click('.full-play-moment') },
+    ...EFFECTS.map((k) => ({ name: `reward-${k}${suf}`, motion, frameMs: k === 'foil' ? 900 : 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: chooseEffect(k) })),
   ]),
-  { name: 'reward-swipe', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: swipeTo(0.5), still: true },
+  { name: 'reward-swipe', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: swipeTo(0.5), still: true },
   // confirming lasts 760 ms on both sides (desk.js fullPreviewRedeem): hold that one timer so the frame can be taken
-  { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
-  { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: redeemKey(1200) },
-  { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
+  { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
+  { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: redeemKey(1200) },
+  { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
   { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]' },
 ];
 
@@ -134,6 +135,9 @@ async function grab(page, sel, s = {}) {
     await page.waitForTimeout(600);
     if (!s.still) await centre();
   }
+  // sub-pixel snap: each page puts the element at its own fractional y (what sits above it differs), which shifts how
+  // every glyph inside rasterises. Move it by that fraction (< 1 px) to a whole pixel on both sides; nothing inside moves.
+  if (s.snap) await loc.evaluate((el) => { const r = el.getBoundingClientRect(); if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; el.style.left = `${-(r.x % 1)}px`; el.style.top = `${-(r.y % 1)}px`; });
   if (s.motion === 'frame') await freeze(page, s.frameMs ?? 500);
   const png = await loc.screenshot({ animations: s.motion === 'frame' ? 'allow' : 'disabled' });
   const masks = await loc.evaluate((el) => {
@@ -208,6 +212,8 @@ async function main() {
         for (const s of list) {
           const row = { surface: s.name, size: `${vw}x${vh}`, motion: s.motion ?? 'reduce' };
           try {
+            // a fresh document every time: a hash-only goto would keep the prototype's in-memory state (last effect)
+            await pp.goto('about:blank');
             await pp.goto(`http://127.0.0.1:${PROTO_PORT}/#${s.proto}`, { waitUntil: 'load' });
             await pp.waitForTimeout(1000);
             if (s.act) { await s.act(pp); if (!s.fast) await pp.waitForTimeout(700); }
