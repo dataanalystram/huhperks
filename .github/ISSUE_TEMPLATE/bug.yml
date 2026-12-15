@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in HuhPerks does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. This repo is **public**: do not paste emails, sign-in details, card links, Wallet pass ids,
+        customer names or secrets. Security problems go to a private report instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. npm run setup && npm run dev:local
+        2. Sign in as the demo owner, open /app/card
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Local (npm run dev:local), Codespaces, Staging, CI]
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Page URL path and data-hp-id (if known)
+      placeholder: /app/card · card-hub.preview.open-designer
+  - type: input
+    id: device
+    attributes:
+      label: Device / browser / OS
+      placeholder: Pixel 7, Chrome 131 · macOS 15, Safari 18 · Windows 11, Node 22.20
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `npm run doctor` (local setup problems)
+      render: text

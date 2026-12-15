@@ -1,0 +1,11 @@
+# Every change needs a review from the repo owner (enforced once branch protection requires code-owner review;
+# see docs/RAM-ACTIONS.md "Repository settings").
+* @dataanalystram
+
+# Areas that need extra care
+/migrations/                 @dataanalystram
+/src/worker/http/            @dataanalystram
+/src/worker/wallet/          @dataanalystram
+/wrangler*.jsonc             @dataanalystram
+/.github/                    @dataanalystram
+/chatgpt/                    @dataanalystram
