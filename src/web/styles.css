@@ -1283,9 +1283,11 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    *,
-    *::before,
-    *::after {
+    /* not inside the reward phone (/app/reward): there the prototype's own reduced-motion rules apply (desk/proto.css:
+       .reward-ticket-screen * { animation: none !important }), and a layered !important here would beat them */
+    *:not(.reward-phone *),
+    *:not(.reward-phone *)::before,
+    *:not(.reward-phone *)::after {
       animation-duration: 0.001ms !important;
       transition-duration: 0.001ms !important;
     }

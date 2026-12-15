@@ -238,12 +238,13 @@ export function RewardPage() {
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + t.length, at + t.length); });
   };
   const [stage, setStage] = useState<MomentStage>('reveal');
-  const [anim, setAnim] = useState<{ n: number; on: boolean }>({ n: 0, on: false });
+  const [anim, setAnim] = useState<{ n: number; on: boolean; focus?: 'swipe' | 'play' }>({ n: 0, on: false });
   const [receiptAt, setReceiptAt] = useState<Date | null>(null);
   const who = useSampleMember(tid);
   const person = who.name === 'Sample member' ? 'Sam' : who.name.split(/\s+/)[0]!;
   const pe = toProto(mo.effect);
-  const play = (st: MomentStage = 'reveal') => { setStage(st); setAnim((a) => ({ n: a.n + 1, on: st === 'reveal' })); };
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const play = (st: MomentStage = 'reveal', focus = false) => { setStage(st); setAnim((a) => ({ n: a.n + 1, on: st === 'reveal', focus: focus ? 'swipe' : undefined })); };
   // Prototype click handler (desk.js): choosing an effect redraws the phone and plays its reveal.
   const choose = (e: ProtoEffect) => { setM((x) => { x.effect = fromProto(e) as RewardMoment['effect']; }); play('reveal'); };
   const effectButtons = (keys: ProtoEffect[]) => keys.map((k) => (
@@ -293,7 +294,7 @@ export function RewardPage() {
     };
     const key = (e: KeyboardEvent) => { if (isSwipe(e.target) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); redeemRef.current(); } };
     const input = (e: Event) => { if (isSwipe(e.target)) paint(e.target, Number(e.target.value)); };
-    const click = (e: MouseEvent) => { if ((e.target as Element).closest?.('[data-reward-dismiss]')) { setStage('card'); setAnim((a) => ({ n: a.n + 1, on: false })); } };
+    const click = (e: MouseEvent) => { if ((e.target as Element).closest?.('[data-reward-dismiss]')) { setStage('card'); setAnim((a) => ({ n: a.n + 1, on: false, focus: 'play' })); } };
     const up = end(true), cancel = end(false);
     root.addEventListener('pointerdown', down); root.addEventListener('pointermove', move); root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', cancel); root.addEventListener('lostpointercapture', cancel); root.addEventListener('keydown', key);
@@ -310,6 +311,9 @@ export function RewardPage() {
     const root = panel.current;
     if (!root || anim.n === 0) return;
     if (stage === 'redeemed') root.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true });
+    // desk.js: a replay focuses the swipe (not while the Foil press plays); "Not now" / "Done" go back to "Play the moment"
+    else if (stage === 'reveal' && anim.focus === 'swipe' && !(pe === 'foil' && anim.on && !reducedMotion())) root.querySelector<HTMLElement>('#reward-swipe-input')?.focus({ preventScroll: true });
+    else if (stage === 'card' && anim.focus === 'play') document.querySelector<HTMLElement>('.full-play-moment')?.focus({ preventScroll: true });
   }, [stage, anim.n]);
   const bonusMax = Math.min(3, visits - 1);
   return (
@@ -356,7 +360,7 @@ export function RewardPage() {
               <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} />
               <div className="desk-actions">
                 <button type="submit" className="desk-btn" disabled={!stampKind || webSaver.busy || !dirty || !mo.headline.trim() || !mo.message.trim()}>Save reward moment</button>
-                <button type="button" className="desk-btn desk-btn-alt full-mobile-replay" onClick={() => { play('reveal'); if (innerWidth < 780) document.querySelector('.reward-phone')?.scrollIntoView({ block: 'start' }); }}>See phone preview</button>
+                <button type="button" className="desk-btn desk-btn-alt full-mobile-replay" data-celebration-replay onClick={() => { play('reveal', true); if (innerWidth < 780) document.querySelector('.reward-phone')?.scrollIntoView({ block: 'start' }); }}>See phone preview</button>
               </div>
               <p id="celebration-feedback" role="status">{webSaver.status?.text ?? (dirty ? 'Unsaved changes.' : '')}</p>
 
@@ -382,7 +386,7 @@ export function RewardPage() {
               </fieldset>
             </form>
             <aside className="full-reference-device" aria-label="Phone preview">
-              <div className="full-preview-bar"><strong>Phone preview</strong><button type="button" className="full-play-moment" data-celebration-replay onClick={() => play('reveal')}><span aria-hidden="true">▷</span> Play the moment</button></div>
+              <div className="full-preview-bar"><strong>Phone preview</strong><button type="button" className="full-play-moment" data-celebration-replay onClick={() => play('reveal', true)}><span aria-hidden="true">▷</span> Play the moment</button></div>
               <figure aria-label="Preview on a customer’s phone">
                 <div className="reward-phone" style={{ ['--reward-ink' as string]: rev.design.stampColor }}>
                   <div className="reward-phone-notch" aria-hidden="true" />

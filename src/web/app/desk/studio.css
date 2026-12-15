@@ -30,3 +30,7 @@
 /* reward phone: the prototype styles no focus ring for the headings it focuses (tabindex -1), so they keep the
    browser's own ring there; the app theme's rounded 3 px ring (.k-app :focus-visible) must not reach them. */
 .k-app .reward-phone [tabindex="-1"]:focus-visible { outline: revert; outline-offset: revert; border-radius: revert; }
+/* reward phone: the design-system base (:where(p), button reset) must not reach the ported prototype markup; the
+   prototype's p inherits its line-height and its buttons keep the browser's padding unless a prototype rule sets them. */
+:where(.reward-phone) :where(p) { line-height: revert; }
+:where(.reward-phone) :where(button) { padding: revert; }
