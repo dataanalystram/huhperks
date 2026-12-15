@@ -1,0 +1,70 @@
+# Proves the one-command path works on a clean machine: `npm run setup` on a fresh ubuntu runner (no node_modules,
+# no .dev.vars, no local D1), then `npm run dev:local`, then a short Playwright smoke test (health, demo owner sign-in,
+# card hub, customer join page and card). Free GitHub-hosted runner, no secrets, read-only token, no deploys.
+name: setup-smoke
+
+on:
+  push:
+    branches: [main, 'build/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup-smoke:
+    name: npm run setup + dev:local + smoke e2e (clean runner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+      - name: Clean checkout (nothing pre-built)
+        run: test ! -e node_modules && test ! -e .dev.vars && test ! -e .wrangler && test ! -e dist
+      - name: CLAUDE.md matches AGENTS.md
+        run: node scripts/sync-agent-docs.mjs --check
+      - name: npm run setup (the one command)
+        run: |
+          start=$(date +%s)
+          npm run setup
+          echo "::notice title=setup time::npm run setup took $(( $(date +%s) - start ))s on a clean runner"
+      - name: .dev.vars is local-only
+        run: |
+          test -s .dev.vars
+          git check-ignore -q .dev.vars
+          test -z "$(git status --porcelain --untracked-files=all | grep -v '^?? test-results/' || true)" || { git status --porcelain; echo "setup left tracked or unignored files"; exit 1; }
+      - name: Start the app (npm run dev:local on 8788)
+        run: |
+          nohup npm run dev:local -- --no-build > dev-local.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf http://localhost:8788/healthz && break; sleep 1; done
+          curl -sf http://localhost:8788/healthz
+      - name: npm run doctor
+        run: npm run doctor
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Smoke e2e (desktop + Pixel 7)
+        run: npm run e2e:smoke
+        env:
+          E2E_BASE_URL: http://localhost:8788
+      - if: failure()
+        run: cat dev-local.log || true
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: setup-smoke-report
+          path: |
+            playwright-report/
+            test-results/
+            dev-local.log
+          retention-days: 7

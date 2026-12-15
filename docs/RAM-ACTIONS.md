@@ -82,3 +82,36 @@ Test shop sign-in on staging: the saved "huhperks-staging" login (`owner@example
 ### 12. Anything else that is yours
 - **Test toolchain deadline:** the security scanner exceptions for test-only packages expire on **2027-01-31**; CI will turn red on that date until the test tools are upgraded. Just say "go" and Hark will do the upgrade before then.
 - **Staging clean-up:** synthetic security-test shops pile up on staging. If you'd like a clean staging database, say so (Hark will back up your own test pass first).
+
+---
+
+## Repository settings to switch on (GitHub, about 10 minutes, free)
+
+The repo now has the files for these (templates, CODEOWNERS, SECURITY.md, `setup-smoke`); the settings themselves are
+yours to change. Open https://github.com/dataanalystram/huhperks/settings.
+
+1. **General → Features:** keep **Issues** on; turn **Wikis** and **Projects** off if unused. **Pull Requests:** allow
+   **squash merging**, turn on **Always suggest updating pull request branches** and **Automatically delete head branches**.
+2. **Code security** (all free on a public repo): turn on **Private vulnerability reporting** (SECURITY.md links to it),
+   **Dependency graph**, **Dependabot alerts**, **Dependabot security updates**, **Secret scanning** and **Push
+   protection**. **Code scanning → CodeQL default setup** is free for public repos too, if you want it alongside Semgrep.
+3. **Rules → Rulesets → New branch ruleset** for `main` and another for `build/v1`:
+   - Restrict deletions; block force pushes.
+   - Require a pull request before merging (1 approval on `main`; **Require review from Code Owners**).
+   - Require status checks to pass: `typecheck + unit + integration + build`, `playwright (desktop + phone, local wrangler + local D1)`,
+     `gitleaks`, `dependencies`, `semgrep`, `npm run setup + dev:local + smoke e2e (clean runner)`.
+   - On `main` only: add yourself to the bypass list so you alone can merge.
+4. **Actions → General:** **Workflow permissions: Read repository contents** (the workflows already ask for read only);
+   **Fork pull request workflows: Require approval for first-time contributors**.
+5. **Codespaces** (your account settings → Codespaces): set a **spending limit of 0** so the free monthly quota can
+   never cost money, and an idle timeout of 30 minutes.
+6. **About** (repo home page, gear icon): description "Google Wallet stamp cards for independent shops", topics
+   `cloudflare-workers`, `google-wallet`, `loyalty`, `d1`, `hono`, `react`.
+
+## On your own computer (once)
+
+- Install **Node 22** (22.19 or newer): `nvm install 22` (macOS/Linux, then `nvm use` in the repo) or the 22.x LTS
+  installer from https://nodejs.org (Windows/macOS). Check with `node -v`.
+- Then `npm run setup` and `npm run dev:local` in the repo. `npm run doctor` explains anything that goes wrong.
+- For the end-to-end tests only: `npx playwright install chromium` once. On Windows the full e2e suite also wants
+  Python 3 (`winget install Python.Python.3.12`); the app itself does not.
