@@ -1,14 +1,15 @@
 /* card port step 5: the programme phone (protoProgramme.ts) on our pages.
    ProgrammeScope.tsx rebuilds the prototype's page structure around the phone so desk/proto.css (the prototype's
    desk.css, scoped under .hp-desk) matches it. Those wrappers only carry the cascade: they draw no box here. */
+/* the desk chain the setup stepper opens (proto.css gives .desk-shell a white box with a higher-specificity rule) */
 .hp-programme-chain,
 .hp-programme-chain > .desk-shell,
 .hp-programme-chain > .desk-shell > .dark-main,
 .hp-programme-chain .desk-workarea,
-.hp-programme-chain .desk-content,
+.hp-programme-chain .desk-content { display: contents !important; }
 .hp-desk .hp-programme-scope,
 .hp-desk .hp-programme-scope > .programme-preview,
-.hp-desk .hp-programme-scope > .programme-preview > .programme-wallet { display: contents !important; }
+.hp-desk .hp-programme-scope > .programme-preview > .programme-wallet { display: contents; }
 
 /* The prototype's phone widths (measured on chatgpt/dist: Google 312 x 624, Apple 370 wide on the setup and dashboard
    pages; both shrink to the page less 52 px on narrow screens; the hub's Apple card is 324 wide). */

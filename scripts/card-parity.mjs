@@ -155,7 +155,9 @@ export const SURFACES = [
 //   hub-<kind>               our /app/card (Apple card)            vs the prototype's setup phone (Apple) at the hub card's width
 //   setup-<kind>-google|apple our /app/card/setup/<kind>          vs #dashboard/program/<id>/setup
 //   designer-<kind>-google   our /app/card/design (start state)    vs #dashboard/program/<id> (the dashboard face)
-// The prototype's hub only ever draws a stamp card, hence the setup phone for hub-<kind>.
+// The prototype's hub only ever draws a stamp card, hence the setup phone for hub-<kind>. On a phone the 624 px Google
+// phone, centred, sits right under our sticky app header, whose bottom rule then covers its top row: the setup
+// captures pin sticky chrome in place (unstick), on both sides alike.
 export const PROGRAMME_DEMO = JSON.parse(fs.readFileSync(path.resolve('src/web/app/desk/programme-demo.json'), 'utf8'));
 export const PROGRAMME_KINDS = ['challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
 const protoId = (k) => (k === 'spin' ? 'wheel' : k === 'visit_pack' ? 'pack' : k);
@@ -168,8 +170,8 @@ SURFACES.push(...PROGRAMME_KINDS.flatMap((k) => {
   return [
     { name: `hub-${k}`, shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true,
       act: async (p, side) => { if (side !== 'proto') return; await protoApple(p); await p.locator('[data-setup-preview] .studio-phone').first().evaluate((el, w) => { el.style.width = `${w}px`; }, HUB_WIDTH); await p.waitForTimeout(300); } },
-    { name: `setup-${k}-google`, shop, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true },
-    { name: `setup-${k}-apple`, shop, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true, act: async (p, side) => (side === 'proto' ? protoApple(p) : oursSetupApple(p)) },
+    { name: `setup-${k}-google`, shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true },
+    { name: `setup-${k}-apple`, shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true, act: async (p, side) => (side === 'proto' ? protoApple(p) : oursSetupApple(p)) },
     { name: `designer-${k}-google`, shop, proto: `dashboard/program/${id}`, ours: '/app/card/design', crop: '[data-programme-wallet] .studio-phone', snap: true },
   ];
 }));
