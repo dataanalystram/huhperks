@@ -25,7 +25,10 @@
     "e2e": "playwright test",
     "openapi": "tsx scripts/openapi.ts",
     "deploy:staging": "npm run build && wrangler deploy --env staging",
-    "e2e:smoke": "playwright test e2e/smoke.spec.ts --project=desktop --project=phone"
+    "e2e:smoke": "playwright test e2e/smoke.spec.ts --project=desktop --project=phone",
+    "size": "node scripts/worker-size.mjs",
+    "parity": "node scripts/card-parity.mjs",
+    "agents:sync": "node scripts/sync-agent-docs.mjs"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.23",
