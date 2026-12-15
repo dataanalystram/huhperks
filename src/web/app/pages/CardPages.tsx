@@ -303,7 +303,8 @@ export function RewardPage() {
       root.removeEventListener('pointercancel', cancel); root.removeEventListener('lostpointercapture', cancel); root.removeEventListener('keydown', key);
       root.removeEventListener('input', input); root.removeEventListener('click', click);
     };
-  }, []);
+    // the panel div is keyed by anim.n (a fresh one per replay, so the prototype's CSS animations restart): rebind to it
+  }, [anim.n]);
   // focus as the prototype does: the swipe after a replay, the receipt heading after a redeem
   useEffect(() => {
     const root = panel.current;

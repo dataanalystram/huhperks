@@ -74,7 +74,8 @@ export const SURFACES = [
     ...EFFECTS.map((k) => ({ name: `reward-${k}${suf}`, motion, frameMs: k === 'foil' ? 900 : 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: chooseEffect(k) })),
   ]),
   { name: 'reward-swipe', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: swipeTo(0.5), still: true },
-  { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: redeemKey(0), fast: true },
+  // confirming lasts 760 ms on both sides (desk.js fullPreviewRedeem): hold that one timer so the frame can be taken
+  { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
   { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: redeemKey(1200) },
   { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
   { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]' },
