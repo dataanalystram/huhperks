@@ -2,7 +2,8 @@
 // StudioFrame, CardPages #full-effect / join phone / widget preview, KindChooser, Customer join mark). This proves a
 // hostile shop name, reward, member name or URL lands in that markup as TEXT, never as a tag, attribute or script URL,
 // in every builder: the hub + designer face (studio.tsx), the reward moment (protoMoment.ts), the kind picker
-// (protoKinds.ts), the join page (protoJoin.ts) and the card art (proto-card.ts).
+// (protoKinds.ts), the join page (protoJoin.ts), the programme phone of the other eight kinds (protoProgramme.ts) and
+// the card art (proto-card.ts).
 import { describe, expect, it } from 'vitest';
 import { cardDesign, type CardDesign } from '../../src/shared/schemas/design';
 import { challengeProgress, esc, renderStampArt, safeImageUrl, safeLinkUrl } from '../../src/shared/proto-card';
@@ -13,6 +14,8 @@ import {
   customerJoinPhoneMarkup, joinInstagram, joinSuccessMarkup, joinWidgetCode, joinWidgetOptions, joinWidgetPreview, merchantBranding,
   type JoinSettings,
 } from '../../src/web/app/desk/protoJoin';
+import { PROGRAMME_KINDS, programmeConfig, programmePhone, type ProgrammeKind } from '../../src/web/app/desk/protoProgramme';
+import programmeDemo from '../../src/web/app/desk/programme-demo.json';
 
 const EVIL = '<img src=x onerror=alert(1)>';
 const EVIL_ATTR = '" onmouseover="alert(1)" x="';
@@ -119,6 +122,51 @@ describe('ported markup builders render hostile shop values as text', () => {
     }
     expectInert(merchantBranding(card), 'merchant branding');
     expect(merchantBranding(card)).not.toContain('<img');
+  });
+
+  it('programme phone (protoProgramme.ts) for every other kind, both platforms, setup and start, with hostile settings', () => {
+    // every string a shop can save is hostile; numbers arrive as strings that try to break out of an attribute
+    const hostile: Record<ProgrammeKind, unknown> = {
+      challenge: { days: EVIL_ATTR, reward: EVIL, countAfterMinutes: EVIL_ATTR, restPerWeek: 1, restTotal: 3, closedWeekdays: [EVIL, 2], reminderHour: EVIL_ATTR, layout: EVIL_ATTR },
+      spin: { stamps: EVIL_ATTR, firstStampFree: true, reward: EVIL, line: EVIL, prizes: [{ title: EVIL, odds: EVIL_ATTR }, { title: EVIL, odds: 'rarely' }] },
+      points: { earnBy: EVIL, pointsPerEuro: EVIL_ATTR, pointsPerVisit: 10, rewards: [{ title: EVIL, points: EVIL_ATTR }, { title: EVIL, points: 300 }] },
+      levels: { levels: [{ name: EVIL, after: 0, perk: EVIL }, { name: EVIL, after: EVIL_ATTR, perk: EVIL }, { name: EVIL, after: 9, perk: null }] },
+      prepaid: { amountsCents: [EVIL_ATTR, 5000], bonusPercent: EVIL_ATTR },
+      membership: { period: EVIL, visits: EVIL_ATTR, priceCents: EVIL_ATTR, planName: EVIL },
+      visit_pack: { visits: EVIL_ATTR, priceCents: 9000, validDays: EVIL_ATTR, packName: EVIL },
+      coupon: { offer: `20% off ${EVIL}`, days: EVIL_ATTR, smallPrint: EVIL },
+    };
+    // colours that are not #rrggbb must never reach a style attribute (the saved design is validated, this is the second line)
+    const badColours = { cardColor: 'red;background:url(javascript:alert(1))', stampColor: '#fff" onload="x', lineColor: 'expression(alert(1))' } as unknown as Partial<CardDesign>;
+    for (const kind of PROGRAMME_KINDS) for (const platform of ['apple', 'google'] as const) for (const mode of ['setup', 'start'] as const) for (const editor of [true, false]) {
+      const cases: [CardDesign, string | null][] = [
+        ...[null, 'https://cdn.example/logo.png', ...BAD_URLS].map((u): [CardDesign, string | null] => [design(), u]),
+        ...[design({ stampStyle: 'seal' }), design({ background: 'photo' }), design({ stampStyle: 'symbol' }), { ...design(), ...badColours } as CardDesign].map((d): [CardDesign, string | null] => [d, 'https://cdn.example/logo.png']),
+      ];
+      for (const [d, logoUrl] of cases) {
+        const f = programmePhone({ kind, config: hostile[kind], design: d, shopName: EVIL, logoUrl, member: EVIL, platform, mode, editor, practice: mode === 'setup' ? 3 : null });
+        const label = `programme ${kind} ${platform} ${mode} editor=${editor} logo=${logoUrl}`;
+        expectInert(f.inner, label);
+        expect(text(f.inner), label).toContain(EVIL);
+        expect(f.inner, label).toContain(esc(EVIL));
+        for (const [k, v] of Object.entries(f.style)) expect(v, `${label} ${k}`).toMatch(/^#[0-9a-f]{6}$/);
+        for (const t of tags(f.inner)) if (t.attrs.style) expect(t.attrs.style, `${label} <${t.name} style>`).toMatch(/^--points-progress:\d{1,3}%$/);
+        if (logoUrl === 'https://cdn.example/logo.png') expect(f.inner, label).toContain('src="https://cdn.example/logo.png"');
+        else expect(tags(f.inner).filter((t) => t.name === 'img')).toEqual([]);
+      }
+    }
+  }, 60_000);
+
+  it('programme demo settings (programme-demo.json) are real saved configs and map onto the prototype model', async () => {
+    const { parseKindConfig } = await import('../../src/shared/schemas/programs');
+    for (const kind of PROGRAMME_KINDS) {
+      const k = (programmeDemo.kinds as Record<string, { config: unknown; design?: Partial<CardDesign> }>)[kind]!;
+      expect(parseKindConfig(kind, k.config).ok, kind).toBe(true);
+      expect(cardDesign.safeParse({ ...programmeDemo.design, ...(k.design ?? {}) }).success, kind).toBe(true);
+    }
+    const c = programmeConfig('points', programmeDemo.kinds.points.config);
+    expect(c.tiers).toEqual([{ cost: 200, name: 'Free coffee' }]);
+    expect(programmeConfig('coupon', { offer: '€5 off any cake' }).discountType).toBe('fixed');
   });
 
   it('card art (proto-card.ts): stamp band, photo backdrop and challenge art', () => {
