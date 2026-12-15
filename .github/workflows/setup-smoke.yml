@@ -5,7 +5,8 @@ name: setup-smoke
 
 on:
   push:
-    branches: [main, 'build/**']
+    # Also working branches: the job is short and Actions minutes are free on a public repo.
+    branches: [main, 'build/**', 'feat/**', 'wip/**']
   pull_request:
   workflow_dispatch:
 
