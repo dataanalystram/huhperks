@@ -18,6 +18,7 @@ import { REGULAR } from '../shared';
 import { Burst, buzz, type Effect } from '../../components/celebrate';
 import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch, preflight, PROBLEM_TEXT, type CamProblem, type QrDetector } from '../../lib/scan';
 import { celebrationColours } from '../../../shared/schemas/design';
+import { usePreviewPlatform } from '../previewPlatform';
 
 // design-2: Challenge cards check in at the counter (own chunk)
 const ChallengeCounter = lazy(() => import('./ChallengeCounter'));
@@ -37,7 +38,7 @@ const FEED_LABEL: Record<string, [string, string]> = {
 
 export function StampPage() {
   const { tid, program, role, shopName } = useShop();
-  const [walletTab, setWalletTab] = useState<'google' | 'apple'>('google');
+  const [walletTab, setWalletTab] = usePreviewPlatform();
   const chosenRef = useRef<HTMLElement>(null);
   const rev = program!.revision!;
   const kind = rev.kind;
@@ -348,8 +349,8 @@ export function StampPage() {
                 <span className="hp-counter-wallet-head">
                   <h3 id="wallet-prev">Customer Wallet preview</h3>
                   <span className="hp-seg" role="group" aria-label="Wallet">
-                    <button type="button" aria-pressed={walletTab === 'google'} onClick={() => setWalletTab('google')}>Google Wallet</button>
-                    <button type="button" aria-pressed={walletTab === 'apple'} onClick={() => setWalletTab('apple')}>Apple Wallet</button>
+                    <button type="button" aria-pressed={walletTab === 'google'} onClick={() => setWalletTab('google')} data-hp-id={UI.previewPlatform.counterGoogle}>Google Wallet</button>
+                    <button type="button" aria-pressed={walletTab === 'apple'} onClick={() => setWalletTab('apple')} data-hp-id={UI.previewPlatform.counterApple}>Apple Wallet</button>
                   </span>
                 </span>
                 <span className="hp-counter-phone">

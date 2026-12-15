@@ -25,8 +25,10 @@ import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
 import { protoPassTitle } from '../../../shared/proto-card';
 import { UI } from '../../../shared/ui-ids';
+import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
 import '../desk/studio.css';
+import './hub-platform.css';
 
 /** Who a studio sample face shows (prototype hpPracticeMember): the shop's most recent customer, else a sample member. */
 interface SampleRow { name: string | null; code: string }
@@ -55,6 +57,7 @@ export function CardHubPage() {
   const effect = cfg.moment?.effect as string | undefined;
   const qr = useQr(program!.joinUrl, 216);
   const who = useSampleMember(tid);
+  const [wallet, setWallet] = usePreviewPlatform();
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
   return (
     <div className="hp-desk hp-studio-page">
@@ -65,9 +68,16 @@ export function CardHubPage() {
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
+            <div className="card-hub-platform" role="group" aria-label="Wallet preview" data-hp-id={UI.previewPlatform.hubGroup}>
+              {(['apple', 'google'] as const).map((k) => (
+                <button key={k} type="button" data-hub-preview={k} aria-pressed={wallet === k} onClick={() => setWallet(k)} data-hp-id={k === 'apple' ? UI.previewPlatform.hubApple : UI.previewPlatform.hubGoogle}>
+                  {k === 'apple' ? 'Apple Wallet' : 'Google Wallet'}
+                </button>
+              ))}
+            </div>
             {rev.kind === 'stamps' || !isProgrammeKind(rev.kind) ? (
             <StudioFrame
-              platform="apple"
+              platform={wallet}
               kind={rev.kind}
               design={rev.design}
               shopName={shopName}
@@ -81,9 +91,9 @@ export function CardHubPage() {
               code={who.code}
             />
             ) : (
-              // every other kind: the ported programme phone (Apple), as the prototype's setup stepper draws it
+              // every other kind: the ported programme phone, as the prototype's setup stepper draws it, on the remembered Wallet
               <ProgrammeScope kind={rev.kind} variant="hub">
-                <ProgrammeFrame kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={sampleName(who)} platform="apple" mode="setup" />
+                <ProgrammeFrame kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" />
               </ProgrammeScope>
             )}
             <small>Sample Wallet preview · no live passes shown</small>
@@ -112,7 +122,7 @@ export function DesignPage() {
   const [d, setD] = useState<CardDraft>(() => keptDraft(tid) ?? draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
-  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  const [wallet, setWallet] = usePreviewPlatform();
   const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full' | `n${number}`>('auto');
   const saver = useSaver();
   const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);

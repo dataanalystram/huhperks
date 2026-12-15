@@ -202,3 +202,37 @@ test('Done in the signed-out wizard keeps the suggested settings and goes on to 
   await done.click();
   await expect(page).toHaveURL(/\/create\/(designing|save)$/);
 });
+
+test('every preview opens on Google Wallet, and the owner\'s last pick follows them to every other preview', async ({ page, context }) => {
+  const s = await seedShop({ kind: 'visit_pack' });
+  await signIn(context, s.api);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/app/card');
+  const hubGoogle = page.locator('[data-hp-id="card.hub.preview-google"]');
+  const hubApple = page.locator('[data-hp-id="card.hub.preview-apple"]');
+  await expect(hubGoogle).toHaveAttribute('aria-pressed', 'true'); // Android first: Google until Apple is picked
+  await expect(page.locator('.card-hub-preview .studio-phone.wallet-google')).toBeVisible();
+  await page.goto('/app/card/setup/visit_pack');
+  await expect(page.locator('[data-hp-id="card.setup.preview-google"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-hp-id="card.setup.preview-apple"]').click();
+  // the pick is remembered in this browser: the hub, the designer and the reward preview open on Apple
+  await page.goto('/app/card');
+  await expect(hubApple).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.card-hub-preview .studio-phone.wallet-apple')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('huhperks.preview-platform'))).toBe('apple');
+  await page.goto('/app/card/design');
+  await expect(page.locator('[data-card-preview="apple"]')).toHaveAttribute('aria-pressed', 'true');
+  // a pick on the reward preview counts too
+  await page.goto('/app/reward');
+  await page.locator('[data-hp-id="reward.preview.google"]').click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('huhperks.preview-platform'))).toBe('google');
+  await page.goto('/app/card');
+  await expect(hubGoogle).toHaveAttribute('aria-pressed', 'true');
+  await hubApple.click();
+  await expect(hubApple).toHaveAttribute('aria-pressed', 'true');
+  await hubGoogle.click();
+  await page.goto('/app/card/setup/visit_pack');
+  await expect(page.locator('[data-hp-id="card.setup.preview-google"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});

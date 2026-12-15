@@ -84,7 +84,7 @@ export const UI = {
   /** The signed-out card wizard (/create/<step>). */
   wizard: { done: 'wizard.actions.done' },
   /** Every card preview's Apple / Google switch remembers the owner's last pick (this browser). */
-  previewPlatform: { hubApple: 'card.hub.preview-apple', hubGoogle: 'card.hub.preview-google', counterApple: 'counter.preview.apple', counterGoogle: 'counter.preview.google' },
+  previewPlatform: { hubGroup: 'card.hub.preview-platform', hubApple: 'card.hub.preview-apple', hubGoogle: 'card.hub.preview-google', counterApple: 'counter.preview.apple', counterGoogle: 'counter.preview.google' },
   /** The customer join screen (/j/<code>), ported from the prototype. */
   join: {
     form: { firstName: 'join.form.first-name', birthdayMonth: 'join.form.birthday-month', birthdayDay: 'join.form.birthday-day', email: 'join.form.email', consent: 'join.form.consent', getCard: 'join.form.get-card', privacy: 'join.form.privacy' },

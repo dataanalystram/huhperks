@@ -16,6 +16,7 @@ import { Pass } from '../pass';
 import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
 import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
+import { usePreviewPlatform } from '../previewPlatform';
 
 interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }
 interface TodayData {
@@ -179,12 +180,13 @@ function TodayCard({ staff }: { staff: boolean }) {
   const count = Math.min(12, Math.max(1, Number((rev.config as { stamps?: number }).stamps ?? rev.stampsRequired ?? 1)));
   const who = todayMember(list.data?.members, count);
   const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
+  const [wallet] = usePreviewPlatform();
   return (
     <A className="arcade-card-shelf hp-today-card" href={staff ? '/app/stamp' : '/app/card'} aria-label={staff ? 'Open the counter' : 'Open Your card'} data-hp-id="today.card.open">
       {stampKind ? (
-        <StudioFrame platform="apple" kind={rev.kind} design={rev.design} shopName={shopName} title={shopName} reward={rev.rewardText} rule="" logoUrl={rev.logoUrl} n={who.balance} count={count} member={who.name} code="HP-SAMPLE" />
+        <StudioFrame platform={wallet} kind={rev.kind} design={rev.design} shopName={shopName} title={shopName} reward={rev.rewardText} rule="" logoUrl={rev.logoUrl} n={who.balance} count={count} member={who.name} code="HP-SAMPLE" />
       ) : (
-        <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="HP-SAMPLE" sample />
+        <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet={wallet} code="HP-SAMPLE" sample />
       )}
     </A>
   );

@@ -26,6 +26,7 @@ import {
 } from '../../../shared/challenge';
 import { UI } from '../../../shared/ui-ids';
 import './setup.css';
+import { usePreviewPlatform } from '../previewPlatform';
 
 type ChCfg = KindConfig['challenge'];
 const DAY = 86400_000;
@@ -48,7 +49,7 @@ export default function ProgramSetupPage() {
   const step: SetupStep = setupStepFromUrl(kind, m?.[2]);
   const idx = steps.indexOf(step);
   const [d, setD] = useState<CardDraft>(() => startDraft(tid, draftFrom(rev), kind));
-  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  const [wallet, setWallet] = usePreviewPlatform();
   const [practice, setPractice] = useState<number | null>(null);
   const saver = useSaver();
   const who = useSampleMember(tid);

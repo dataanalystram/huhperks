@@ -19,6 +19,7 @@ import { celebrationOptions, fromProto, momentPanelHtml, rewardCoreEffects, rewa
 import { useSampleMember } from './Card';
 import { startSelectControls } from '../desk/selectControls';
 import { JOIN_LIMITS, customerJoinPhoneMarkup, daysIn, joinInstagram, joinOptions, joinSettingsFrom, joinSettingsTo, joinSuccessMarkup, joinWidgetCode, joinWidgetHints, joinWidgetOptions, joinWidgetPreview, merchantBranding, type JoinCard, type JoinSettings, type JoinWidget } from '../desk/protoJoin';
+import { readPreviewPlatform, rememberPreviewPlatform, usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
 import '../desk/studio.css';
 import '../desk/join.css';
@@ -211,7 +212,7 @@ export function RewardPage() {
   const rewardText = cfg.reward ?? rev.rewardText;
   const data = useApi<{ automations: Record<string, Auto> | null }>(`/api/t/${tid}/settings`);
   const [rr, setRr] = useState<Auto | null>(null);
-  const [wallet, setWallet] = useState<'apple' | 'google'>('apple');
+  const [wallet, setWallet] = usePreviewPlatform();
   const saver = useSaver();
   const auto = rr ?? data.data?.automations?.reward_ready ?? null;
   const msg = auto?.config.message ?? '';
@@ -507,7 +508,7 @@ export function JoinPageSettings() {
       if (!name.value.trim()) { name.setCustomValidity('Enter a sample first name.'); name.reportValidity(); return; }
       if (month && day && Boolean(month.value) !== Boolean(day.value)) { const f = month.value ? day : month; f.setCustomValidity('Choose both a month and a day, or leave both blank.'); f.reportValidity(); return; }
       const bonus = js.welcomeStamp && (rev.kind ?? 'stamps') === 'stamps';
-      setWho({ firstName: name.value.trim(), balance: bonus ? 1 : 0, bonus, platform: 'apple' });
+      setWho({ firstName: name.value.trim(), balance: bonus ? 1 : 0, bonus, platform: readPreviewPlatform() });
     };
     const change = (e: Event) => {
       const f = e.target as HTMLSelectElement, form = f.form;
@@ -521,7 +522,7 @@ export function JoinPageSettings() {
     const click = (e: MouseEvent) => {
       const t = e.target as Element;
       const wallet = t.closest?.('[data-join-wallet]');
-      if (wallet) { const k = wallet.getAttribute('data-join-wallet'); setWho((w) => (w ? { ...w, platform: k === 'android' ? 'google' : 'apple' } : w)); return; }
+      if (wallet) { const k = wallet.getAttribute('data-join-wallet') === 'android' ? 'google' : 'apple'; rememberPreviewPlatform(k); setWho((w) => (w ? { ...w, platform: k } : w)); return; }
       if (t.closest?.('[data-join-restart]')) setWho(null);
     };
     root.addEventListener('submit', submit); root.addEventListener('change', change); root.addEventListener('input', input); root.addEventListener('click', click);
