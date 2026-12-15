@@ -32,7 +32,13 @@ class Client {
     return { status: r.status, json, text: t, type: r.headers.get('content-type') };
   }
   async call(method, path, body, extra = {}) {
-    const r = await this.raw(method, path, body, extra);
+    let r = await this.raw(method, path, body, extra);
+    // a public join right after another suite can meet the per-IP join limit: wait once for it (at most 2 minutes)
+    if (r.status === 429 && /\/api\/public\/join\//.test(path)) {
+      console.log('join rate limited: waiting 120 s once');
+      await sleep(120_000);
+      r = await this.raw(method, path, body, extra);
+    }
     if (r.status >= 400) throw new Error(`${this.name} ${method} ${path.replace(/[A-Za-z0-9_-]{30,}/g, '…')} -> ${r.status} ${r.text.slice(0, 240)}`);
     return r.json;
   }

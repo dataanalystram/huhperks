@@ -312,7 +312,6 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
         </span>
       )}
       <h1 id="kind-h">Which card fits your shop?</h1>
-      <p className="k-flow-intro">Explore nine card types. Browsing won’t change your active card.</p>
       <span
         className="k-flow-stage"
         role="group"

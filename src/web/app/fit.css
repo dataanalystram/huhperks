@@ -81,6 +81,14 @@ html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
   html body .k-app[data-fit] .k-flow-card .k-pass-kv { order: 3; flex: 1 0 100%; display: flex; align-items: baseline; gap: 6px; text-align: left; padding: 0; background: none; }
   html body .k-app[data-fit] .k-flow-card .k-pass-kv b { font-size: 1rem; }
   html body .k-app[data-fit] .k-flow-card .k-pass { -webkit-box-reflect: unset; }
+  /* on cards this narrow the first field (the reward, "Free regular coffee") takes the fields' whole row and the other two
+     share the next; in three ~50 px columns its clipped text ran under the next field (sloplint 73). The preview QR is
+     drawn smaller to give that row back, so the card keeps its size */
+  html body .k-app[data-fit] .k-flow-card .k-pass-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; padding: 6px 14px 6px; }
+  html body .k-app[data-fit] .k-flow-card .k-pass-fields > span:first-child { grid-column: 1 / -1; }
+  html body .k-app[data-fit] .k-flow-card .k-pass-code { padding: 4px 16px 10px; }
+  html body .k-app[data-fit] .k-flow-card .k-pass-code .k-qrbox { padding: 5px; }
+  html body .k-app[data-fit] .k-flow-card .k-pass-code .k-qrbox > * { width: 64px !important; height: 64px !important; }
 
   /* --- setup stepper: both columns are the screen height; the card scales, the questions scroll inside */
   html body .k-app[data-fit] .hp-setup { height: 100%; min-height: 0; }
