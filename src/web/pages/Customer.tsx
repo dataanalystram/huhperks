@@ -25,6 +25,9 @@ import type { CardDesign } from '../../shared/schemas/design';
 import '../app/desk/proto-join.css';
 import '../app/desk/join.css';
 import { startSelectControls } from '../app/desk/selectControls';
+import { CustomerProgrammeCard } from '../app/desk/ProgrammeFrame';
+import { isProgrammeKind } from '../app/desk/protoProgramme';
+import '../app/desk/proto.css';
 
 const CARDS_KEY = 'huhperks.cards.v1'; // { [joinCode]: cardToken } — the token is this device's private card link
 const PENDING_KEY = 'huhperks.pendingJoin.v1';
@@ -432,7 +435,12 @@ export function CardPage({ t }: { t: string }) {
         )}
         {stampKind && <p>{card.view.rewardsReady > 0 ? 'Show this card at the counter to use it.' : `${card.view.filled} of ${card.view.required} stamps. ${p.rewardText} when it is full.`}</p>}
         <span style={{ display: 'grid', placeItems: 'center' }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined} {...(challenge ? { 'data-hp-id': UI.customerCard.challenge.state, 'data-status': challenge.status } : {})}>
-          {p.kind && Boolean(p.config) ? (
+          {p.kind && p.kind !== 'stamps' && isProgrammeKind(p.kind) && Boolean(p.config) ? (
+            // feat/customer-detail: every kind but Stamps draws the PROTOTYPE's card face (program-studio.js programmeWallet,
+            // ported in desk/protoProgramme.ts) in the customer's REAL state, not a sample customer's progress.
+            <CustomerProgrammeCard kind={p.kind} config={p.config} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode}
+              progress={{ visits: card.visits ?? 0, filled: card.view.filled, challenge }} />
+          ) : p.kind && Boolean(p.config) ? (
             <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : challenge ? challenge.done : undefined} startWeekday={challenge?.startWeekday ?? undefined} />
           ) : (
             <WebStampCard program={{ ...p, bookingUrl: null }} stamps={card.stamps} logoUrl={p.logoUrl} memberCode={card.memberCode} />

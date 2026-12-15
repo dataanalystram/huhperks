@@ -28,3 +28,8 @@
    the phone, fall back to what the prototype page inherits. Lowest specificity, so every desk/proto.css rule still wins. */
 :where(.hp-programme-scope .studio-phone) small { line-height: inherit; }
 :where(.hp-programme-scope .studio-phone) svg { vertical-align: baseline; }
+
+/* feat/customer-detail: the customer's own card page (/card#…) draws the prototype's Apple card for every kind but
+   Stamps. .hp-desk is only the root proto.css is scoped under: no desk background, the page's own colours around it,
+   and the card never wider than the page (no horizontal overflow on phones). */
+.hp-desk.hp-card-face { background: transparent; color: inherit; display: grid; justify-items: center; width: 100%; min-width: 0; max-width: 100%; }
