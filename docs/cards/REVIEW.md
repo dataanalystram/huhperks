@@ -1,4 +1,4 @@
-# Card port, step 3: kind picker + other kinds — REVIEW
+# Card port, steps 3–4: kind picker + other kinds, join page — REVIEW
 
 Branch `wip/reward-port` (dataanalystram/huhperks). Gate: `scripts/card-parity.mjs` (prototype `chatgpt/dist` served
 locally vs our app on wrangler dev :8788, demo card Open Shelf Books, 7 stamps, "Free accessory", Original artwork).
@@ -35,19 +35,24 @@ Sheets are prototype | ours | diff, QR modules masked. Threshold 3 % differing p
    classic 15 px scrollbar where our app shell shows none, which otherwise makes the showcase 15 px narrower.
 7. `docs/PROGRESS.md` — the personal member id replaced with `mbr_EXAMPLE`.
 
-## Parity (all 52 surfaces × 2 sizes regenerated this run, 104/104 ≤ 3 %, worst 2.81 %)
+## Parity (71 surfaces × 2 sizes; 140 counted, 140/140 ≤ 3 %, worst 2.83 % join-link at 390; join-customer is an info sheet)
+
+390×844: reward-burst/arcade/quiet-end, reward-effects(-more), kinds, kinds-gallery and the eight kinds-<kind> faces,
+and all 19 join-* surfaces were re-run in this pass (batches of about four); the other 390 rows are the earlier re-run
+on this branch. 1440×900 rows are the run at 3c51be2. join-editor, join-preview, join-preview-in and join-customer-hero
+were re-run again at 390 after the welcome-stamp UI change (unchanged).
 
 Every sheet was also opened and looked at; the kind faces, the gallery and the effect picker look the same (differences
 are anti-aliasing on glyph edges).
 
 | Surface | 1440×900 | 390×844 |
 |---|---|---|
-| hub | 1.31% PASS | 0.81% PASS |
-| designer-google | 1.81% PASS | 1.03% PASS |
+| hub | 1.30% PASS | 0.80% PASS |
+| designer-google | 1.79% PASS | 1.01% PASS |
 | designer-apple | 2.31% PASS | 0.81% PASS |
-| reward-card | 0.38% PASS | 0.46% PASS |
-| reward-google | 0.42% PASS | 0.46% PASS |
-| reward-apple | 0.38% PASS | 0.46% PASS |
+| reward-card | 0.37% PASS | 0.45% PASS |
+| reward-google | 0.41% PASS | 0.45% PASS |
+| reward-apple | 0.37% PASS | 0.45% PASS |
 | reward-moment | 0.00% PASS | 0.00% PASS |
 | reward-finale | 0.00% PASS | 0.00% PASS |
 | reward-foil | 0.00% PASS | 0.00% PASS |
@@ -81,7 +86,7 @@ are anti-aliasing on glyph edges).
 | reward-swipe | 0.00% PASS | 0.00% PASS |
 | reward-confirming | 0.25% PASS | 0.30% PASS |
 | reward-redeemed | 0.24% PASS | 0.30% PASS |
-| reward-redeemed-foil | 0.24% PASS | 0.29% PASS |
+| reward-redeemed-foil | 0.24% PASS | 0.31% PASS |
 | reward-effects | 0.10% PASS | 0.18% PASS |
 | reward-effects-more | 0.06% PASS | 0.12% PASS |
 | kinds | 2.81% PASS | 1.30% PASS |
@@ -96,6 +101,64 @@ are anti-aliasing on glyph edges).
 | kinds-gallery | 0.78% PASS | 0.81% PASS |
 
 Sheets: `work/cards/compare/1440/*.png`, `work/cards/compare/390/*.png`, `work/cards/compare/report.json` (project workspace).
+
+## Join page (step 4): /app/join-page editor and the customer /j/<code> screen
+
+Ported from the prototype (`#dashboard/card/join`, desk.js hpCustomerJoinMarkup / hpJoinPageSettings) into
+`src/web/app/desk/protoJoin.ts`, `src/web/app/pages/CardPages.tsx` (JoinPageSettings) and `src/web/pages/Customer.tsx`
+(+ `proto-join.css`). Same demo settings typed into both sides (headline, welcome line, hours, Instagram, address,
+welcome stamp + birthday on, email off).
+
+| Surface | 1440×900 | 390×844 | What it covers |
+|---|---|---|---|
+| join-hero | 0.00% PASS | 0.00% PASS | page hero (back link, title, seal) |
+| join-link | 1.79% PASS | 2.83% PASS | join link panel; the diff is the URL text (practice demo URL vs our real /j/<code>) and the helper line |
+| join-widgets | 0.22% PASS | 0.48% PASS | website buttons panel, default style |
+| join-widgets-button | 0.22% PASS | 0.48% PASS | button style |
+| join-widgets-outline | 0.22% PASS | 0.48% PASS | outline style |
+| join-widgets-banner | 0.22% PASS | 2.24% PASS | banner style; 390 diff is the URL-bearing sample text wrapping |
+| join-widgets-corner | 0.22% PASS | 0.48% PASS | corner badge style |
+| join-editor | 0.67% PASS | 1.25% PASS | settings form with the demo values typed in |
+| join-preview | 0.07% PASS | 0.07% PASS | practice phone, form state |
+| join-preview-plain | 0.07% PASS | 0.07% PASS | phone with welcome stamp, birthday, hours, Instagram, address off |
+| join-preview-email | 0.13% PASS | 0.14% PASS | phone asking for email |
+| join-preview-in | 0.00% PASS | 0.03% PASS | phone 'You're in', Apple card |
+| join-preview-in-google | 0.00% PASS | 0.00% PASS | phone 'You're in', Google card |
+| join-customer | 17.87% INFO | 21.54% INFO | whole customer screen (/j/<code>) — info only, not counted; see gaps |
+| join-customer-hero | 0.00% PASS | 0.00% PASS | customer screen: mark, headline, welcome line, welcome-stamp chip |
+| join-customer-name | 1.87% PASS | 2.29% PASS | customer screen: first-name field (ours is optional, label says so) |
+| join-customer-birthday | 0.00% PASS | 0.00% PASS | customer screen: birthday pickers |
+| join-customer-button | 0.00% PASS | 0.00% PASS | customer screen: primary button |
+| join-customer-visit | 0.00% PASS | 0.00% PASS | customer screen: 'Visit us' (hours, address, Instagram) |
+
+### Welcome stamp is now real (backend)
+
+- `POST /api/public/join/<code>` (src/worker/routes/public.ts): on a NEW card, when the shop's `join_page.welcomeStamp`
+  is on and the card kind is `stamps`, it calls `grantWelcomeStamp` (src/worker/services/auto-run.ts), which goes
+  through the existing `grantBonus` ledger batch: one `ledger_events` row (kind `bonus`, `source_type 'welcome'`,
+  meta reason `welcome`, ref `welcome:<member>` so UNIQUE(tenant_id, ref) makes it once per card), +1 on
+  `members.stamps` (counts toward the reward) and a `wallet_sync` outbox job at the new version, then the usual
+  `kickMember` Wallet sync. It is not a visit, so the counter cooldown (last recorded visit) is not started.
+- Not a stamp card: the editor hides the Welcome stamp switch and the phone/customer screen never show the chip
+  (and the practice 'You're in' adds no bonus), so nothing is promised that the API would not give.
+- Test: `tests/integration/welcome-stamp.test.ts` (on: 1 stamp, source welcome, no visit row, outbox job at the new
+  version, re-join and re-grant add nothing, first paid stamp right after joining is not blocked by a 4 h cooldown,
+  welcome + 3 paid redeems a 4-stamp card; off: 0; points card with it on: 0).
+- The integration fixtures that count paid stamps from 0 (`ownerWithShop`, the groomer and Google-mode shops) now
+  save `welcomeStamp: false`; `ownerWithShop(name, { welcomeStamp: true })` keeps it on.
+- Behaviour change to note: `welcomeStamp` defaults to **on** for every shop (it already did in settings), so new
+  joins on existing stamp shops now get the stamp the page was already promising.
+
+### Join page gaps (honest)
+
+- ~~The welcome stamp is not applied by the backend.~~ Fixed in this commit (above). It was a promise only before.
+- Opening hours are capped at 80 characters (`details.hours`, our API) vs the prototype's 160; the editor's maxLength
+  follows ours (`JOIN_LIMITS.hours`).
+- The 'You're in' screen only appears in the editor's practice phone. The real customer flow goes from the join form
+  straight to the card page; there is no 'You're in' step on /j/<code>.
+- The whole-customer-screen diff (join-customer, 17.87 % at 1440, 21.54 % at 390) comes from the real consent text
+  (`shared/messaging-policy.ts` joinConsentText, three lines vs the prototype's one practice line) and the optional
+  first-name label: everything below the consent sits lower. Each part of the screen is gated on its own and passes.
 
 ## Not done (honest)
 
@@ -116,6 +179,6 @@ Sheets: `work/cards/compare/1440/*.png`, `work/cards/compare/390/*.png`, `work/c
 
 - `npm run typecheck`: clean.
 - `vitest --project unit`: 215/216; the one failure is the known pre-existing `tests/unit/hero-parity.test.ts`
-  ("Card tab (Apple face)"), failing identically on b8c6ecb before this work.
-- `vitest --project integration`: 201/201.
+  ("Card tab (Apple face)"), failing identically on b8c6ecb before this work (still the only failure after the join work).
+- `vitest --project integration`: 204/204 (adds welcome-stamp.test.ts).
 - Playwright, deploy and merge: not run (as asked).

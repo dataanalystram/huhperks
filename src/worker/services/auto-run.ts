@@ -66,16 +66,21 @@ export async function sentThisWeek(db: D1Database, objectId: string, now: number
 }
 
 /** Add bonus stamps once per ref (append-only ledger + member balance + outbox), all or nothing. */
-export async function grantBonus(db: D1Database, a: { tenantId: string; memberId: string; quantity: number; ref: string; sourceId: string; reason: string; now: number }): Promise<boolean> {
+/**
+ * Bonus stamps on a card: one ledger_events 'bonus' row (UNIQUE(tenant_id, ref) makes a retry a no-op), the card's stamps
+ * and version, and a wallet_sync outbox job at the new version, in ONE batch. Not a visit, so it never starts a cooldown.
+ * sourceType defaults to 'automation'; the join page's welcome stamp passes 'welcome'.
+ */
+export async function grantBonus(db: D1Database, a: { tenantId: string; memberId: string; quantity: number; ref: string; sourceId: string; reason: string; now: number; sourceType?: 'automation' | 'welcome' }): Promise<boolean> {
   if (a.quantity <= 0) return false;
   const lid = newId('led');
   const res = await db.batch([
     db.prepare(
       `INSERT INTO ledger_events (id, tenant_id, program_id, member_id, customer_id, location_id, kind, quantity, ref, source_type, source_id, actor_user_id, meta_json, created_at)
-       SELECT ?, m.tenant_id, m.program_id, m.id, m.customer_id, NULL, 'bonus', ?, ?, 'automation', ?, NULL, json_object('reason', ?), ?
+       SELECT ?, m.tenant_id, m.program_id, m.id, m.customer_id, NULL, 'bonus', ?, ?, ?, ?, NULL, json_object('reason', ?), ?
        FROM members m WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'
        ON CONFLICT(tenant_id, ref) DO NOTHING`,
-    ).bind(lid, a.quantity, a.ref, a.sourceId, a.reason, a.now, a.memberId, a.tenantId),
+    ).bind(lid, a.quantity, a.ref, a.sourceType ?? 'automation', a.sourceId, a.reason, a.now, a.memberId, a.tenantId),
     db.prepare(`UPDATE members SET stamps = stamps + ?, version = version + 1 WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`)
       .bind(a.quantity, a.memberId, a.tenantId, lid),
     db.prepare(
@@ -97,6 +102,12 @@ interface Candidate { member_id: string; customer_id: string | null; tenant_id: 
  */
 export { BIRTHDAY_BONUS_MAX };
 export const birthdayBonusRef = (customerId: string, year: number) => `bday:${customerId}:${year}`;
+/** The join page's welcome stamp: exactly 1 per card (ref welcome:<member>), stamp cards only, when the shop turned it on. */
+export const WELCOME_STAMPS = 1;
+export const welcomeStampRef = (memberId: string) => `welcome:${memberId}`;
+export async function grantWelcomeStamp(db: D1Database, a: { tenantId: string; memberId: string; now?: number }): Promise<boolean> {
+  return grantBonus(db, { tenantId: a.tenantId, memberId: a.memberId, quantity: WELCOME_STAMPS, ref: welcomeStampRef(a.memberId), sourceId: a.memberId, reason: 'welcome', sourceType: 'welcome', now: a.now ?? Date.now() });
+}
 export async function grantBirthdayBonus(db: D1Database, a: { tenantId: string; memberId: string; customerId: string; year: number; now: number }): Promise<boolean> {
   const lid = newId('led');
   const ref = birthdayBonusRef(a.customerId, a.year);

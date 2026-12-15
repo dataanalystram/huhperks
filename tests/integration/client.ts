@@ -61,7 +61,7 @@ export class Client {
 let seq = 0;
 export const idem = () => ({ 'idempotency-key': `idem-${Date.now()}-${++seq}-${Math.random().toString(36).slice(2)}` });
 
-export async function ownerWithShop(name = 'Synthetic Barbers') {
+export async function ownerWithShop(name = 'Synthetic Barbers', opts: { welcomeStamp?: boolean } = {}) {
   const c = new Client();
   const email = `owner${++seq}.${Math.random().toString(36).slice(2, 7)}@example.test`;
   const s = await c.post('/api/auth/signup', { email, password: 'correct-horse-9', displayName: 'Owner' });
@@ -71,6 +71,12 @@ export async function ownerWithShop(name = 'Synthetic Barbers') {
   const tid = shop.json.tenantId as string;
   const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
   if (st.status !== 200) throw new Error(`status ${st.status} ${st.text}`);
+  // A new shop promises (and now gives) 1 welcome stamp at join. These suites count paid stamps from 0, so their shops
+  // turn it off; welcome-stamp.test.ts covers it on (welcomeStamp: true).
+  if (!opts.welcomeStamp) {
+    const w = await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
+    if (w.status !== 200) throw new Error(`join_page ${w.status} ${w.text}`);
+  }
   return { c, email, tid, locationId: shop.json.locationId as string, joinCode: st.json.program.joinCode as string };
 }
 

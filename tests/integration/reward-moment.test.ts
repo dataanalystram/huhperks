@@ -21,6 +21,7 @@ async function groomer(overrides: Record<string, unknown> = {}) {
   const shop = await c.post('/api/shops', { program: GROOMER.program, v2 }, idem());
   expect(shop.status).toBe(201);
   const tid = shop.json.tenantId as string;
+  await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
   const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
   return { c, tid, joinCode: st.json.program.joinCode as string };
 }

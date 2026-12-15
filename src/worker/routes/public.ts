@@ -30,6 +30,7 @@ import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
 import { feedbackInput } from '../../shared/schemas/settings';
 import { loadAutomations } from '../services/wallet-auto';
 import { processOutbox } from '../services/outbox';
+import { grantWelcomeStamp } from '../services/auto-run';
 import type { Context } from 'hono';
 
 function kickMember(c: Context<AppEnv>, memberId: string) {
@@ -187,6 +188,12 @@ export const publicRoutes = new Hono<AppEnv>()
         await c.env.DB.prepare(`UPDATE customers SET source = ? WHERE id = ? AND tenant_id = ?`).bind(sourceOf(b.src), cust.customer_id, r.tenantId).run();
         if (typeof b.ref === 'string' && b.ref.length <= 12) await linkReferral(c.env.DB, r.tenantId, cust.customer_id, b.ref.toUpperCase());
       }
+    }
+    if (r.created) {
+      // The join page's welcome stamp (Join page settings > Welcome stamp): 1 bonus stamp on a NEW stamp card, through the
+      // ledger (source 'welcome', ref per card, so a retry adds nothing; not a visit, so no cooldown), then the Wallet sync.
+      const v = await publicV2(c.env.DB, r.tenantId);
+      if (v.kind === 'stamps' && v.joinPage.welcomeStamp && (await grantWelcomeStamp(c.env.DB, { tenantId: r.tenantId, memberId: r.memberId }))) kickMember(c, r.memberId);
     }
     const m = (await memberByToken(c.env.DB, b.cardToken as string))!;
     return c.json({ created: r.created, ...(await cardJson(c, m)) }, r.created ? 201 : 200);
