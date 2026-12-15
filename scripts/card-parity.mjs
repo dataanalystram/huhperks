@@ -82,6 +82,9 @@ export const SURFACES = [
   { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await p.evaluate(() => { const o = window.setTimeout; window.setTimeout = (f, ms, ...a) => (ms === 760 ? 0 : o(f, ms, ...a)); }); await redeemKey(300)(p); } },
   { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: redeemKey(1200) },
   { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', snap: true, act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
+  // The effect picker beside the phone: the Effect fieldset (five effects, "More HuhPerks effects" shut, then open).
+  { name: 'reward-effects', proto: 'dashboard/card/full', ours: '/app/reward', crop: '#full-card-form fieldset', snap: true },
+  { name: 'reward-effects-more', proto: 'dashboard/card/full', ours: '/app/reward', crop: '#full-card-form fieldset', snap: true, act: async (p) => { await p.evaluate(() => { for (const d of document.querySelectorAll('.full-more')) d.open = true; }); } },
   // "Which card fits your shop?" coverflow: the centre card of each of the nine kinds (a dot brings it to the middle), then the
   // whole showcase (neighbours, reflections, "Your card now" chip, title, arrows and dots).
   { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]', snap: 'translate' },
