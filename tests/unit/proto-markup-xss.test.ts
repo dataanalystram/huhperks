@@ -14,7 +14,7 @@ import {
   customerJoinPhoneMarkup, joinInstagram, joinSuccessMarkup, joinWidgetCode, joinWidgetOptions, joinWidgetPreview, merchantBranding,
   type JoinSettings,
 } from '../../src/web/app/desk/protoJoin';
-import { PROGRAMME_KINDS, programmeConfig, programmePhone, type ProgrammeKind } from '../../src/web/app/desk/protoProgramme';
+import { PROGRAMME_KINDS, customerProgrammePhone, customerProgrammeState, programmeConfig, programmePhone, type ProgrammeKind } from '../../src/web/app/desk/protoProgramme';
 import programmeDemo from '../../src/web/app/desk/programme-demo.json';
 
 const EVIL = '<img src=x onerror=alert(1)>';
@@ -156,6 +156,45 @@ describe('ported markup builders render hostile shop values as text', () => {
       }
     }
   }, 60_000);
+
+  it('customer card face (customerProgrammePhone) for every other kind: hostile settings, member, code and QR stay inert', () => {
+    const hostile: Record<ProgrammeKind, unknown> = {
+      challenge: { days: EVIL_ATTR, reward: EVIL, countAfterMinutes: EVIL_ATTR, closedWeekdays: [EVIL], layout: EVIL_ATTR }, spin: { stamps: EVIL_ATTR, line: EVIL, prizes: [{ title: EVIL, odds: EVIL_ATTR }] },
+      points: { rewards: [{ title: EVIL, points: EVIL_ATTR }] }, levels: { levels: [{ name: EVIL, after: 0, perk: EVIL }, { name: EVIL, after: 2, perk: EVIL }] },
+      prepaid: { amountsCents: [EVIL_ATTR], bonusPercent: EVIL_ATTR }, membership: { period: EVIL, visits: EVIL_ATTR, planName: EVIL }, visit_pack: { visits: EVIL_ATTR, validDays: EVIL_ATTR, packName: EVIL }, coupon: { offer: EVIL, days: EVIL_ATTR },
+    };
+    const qrs = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29"><path d="M1 1h1"/></svg>', `<img src=x onerror=alert(1)>`, '<svg onload="alert(1)"></svg>', '<svg><script>alert(1)</script></svg>'];
+    for (const kind of PROGRAMME_KINDS) for (const svg of qrs) for (const logoUrl of [null, 'https://cdn.example/logo.png', ...BAD_URLS]) {
+      const f = customerProgrammePhone({ kind, config: hostile[kind], design: design(), shopName: EVIL, logoUrl, member: EVIL, progress: { visits: 3, filled: 2, challenge: { status: 'pending', done: 4, days: 30, todayDone: false, countsAtText: EVIL, startWeekday: 2 } }, qr: { svg, code: EVIL } });
+      const label = `customer ${kind} qr=${svg.slice(0, 14)} logo=${logoUrl}`;
+      expectInert(f.inner, label);
+      expect(f.inner, label).not.toContain('<script');
+      expect(f.inner, label).not.toMatch(/<svg[^>]*\sonload=/);
+      expect(f.inner, label).not.toContain('SAMPLE · NOT SCANNABLE');
+      expect(text(f.inner), label).toContain(EVIL);
+      if (svg === qrs[0]) expect(f.inner, label).toContain('viewBox="0 0 29 29"');
+    }
+  }, 60_000);
+
+  it('customer card state: never a sample customer\'s progress (the prototype start state, or the real visits/stamps/days)', () => {
+    const cfg = (k: ProgrammeKind) => programmeConfig(k, (programmeDemo as { kinds: Record<string, { config: unknown }> }).kinds[k]!.config);
+    const fresh = { visits: 0, filled: 0, challenge: null };
+    expect(customerProgrammeState('membership', cfg('membership'), fresh).view[0]).toBe('Not started');
+    expect(customerProgrammeState('visit_pack', cfg('visit_pack'), fresh).view[0]).toBe('Not issued');
+    expect(customerProgrammeState('coupon', cfg('coupon'), fresh).view[0]).toBe('Not issued');
+    expect(customerProgrammeState('points', cfg('points'), fresh).view[0]).toBe('0');
+    expect(customerProgrammeState('prepaid', cfg('prepaid'), fresh).view[0]).toBe('€0.00');
+    // even with visits on the card: these kinds have no counter flow yet, so nothing was started, issued or earned
+    for (const k of ['membership', 'visit_pack', 'coupon', 'points', 'prepaid'] as const) expect(customerProgrammeState(k, cfg(k), { visits: 9, filled: 9, challenge: null }).view).toEqual(customerProgrammeState(k, cfg(k), fresh).view);
+    const lv = cfg('levels');
+    expect(customerProgrammeState('levels', lv, fresh).view[0]).toBe(lv.levels[0]!.name);
+    expect(customerProgrammeState('levels', lv, { visits: lv.levels[1]!.after, filled: 0, challenge: null }).view[0]).toBe(lv.levels[1]!.name);
+    expect(customerProgrammeState('spin', cfg('spin'), { visits: 5, filled: 2, challenge: null }).view[0]).toBe(`2 / ${cfg('spin').target}`);
+    const ch = cfg('challenge');
+    expect(customerProgrammeState('challenge', ch, fresh).view).toEqual([`0 / ${ch.length}`, 'Check in today']);
+    expect(customerProgrammeState('challenge', ch, { visits: 0, filled: 0, challenge: { status: 'active', done: 4, days: ch.length, todayDone: true, countsAtText: null, startWeekday: 0 } }).view).toEqual([`4 / ${ch.length}`, 'Today counted']);
+    expect(customerProgrammeState('challenge', ch, { visits: 0, filled: 0, challenge: { status: 'pending', done: 4, days: ch.length, todayDone: false, countsAtText: '7:05 am', startWeekday: 0 } }).view[1]).toBe('Counts at 7:05 am');
+  });
 
   it('programme demo settings (programme-demo.json) are real saved configs and map onto the prototype model', async () => {
     const { parseKindConfig } = await import('../../src/shared/schemas/programs');

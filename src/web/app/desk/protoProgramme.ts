@@ -228,7 +228,8 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const strip = challenge
     ? challengeProgress(config.layout, config.length, progress, { base: art.base, accent: art.accent, pattern: art.pattern, design: art.design, name: art.name, mark: art.symbol, branding: art.logo, previewTiming: art.previewTiming ?? null }, closed)
     : `<div class="programme-strip programme-art-strip" data-pattern="${esc(art.pattern)}"><svg class="programme-art-underlay" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${cardBackdropMarkup({ ...art.design, base: art.base }, art.accent, art.name)}</svg>${kind === 'points' ? pointsStrip : pips}</div>`;
-  const real = p.qr && /^<svg[\s>]/.test(p.qr.svg) && !/<script|\son\w+=/i.test(p.qr.svg) ? p.qr : null;
+  // a real card never shows the sample QR: an SVG that fails the check is drawn as an empty square, the code stays
+  const real = p.qr ? { code: p.qr.code, svg: /^<svg[\s>]/.test(p.qr.svg) && !/<script|<foreignobject|\son\w+\s*=|javascript:/i.test(p.qr.svg) ? p.qr.svg : '<svg viewBox="0 0 29 29" aria-hidden="true"></svg>' } : null;
   const qr = real
     ? `<div class="studio-scan${editor && !apple ? ' wallet-google-code' : ''}" aria-label="Your card code, show it at the counter"><div class="studio-scan-paper">${real.svg}</div><small>${esc(real.code)}</small></div>`
     : `<div class="studio-scan${editor && !apple ? ' wallet-google-code' : ''}" aria-label="Sample checkout QR, not scannable"><div class="studio-scan-paper">${studioSampleQR}</div><small>SAMPLE · NOT SCANNABLE</small></div>`;
