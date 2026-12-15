@@ -39,6 +39,14 @@ export const UI = {
       previewGoogle: 'card.designer.preview.google',
       previewApple: 'card.designer.preview.apple',
     },
+    /** card port step 5: the ported programme phone (every kind but Stamps) and the prototype structure around it. */
+    programme: {
+      scope: 'card.programme.scope',
+      preview: 'card.programme.preview',
+      wallet: 'card.programme.wallet',
+      phone: 'card.programme.phone',
+      viewport: 'card.programme.viewport',
+    },
   },
   /** design-2: the card-type setup stepper (/app/card/setup/<kind>/<step>). Repeated controls add `-<step>-<name>`. */
   setup: {

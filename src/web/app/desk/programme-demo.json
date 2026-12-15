@@ -1,0 +1,22 @@
+{
+  "$comment": "The prototype's demo settings per kind (chatgpt/dist program-rules.js ProgramRules.defaults + program-studio.js programmeArt defaults), written as OUR saved config and design. Read by protoProgramme tests and by scripts/card-parity.mjs, which publishes them to its second test shop before each programme capture. Spin's line repeats the prize names because our API needs a line where the prototype allows none.",
+  "shopName": "Open Shelf Books",
+  "member": "Ram",
+  "design": { "cardColor": "#191918", "stampColor": "#D5FF39", "background": "pattern", "pattern": "rings", "lineSame": true, "lineOpacity": 12, "symbol": "cup", "stampStyle": "symbol" },
+  "kinds": {
+    "challenge": {
+      "config": { "days": 30, "reward": "A free coffee", "countAfterMinutes": 60, "restPerWeek": 1, "restTotal": 3, "closedWeekdays": [], "reminderHour": 19, "layout": "weeks" },
+      "design": { "cardColor": "#192A42", "pattern": "plain" }
+    },
+    "spin": {
+      "config": { "stamps": 6, "firstStampFree": false, "reward": "Free coffee", "line": "Free coffee · Free pastry · Free upgrade", "prizes": [{ "title": "Free coffee", "odds": "very_often" }, { "title": "Free pastry", "odds": "sometimes" }, { "title": "Free upgrade", "odds": "rarely" }] },
+      "design": { "cardColor": "#2D2040", "stampColor": "#D47AFF", "lineSame": false, "lineColor": "#EBBD83", "lineOpacity": 27 }
+    },
+    "points": { "config": { "earnBy": "spend", "pointsPerEuro": 10, "pointsPerVisit": 10, "rewards": [{ "title": "Free coffee", "points": 200 }] } },
+    "levels": { "config": { "levels": [{ "name": "Starter", "after": 0, "perk": null }, { "name": "Regular", "after": 3, "perk": "Free size upgrade" }, { "name": "VIP", "after": 8, "perk": "Free pastry with a coffee" }] } },
+    "prepaid": { "config": { "amountsCents": [2500, 5000, 7500], "bonusPercent": 10 } },
+    "membership": { "config": { "period": "month", "visits": 4, "priceCents": 3000, "planName": "Monthly membership" } },
+    "visit_pack": { "config": { "visits": 10, "priceCents": 6000, "validDays": 90, "packName": "10 visit pack" } },
+    "coupon": { "config": { "offer": "20% off", "days": 14, "smallPrint": "Show this card at the counter." } }
+  }
+}

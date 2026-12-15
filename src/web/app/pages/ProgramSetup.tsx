@@ -12,8 +12,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useShop, useShopZone } from '../shell';
 import { useSaver, plural } from '../ui';
-import { Pass } from '../pass';
-import { PartEditor } from './Card';
+import { PartEditor, sampleName, useSampleMember } from './Card';
+import { ProgrammeFrame } from '../desk/ProgrammeFrame';
+import { ProgrammeScope } from '../desk/ProgrammeScope';
+import '../desk/proto.css';
 import { CardScene } from '../../components/CardScene';
 import { draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
 import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupStepFromUrl, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
@@ -49,6 +51,7 @@ export default function ProgramSetupPage() {
   const [wallet, setWallet] = useState<'apple' | 'google'>('google');
   const [practice, setPractice] = useState<number | null>(null);
   const saver = useSaver();
+  const who = useSampleMember(tid);
   const heading = useRef<HTMLHeadingElement>(null);
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
@@ -76,8 +79,6 @@ export default function ProgramSetupPage() {
   const isCh = d.kind === 'challenge';
   const ch = d.config as ChCfg;
   const done = isCh ? practice ?? sampleDone(ch.days) : undefined;
-  const startWd = isCh ? weekdayOf(localDay(tz, Date.now()) - Math.max(0, (done ?? 1) - 1)) : undefined;
-  const filled = !isCh && practice != null ? practice : undefined;
   const shop = d.shopName || rev.shopName;
   const next = idx < steps.length - 1 ? steps[idx + 1]! : null;
   const prev = idx > 0 ? steps[idx - 1]! : null;
@@ -97,7 +98,10 @@ export default function ProgramSetupPage() {
           </span>
         </div>
         <div className="hp-setup-card" aria-live="polite">
-          <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} wallet={wallet} filled={done ?? filled} startWeekday={startWd} code="Q7K2ZD" sample />
+          {/* the ported programme phone (program-studio.js programmeWallet): the prototype's sample customer, or the practice run */}
+          <ProgrammeScope kind={kind as Exclude<ProgramKind, 'stamps'>} variant="setup">
+            <ProgrammeFrame kind={kind as Exclude<ProgramKind, 'stamps'>} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" editor practice={practice} />
+          </ProgrammeScope>
         </div>
         <p className="hp-setup-note">{isCh ? `A sample customer on day ${done} of ${ch.days}. Nothing is sent.` : 'A sample customer. Nothing is sent.'}{wallet === 'apple' ? ' Apple Wallet is a design preview for now.' : ''}</p>
         <button type="button" className="hp-setup-publish" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.preview.publish}>{dirty ? 'Publish changes' : 'Published'}</button>

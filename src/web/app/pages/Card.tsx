@@ -18,6 +18,9 @@ import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
 import { StudioKindChooser } from '../desk/KindChooser';
+import { ProgrammeFrame } from '../desk/ProgrammeFrame';
+import { ProgrammeScope } from '../desk/ProgrammeScope';
+import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
 import { protoPassTitle } from '../../../shared/proto-card';
@@ -31,6 +34,9 @@ export function useSampleMember(tid: string): { name: string; code: string } {
   const m = list.data?.members?.[0];
   return m ? { name: m.name || `Card ${m.code.slice(-4)}`, code: m.code } : { name: 'Sample member', code: 'HP-SAMPLE' };
 }
+
+/** The member line on a programme phone (prototype "Ram (sample)"): the shop's latest customer, marked as a sample. */
+export const sampleName = (who: { name: string; code: string }) => (who.code === 'HP-SAMPLE' ? who.name : `${who.name} (sample)`);
 
 // ================================================================== hub
 export function CardHubPage() {
@@ -58,7 +64,7 @@ export function CardHubPage() {
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
             </div>
-            {stampKind ? (
+            {rev.kind === 'stamps' || !isProgrammeKind(rev.kind) ? (
             <StudioFrame
               platform="apple"
               kind={rev.kind}
@@ -74,7 +80,10 @@ export function CardHubPage() {
               code={who.code}
             />
             ) : (
-              <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="Q7K2ZD" sample />
+              // every other kind: the ported programme phone (Apple), as the prototype's setup stepper draws it
+              <ProgrammeScope kind={rev.kind} variant="hub">
+                <ProgrammeFrame kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={sampleName(who)} platform="apple" mode="setup" />
+              </ProgrammeScope>
             )}
             <small>Sample Wallet preview · no live passes shown</small>
           </aside>
@@ -161,14 +170,17 @@ export function DesignPage() {
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
   // The kind showcase's Stamps face reads the shop's stamp card (or the stamp card it would get); the others show the prototype's samples.
   const stampCfg = (d.kind === 'stamps' ? d.config : kindDefaults('stamps', d.placeType, d)) as { stamps: number; reward?: string };
-  const kindCard = { name: shopLabel, count: stampCfg.stamps, reward: stampCfg.reward ?? '', design: d.design, logoUrl: d.logoUrl, member: who.code === 'HP-SAMPLE' ? who.name : `${who.name} (sample)` };
+  const kindCard = { name: shopLabel, count: stampCfg.stamps, reward: stampCfg.reward ?? '', design: d.design, logoUrl: d.logoUrl, member: sampleName(who) };
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
   // Ram's prototype title ("<Shop> stamp card"); see protoPassTitle for how it relates to the real pass title.
   const title = protoPassTitle(shopLabel, d.kind, d.design.cardName);
   // design-2: stamp-like kinds draw the studio phone; every other kind draws its one shared pass (a single Google
   // phone or the Apple card), never a pass nested inside the studio phone.
-  const frame = !stampKind ? (
-    <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} code="Q7K2ZD" sample />
+  const frame = d.kind !== 'stamps' && isProgrammeKind(d.kind) ? (
+    // every other kind: the ported programme dashboard face (program-studio.js programmeWallet), in its start state
+    <ProgrammeScope kind={d.kind} variant="dashboard">
+      <ProgrammeFrame kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="start" editor />
+    </ProgrammeScope>
   ) : (
     <StudioFrame
       platform={wallet}
@@ -207,7 +219,7 @@ export function DesignPage() {
             </div>
             <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite">{frame}</div>
             <p className="studio-note">
-              {stampKind ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
+              {d.kind === 'stamps' ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
             </p>
             <p className="studio-note">{cards === 0 ? 'Nobody has this card yet.' : `${plural(cards, 'person has', 'people have')} this card.`}</p>
           </article>
