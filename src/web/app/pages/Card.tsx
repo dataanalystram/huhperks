@@ -604,7 +604,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <span className="k-field">
             <span>Looks</span>
             <span className="k-palettes" role="group" aria-label="Artwork looks">
-              {BACKGROUNDS.looks.map((l) => {
+              {BACKGROUNDS.looks.filter((l) => !(l as { retired?: boolean }).retired).map((l) => {
                 const on = d.design.cardColor === l.card && d.design.background === l.background && (l.background === 'photo' ? d.design.photo === l.photo : d.design.pattern === l.pattern);
                 return (
                   <button key={l.id} type="button" className="k-btn k-btn--sm" aria-pressed={on} onClick={() => des((x) => { x.cardColor = l.card; if (l.stamp) x.stampColor = l.stamp; x.background = l.background; if (l.pattern) x.pattern = l.pattern; if (l.photo) x.photo = l.photo; x.lineSame = true; x.lineOpacity = l.lineOpacity; })}>

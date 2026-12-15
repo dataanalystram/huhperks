@@ -1,5 +1,6 @@
 // Customer pages: join (from the counter QR), my card, simulated wallet. No accounts, no PII.
 import { UI } from '../../shared/ui-ids';
+import { humanDay } from '../../shared/report';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
@@ -252,7 +253,7 @@ export function challengeCopy(ch: CustomerChallenge): { title: string; line: str
     case 'broken': return { title: 'Your streak ended.', line: 'No harm done. Your next check-in starts a fresh one.' };
     case 'closed': return { title: `Day ${ch.done} of ${ch.days}.`, line: 'The shop is closed today, so you have nothing to do.' };
     default:
-      if (ch.todayDone) return { title: `Day ${ch.done} of ${ch.days}.`, line: `Today is on your card. ${ch.toGo} to go${ch.lastDay ? `, finishing on ${ch.lastDay}` : ''}.` };
+      if (ch.todayDone) return { title: `Day ${ch.done} of ${ch.days}.`, line: `Today is on your card. ${ch.toGo} to go${ch.lastDay ? `, finishing on ${humanDay(ch.lastDay)}` : ''}.` };
       return { title: `Day ${ch.done} of ${ch.days}.`, line: ch.endsTonight ? 'Check in today. You have no rest days left, so missing today ends the streak.' : `Check in today to keep going. You have ${rest} left.` };
   }
 }

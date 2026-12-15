@@ -221,3 +221,24 @@ export async function reminderCandidates(db: D1Database, now = Date.now()): Prom
 export async function markReminded(db: D1Database, runId: string, tenantId: string, day: number) {
   await db.prepare(`UPDATE challenge_runs SET reminded_day = ? WHERE id = ? AND tenant_id = ?`).bind(day, runId, tenantId).run();
 }
+
+/**
+ * design-3: the day each listed member is on, for lists (the counter's Find a customer shows "Day n / N" for a
+ * Challenge, never "0/7 stamps"). One query for the runs, one for the card; empty for any other kind.
+ */
+export async function challengeDays(db: D1Database, tenantId: string, memberIds: string[], now = Date.now()): Promise<Map<string, { done: number; days: number; status: string }>> {
+  const out = new Map<string, { done: number; days: number; status: string }>();
+  if (!memberIds.length) return out;
+  const ctx = await challengeContext(db, tenantId, memberIds[0]!);
+  if (!ctx) return out;
+  const rows = (await db.prepare(
+    `SELECT r.* FROM challenge_runs r WHERE r.tenant_id = ? AND r.rowid = (SELECT r2.rowid FROM challenge_runs r2 WHERE r2.tenant_id = r.tenant_id AND r2.member_id = r.member_id ORDER BY r2.created_at DESC, r2.rowid DESC LIMIT 1)`,
+  ).bind(tenantId).all<RunRow>()).results;
+  const byMember = new Map(rows.map((r) => [r.member_id, r]));
+  for (const id of memberIds) {
+    const r = byMember.get(id);
+    const s = stateOf(r ? toRun(r) : null, ctx.cfg, ctx.tz, now);
+    out.set(id, { done: s.done, days: s.days, status: s.status });
+  }
+  return out;
+}

@@ -7,7 +7,7 @@ import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
 import { customRange, lastDays } from '../../shared/report';
 import { dayKeyIn, periodReport } from '../services/report';
-import { challengeState } from '../services/challenge';
+import { challengeDays, challengeState } from '../services/challenge';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -199,6 +199,7 @@ export const v2Routes = new Hono<AppEnv>()
     ).bind(t, ...binds).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
+    const challenge = await challengeDays(c.env.DB, t, rows.results.map((r) => r.id), now);
     return c.json({
       counts: {
         everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`),
@@ -212,6 +213,7 @@ export const v2Routes = new Hono<AppEnv>()
         id: r.id, name: r.first_name, code: r.member_code.slice(-6), visits: r.visit_count, lastVisitAt: r.last_visit_at, joinedAt: r.created_at,
         stamps: Math.min(r.stamps, r.stamps_required), required: r.stamps_required, rewardsReady: Math.floor(r.stamps / r.stamps_required),
         spendCents: r.visit_count * settings.money.avgSpendCents, segment: segmentOf(r.visit_count, r.last_visit_at, now),
+        ...(challenge.has(r.id) ? { challenge: challenge.get(r.id) } : {}),
       })),
     });
   })

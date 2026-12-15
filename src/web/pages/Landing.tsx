@@ -233,7 +233,7 @@ function seedFromPlace(placeId: string) {
 }
 function Templates() {
   const [seg, setSeg] = useState('all');
-  const shown = TEMPLATES.filter((t) => seg === 'all' || t.group === seg);
+  const shown = TEMPLATES.filter((t) => (seg === 'all' ? t.id !== 'custom' : t.group === seg));
   return (
     <section className="wrap section" id="templates" aria-labelledby="tpl-title">
       <span className="badge">FIND A STARTING POINT</span>

@@ -278,38 +278,31 @@ function WizardPreview({ d, lock, msg, filled }: { d: WDraft; lock: boolean; msg
   );
 }
 
-/** 01 Template (the chatgpt/ prototype's sticker gallery): filter chips + sticker tiles; trades without sticker art get the icon tile. */
-type Sticker = { place: string; art?: [number, number, number, number] };
-const STICKERS = new Map((landing.templates as Sticker[]).filter((x) => x.art).map((x) => [x.place, x.art!]));
+/**
+ * 01 Template: Ram's gallery (chatgpt/dist app.js `templates`, quiz view): the same 11 templates, names, hints, colours
+ * and sticker art, from src/themes/landing.json. Each seeds its HuhPerks place type (data-testid tpl-<place>).
+ */
+type Template = { id: string; place: string; name: string; hint: string; art?: [number, number, number, number]; colour: string };
+const TEMPLATES = landing.templates as Template[];
 function TemplateGallery({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
-  const [seg, setSeg] = useState<string>('all');
-  const shown = PLACES.filter((p) => seg === 'all' || p.group === seg);
   return (
-    <>
-      <div className="preset-row filters" role="group" aria-label="Kinds of shop">
-        {SEGMENTS.map(([id, label]) => (
-          <button key={id} type="button" className="filter" aria-pressed={seg === id} onClick={() => setSeg(id)}>{label}</button>
-        ))}
-      </div>
-      <ul className="gallery wiz-gallery" aria-label="Templates">
-        {shown.map((p) => {
-          const pr = PRESETS.find((x) => x.id === p.preset)!;
-          const art = STICKERS.get(p.id);
-          return (
-            <li key={p.id}>
-              <button type="button" className="tile" data-testid={`tpl-${p.id}`} aria-pressed={value === p.id} aria-label={`${p.label}: ${p.hint}`} onClick={() => onPick(p.id)}>
-                {art ? (
-                  <svg viewBox={art.join(' ')} width={art[2]} height={art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
-                ) : (
-                  <><span className="tile-new" style={{ ['--tile-accent' as string]: pr.stamp }}><Glyph s={p.symbol} /></span><strong className="tile-name">{p.label}</strong></>
-                )}
-                <small>{p.hint}</small>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <ul className="gallery wiz-gallery" aria-label="Templates">
+      {TEMPLATES.map((t) => {
+        const p = placeById(t.place);
+        return (
+          <li key={t.id}>
+            <button type="button" className="tile" data-testid={`tpl-${t.place}`} data-template={t.id} aria-pressed={value === t.place} aria-label={`${t.name} template: ${t.hint}`} onClick={() => onPick(t.place)}>
+              {t.art ? (
+                <svg viewBox={t.art.join(' ')} width={t.art[2]} height={t.art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
+              ) : (
+                <><span className={`tile-new${t.colour === '#234dff' ? ' cobalt' : ''}`} style={{ ['--tile-accent' as string]: t.colour }}><Glyph s={p.symbol} /></span><strong className="tile-name">{t.name}</strong></>
+              )}
+              <small>{t.hint}</small>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

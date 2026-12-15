@@ -1,5 +1,5 @@
 {
-  "$comment": "Designer backgrounds (data table), ported from the chatgpt/ prototype on main (card-design.js cardPatterns / cardPalettes / cardPhotos, desk.js studio options). patterns: line art drawn by src/shared/patterns.ts `generator` (same paths as cardPatternPaths); `fixed` = the pattern keeps its own colours (Original artwork). gallery: every image in the prototype (card-backgrounds 01-20, the four extra assets, the four background-pack collections); scripts/backgrounds.mjs re-encodes each `source` from main into public/brand/bg/<id>.webp (card), public/brand/bg/thumb/<id>.webp (lazy designer thumbnail) and public/brand/wallet/hero-<id>.jpg (Google Wallet hero), and refreshes `tone`. Never remove an id a saved card may use. looks: the prototype's four artwork styles (desk.js studioLooks / app.js renderStampArt: Arcade, Paper, After Hours, Titanium) as one-tap presets; stamp null = keep the shop's stamp colour.",
+  "$comment": "Designer backgrounds (data table), ported from the chatgpt/ prototype on main (card-design.js cardPatterns / cardPalettes / cardPhotos, desk.js studio options). patterns: line art drawn by src/shared/patterns.ts `generator` (same paths as cardPatternPaths); `fixed` = the pattern keeps its own colours (Original artwork). gallery: every image in the prototype (card-backgrounds 01-20, the four extra assets, the four background-pack collections); scripts/backgrounds.mjs re-encodes each `source` from main into public/brand/bg/<id>.webp (card), public/brand/bg/thumb/<id>.webp (lazy designer thumbnail) and public/brand/wallet/hero-<id>.jpg (Google Wallet hero), and refreshes `tone`. Never remove an id a saved card may use. looks: the prototype's four artwork styles (desk.js studioLooks / app.js renderStampArt: Arcade, Paper, After Hours, Titanium) as one-tap presets; stamp null = keep the shop's stamp colour. design-3: photo labels 01-20 are the prototype's cardPhotos names exactly; the Titanium look is retired in the prototype (studioLooks: Arcade, Paper, After Hours) and `retired` hides it from the picker while saved cards keep drawing it.",
   "patterns": [
     {
       "id": "legacy",
@@ -58,140 +58,140 @@
   "photos": [
     {
       "id": "topography",
-      "label": "Blue topography",
+      "label": "Blue Topography",
       "source": "chatgpt/dist/assets/card-backgrounds/01.webp",
       "tone": "#13161A",
       "group": "Background pack"
     },
     {
       "id": "oxblood-deco",
-      "label": "Oxblood deco",
+      "label": "Oxblood Deco",
       "source": "chatgpt/dist/assets/card-backgrounds/02.webp",
       "tone": "#270E10",
       "group": "Background pack"
     },
     {
       "id": "pine-contours",
-      "label": "Pine contours",
+      "label": "Pine Contours",
       "source": "chatgpt/dist/assets/card-backgrounds/03.webp",
       "tone": "#14261D",
       "group": "Background pack"
     },
     {
       "id": "terrazzo",
-      "label": "Bronze terrazzo",
+      "label": "Bronze Terrazzo",
       "source": "chatgpt/dist/assets/card-backgrounds/04.webp",
       "tone": "#2F2A28",
       "group": "Background pack"
     },
     {
       "id": "plum-jacquard",
-      "label": "Plum jacquard",
+      "label": "Plum Jacquard",
       "source": "chatgpt/dist/assets/card-backgrounds/05.webp",
       "tone": "#231520",
       "group": "Background pack"
     },
     {
       "id": "oyster-paper",
-      "label": "Oyster paper",
+      "label": "Oyster Paper",
       "source": "chatgpt/dist/assets/card-backgrounds/06.webp",
       "tone": "#DFCDB8",
       "group": "Background pack"
     },
     {
       "id": "halftone",
-      "label": "Sage halftone",
+      "label": "Sage Halftone",
       "source": "chatgpt/dist/assets/card-backgrounds/07.webp",
       "tone": "#9CA084",
       "group": "Background pack"
     },
     {
       "id": "indigo-weave",
-      "label": "Indigo weave",
+      "label": "Indigo Weave",
       "source": "chatgpt/dist/assets/card-backgrounds/08.webp",
       "tone": "#1A2636",
       "group": "Background pack"
     },
     {
       "id": "brick-blockprint",
-      "label": "Brick blockprint",
+      "label": "Brick Blockprint",
       "source": "chatgpt/dist/assets/card-backgrounds/09.webp",
       "tone": "#BF5C48",
       "group": "Background pack"
     },
     {
       "id": "slate-offset",
-      "label": "Slate offset",
+      "label": "Slate Offset",
       "source": "chatgpt/dist/assets/card-backgrounds/10.webp",
       "tone": "#515457",
       "group": "Background pack"
     },
     {
       "id": "maze",
-      "label": "Cobalt maze",
+      "label": "Cobalt Maze",
       "source": "chatgpt/dist/assets/card-backgrounds/11.webp",
       "tone": "#01063B",
       "group": "Background pack"
     },
     {
       "id": "crt",
-      "label": "Jade screen",
+      "label": "Jade CRT",
       "source": "chatgpt/dist/assets/card-backgrounds/12.webp",
       "tone": "#011711",
       "group": "Background pack"
     },
     {
       "id": "cassis-interference",
-      "label": "Cassis interference",
+      "label": "Cassis Interference",
       "source": "chatgpt/dist/assets/card-backgrounds/13.webp",
       "tone": "#2D052B",
       "group": "Background pack"
     },
     {
       "id": "petrol-carbon",
-      "label": "Petrol carbon",
+      "label": "Petrol Carbon",
       "source": "chatgpt/dist/assets/card-backgrounds/14.webp",
       "tone": "#051825",
       "group": "Background pack"
     },
     {
       "id": "espresso-halftone",
-      "label": "Espresso halftone",
+      "label": "Espresso Halftone",
       "source": "chatgpt/dist/assets/card-backgrounds/15.webp",
       "tone": "#28140C",
       "group": "Background pack"
     },
     {
       "id": "anodised-midnight",
-      "label": "Anodised midnight",
+      "label": "Anodised Midnight",
       "source": "chatgpt/dist/assets/card-backgrounds/16.webp",
       "tone": "#192D40",
       "group": "Background pack"
     },
     {
       "id": "violet-foil",
-      "label": "Violet foil",
+      "label": "Violet Foil",
       "source": "chatgpt/dist/assets/card-backgrounds/17.webp",
       "tone": "#322743",
       "group": "Background pack"
     },
     {
       "id": "moss-mineral",
-      "label": "Moss mineral",
+      "label": "Moss Mineral",
       "source": "chatgpt/dist/assets/card-backgrounds/18.webp",
       "tone": "#333A22",
       "group": "Background pack"
     },
     {
       "id": "porcelain",
-      "label": "Glazed porcelain",
+      "label": "Glazed Porcelain",
       "source": "chatgpt/dist/assets/card-backgrounds/19.webp",
       "tone": "#C6C3C8",
       "group": "Background pack"
     },
     {
       "id": "pressed-terracotta",
-      "label": "Pressed terracotta",
+      "label": "Pressed Terracotta",
       "source": "chatgpt/dist/assets/card-backgrounds/20.webp",
       "tone": "#873C20",
       "group": "Background pack"
@@ -354,7 +354,8 @@
       "stamp": "#2556E8",
       "background": "photo",
       "photo": "titanium",
-      "lineOpacity": 27
+      "lineOpacity": 27,
+      "retired": true
     }
   ]
 }

@@ -86,3 +86,11 @@ html body .hp-desk .arcade-card-shelf.hp-today-card .studio-wallet-preview .stud
 .hp-today-card { color: inherit; }
 /* the pilot strip has no allowance meter: the label and line sit on one row */
 .hp-pilot-strip .hp-starter-meter-inner p { margin-top: 6px; }
+/* design-2 leftover: on phones the counter's selected-customer pass is the card itself, not a phone inside the phone
+   (prototype .hp-ops-counter-preview: the face sits flat in the panel) */
+@media (max-width: 800px) {
+  .hp-counter-phone { padding: 0; background: none; border: 0; border-radius: 0; }
+  .hp-counter-phone .k-gphone { width: 100%; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .hp-counter-phone .k-gphone > .k-gscreen { border-radius: 20px; overflow: hidden; }
+  .hp-counter-phone .k-gstatus, .hp-counter-phone .k-gtop { display: none !important; }
+}

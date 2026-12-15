@@ -377,8 +377,8 @@ for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['poi
   test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
     await page.goto('/create');
     await expect(page.getByRole('heading', { name: /What kind of shop is it/i })).toBeVisible();
-    await page.getByRole('button', { name: 'Appointments' }).click();
-    await page.getByTestId('tpl-nails').click();
+    // design-3: Ram's 11 templates, no filter chips in the first-run gallery
+    await page.getByTestId('tpl-beauty').click();
     await expect(page).toHaveURL(/\/create\/kind$/);
     await expect(page.getByRole('heading', { name: /Which card/i })).toBeVisible();
     for (let n = 0; n < 8 && (await page.locator('.k-flow-meta h2').textContent()) !== name; n++) await page.getByRole('button', { name: 'Next card' }).click();

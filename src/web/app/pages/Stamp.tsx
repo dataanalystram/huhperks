@@ -25,7 +25,7 @@ const ChallengeCounter = lazy(() => import('./ChallengeCounter'));
 /** Uniform [0, 1) from the Web Crypto RNG. */
 const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
-interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number }
+interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number; challenge?: { done: number; days: number; status: string } }
 interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
 interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }[] }
 
@@ -261,10 +261,10 @@ export function StampPage() {
               {list.data && list.data.members.length === 0 && <li className="k-empty">{q ? 'No one matches that.' : 'No customers yet. Share your code to get the first one.'}</li>}
               {list.data?.members.slice(0, 30).map((m) => (
                 <li key={m.id}>
-                  <button type="button" className="k-rowitem" aria-current={chosen?.id === m.id ? true : undefined} onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.stamps} of ${m.required} stamps`}>
+                  <button type="button" className="k-rowitem" aria-current={chosen?.id === m.id ? true : undefined} onClick={() => choose(m)} aria-label={`${customerName(m.name, m.code)}, ${m.challenge ? `day ${m.challenge.done} of ${m.challenge.days}` : `${m.stamps} of ${m.required} stamps`}`}>
                     <span className="k-avatar">{initials(m.name ?? m.code.slice(-2))}</span>
                     <span className="k-grow"><strong>{customerName(m.name, m.code)}</strong><span className="k-muted">{m.lastVisitAt ? `Last visit ${ago(m.lastVisitAt)}` : 'Card saved, no visits yet'}</span></span>
-                    {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <span className="k-badge hp-counter-pill">{m.stamps % m.required}/{m.required} stamps</span>}
+                    {m.rewardsReady > 0 ? <span className="k-badge k-badge--lime">{kind === 'spin' ? 'Spin ready' : 'Reward ready'}</span> : <span className="k-badge hp-counter-pill">{m.challenge ? `Day ${m.challenge.done} / ${m.challenge.days}` : `${m.stamps % m.required}/${m.required} stamps`}</span>}
                   </button>
                 </li>
               ))}

@@ -3,6 +3,7 @@
  * as their Wallet hero), today's state (counts at…, closed, rest days left, streak ended) and the two actions:
  * check in for today, and give the reward once the last day counts. Lazy-loaded from the counter page.
  */
+import { humanDay } from '../../../shared/report';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useShop } from '../shell';
@@ -85,7 +86,7 @@ export default function ChallengeCounter({ memberId, who, code, wallet, onDone }
         <CardScene kind="challenge" design={rev.design} total={s.days} filled={s.status === 'none' || s.status === 'broken' || s.status === 'redeemed' ? 0 : s.done} shopName={shopName} logoUrl={rev.logoUrl} challenge={scene} className="hp-challenge-scene" />
         <span className="k-minicard-foot"><small>Reward</small><b>{s.reward}</b></span>
       </section>
-      <p className="k-help" role="status">{challengeLine(s)}{s.lastDay && (s.status === 'active' || s.status === 'pending') ? ` Last day: ${s.lastDay}.` : ''}</p>
+      <p className="k-help" role="status">{challengeLine(s)}{s.lastDay && (s.status === 'active' || s.status === 'pending') ? ` Last day: ${humanDay(s.lastDay)}.` : ''}</p>
       {msg && <p className={`k-banner k-banner--${msg.tone}`} role="status"><span className="k-grow">{msg.text}</span></p>}
       {s.status === 'ready' ? (
         <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={busy} onClick={() => void act('claim')} data-hp-id={UI.counter.challenge.claim}><Icon name="gift" /> Give the reward</button>
