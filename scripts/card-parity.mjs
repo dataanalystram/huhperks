@@ -37,19 +37,46 @@ export const DEMO = { shopName: 'Open Shelf Books', stamps: 7, reward: 'Free acc
 const PROTO_SEED = { step: 8, version: 2, tpl: 'retail', shop: DEMO.shopName, count: DEMO.stamps, reward: DEMO.reward, color: '#d5ff39', mark: 'custom', look: 'arcade', cardDesign: { mode: 'legacy' }, done: true, qualify: 'Eligible purchase', weeks: 3, days: 21, progress: 'progress' };
 
 const click = (sel) => async (p) => { await p.locator(sel).first().click({ timeout: 4000 }); };
+const EFFECTS = ['finale', 'foil', 'confetti', 'rain', 'fireworks', 'sparkle', 'burst', 'arcade', 'quiet'];
+/** Pick an effect: the extra ones sit in the "More HuhPerks effects" disclosure; open it (never toggle it shut). */
+const chooseEffect = (k) => async (p) => {
+  await p.evaluate(() => { for (const d of document.querySelectorAll('.full-more')) d.open = true; });
+  await p.locator(`[data-celebration-choice="${k}"]`).first().click({ timeout: 4000 });
+};
+/** Enter on the swipe (the prototype's keyboard redeem), then wait. */
+const redeemKey = (ms) => async (p) => { await p.locator('#reward-swipe-input').first().focus(); await p.keyboard.press('Enter'); if (ms) await p.waitForTimeout(ms); };
+/** Drag the swipe knob to a fraction of the track and hold it there (pointer still down). */
+const swipeTo = (f) => async (p) => {
+  const el = p.locator('#reward-swipe-input').first();
+  await el.scrollIntoViewIfNeeded();
+  const b = await el.boundingBox();
+  const y = b.y + b.height / 2, x0 = b.x + 24;
+  await p.mouse.move(x0, y); await p.mouse.down();
+  for (let i = 1; i <= 8; i++) await p.mouse.move(x0 + ((b.width - 49) * f * i) / 8, y);
+};
+/** Pause every running animation at the same moment after its start. */
+const freeze = (p, ms) => p.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } }, ms);
 /** name, prototype hash, our path, crop selector (same class on both sides: the port keeps the prototype markup), action. */
 export const SURFACES = [
   { name: 'hub', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone' },
   { name: 'designer-google', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone' },
   { name: 'designer-apple', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone', act: click('[data-card-preview="apple"]:visible') },
+  // "When it's full" (/app/reward vs #dashboard/card/full). Crop = the phone itself (.reward-phone: frame, notch, the
+  // Wallet card underneath and the #full-effect overlay on top), the same element on both sides.
+  //   motion 'reduce'  : prefers-reduced-motion (the prototype draws the still reveal, no particles)
+  //   motion 'frame'   : motion allowed, every running animation paused at the same moment (frameMs after its start)
+  //   motion 'end'     : motion allowed, finite animations run to their last frame (Playwright animations: 'disabled')
   { name: 'reward-card', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('[data-reward-dismiss]:visible') },
-  { name: 'reward-moment', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('.full-play-moment') },
-  ...['finale', 'foil', 'confetti', 'rain', 'fireworks', 'sparkle', 'burst', 'arcade', 'quiet'].map((k) => ({
-    name: `reward-${k}`, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone',
-    act: async (p) => { await p.locator('.full-more > summary').first().click(); await p.locator(`[data-celebration-choice="${k}"]`).first().click({ timeout: 4000 }); },
-  })),
-  { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await p.locator('#reward-swipe-input').first().focus(); await p.keyboard.press('Enter'); await p.waitForTimeout(1200); } },
-  { name: 'reward-page', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.full-reference-grid' },
+  { name: 'reward-google', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('[data-celebration-wallet="android"]') },
+  { name: 'reward-apple', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await click('[data-celebration-wallet="android"]')(p); await p.waitForTimeout(300); await click('[data-celebration-wallet="apple"]')(p); } },
+  ...[['reduce', ''], ['frame', '-f'], ['end', '-end']].flatMap(([motion, suf]) => [
+    { name: `reward-moment${suf}`, motion, frameMs: 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: click('.full-play-moment') },
+    ...EFFECTS.map((k) => ({ name: `reward-${k}${suf}`, motion, frameMs: k === 'foil' ? 900 : 520, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: chooseEffect(k) })),
+  ]),
+  { name: 'reward-swipe', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: swipeTo(0.5), still: true },
+  { name: 'reward-confirming', motion: 'frame', frameMs: 300, proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: redeemKey(0), fast: true },
+  { name: 'reward-redeemed', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: redeemKey(1200) },
+  { name: 'reward-redeemed-foil', proto: 'dashboard/card/full', ours: '/app/reward', crop: '.reward-phone', act: async (p) => { await chooseEffect('foil')(p); await p.waitForTimeout(400); await redeemKey(600)(p); } },
   { name: 'kinds', proto: 'dashboard/card/kinds', ours: '/app/card/design/kind', crop: '.studio-kind-pass[data-position="0"]' },
 ];
 
@@ -95,14 +122,19 @@ async function seedOurs() {
 }
 
 /** Element box (page coords) and the QR boxes inside it, relative to the element. */
-async function grab(page, sel) {
+async function grab(page, sel, s = {}) {
   const loc = page.locator(sel).filter({ visible: true }).first();
   await loc.waitFor({ timeout: 8000 });
-  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
-  await loc.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(600);
-  await loc.scrollIntoViewIfNeeded();
-  const png = await loc.screenshot({ animations: 'disabled' });
+  if (!s.fast) {
+    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => undefined);
+    // centre it (a sticky column, like the reward phone, can otherwise sit half below the fold)
+    const centre = () => loc.evaluate((el) => el.scrollIntoView({ block: el.getBoundingClientRect().height < innerHeight ? 'center' : 'start' }));
+    if (!s.still) await centre();
+    await page.waitForTimeout(600);
+    if (!s.still) await centre();
+  }
+  if (s.motion === 'frame') await freeze(page, s.frameMs ?? 500);
+  const png = await loc.screenshot({ animations: s.motion === 'frame' ? 'allow' : 'disabled' });
   const masks = await loc.evaluate((el) => {
     const b = el.getBoundingClientRect();
     return [...el.querySelectorAll('.studio-scan-paper > svg, .studio-scan-paper > img, .kind-demo-code > svg, .kind-demo-code > img, .studio-scan span')].map((q) => { const r = q.getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height]; });
@@ -162,42 +194,50 @@ async function main() {
   try {
     for (const [vw, vh] of sizes) {
       const mobile = vw < 600;
-      const opts = { viewport: { width: vw, height: vh }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: 'reduce' };
-      const pctx = await browser.newContext(opts);
-      await pctx.addInitScript((s) => { try { if (!sessionStorage.getItem('hp-parity')) { localStorage.clear(); localStorage.setItem('huhperks-demo-v1', JSON.stringify(s)); sessionStorage.setItem('hp-parity', '1'); } } catch { /* storage off */ } }, PROTO_SEED);
-      const octx = await browser.newContext(opts);
-      const [cn, ...cv] = cookie.split('=');
-      await octx.addCookies([{ name: cn, value: cv.join('='), url: BASE }]);
-      const pp = await pctx.newPage(), op = await octx.newPage();
-      for (const s of SURFACES) {
-        if (only && !only.includes(s.name)) continue;
-        const row = { surface: s.name, size: `${vw}x${vh}` };
-        try {
-          await pp.goto(`http://127.0.0.1:${PROTO_PORT}/#${s.proto}`, { waitUntil: 'load' });
-          await pp.waitForTimeout(1000);
-          if (s.act) { await s.act(pp); await pp.waitForTimeout(700); }
-          const a = await grab(pp, s.crop);
-          await op.goto(BASE + s.ours, { waitUntil: 'load' });
-          await op.waitForTimeout(1500);
-          if (s.act) { await s.act(op); await op.waitForTimeout(700); }
-          const b = await grab(op, s.crop);
-          const file = path.join(OUT, String(vw), `${s.name}.png`);
-          Object.assign(row, await compare(a, b, file), { file });
-          row.ok = row.pct <= THRESHOLD;
-        } catch (e) {
-          row.ok = false; row.error = String(e.message ?? e).slice(0, 300);
+      for (const motion of ['reduce', 'motion']) {
+        const list = SURFACES.filter((s) => (!only || only.includes(s.name)) && ((s.motion && s.motion !== 'reduce') ? 'motion' : 'reduce') === motion);
+        if (!list.length) continue;
+        const opts = { viewport: { width: vw, height: vh }, isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1, reducedMotion: motion === 'reduce' ? 'reduce' : 'no-preference' };
+        const pctx = await browser.newContext(opts);
+        await pctx.addInitScript((s) => { try { if (!sessionStorage.getItem('hp-parity')) { localStorage.clear(); localStorage.setItem('huhperks-demo-v1', JSON.stringify(s)); sessionStorage.setItem('hp-parity', '1'); } } catch { /* storage off */ } }, PROTO_SEED);
+        const octx = await browser.newContext(opts);
+        const [cn, ...cv] = cookie.split('=');
+        await octx.addCookies([{ name: cn, value: cv.join('='), url: BASE }]);
+        const pp = await pctx.newPage(), op = await octx.newPage();
+        for (const s of list) {
+          const row = { surface: s.name, size: `${vw}x${vh}`, motion: s.motion ?? 'reduce' };
+          try {
+            await pp.goto(`http://127.0.0.1:${PROTO_PORT}/#${s.proto}`, { waitUntil: 'load' });
+            await pp.waitForTimeout(1000);
+            if (s.act) { await s.act(pp); if (!s.fast) await pp.waitForTimeout(700); }
+            const a = await grab(pp, s.crop, s);
+            await pp.mouse.up().catch(() => undefined);
+            await op.goto(BASE + s.ours, { waitUntil: 'load' });
+            await op.waitForTimeout(1500);
+            if (s.act) { await s.act(op); if (!s.fast) await op.waitForTimeout(700); }
+            const b = await grab(op, s.crop, s);
+            await op.mouse.up().catch(() => undefined);
+            const file = path.join(OUT, String(vw), `${s.name}.png`);
+            Object.assign(row, await compare(a, b, file), { file });
+            row.ok = row.pct <= THRESHOLD;
+          } catch (e) {
+            row.ok = false; row.error = String(e.message ?? e).slice(0, 300);
+          }
+          report.push(row);
+          console.log(`${row.ok ? 'PASS' : 'FAIL'} ${row.size} ${s.name} ${row.pct != null ? (row.pct * 100).toFixed(2) + '%' : row.error}`);
         }
-        report.push(row);
-        console.log(`${row.ok ? 'PASS' : 'FAIL'} ${row.size} ${s.name} ${row.pct != null ? (row.pct * 100).toFixed(2) + '%' : row.error}`);
+        await pctx.close(); await octx.close();
       }
-      await pctx.close(); await octx.close();
     }
   } finally {
     await browser.close();
     srv.close();
   }
   fs.mkdirSync(OUT, { recursive: true });
-  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ threshold: THRESHOLD, report }, null, 1));
+  const file = path.join(OUT, 'report.json');
+  const prev = only && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).report ?? [] : [];
+  const merged = [...prev.filter((r) => !report.some((n) => n.surface === r.surface && n.size === r.size)), ...report];
+  fs.writeFileSync(file, JSON.stringify({ threshold: THRESHOLD, report: merged }, null, 1));
   if (report.some((r) => !r.ok)) process.exit(1);
 }
 

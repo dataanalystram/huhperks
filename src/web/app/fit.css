@@ -8,10 +8,11 @@
 
 /* ---------------------------------------------------------------- compact card preview (every screen) */
 /* chatgpt/ prototype: the Wallet preview is min(100%, 328px) wide and its QR paper min(47%, 155px). */
-html body .hp-desk .studio-wallet-preview.wallet-google,
-html body .hp-desk .studio-wallet-preview.wallet-apple,
-html body .hp-desk .studio-editorial-page .studio-wallet-preview.wallet-apple,
-html body .hp-desk .studio-editorial-page .studio-wallet-preview.wallet-google { width: min(100%, 328px); max-width: 100%; }
+/* (not inside the reward phone: there the prototype's own .full-wallet-screen widths apply, desk.css) */
+html body .hp-desk :where(:not(.full-wallet-screen)) > .studio-wallet-preview.wallet-google,
+html body .hp-desk :where(:not(.full-wallet-screen)) > .studio-wallet-preview.wallet-apple,
+html body .hp-desk .studio-editorial-page :where(:not(.full-wallet-screen)) > .studio-wallet-preview.wallet-apple,
+html body .hp-desk .studio-editorial-page :where(:not(.full-wallet-screen)) > .studio-wallet-preview.wallet-google { width: min(100%, 328px); max-width: 100%; }
 /* the hub keeps the prototype's own card width (desk.css: min(100%, 324px)) */
 .k-pass { width: min(100%, 328px); }
 html body .hp-setup-card > * { width: min(100%, 328px); }
