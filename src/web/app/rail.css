@@ -105,3 +105,7 @@ html body .hp-desk .arcade-card-shelf.hp-today-card .studio-wallet-preview .stud
 /* kind picker heading as in the prototype's card-kind page: sentence case, heavy, with the browse line under it */
 html body .k-flow > h1 { text-transform: none; font-weight: 800; letter-spacing: -0.045em; line-height: 1.04; }
 .k-flow-intro { margin: -8px 0 0; text-align: center; color: #4a4658; font-size: clamp(.92rem, 1.2vw, 1.05rem); }
+/* Numbers: the Rewards waiting tile is drawn dark (#19192b) on the white workspace; its caption and link must be light
+   (tapaudit 390: the caption measured 2.45:1 and the link 1:1 before) */
+html body .hp-desk .hp-num-instrument .hp-num-reward-tile :is(h2, p, dt, dd, a, .hp-ops-caption) { color: #f6efff !important; }
+html body .hp-desk .hp-num-instrument .hp-num-reward-tile .hp-ops-caption { color: #dcd2ea !important; }
