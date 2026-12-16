@@ -24,6 +24,7 @@ import '../desk/proto.css';
 import '../../components/lottie.css';
 import { playAll, prefetchLottie } from '../../lib/lottie';
 import { lottieFor } from '../../lib/lottie-manifest';
+import { OLD_DEFAULT_WELCOME, defaultWelcome } from '../../../shared/join-welcome';
 import '../desk/studio.css';
 import '../desk/join.css';
 
@@ -471,7 +472,11 @@ export function JoinPageSettings() {
   const rev = program!.revision!;
   const cfg = rev.config as { stamps?: number; reward?: string; line?: string };
   const card: JoinCard = { name: shopName, reward: cfg.reward ?? cfg.line ?? rev.rewardText, count: cfg.stamps ?? rev.stampsRequired ?? 8, design: rev.design, logoUrl: rev.logoUrl };
-  const savedSettings = () => joinSettingsFrom(settings!.join_page, settings!.details);
+  // B7: the untouched old default ("...The first one is on us.") is shown kind-aware; the shop's own words stay as written
+  const savedSettings = () => {
+    const jp = settings!.join_page;
+    return joinSettingsFrom({ ...jp, welcome: jp.welcome === OLD_DEFAULT_WELCOME ? defaultWelcome(rev.kind, jp.welcomeStamp) : jp.welcome }, settings!.details);
+  };
   const [js, setJs] = useState<JoinSettings>(savedSettings);
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);

@@ -14,7 +14,9 @@ import { id as newId } from '../lib/crypto';
 import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
 import { requireHuman, turnstileConfigured } from '../http/turnstile';
 import { readJson } from '../http/security';
-import { cardView } from '../../shared/rules';
+import { cardView, challengeCardView } from '../../shared/rules';
+import { expireWithRetry } from '../services/wallet-expire';
+import { joinPageFor } from '../../shared/join-welcome';
 import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type CardRow } from '../services/programs';
 import { walletProvider, walletModeOf } from '../wallet';
 import { prepareSave } from '../services/wallet-save';
@@ -70,7 +72,9 @@ async function publicV2(db: D1Database, tenantId: string) {
   const rev = prog?.current_revision_id ? await getRevision(db, prog.current_revision_id) : null;
   const v = rev ? revisionV2(rev) : null;
   const s = await loadSettings(db, tenantId);
-  return { kind: v?.kind ?? 'stamps', config: v?.config ?? null, design: v?.design ?? null, joinPage: s.join_page, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
+  const kind = v?.kind ?? 'stamps';
+  // B7: the welcome stamp is shown only where it is granted, and the untouched default text is kind-aware
+  return { kind, config: v?.config ?? null, design: v?.design ?? null, joinPage: joinPageFor(s.join_page, kind), visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
 }
 
 /** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
@@ -149,15 +153,17 @@ async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
   const program = await publicProgram(c.env.DB, c.env.APP_ORIGIN, m.tenant_id, m.program_id);
   const ref = await c.env.DB.prepare(`SELECT provider, saved_at FROM wallet_refs WHERE member_id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ provider: string; saved_at: number | null }>();
   const provider = walletProvider(c.env);
+  // design-2: a Challenge card's days (null for other kinds)
+  const challenge = await challengeState(c.env.DB, m.tenant_id, m.id);
   return {
     card: {
       memberCode: m.member_code,
       stamps: m.stamps,
-      view: cardView(m.stamps, program!.stampsRequired),
+      // B6: a Challenge card's progress is its days ("Day 0 of 30", as on the pass), never stamps / stampsRequired
+      view: challenge ? challengeCardView(challenge) : cardView(m.stamps, program!.stampsRequired),
       joinedAt: m.created_at,
       ...(await cardExtras(c.env.DB, c.env.APP_ORIGIN, m, program!)),
-      // design-2: a Challenge card's days (null for other kinds)
-      challenge: await challengeState(c.env.DB, m.tenant_id, m.id),
+      challenge,
       wallet: {
         mode: provider?.mode ?? 'off',
         label: provider?.label ?? 'Wallet not available on this server',
@@ -327,7 +333,8 @@ export const publicRoutes = new Hono<AppEnv>()
     const m = await needCard(c.env.DB, await readJson(c.req.raw));
     await deleteMember(c.env.DB, { tenantId: m.tenant_id, memberId: m.id, actorRole: 'customer', actorUserId: null });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: m.id, tenantId: m.tenant_id }).then(() => undefined));
+    // B2: bounded retry with backoff now; a durable pending row (written with the delete) is retried by the cron.
+    if (provider) c.executionCtx.waitUntil(expireWithRetry(c.env.DB, provider, { memberId: m.id, tenantId: m.tenant_id }).then(() => undefined));
     return c.json({ deleted: true });
   })
   /** Simulated wallet viewer (mock mode, non-production only). Clearly labelled. */

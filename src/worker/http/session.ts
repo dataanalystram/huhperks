@@ -5,6 +5,7 @@
  *  - 14-day absolute expiry; last_seen refreshed at most hourly; logout deletes the row.
  *  - Session id is rotated on every sign-in (no fixation).
  */
+import { withD1Retry } from '../lib/d1-retry';
 import type { Role } from '../env';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
@@ -21,12 +22,19 @@ export function cookieName(c: Context<AppEnv>): string {
 
 export async function createSession(c: Context<AppEnv>, userId: string): Promise<void> {
   const old = getCookie(c, cookieName(c));
-  if (old) await c.env.DB.prepare(`DELETE FROM sessions WHERE id_hash = ?`).bind(await sha256Hex(old)).run();
+  if (old) {
+    const oldHash = await sha256Hex(old);
+    await withD1Retry(() => c.env.DB.prepare(`DELETE FROM sessions WHERE id_hash = ?`).bind(oldHash).run());
+  }
   const t = token();
   const now = Date.now();
-  await c.env.DB.prepare(`INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?)`)
-    .bind(await sha256Hex(t), userId, now, now + SESSION_TTL_MS, now)
-    .run();
+  const idHash = await sha256Hex(t);
+  // B8: retried on D1's transient errors; ON CONFLICT makes a second send of the same fresh 256-bit token harmless.
+  await withD1Retry(() =>
+    c.env.DB.prepare(`INSERT INTO sessions (id_hash, user_id, created_at, expires_at, last_seen_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id_hash) DO NOTHING`)
+      .bind(idHash, userId, now, now + SESSION_TTL_MS, now)
+      .run(),
+  );
   setCookie(c, cookieName(c), t, {
     path: '/',
     httpOnly: true,
