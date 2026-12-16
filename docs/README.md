@@ -8,7 +8,7 @@ root [`README.md`](../README.md) (run it locally in one step). This index lists 
 |---|---|
 | Start here | [ARCHITECTURE.md](ARCHITECTURE.md) — how the Worker, D1, Wallet, cron, card rendering and tests fit together |
 | Product & decisions | [BRIEF.md](BRIEF.md), [PROGRESS.md](PROGRESS.md), [OPEN-ISSUES.md](OPEN-ISSUES.md) (decisions D1–D7, gaps), [EVIDENCE-MATRIX.md](EVIDENCE-MATRIX.md), [CTA-INVENTORY.md](CTA-INVENTORY.md) |
-| Cards (port of the prototype) | [cards/REVIEW.md](cards/REVIEW.md), [cards/CUSTOMER-DETAIL.md](cards/CUSTOMER-DETAIL.md), [DESIGN-REFERENCES.md](DESIGN-REFERENCES.md), [references/21st-dev.md](references/21st-dev.md) |
+| Cards (port of the prototype) | [REWARD-STUDIO.md](REWARD-STUDIO.md) (premium reward moment, metal cards, live vs dormant events), [cards/REVIEW.md](cards/REVIEW.md), [cards/CUSTOMER-DETAIL.md](cards/CUSTOMER-DETAIL.md), [DESIGN-REFERENCES.md](DESIGN-REFERENCES.md), [references/21st-dev.md](references/21st-dev.md) |
 | Data | [DATA-MODEL.md](DATA-MODEL.md), [data-model-v2.md](data-model-v2.md), [data-model-v5.md](data-model-v5.md), [data-residency.md](data-residency.md) |
 | API & UI ids | [ROUTE-CONTRACTS.md](ROUTE-CONTRACTS.md) (and `/openapi.json`), [ANALYTICS-IDS.md](ANALYTICS-IDS.md) (`data-hp-id`) |
 | Auth | [AUTH.md](AUTH.md) |
