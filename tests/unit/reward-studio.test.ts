@@ -24,9 +24,9 @@ describe('effects', () => {
   it('fireworks never burst more than 2.5 times a second at any length (WCAG 2.3.1: under 3 flashes per second)', () => {
     for (let d = 1; d <= 10; d += 0.5) {
       const bursts = lib.fireworkTimes(d).map((t: number, i: number) => t + lib.rocketClimb(i)).sort((a: number, b: number) => a - b);
-      for (let i = 1; i < bursts.length; i++) expect(bursts[i] - bursts[i - 1], `duration ${d}`).toBeGreaterThanOrEqual(lib.FLASH_GAP_S);
+      for (let i = 1; i < bursts.length; i++) expect(bursts[i]! - bursts[i - 1]!, `duration ${d}`).toBeGreaterThanOrEqual(lib.FLASH_GAP_S);
       // and never three bursts inside any one-second window
-      for (let i = 2; i < bursts.length; i++) expect(bursts[i] - bursts[i - 2]).toBeGreaterThan(0.8);
+      for (let i = 2; i < bursts.length; i++) expect(bursts[i]! - bursts[i - 2]!).toBeGreaterThan(0.8);
     }
   });
   it('low-end devices get a smaller particle budget', () => {
