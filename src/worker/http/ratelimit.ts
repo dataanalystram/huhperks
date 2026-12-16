@@ -6,6 +6,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from './types';
 import { ApiError, sendError } from '../lib/errors';
 import { sha256Hex } from '../lib/crypto';
+import { withD1Retry } from '../lib/d1-retry';
 
 export interface Limit {
   name: string;
@@ -22,13 +23,16 @@ export async function ipKey(c: Context<AppEnv>): Promise<string> {
 
 export async function hit(db: D1Database, bucket: string, max: number, windowMs: number, now = Date.now()): Promise<{ ok: boolean; retryAfter: number }> {
   const start = Math.floor(now / windowMs) * windowMs;
-  const row = await db
-    .prepare(
-      `INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1)
+  // B8: a transient D1 error here used to fail the whole request (signup, join, stamps); at worst a retry counts twice.
+  const row = await withD1Retry(() =>
+    db
+      .prepare(
+        `INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1)
        ON CONFLICT(bucket, window_start) DO UPDATE SET count = count + 1 RETURNING count`,
-    )
-    .bind(bucket, start)
-    .first<{ count: number }>();
+      )
+      .bind(bucket, start)
+      .first<{ count: number }>(),
+  );
   const n = row?.count ?? 1;
   return { ok: n <= max, retryAfter: Math.ceil((start + windowMs - now) / 1000) };
 }
