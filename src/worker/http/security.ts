@@ -62,7 +62,8 @@ export const secureHeaders: MiddlewareHandler<AppEnv> = async (c, next) => {
   h.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   h.set('X-Frame-Options', 'DENY');
   h.set('Cross-Origin-Opener-Policy', 'same-origin');
-  h.set('Cross-Origin-Resource-Policy', 'same-origin');
+  // same-origin unless the route chose otherwise (Wallet artwork and pass logos are fetched by Google: cross-origin)
+  if (!h.has('Cross-Origin-Resource-Policy')) h.set('Cross-Origin-Resource-Policy', 'same-origin');
   h.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()');
   if (c.env.APP_ORIGIN.startsWith('https://')) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   // API answers are never cached, except a tenant-scoped photo (v5 media), which sets its own private cache header.

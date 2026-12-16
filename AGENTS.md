@@ -110,7 +110,7 @@ the designer, the reward moment, the kind showcase or the join page.
 | Setup smoke | `npm run e2e:smoke` | green (CI `setup-smoke` runs `npm run setup` on a clean runner first) |
 | Card parity | `npm run parity` | every surface ≤ 3 % |
 | Theme URLs | `node scripts/check-theme-urls.mjs` (after a staging deploy) | every published artwork URL answers |
-| Worker size | `npm run size` | gzip < 3 MiB (3072 KiB, Workers Free) |
+| Worker size | `npm run size` (Static Assets; `npm run size:embedded` for the sandbox fallback) | Worker code gzip < 1 MiB (Free allows 3 MiB); embedded < 3072 KiB |
 | Secrets | gitleaks (`security` workflow; locally `gitleaks git --pre-commit --staged`) | no findings |
 | Security | `security` workflow: gitleaks, npm audit (prod), osv-scanner, Semgrep | green |
 
@@ -147,7 +147,7 @@ Commit small, with messages that say what changed and why. Never force-push shar
 - Product + decisions: `docs/BRIEF.md`, `docs/OPEN-ISSUES.md` (decisions D1–D7, known gaps).
 - Data: `docs/DATA-MODEL.md`, `docs/data-model-v5.md`. API: `docs/ROUTE-CONTRACTS.md`, `/openapi.json`.
 - Wallet: `docs/GOOGLE-WALLET-SETUP.md`, `docs/APPLE-WALLET-PLAN.md`. Security: `docs/security/`.
-- Deploys: `docs/RUNBOOK-deploy.md` (production steps need approval). Things only Ram can do: `docs/RAM-ACTIONS.md`.
+- Deploys: `docs/RUNBOOK-deploy.md` (staging: `npm run deploy:staging`, or `deploy:staging:sandbox` behind a token-injecting proxy; production steps need approval). Things only Ram can do: `docs/RAM-ACTIONS.md`.
 
 ## 9. Astryx design system (generated block)
 

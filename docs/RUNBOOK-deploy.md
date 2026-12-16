@@ -59,6 +59,24 @@ Smoke (no real customer): `/healthz`, `/` headers, `/api/config` shows `walletMo
 - **Wallet:** pausing (`status=paused`) stops new joins; balances keep updating.
 
 ## 7. Staging deploy (already in use)
-`npm run deploy:staging` (embedded-asset config `wrangler.embedded.jsonc` while the sandbox cannot upload Static Assets). Staging uses `WALLET_MODE=auto` with the separately scoped **demo issuer** key (real Google Wallet, allow-listed test accounts only). The embed script leaves out the unused Clerk chunk to stay under 3 MB (`EMBED_CLERK=1` to include it).
+Staging uses **Workers Static Assets** (`wrangler.jsonc`, `assets.directory ./dist/client`) since ROADMAP-2 Phase 0b
+(16 Dec 2026). Only Worker code counts against the 3 MiB Free limit (~270 KiB gzip; CI fails above 1 MiB).
+
+| Where you deploy from | Command |
+|---|---|
+| A laptop or CI (normal network) | `npm run deploy:staging` (build + `wrangler deploy --env staging`) |
+| A sandbox whose proxy injects the Cloudflare token | `npm run deploy:staging:sandbox` (build + `scripts/assets-preupload.mjs` + `wrangler deploy --env staging`) |
+| Fallback: assets cannot be uploaded at all | `npm run deploy:staging:embedded` (embeds dist/client in the script, `wrangler.embedded.jsonc`; ~3050 KiB of 3072, so it will stop fitting soon) |
+
+Why the sandbox needs a pre-upload: wrangler uploads asset files with a short-lived upload JWT, and an auth-injecting
+proxy overwrites that header with the API token, so the upload answers 401. `assets-preupload.mjs` opens the upload
+session through the proxy and sends the files directly with the JWT; wrangler's own session then finds nothing to
+upload and deploys normally. It prints no secrets.
+
+Page URLs: `not_found_handling` is `none`, so files are served by Cloudflare and every other GET reaches the Worker, which
+returns the app shell with 200 for a known page (`src/shared/routes.ts`) and 404 for anything else. A missing
+`/assets/*` or `/brand/*` file is a 404, never the HTML shell. Security headers: `public/_headers` for files, the Worker's
+`secureHeaders` for everything it answers. Staging uses `WALLET_MODE=auto` with the separately scoped **demo issuer**
+key (real Google Wallet, allow-listed test accounts only).
 
 After every staging deploy run `node scripts/check-theme-urls.mjs`: every Wallet artwork URL ever published must still answer 200 image/png (saved passes keep their old URL). Never delete a theme id from `scripts/wallet-themes.mjs` while passes may use it.

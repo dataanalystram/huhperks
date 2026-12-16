@@ -51,7 +51,11 @@ test('unknown URLs show a proper not-found page', async ({ page, context, reques
   await expect(page.locator('[data-hp-id="not-found.links.app"]')).toBeVisible();
   await page.goto('/nothing-here-at-all');
   await expect(page.getByRole('heading', { name: "We couldn't find that page" })).toBeVisible();
-  // the embedded (staging) build answers HTTP 404 for unknown paths; the local Static Assets dev server answers 200
+  // unknown paths get the app shell with HTTP 404 (Static Assets with not_found_handling "none" + the Worker's page
+  // fallback, and the embedded build alike); a missing hashed file is a 404, never the HTML shell
   const r = await request.get('/nothing-here-at-all');
-  expect([200, 404]).toContain(r.status());
+  expect(r.status()).toBe(404);
+  expect((await request.get('/app/card')).status()).toBe(200);
+  const js = await request.get('/assets/does-not-exist.js');
+  expect(js.status()).toBe(404);
 });

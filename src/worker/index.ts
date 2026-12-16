@@ -28,6 +28,7 @@ import { runChallengeJobs } from './services/challenge-jobs';
 import { deliverWebhooks, fanOutEvents } from './services/webhooks';
 import { runRetention } from './services/retention';
 import { internalisePath } from '../shared/ids';
+import { isKnownPage } from '../shared/routes';
 
 export const app = new Hono<AppEnv>();
 
@@ -198,6 +199,21 @@ app.get('/media/:id', async (c) => {
       'content-disposition': 'inline',
     },
   });
+});
+
+/**
+ * SPA page URLs (Static Assets deploy, `not_found_handling: "none"`). Cloudflare serves real files from ASSETS before
+ * the Worker runs; anything else lands here. A known page (src/shared/routes.ts) gets the app shell with 200, any other
+ * path gets the shell with HTTP 404 (it draws the not-found page), and a missing /assets/ or /brand/ file is a plain
+ * 404, never HTML posing as a script. Same answers as the embedded entry (src/worker/embedded-entry.ts).
+ */
+app.on(['GET', 'HEAD'], '*', async (c, next) => {
+  const path = c.req.path;
+  if (!c.env.ASSETS || /^\/(api|apple|media|assets|brand)\//.test(path) || path === '/openapi.json' || path === '/healthz') return next();
+  const shell = await c.env.ASSETS.fetch(new Request(new URL('/', c.req.url).toString(), { method: 'GET' }));
+  if (!shell.ok) return next();
+  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  return new Response(c.req.method === 'HEAD' ? null : shell.body, { status: isKnownPage(path) ? 200 : 404, headers });
 });
 
 app.notFound((c) => (c.req.path.startsWith('/api/') ? sendError(c, new ApiError(404, 'NOT_FOUND', 'Not found')) : errorPage(404, c.req.method)));

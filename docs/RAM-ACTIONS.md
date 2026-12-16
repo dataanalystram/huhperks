@@ -82,6 +82,13 @@ Test shop sign-in on staging: the saved "huhperks-staging" login (`owner@example
 ### 12. Anything else that is yours
 - **Test toolchain deadline:** the security scanner exceptions for test-only packages expire on **2027-01-31**; CI will turn red on that date until the test tools are upgraded. Just say "go" and Hark will do the upgrade before then.
 - **Staging clean-up:** synthetic security-test shops pile up on staging. If you'd like a clean staging database, say so (Hark will back up your own test pass first).
+- **Static Assets deploy (decision E1): nothing to do.** Staging now deploys with Workers Static Assets straight from
+  Hark's sandbox (`npm run deploy:staging:sandbox`), so no Cloudflare API token in GitHub is needed. Only if that ever
+  stops working and you want GitHub Actions to deploy staging instead, create a Cloudflare **custom** API token
+  (My Profile › API Tokens › Create Custom Token) with exactly: *Account › Workers Scripts › Edit*, *Account › D1 ›
+  Edit* (migrations), *Account › Account Settings › Read*, *User › User Details › Read*, *User › Memberships › Read*;
+  Account resources: your account only; no Zone permissions; set an expiry. Store it as the `CLOUDFLARE_API_TOKEN`
+  secret of a protected `staging` environment in the repo, never as a plain repo secret, and tell Hark.
 
 ---
 
