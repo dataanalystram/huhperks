@@ -76,3 +76,5 @@
 @keyframes hp-mc-reveal{0%{opacity:0;transform:perspective(900px) rotateX(24deg) translateY(26px) scale(.94);filter:blur(6px) brightness(1.4)}60%{opacity:1;filter:blur(0) brightness(1.08)}100%{opacity:1;transform:perspective(900px) rotateX(0) translateY(0) scale(1);filter:none}}
 @media (prefers-reduced-motion:reduce){.hp-mc.hp-metal-card{transform:none!important;transition:none!important}.hp-mc-reveal{animation:hp-mc-fade .2s ease-out both}}
 @keyframes hp-mc-fade{from{opacity:0}to{opacity:1}}
+.hp-mc.hp-mc :is(p,strong,small,time,span,header,footer){color:inherit}
+.hp-mc-pattern{opacity:.42}

@@ -75,3 +75,7 @@
   .hp-sw-fill,.hp-sw-knob,.hp-rf-bg,.hp-rf-ambient{transition:none!important}
   .hp-rf-loader,.hp-sw-spin{animation-duration:2.4s}
 }
+/* the card page styles its own p/h2/small; inside the reward screens the screen's ink always wins */
+.hp-rf.hp-rf :is(p,h2,h3,dt,dd,small,strong,time,li){color:inherit}
+.hp-rf-preview-card{width:100%;max-width:320px;margin:6px 0 2px}
+.hp-rf[data-embedded] .hp-rf-preview-card{max-width:92%}

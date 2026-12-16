@@ -119,6 +119,9 @@ export function RewardFlow(p: RewardFlowProps) {
             <p className="hp-rf-kicker">{p.shopName} · Reward ready</p>
             <h2 id={`${p.hpPrefix}-h-swipe`} ref={focusRef as React.RefObject<HTMLHeadingElement>} tabIndex={-1}>{p.reward}</h2>
             <p className="hp-rf-line">{p.selfRedeem ? 'Swipe at the counter, in front of the staff. It is used as soon as you swipe.' : 'Show this screen at the counter and the staff will hand it over.'}</p>
+            <div className="hp-rf-preview-card">
+              <MetalCard finish={p.finish} shopName={p.shopName} logoUrl={p.logoUrl} reward={p.reward} firstName={p.firstName} seal={p.seal} pattern={p.pattern} patternSeed={p.patternSeed} sample={p.sample} hpId={`${p.hpPrefix}.reward-card`} />
+            </div>
             {p.thankYouStamps > 0 && <p className="hp-rf-bonus">Plus {p.thankYouStamps} thank-you stamp{p.thankYouStamps === 1 ? '' : 's'} on your next card.</p>}
           </section>
         )}
