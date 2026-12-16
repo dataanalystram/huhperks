@@ -456,6 +456,16 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
       )
       .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now, a.memberId, a.tenantId, now),
+    // B2: a card with a Wallet pass gets a durable pending expire, in the same batch as the delete, so the pass is
+    // expired at the wallet even if the request's own attempt fails (services/wallet-expire.ts; the cron retries).
+    db
+      .prepare(
+        `INSERT INTO wallet_expiries (member_id, tenant_id, attempts, next_attempt_at, created_at, updated_at)
+         SELECT member_id, tenant_id, 0, ?, ?, ? FROM wallet_refs WHERE member_id = ? AND tenant_id = ?
+           AND EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
+         ON CONFLICT(member_id) DO NOTHING`,
+      )
+      .bind(now, now, now, a.memberId, a.tenantId, a.memberId, a.tenantId, now),
     // Personal details given at join (first name, birthday, email, notes) go with the card, unless the same
     // customer still holds another active card at this shop.
     db

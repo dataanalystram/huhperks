@@ -3,6 +3,7 @@
  * Every handler resolves the caller's role for :tid first (requireRole) and passes tenantId into
  * every query, so a foreign or unknown id is always a 404 and never touches another shop's rows.
  */
+import { expireWithRetry } from '../services/wallet-expire';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -489,7 +490,8 @@ export const tenantRoutes = new Hono<AppEnv>()
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
     await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: actor(c).role as 'owner' | 'manager', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
+    // B2: bounded retry with backoff now; a durable pending row (written with the delete) is retried by the cron.
+    if (provider) c.executionCtx.waitUntil(expireWithRetry(c.env.DB, provider, { memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {

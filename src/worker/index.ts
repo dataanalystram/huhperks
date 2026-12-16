@@ -27,6 +27,7 @@ import { SCHEMA_VERSION, dbSchemaVersion } from './services/schema';
 import { runChallengeJobs } from './services/challenge-jobs';
 import { deliverWebhooks, fanOutEvents } from './services/webhooks';
 import { runRetention } from './services/retention';
+import { retryPendingExpiries } from './services/wallet-expire';
 import { internalisePath } from '../shared/ids';
 import { isKnownPage } from '../shared/routes';
 
@@ -252,6 +253,11 @@ export default {
 export async function runMaintenance(env: Env, now = Date.now()) {
   const provider = walletProvider(env);
   const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
+  // B2: expire the passes of deleted cards whose first expire did not get through (bounded, backoff, until confirmed)
+  if (provider) {
+    const ex = await retryPendingExpiries(env.DB, provider, now).catch((e) => (console.error('wallet expire', e instanceof Error ? e.message : 'error'), null));
+    if (ex && ex.picked) console.log(JSON.stringify({ evt: 'wallet-expire', ...ex }));
+  }
   if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
   if (provider) await withdrawBatch(env.DB, provider).catch(() => undefined); // Y2: finish capped withdrawals
   // v3.2: birthday, slipping-away and win-back messages (consent, quiet hours, weekly cap, de-duplicated)

@@ -15,6 +15,7 @@ import { LIMITS, edgeLimit, ipKey, rateLimit } from '../http/ratelimit';
 import { requireHuman, turnstileConfigured } from '../http/turnstile';
 import { readJson } from '../http/security';
 import { cardView } from '../../shared/rules';
+import { expireWithRetry } from '../services/wallet-expire';
 import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type CardRow } from '../services/programs';
 import { walletProvider, walletModeOf } from '../wallet';
 import { prepareSave } from '../services/wallet-save';
@@ -327,7 +328,8 @@ export const publicRoutes = new Hono<AppEnv>()
     const m = await needCard(c.env.DB, await readJson(c.req.raw));
     await deleteMember(c.env.DB, { tenantId: m.tenant_id, memberId: m.id, actorRole: 'customer', actorUserId: null });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: m.id, tenantId: m.tenant_id }).then(() => undefined));
+    // B2: bounded retry with backoff now; a durable pending row (written with the delete) is retried by the cron.
+    if (provider) c.executionCtx.waitUntil(expireWithRetry(c.env.DB, provider, { memberId: m.id, tenantId: m.tenant_id }).then(() => undefined));
     return c.json({ deleted: true });
   })
   /** Simulated wallet viewer (mock mode, non-production only). Clearly labelled. */
