@@ -23,6 +23,7 @@ import {
   type RevisionV2,
 } from '../services/programs';
 import { momentFor } from '../services/programs';
+import { REFERENCE_RE, TICKET_POLICY_MS, redemptionReference } from '../../shared/studio';
 import { PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
 import { parseDesign } from '../../shared/schemas/design';
 import type { ProgramInput } from '../../shared/program';
@@ -423,6 +424,23 @@ export const tenantRoutes = new Hono<AppEnv>()
     kickOutbox(c, r.member.id);
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     return c.json({ redemption: { id: r.redemption.id, status: 'reversed' }, member: memberJson(r.member, required) });
+  })
+  /**
+   * Reward Studio: staff check the reference on a customer's live metal card (the last 8 characters of the redemption
+   * id, src/shared/studio.ts redemptionReference). Tenant-scoped; another shop's reference is a 404. Read-only.
+   */
+  .get('/redemptions/by-ref/:ref', requireRole('owner', 'staff'), rateLimit(LIMITS.lookup), async (c) => {
+    const raw = c.req.param('ref');
+    if (!REFERENCE_RE.test(raw)) throw notFound('No reward with that reference');
+    const tail = raw.replace(' ', '');
+    const r = await c.env.DB.prepare(
+      `SELECT r.id, r.reward_text, r.status, r.created_at, r.source, substr(m.member_code, -4) AS card_tail
+       FROM redemptions r JOIN members m ON m.id = r.member_id AND m.tenant_id = r.tenant_id
+       WHERE r.tenant_id = ? AND substr(r.id, -8) = ? ORDER BY r.created_at DESC LIMIT 1`,
+    ).bind(actor(c).tenantId, tail).first<{ id: string; reward_text: string; status: string; created_at: number; source: string | null; card_tail: string }>();
+    if (!r) throw notFound('No reward with that reference');
+    const expiresAt = r.created_at + TICKET_POLICY_MS;
+    return c.json({ redemption: { reference: redemptionReference(r.id), reward: r.reward_text, status: r.status, source: r.source === 'customer' ? 'customer' : 'staff', redeemedAtIso: new Date(r.created_at).toISOString(), expiresAt, live: r.status === 'redeemed' && Date.now() < expiresAt, cardTail: r.card_tail } });
   })
   // ------------------------------------------------------------ dashboard (owner)
   .get('/activity', requireRole('owner', 'staff'), async (c) => {

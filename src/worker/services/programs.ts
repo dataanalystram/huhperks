@@ -5,6 +5,8 @@ import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
+import { parseStudio } from '../../shared/schemas/studio';
+import type { StudioConfig } from '../../shared/studio';
 import { heroColorOf, heroPatternOf, photoHeroPath } from '../../shared/schemas/design';
 
 export { heroPatternOf } from '../../shared/schemas/design';
@@ -483,7 +485,7 @@ export async function consentedFirstName(db: D1Database, tenantId: string, membe
 }
 
 /** v3.2: the "When it is full" settings of a program's current revision (stamp-like kinds only; others get none). */
-export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean }
+export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean; studio: StudioConfig | null }
 export async function momentFor(db: D1Database, tenantId: string, programId: string): Promise<MomentSettings | null> {
   const row = await db
     .prepare(`SELECT pr.* FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ? AND p.tenant_id = ?`)
@@ -500,5 +502,7 @@ export async function momentFor(db: D1Database, tenantId: string, programId: str
     thankYouStamps: Math.max(0, Math.min(5, m.thankYouStamps ?? 0)),
     // ROADMAP-2 Phase 1: off unless the shop turned it on (migration 0017 kept older cards' implicit `true`)
     selfRedeem: m.selfRedeem ?? false,
+    // Reward Studio: the published look (null = never published: the card page keeps the legacy celebration)
+    studio: m.studio ? parseStudio(m.studio) : null,
   };
 }

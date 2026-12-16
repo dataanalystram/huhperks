@@ -88,6 +88,7 @@ export const CONTRACTS: Record<string, Contract> = {
   'POST /api/t/{tid}/visits/{id}/reverse': strict(z.object({ reason: z.string() }), z.object({ visit: z.object({ id: z.string(), status: z.literal('reversed') }), member: memberJson })),
   'POST /api/t/{tid}/redemptions': strict(z.object({ memberId: z.string(), redemptionRef: z.string() }).loose(), z.object({ redemption: z.object({ id: z.string(), rewardText: z.string(), stampsUsed: z.number().int(), bonusStamps: z.number().int(), createdAt: z.number() }), duplicate: z.boolean(), member: memberJson })),
   'POST /api/t/{tid}/redemptions/{id}/reverse': strict(z.object({ reason: z.string() }), z.object({ redemption: z.object({ id: z.string(), status: z.literal('reversed') }), member: memberJson })),
+  'GET /api/t/{tid}/redemptions/by-ref/{ref}': strict(none, z.object({ redemption: z.object({ reference: z.string(), reward: z.string(), status: z.enum(['redeemed', 'reversed']), source: z.enum(['customer', 'staff']), redeemedAtIso: z.string(), expiresAt: z.number(), live: z.boolean(), cardTail: z.string() }) })),
   'GET /api/t/{tid}/activity': strict(none, z.object({ visits: z.array(obj), redemptions: z.array(obj) })),
   'GET /api/t/{tid}/dashboard': legacy(none),
   'GET /api/t/{tid}/audit': strict(none, z.object({ events: z.array(obj) })),

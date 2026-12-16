@@ -4,6 +4,7 @@
  */
 import { isCurrency, isTimeZone } from '../tz';
 import { z } from 'zod';
+import { rewardStudioSection } from './studio';
 import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
 import { counterSection } from './v5';
 
@@ -98,6 +99,8 @@ export const SETTINGS_SECTIONS = {
   reviews: reviewsSection,
   counter: counterSection,
   poster: posterSection,
+  /** Reward Studio draft (src/shared/schemas/studio.ts) */
+  reward_studio: rewardStudioSection,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 export type Settings = { [K in SettingsSection]: z.infer<(typeof SETTINGS_SECTIONS)[K]> };
