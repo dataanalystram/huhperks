@@ -1,0 +1,16 @@
+# Local-only Worker secrets for `wrangler dev`. `npm run setup` copies this file to .dev.vars and fills every empty
+# secret below with a random value made on your machine. .dev.vars is git-ignored: never commit it.
+# Everything else the local app needs (APP_ENV=local, WALLET_MODE=mock, Cloudflare's public Turnstile TEST keys)
+# is already in wrangler.jsonc "vars".
+
+# >= 256-bit master key; per-endpoint webhook signing secrets are derived from it (src/worker/services/webhooks.ts).
+WEBHOOK_SIGNING_MASTER=
+# Pepper for hashing client IPs in rate-limit buckets (src/worker/http/ratelimit.ts).
+IP_HASH_PEPPER=
+
+# Optional: real Google Wallet passes instead of the simulated Wallet. Demo mode needs none of these.
+# Values come from your own Google Pay & Wallet Console issuer + service account (docs/GOOGLE-WALLET-SETUP.md).
+# WALLET_MODE=auto
+# GOOGLE_WALLET_ISSUER_ID=
+# GOOGLE_WALLET_SA_EMAIL=
+# GOOGLE_WALLET_SA_KEY=

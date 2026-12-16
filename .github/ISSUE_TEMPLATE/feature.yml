@@ -1,0 +1,27 @@
+name: Feature request
+description: Suggest something HuhPerks should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Public repo — no personal data, sign-in details or names of other products, please.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem for a shop owner, staff member or customer
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you'd like to happen
+    validations:
+      required: true
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Fits the hard rules (AGENTS.md §6)
+      options:
+        - label: Works on the free Cloudflare / GitHub plans (no paid service)
+        - label: Keeps data in the EU
+        - label: For card visuals, the design exists in the chatgpt/ prototype (port it, don't redraw)
