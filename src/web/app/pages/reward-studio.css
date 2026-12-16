@@ -153,3 +153,4 @@
 @media (prefers-reduced-motion:reduce){.rs-preset,.rs-effect,.rs-toggle input,.rs-toggle input::after{transition:none}}
 .hp-rail-layout > .k-main:has(> .rs-page){padding:0;max-width:none}
 .rs-finish .hp-mc .hp-mc-status{display:none}
+.rs-finish .hp-mc .hp-mc-reward{font-size:clamp(12px,9cqi,18px);overflow-wrap:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}

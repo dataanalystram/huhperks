@@ -35,7 +35,7 @@
 .hp-rf-ticket{gap:14px;width:100%}
 .hp-rf-ticket .hp-mc{width:100%;max-width:360px}
 .hp-rf-details{width:100%;max-width:360px;text-align:left;display:grid;gap:10px}
-.hp-rf-details dl{margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+.hp-rf-details dl{margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(76px,1fr));gap:8px 12px} /* 3 across on a phone, 2 in a narrow preview so times never run together */
 .hp-rf-details dd small{display:block;font-weight:600;font-size:11px;opacity:.72;margin-top:1px}
 .hp-rf-details dt{font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.72;font-weight:750}
 .hp-rf-details dd{margin:3px 0 0;font-weight:760;font-size:14px;font-variant-numeric:tabular-nums}
