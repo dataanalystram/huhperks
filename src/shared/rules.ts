@@ -57,6 +57,25 @@ export function cardView(stamps: number, required: number): CardView {
   };
 }
 
+/**
+ * B6 (real Wallet test): a Challenge card's progress in the same CardView shape, from its days (never from the hidden
+ * stamp count or the old stampsRequired). Matches the pass: "Day 1/30". Challenges can run past MAX_STAMPS days, so
+ * this does not go through assertRequired.
+ */
+export function challengeCardView(ch: { done: number; days: number; status: string }): CardView {
+  const days = Math.max(1, Math.floor(ch.days));
+  const filled = Math.min(Math.max(0, Math.floor(ch.done)), days);
+  const ready = ch.status === 'ready' ? 1 : 0;
+  return {
+    state: ready ? 'reward_ready' : filled === 0 ? 'empty' : 'in_progress',
+    filled,
+    required: days,
+    carry: 0,
+    rewardsReady: ready,
+    label: ready ? 'Reward ready' : `Day ${filled} of ${days}`,
+  };
+}
+
 export type RuleError = 'NO_REWARD_AVAILABLE' | 'STAMP_ALREADY_SPENT' | 'INVALID_RULES';
 
 export type RuleResult = { ok: true; stamps: number } | { ok: false; error: RuleError };

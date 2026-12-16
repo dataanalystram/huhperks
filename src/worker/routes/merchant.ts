@@ -337,6 +337,16 @@ export const tenantRoutes = new Hono<AppEnv>()
     const locationId = await resolveLocation(c, b.locationId);
     const asked = b.quantity === undefined ? 1 : b.quantity;
     if (asked !== 1 && asked !== 2 && asked !== 3) throw new ApiError(400, 'VALIDATION_FAILED', 'quantity must be 1, 2 or 3', [{ field: 'quantity', message: '1, 2 or 3' }]);
+    // B6 (real Wallet test): only stamp-taking cards (stamps, spin) take a stamp here. Any other kind would bump the
+    // hidden stamp count and the card JSON would show stamp progress the pass does not. A Challenge card has its own
+    // check-in (POST /members/{id}/checkin); the error names it so a client can route there.
+    const kind = await cardKindOf(c.env.DB, actor(c).tenantId, memberId);
+    if (kind && !STAMP_KINDS.has(kind)) {
+      throw new ApiError(409, 'CARD_KIND_NO_STAMPS', kind === 'challenge' ? 'This is a challenge card: check them in instead of stamping.' : 'This card does not collect stamps.', [
+        { field: 'kind', message: kind },
+        ...(kind === 'challenge' ? [{ field: 'checkinPath', message: `/api/t/${actor(c).tenantId}/members/${memberId}/checkin` }] : []),
+      ]);
+    }
     const rules = await earnFor(c.env.DB, actor(c).tenantId, memberId);
     // Cooldown (D2): the shop's wait between stamps (Shop details > Counter; 0 = off), else the card's own. A second
     // stamp inside it needs an explicit "Stamp again" from someone allowed to; every override is audited.
@@ -529,6 +539,18 @@ function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
   if (typeof input.rewardText === 'string' && input.rewardText.length < 3) input.rewardText = `${input.rewardText}   `.slice(0, 3);
   if (/^#[0-9a-fA-F]{6}$/.test(v2.design.stampColor)) input.accent = v2.design.stampColor;
   if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;
+}
+
+/** Card kinds that take a stamp at POST /visits (the counter's stamp). */
+export const STAMP_KINDS: ReadonlySet<string> = new Set(['stamps', 'spin']);
+
+/** The kind of the card's program (current revision), or null when there is no such card at this shop. */
+export async function cardKindOf(db: D1Database, tenantId: string, memberId: string): Promise<string | null> {
+  const row = await db.prepare(
+    `SELECT pr.* FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id JOIN program_revisions pr ON pr.id = p.current_revision_id
+     WHERE m.id = ? AND m.tenant_id = ?`,
+  ).bind(memberId, tenantId).first();
+  return row ? revisionV2(row as never).kind : null;
 }
 
 export async function earnFor(db: D1Database, tenantId: string, memberId: string) {

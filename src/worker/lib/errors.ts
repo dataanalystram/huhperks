@@ -14,6 +14,7 @@ export type ErrorCode =
   | 'COUNTS_LATER'
   | 'NOT_READY'
   | 'COUNTER_ONLY'
+  | 'CARD_KIND_NO_STAMPS'
   | 'CODE_EXPIRED'
   | 'CODE_USED'
   | 'NO_CARD_HERE'
