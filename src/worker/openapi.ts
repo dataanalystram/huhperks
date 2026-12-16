@@ -67,6 +67,7 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/visits/{id}/reverse': { post: { tag: 'counter', summary: 'Undo a visit (staff: own location, within 30 min)', auth: 'owner|staff', body: ref('Reason'), errors: ['ALREADY_REVERSED', 'STAMP_ALREADY_SPENT', 'FORBIDDEN'] } },
   '/api/t/{tid}/redemptions': { post: { tag: 'counter', summary: 'Redeem one ready reward (one-time per redemptionRef)', auth: 'owner|staff', idempotency: 'required', body: ref('Redeem'), errors: ['NO_REWARD_AVAILABLE', 'NOT_FOUND'] } },
   '/api/t/{tid}/redemptions/{id}/reverse': { post: { tag: 'counter', summary: 'Owner: reverse a mistaken redemption', auth: 'owner', body: ref('Reason'), errors: ['ALREADY_REVERSED'] } },
+  '/api/t/{tid}/redemptions/by-ref/{ref}': { get: { tag: 'counter', summary: 'Owner or staff: check the reference on a customer\'s reward card (Reward Studio; this shop only, read-only)', auth: 'owner|staff' } },
   '/api/t/{tid}/activity': { get: { tag: 'dashboard', summary: 'Recent visits and redemptions (staff: own location)', auth: 'owner|staff' } },
   '/api/t/{tid}/dashboard': { get: { tag: 'dashboard', summary: '30-day counts: paid visits vs booking-link opens, rewards, wallet sync, checkout timing', auth: 'owner' } },
   '/api/t/{tid}/audit': { get: { tag: 'dashboard', summary: 'Last 100 audit events', auth: 'owner' } },

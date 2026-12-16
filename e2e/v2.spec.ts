@@ -249,8 +249,8 @@ test('Card designer: stamps parts change the live preview; colours, background, 
   await page.getByRole('button', { name: 'Publish changes' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
   await page.goto('/app/card');
-  // the ported hub tile prints the reward as typed, like the prototype (desk.js: 'stamps, then '+reward)
-  await expect(page.getByRole('link', { name: /What they earn/ })).toContainText('stamps, then A free pastry');
+  // the hub tile reads the reward mid-sentence (shared rewardMidSentence: 'A free pastry' -> 'a free pastry')
+  await expect(page.getByRole('link', { name: /What they earn/ })).toContainText('stamps, then a free pastry');
 });
 
 test('What they earn, When it is full, Join page, Posters save and preview', async ({ page, context }) => {

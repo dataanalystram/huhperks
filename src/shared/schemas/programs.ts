@@ -4,6 +4,7 @@
  * Money is integer cents, never floats. Limits mirror the card designer controls.
  */
 import { z } from 'zod';
+import { studioConfig } from './studio';
 
 export const PROGRAM_KINDS = ['stamps', 'challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'] as const;
 export type ProgramKind = (typeof PROGRAM_KINDS)[number];
@@ -60,6 +61,8 @@ export const rewardMoment = z
      * 0017 writes `true` into every older stamp/spin revision that never saved it) and the owner sees a warning.
      */
     selfRedeem: z.boolean().default(false),
+    /** Reward Studio (16 Dec 2026): the published studio look. Optional with NO default, so cards saved before keep the legacy celebration until the owner publishes one. */
+    studio: studioConfig.optional(),
   })
   .prefault({});
 

@@ -41,6 +41,7 @@ export const PAGE_ROUTES: PageRoute[] = [
   { key: 'card-setup', pattern: new RegExp(`^/app/card/setup/(${SETUP_KINDS})(?:/(${CARD_PARTS}|review|[1-9][0-9]?))?$`), example: '/app/card/setup/challenge/length', auth: 'signed-in' },
   { key: 'programs', pattern: /^\/app\/programs$/, example: '/app/programs', auth: 'signed-in' },
   { key: 'reward', pattern: /^\/app\/reward$/, example: '/app/reward', auth: 'signed-in' },
+  { key: 'reward-studio', pattern: /^\/app\/reward\/studio$/, example: '/app/reward/studio', auth: 'signed-in' },
   { key: 'join-page', pattern: /^\/app\/join-page$/, example: '/app/join-page', auth: 'signed-in' },
   { key: 'poster', pattern: /^\/app\/poster$/, example: '/app/poster', auth: 'signed-in' },
   { key: 'numbers', pattern: /^\/app\/numbers$/, example: '/app/numbers', auth: 'signed-in' },

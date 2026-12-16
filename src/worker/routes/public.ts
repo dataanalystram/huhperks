@@ -5,6 +5,7 @@
  * delete my card, rate my visit (private to the shop), and (v3.2, when the shop allows it) spend MY OWN ready reward
  * with a swipe, which shows a live ticket the staff check. It never grants any staff action (no stamps, no other card).
  */
+import { TICKET_POLICY_MS, redemptionReference } from '../../shared/studio';
 import { Hono } from 'hono';
 import { challengeState } from '../services/challenge';
 import { appleModeOf, issueApplePass } from './apple';
@@ -45,7 +46,15 @@ function kickMember(c: Context<AppEnv>, memberId: string) {
 
 const REDEEM_REF_RE = /^cr-[A-Za-z0-9_-]{16,60}$/;
 /** How long after a customer's own redeem the live ticket can be shown again (reload, phone locked). */
-export const TICKET_MS = 15 * 60_000;
+export const TICKET_MS = TICKET_POLICY_MS;
+/**
+ * The live ticket after a self-redeem. Reward Studio adds what the metal card shows, all from the redemption row:
+ * `reference` (staff check it with GET /api/t/:tid/redemptions/by-ref/:ref), `redeemedAtIso` and `expiresAt`
+ * (redeemedAt + TICKET_MS, the existing 15-minute policy). Older clients ignore the new fields.
+ */
+async function ticketJson(id: string, reward: string, redeemedAt: number, thankYouStamps: number) {
+  return { reward, redeemedAt, thankYouStamps, reference: await redemptionReference(id), redeemedAtIso: new Date(redeemedAt).toISOString(), expiresAt: redeemedAt + TICKET_MS };
+}
 
 const JOIN_CODE_RE = /^J[A-Z0-9]{11}$/;
 
@@ -84,8 +93,8 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     db.prepare(`SELECT visit_count FROM members WHERE id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ visit_count: number }>(),
     db.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed'`).bind(m.id, m.tenant_id).first<{ n: number }>(),
     momentFor(db, m.tenant_id, m.program_id),
-    db.prepare(`SELECT reward_text, created_at, bonus_stamps FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed' AND source = 'customer' AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
-      .bind(m.id, m.tenant_id, Date.now() - TICKET_MS).first<{ reward_text: string; created_at: number; bonus_stamps: number }>(),
+    db.prepare(`SELECT id, reward_text, created_at, bonus_stamps FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed' AND source = 'customer' AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
+      .bind(m.id, m.tenant_id, Date.now() - TICKET_MS).first<{ id: string; reward_text: string; created_at: number; bonus_stamps: number }>(),
     db.prepare(`SELECT message, sent_at FROM campaigns WHERE tenant_id = ? AND status = 'sent' AND audience = 'everyone' ORDER BY sent_at DESC LIMIT 1`).bind(m.tenant_id).first<{ message: string; sent_at: number }>(),
     db.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first(),
   ]);
@@ -113,8 +122,8 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     gift: await openGift(db, m.tenant_id, m.id).then((g) => (g ? { text: g.text, atStamp: g.atStamp } : null)),
     offers: (await openOffers(db, m.tenant_id, m.id)).map((o) => ({ title: o.title, expiresAt: o.expiresAt })),
     rewardCycle: cycle?.n ?? 0,
-    moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem } : null,
-    ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,
+    moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem, ...(moment.studio ? { studio: moment.studio } : {}) } : null,
+    ticket: last ? await ticketJson(last.id, last.reward_text, last.created_at, last.bonus_stamps) : null,
     shopNote,
     ratedRecently: Boolean(rated),
     // ROADMAP-2 Phase 1: a plain "Review us on Google" link for EVERY card holder past the shop's visit count,
@@ -284,7 +293,7 @@ export const publicRoutes = new Hono<AppEnv>()
     const r = await redeemReward(c.env.DB, { tenantId: m.tenant_id, locationId: loc.id, memberId: m.id, redemptionRef: ref, staffUserId: CUSTOMER_ACTOR, actorRole: 'customer', bonusStamps: moment.thankYouStamps });
     kickMember(c, m.id);
     const fresh = (await memberByToken(c.env.DB, b.cardToken as string))!;
-    return c.json({ ticket: { reward: r.redemption.reward_text, redeemedAt: r.redemption.created_at, thankYouStamps: r.redemption.bonus_stamps ?? 0 }, duplicate: r.duplicate, ...(await cardJson(c, fresh)) }, r.duplicate ? 200 : 201);
+    return c.json({ ticket: await ticketJson(r.redemption.id, r.redemption.reward_text, r.redemption.created_at, r.redemption.bonus_stamps ?? 0), duplicate: r.duplicate, ...(await cardJson(c, fresh)) }, r.duplicate ? 200 : 201);
   })
   /** v3.2: "How was your visit?" — private to the shop (Reviews page), at most one rating per card per 12 hours. */
   .post('/card/feedback', rateLimit(LIMITS.join), async (c) => {

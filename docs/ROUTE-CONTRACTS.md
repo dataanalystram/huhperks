@@ -2,7 +2,7 @@
 
 Generated from `src/worker/contracts.ts` by `npx tsx scripts/contracts-report.ts > docs/ROUTE-CONTRACTS.md`. Do not edit by hand.
 
-**95 routes: 54 strict (request and response fully pinned), 41 loose (request validated by the handler; response pinned only as "a JSON object").**
+**97 routes: 56 strict (request and response fully pinned), 41 loose (request validated by the handler; response pinned only as "a JSON object").**
 
 Strict schemas are the documented shape (OpenAPI `x-contract: strict`); the v5 routes and the 21 routes tightened on 2026-12-14 are also checked against real responses in `tests/integration/v5-foundations.test.ts` and `tests/integration/contracts-tight.test.ts`. Every route registered in the router must have a contract (`v5-foundations.test.ts`, "every registered /api route has a request and a response schema"). Loose routes still validate their input in the handler (zod or field checks) and are covered by the integration and authz tests; tightening them is OPEN-ISSUES Z1.
 
@@ -67,6 +67,7 @@ Strict schemas are the documented shape (OpenAPI `x-contract: strict`); the v5 r
 - `POST /api/auth/account/delete`
 - `POST /api/public/card/save`
 - `POST /api/public/card/apple`
+- `POST /api/public/card/marketing`
 - `POST /api/t/{tid}/program/status`
 - `GET /api/t/{tid}/locations`
 - `POST /api/t/{tid}/locations`
@@ -86,6 +87,7 @@ Strict schemas are the documented shape (OpenAPI `x-contract: strict`); the v5 r
 - `POST /api/t/{tid}/visits/{id}/reverse`
 - `POST /api/t/{tid}/redemptions`
 - `POST /api/t/{tid}/redemptions/{id}/reverse`
+- `GET /api/t/{tid}/redemptions/by-ref/{ref}`
 - `GET /api/t/{tid}/activity`
 - `GET /api/t/{tid}/audit`
 - `POST /api/t/{tid}/members/{id}/delete`
