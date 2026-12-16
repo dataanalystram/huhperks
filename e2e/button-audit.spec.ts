@@ -321,14 +321,16 @@ test('rail items and sign out', async ({ page, context }) => {
   const s = await seedShop();
   await signIn(context, s.api);
   await page.goto('/app/card');
-  const items = page.locator('[data-hp-id^="nav.rail."]:not([data-hp-id="nav.rail.toggle"]):not([data-hp-id="nav.rail.sign-out"])');
+  // the rail shows on desktop only; on a phone its copy stays in the page, hidden (phone nav is audited on each page)
+  await page.locator('main#main').waitFor();
+  const items = page.locator('[data-hp-id^="nav.rail."]:not([data-hp-id="nav.rail.toggle"]):not([data-hp-id="nav.rail.sign-out"])').filter({ visible: true });
   const n = await items.count();
   test.skip(n === 0, 'no rail on this screen size (phone nav is audited on each page)');
   const hrefs: string[] = [];
   for (let i = 0; i < n; i++) hrefs.push((await items.nth(i).getAttribute('href'))!);
   for (const h of hrefs) {
     await page.goto('/app/card');
-    await page.locator(`[data-hp-id^="nav.rail."][href="${h}"]`).first().click();
+    await page.locator(`[data-hp-id^="nav.rail."][href="${h}"]`).filter({ visible: true }).first().click();
     await expect(page).toHaveURL(new RegExp(`${h.replace(/\//g, '\\/')}$`));
     await expect(page.locator('[data-hp-section="not-found"]')).toHaveCount(0);
   }
