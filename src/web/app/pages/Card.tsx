@@ -164,7 +164,7 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-  // the kind the shop's card had when the designer opened: Done after switching kinds goes on to the card's next screen
+  // the kind the shop's card had when the designer opened (Done goes to the hub either way)
   const [publishedKind] = useState<ProgramKind>(rev.kind);
   /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
   const doDone = async () => {
