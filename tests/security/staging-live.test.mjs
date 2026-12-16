@@ -735,6 +735,17 @@ test('replays: checkout refs, idempotency keys, redemption refs and tablet codes
   const s2 = await c1.post('/api/public/station/stamp', { code: raw, cardTokens: [f.custA2.token] });
   assert.ok([201, 409].includes(s1.status), `tablet stamp -> ${s1.status} ${s1.text}`);
   assert.ok(s2.status === 409 || (s2.status === 200 && s2.json.duplicate === true), `tablet replay -> ${s2.status} ${s2.text}`);
+  // ROADMAP-2 Phase 1: one code = one stamp on one card. A code a card already claimed is refused for any other card
+  // (relay), and the same card with the next (fresh) code is still held by the cooldown.
+  if (s1.status === 201) {
+    const relay = await new Client().post('/api/public/station/stamp', { code: raw, cardTokens: [custA.token] });
+    assert.equal(relay.status, 409, `relayed tablet code -> ${relay.status} ${relay.text}`);
+    assert.equal(relay.json?.error?.code, 'CODE_USED');
+  }
+  const next = await fetch(`${BASE}/api/station/code`, { headers: { 'x-station-token': f.stationTokenA } }).then((r) => r.json());
+  if (s1.status === 201) assert.notEqual(next.stampUrl, code.stampUrl, 'tablet did not move to a fresh code after a stamp');
+  const s3 = await c1.post('/api/public/station/stamp', { code: next.stampUrl.split('#')[1], cardTokens: [f.custA2.token] });
+  assert.ok(s3.status === 409 || (s3.status === 200 && s3.json.duplicate === true), `fresh code, same card -> ${s3.status} ${s3.text}`);
 });
 
 // ---------------------------------------------------------------- 12. Wallet save JWT

@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'NOT_READY'
   | 'COUNTER_ONLY'
   | 'CODE_EXPIRED'
+  | 'CODE_USED'
   | 'NO_CARD_HERE'
   | 'ALREADY_RATED'
   | 'UNAUTHENTICATED'
