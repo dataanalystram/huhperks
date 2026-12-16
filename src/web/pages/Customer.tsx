@@ -632,6 +632,7 @@ export function CardPage({ t }: { t: string }) {
           message={fillMoment(card.moment.message, { name: card.firstName ?? null, visits: card.visits ?? card.view.required, reward: p.rewardText })}
           selfRedeem={card.moment.selfRedeem}
           thankYouStamps={card.moment.thankYouStamps}
+          stampCount={card.view.required}
           colours={{ bg: design.cardColor, accent: design.stampColor }}
           patternSeed={p.shopName}
           ticket={premium === 'ticket' && liveTicket ? metalOf(liveTicket) : null}

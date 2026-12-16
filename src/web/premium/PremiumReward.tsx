@@ -21,6 +21,8 @@ export interface PremiumRewardProps {
   message: string;
   selfRedeem: boolean;
   thankYouStamps: number;
+  /** stamps on the card (card.view.required) */
+  stampCount: number;
   colours: { bg: string; accent: string };
   patternSeed: string;
   ticket?: MetalTicket | null;
@@ -81,6 +83,7 @@ export function PremiumReward(p: PremiumRewardProps) {
       message={p.message}
       selfRedeem={p.selfRedeem}
       thankYouStamps={p.thankYouStamps}
+      stampCount={p.stampCount}
       colours={p.colours}
       finish={p.studio.card.finish}
       seal={p.studio.card.seal}

@@ -121,6 +121,8 @@ test('studio preview: swipes through all six states and never redeems, messages 
   const flow = phone.locator('[data-testid="reward-flow"]');
   await page.click('[data-hp-id="reward-studio.preview.state-available"]');
   await expect(flow).toHaveAttribute('data-state', 'available');
+  // one dot per stamp on this shop's card (4), not a fixed 8
+  await expect(phone.locator('.hp-rf-dots i')).toHaveCount(4);
   await phone.locator('[data-hp-id="reward-studio.preview.open"]').click();
   await expect(flow).toHaveAttribute('data-state', 'celebrating');
   await phone.locator('[data-hp-id="reward-studio.preview.continue"]').click();

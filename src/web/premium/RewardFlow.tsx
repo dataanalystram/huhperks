@@ -12,6 +12,13 @@ import { MetalCard, MetalTicketDetails, type MetalTicket } from './MetalCard';
 import { Swipe } from './Swipe';
 import { initials, type Finish, type Resolved } from '../../shared/studio';
 import { inkOn, mixHex } from '../../shared/schemas/design';
+import { MAX_CARD_STAMPS, MIN_CARD_STAMPS } from '../../shared/schemas/programs';
+
+/** The Available screen draws one dot per stamp on the shop's card (4..12); anything else falls back to 8. */
+export function flowDotCount(stampCount: number | null | undefined): number {
+  if (typeof stampCount !== 'number' || !Number.isFinite(stampCount)) return 8;
+  return Math.min(MAX_CARD_STAMPS, Math.max(MIN_CARD_STAMPS, Math.round(stampCount)));
+}
 
 export const FLOW_STATES = ['available', 'celebrating', 'swipe', 'processing', 'redeemed', 'expired'] as const;
 export type FlowState = (typeof FLOW_STATES)[number];
@@ -27,6 +34,8 @@ export interface RewardFlowProps {
   message: string;
   selfRedeem: boolean;
   thankYouStamps: number;
+  /** stamps on the shop's card: the Available screen draws this many dots */
+  stampCount: number;
   colours: { bg: string; accent: string };
   finish: Finish;
   seal: boolean;
@@ -58,6 +67,7 @@ export function RewardFlow(p: RewardFlowProps) {
   const ink = inkOn(p.colours.bg);
   const accentInk = inkOn(p.colours.accent);
   const focusRef = useRef<HTMLElement>(null);
+  const dots = flowDotCount(p.stampCount);
   const deep = p.state === 'redeemed' || p.state === 'expired' || p.state === 'processing';
   const screenBg = deep ? mixHex('#0E0D12', p.colours.bg, 0.14) : p.colours.bg;
   const screenInk = deep ? '#FFFFFF' : ink;
@@ -72,7 +82,7 @@ export function RewardFlow(p: RewardFlowProps) {
   useEffect(() => { if (!p.embedded) focusRef.current?.focus({ preventScroll: true }); }, [p.state, p.embedded]);
   const style = {
     ['--rf-bg' as string]: screenBg, ['--rf-ink' as string]: screenInk, ['--rf-accent' as string]: p.colours.accent, ['--rf-accent-ink' as string]: accentInk,
-    ['--rf-shop' as string]: p.colours.bg,
+    ['--rf-shop' as string]: p.colours.bg, ['--rf-stamps' as string]: String(dots),
   } as CSSProperties;
   const lowerReward = p.reward.charAt(0).toLowerCase() + p.reward.slice(1);
   // the long form is always in the knob's accessible name
@@ -100,7 +110,7 @@ export function RewardFlow(p: RewardFlowProps) {
             <h2 id={`${p.hpPrefix}-h-available`} ref={focusRef as React.RefObject<HTMLHeadingElement>} tabIndex={-1}>Your reward is ready.</h2>
             <div className="hp-rf-pass" aria-hidden="true">
               <span className="hp-rf-pass-top"><span className="hp-rf-pass-seal">{initials(p.shopName)}</span>{p.shopName}</span>
-              <span className="hp-rf-dots">{Array.from({ length: 8 }, (_, i) => <i key={i} />)}</span>
+              <span className="hp-rf-dots" data-stamps={dots}>{Array.from({ length: dots }, (_, i) => <i key={i} />)}</span>
               <span className="hp-rf-pass-reward">{p.reward}</span>
             </div>
             <p className="hp-rf-line">Your card is full. Open it at the counter when you are ready.</p>

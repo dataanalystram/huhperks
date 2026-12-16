@@ -19,6 +19,8 @@ export interface StudioPhoneProps {
   message: string;
   selfRedeem: boolean;
   thankYouStamps: number;
+  /** stamps on the shop's card */
+  stampCount: number;
   colours: { bg: string; accent: string };
   patternSeed: string;
   state: FlowState;
@@ -73,6 +75,7 @@ export function StudioPhone(p: StudioPhoneProps) {
             message={p.message}
             selfRedeem
             thankYouStamps={p.thankYouStamps}
+            stampCount={p.stampCount}
             colours={p.colours}
             finish={p.studio.card.finish}
             seal={p.studio.card.seal}

@@ -362,6 +362,7 @@ export default function RewardStudioPage() {
             message={fillMoment(moment.message, sample)}
             selfRedeem={moment.selfRedeem}
             thankYouStamps={moment.thankYouStamps}
+            stampCount={visits}
             colours={colours}
             patternSeed={shopName}
             state={state}
