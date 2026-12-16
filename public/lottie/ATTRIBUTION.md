@@ -17,6 +17,24 @@ the stored files keep the creators' original colours. All edits were made locall
 | `check-success.json` | Owner `/app/reward` preview: the sample reward was redeemed. | [Success Checkmark](https://lottiefiles.com/free-animation/success-checkmark-jN6a1IDXvg) | Pipzen | Metadata stripped, numbers rounded. |
 | `confetti-burst.json` | Customer card: added to the reward moment when the shop picked "Arcade Finale". | [Confetti Burst](https://lottiefiles.com/free-animation/confetti-burst-4zag06zOt1) | Ann Sniechowski | Metadata stripped, numbers rounded. |
 
+## Provenance (re-checked 16 Dec 2026)
+
+Each source file was downloaded again by hand, one request per animation page and one per file, exactly the file the
+page's own player and Download button use. No bulk collection. Each page showed the animation as a free animation under
+the Lottie Simple License, with the creator named above. Re-running `scripts/lottie-prep.mjs` on these sources gives
+byte-identical copies of the files in this folder.
+
+| File | Source file (sha256 of the downloaded `.lottie`) | Prep command |
+|---|---|---|
+| `check-success.json` | `1027118dcc8aa46c42b04c82202c90b7b86a232c1d8bf1d141b60343719c64ad` | `node scripts/lottie-prep.mjs <src>.lottie check-success` |
+| `gift-unlock.json` | `d867ceecc3e469a5f222afad6c48d473af8731c908a10cfd00c0450498424bd2` | `node scripts/lottie-prep.mjs <src>.lottie gift-unlock` |
+| `stamp-press.json` | `637e4eff540762ec7a71db4a922506fbda9b1af86604a981a0dde408e34e97a8` | `node scripts/lottie-prep.mjs <src>.lottie stamp-press --drop-layer=2 --drop-assets` |
+| `confetti-burst.json` | `c77bd4aaa007557384961db4d45267c6fe1520e5de371b04851fca09bbdddc0e` | `node scripts/lottie-prep.mjs <src>.lottie confetti-burst` |
+
+To add or replace an animation: download it by hand from its public page (never with a crawler or a script that walks
+the site; the LottieFiles terms forbid automated access), check the page says "Lottie Simple License", add a row to both
+tables, and keep this licence text with the files.
+
 ## Lottie Simple License (FL 9.13.21)
 
 Copyright © 2021 Design Barn Inc.

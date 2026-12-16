@@ -4,7 +4,8 @@
 //
 //   node scripts/lottie-prep.mjs <source.json | source.lottie> <name> [--drop-layer=<ind>,...] [--drop-assets]
 //
-// Sources and authors are listed in public/lottie/ATTRIBUTION.md. Re-running on the same source gives the same file.
+// Sources, authors, source hashes and the exact prep command per file are in public/lottie/ATTRIBUTION.md. Re-running on
+// the same source gives the same file. Download sources by hand from their public pages: this script never fetches.
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
