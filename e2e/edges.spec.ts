@@ -63,7 +63,8 @@ test('existing-account sign-in keeps the draft; copy link; staff limits; concurr
   await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Sign in and continue' }).click();
   await page.getByRole('button', { name: 'Save my card' }).click();
-  await expect(page).toHaveURL(/\/app$/);
+  await expect(page).toHaveURL(/\/app\/card$/); // setup Done lands on the card hub (first setup included)
+  await page.goto('/app');
   await expect(page.getByText(`Today at ${shopName}`)).toBeVisible(); // v4 Today greets by time of day and names the shop above
   expect(await page.evaluate(() => localStorage.getItem('huhperks.wizard.v2'))).toBeNull(); // draft cleared once saved
 

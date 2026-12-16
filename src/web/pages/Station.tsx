@@ -59,7 +59,7 @@ export function StationScreen() {
   }, [d]);
   if (!tok) {
     return (
-      <main className="hp-station hp-station--setup">
+      <main id="main" tabIndex={-1} className="hp-station hp-station--setup">
         <h1>Counter tablet</h1>
         <p>This device is not the counter tablet yet. Sign in on it, open Shop, then Counter tablet, and tap Use this device.</p>
         <A className="k-btn k-btn--lime" href="/app/station">Set it up</A>
@@ -69,7 +69,7 @@ export function StationScreen() {
   const card = d?.design?.cardColor ?? DEFAULT_DESIGN.cardColor;
   const accent = d?.design?.stampColor ?? DEFAULT_DESIGN.stampColor;
   return (
-    <main className="hp-station" style={{ background: card, color: inkOn(card) }} data-testid="station">
+    <main id="main" tabIndex={-1} className="hp-station" style={{ background: card, color: inkOn(card) }} data-testid="station">
       <header className="hp-station-top">
         <strong>{d?.shopName ?? ''}</strong>
         <A className="hp-station-exit" href="/app" style={{ color: inkOn(card) }}>Exit</A>
@@ -122,7 +122,7 @@ export function StationStampPage({ code }: { code: string }) {
   }, [code]);
   const cardLink = (() => { const t = Object.values(cards())[0]; return t ? `/card#${t}` : null; })();
   return (
-    <main className="k-pub-main hp-stamped" data-testid="station-stamp">
+    <main id="main" tabIndex={-1} className="k-pub-main hp-stamped" data-testid="station-stamp">
       {!state && <p aria-busy="true">Adding your stamp…</p>}
       {state?.ok && (
         <>

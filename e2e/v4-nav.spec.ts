@@ -66,7 +66,7 @@ test('every nav link opens its tab (desktop row or phone quick row + More)', asy
   await go('Counter', /\/app\/stamp$/);
   await go('Customers', /\/app\/customers$/);
   await go(phone ? 'Card' : 'Your card', /\/app\/card$/);
-  await go('Messages', /\/app\/campaigns$/, true);
+  await go('Messages', /\/app\/messages$/, true); // its own URL since 13323cf (/app/campaigns still opens it)
   await go('Numbers', /\/app\/numbers$/, true);
   await go('Shop', /\/app\/shop$/, true);
   await go('Today', /\/app$/);
