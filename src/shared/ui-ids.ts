@@ -31,6 +31,8 @@ export const UI = {
     challenge: { state: 'counter.challenge.state', checkin: 'counter.challenge.checkin', claim: 'counter.challenge.claim' },
   },
   card: {
+    /** the card hub (/app/card): the section and its five tiles */
+    hub: { section: 'card.hub.section', design: 'card.hub.tile.design', earn: 'card.hub.tile.earn', full: 'card.hub.tile.full', join: 'card.hub.tile.join', print: 'card.hub.tile.print' },
     preview: { scene: 'card.preview.scene', slot: 'card.preview.slot', step: 'card.preview.step' },
     designer: {
       publish: 'card.designer.publish',

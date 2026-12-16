@@ -152,7 +152,7 @@ export function JoinPage({ code }: { code: string }) {
 
   if (!data && !error) {
     return (
-      <main className="hp-customer" aria-busy="true">
+      <main id="main" tabIndex={-1} className="hp-customer" aria-busy="true">
         <Skeleton width={64} height={64} radius="rounded" />
         <Skeleton width="70%" height={28} />
         <Skeleton width="100%" height={180} />
@@ -161,7 +161,7 @@ export function JoinPage({ code }: { code: string }) {
   }
   if (!data) {
     return (
-      <main className="hp-customer">
+      <main id="main" tabIndex={-1} className="hp-customer">
         <Banner status="error" title={error?.status === 404 ? 'This QR code is not active' : 'We could not load this card'} description={error?.message} />
         {error?.retryable && <Button label="Try again" onClick={() => void load()} />}
         <PoweredBy />
@@ -182,7 +182,7 @@ export function JoinPage({ code }: { code: string }) {
   const days = daysIn(details.birthdayMonth);
   const test = data.mode !== 'live';
   return (
-    <main className="hp-desk hp-join-public">
+    <main id="main" tabIndex={-1} className="hp-desk hp-join-public">
       <section className="join-preview-page hp-customer-join" aria-labelledby="join-heading"><div className="join-preview-stack">
         <header className="join-hero">
           {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: merchantBranding() escapes the logo URL (esc) and draws constant symbol paths */}
@@ -397,7 +397,7 @@ export function CardPage({ t }: { t: string }) {
 
   if (deleted || !data) {
     return (
-      <main className="k-public">
+      <main id="main" tabIndex={-1} className="k-public">
         <section className="k-public-in" aria-busy={!deleted && !error}>
           {deleted ? (
             <>
@@ -469,7 +469,7 @@ export function CardPage({ t }: { t: string }) {
   const chCopy = challenge ? challengeCopy(challenge) : null;
   const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
   return (
-    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
+    <main id="main" tabIndex={-1} className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
       <section className="k-public-in" aria-labelledby="card-h">
         <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
@@ -746,7 +746,7 @@ export function MockWalletPage({ objectId }: { objectId: string }) {
     void load();
   }, [load]);
   return (
-    <main className="hp-customer">
+    <main id="main" tabIndex={-1} className="hp-customer">
       <Banner status="warning" title="Simulated wallet — test only" description="This is NOT Google Wallet. It shows exactly what HuhPerks would send to Google for this pass." />
       {err && <Banner status="error" title="No simulated pass" description={err} />}
       {d && (

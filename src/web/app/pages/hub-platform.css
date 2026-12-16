@@ -3,3 +3,45 @@
 .hp-desk .card-hub-preview .card-hub-platform button { border: 0; background: transparent; color: #171c16; min-height: 44px; padding: 0 16px; white-space: nowrap; border-radius: 999px; font: inherit; font-weight: 800; font-size: 0.9375rem; cursor: pointer; box-shadow: none; }
 .hp-desk .card-hub-preview .card-hub-platform button[aria-pressed='true'] { background: #fff; color: #171c16; border: 0; }
 .hp-desk .card-hub-preview .card-hub-platform button:focus-visible { outline: 3px solid #171c16; outline-offset: 2px; }
+
+/*
+ * Hub preview rows. The prototype's hub column has three children (intro, Wallet card, caption) on
+ * `grid-template-rows: auto auto 1fr` (desk.css), so the caption takes the spare height. The Apple / Google switch added
+ * a fourth child, which pushed the card into the 1fr row: on a screen taller than the hub's content (the hub is at least
+ * 100svh - 116px high) the card stretched to the full height of the lime tile and the Apple pass showed a black block
+ * under its QR. Four rows put the spare height back under the caption, and the card sizes to its content.
+ */
+.hp-desk .card-hub > .card-hub-preview { grid-template-rows: auto auto auto minmax(0, 1fr); }
+.hp-desk .card-hub > .card-hub-preview > :is(.studio-phone, .hp-programme-scope) { align-self: start; }
+.hp-desk .card-hub > .card-hub-preview > small { align-self: end; }
+
+/*
+ * Fit the screen on desktop (prototype: the hub ends above the fold at 1440x900 and 1280x800). The desk shell is
+ * 100vh tall below a ~61px nav, which alone scrolled every hub by the nav's height; the hub's own minimum assumed a 58px
+ * nav. Both now leave the measured nav (--k-chrome-h). The switch costs the column a row, so its gaps follow the screen
+ * height, the heading stays on one line (sized to the column, prototype single-line "Your card"), and a card that is
+ * still too tall for a short screen is scaled down by useHubFit (Card.tsx, --hub-card-zoom, never below 0.7).
+ */
+@media (min-width: 851px) {
+  .k-app:has(.card-hub) .hp-desk .desk-shell { min-height: calc(100svh - var(--k-chrome-h, 60px)); }
+  .hp-desk .card-hub { min-height: max(510px, calc(100svh - var(--k-chrome-h, 60px) - 2 * clamp(12px, 2vw, 25px))); }
+  .hp-desk .card-hub > .card-hub-preview { gap: clamp(10px, 1.6vh, 22px); container-type: inline-size; padding-block: clamp(18px, 4.6vh, 44px); }
+  .hp-desk .card-hub > .card-hub-preview .card-hub-intro h1 { white-space: nowrap; font-size: min(clamp(2.5rem, 5vw, 4rem), 19cqi); }
+  .hp-desk .card-hub > .card-hub-preview > .studio-phone { zoom: var(--hub-card-zoom, 1); }
+  /* the tiles' own height (the earn number is the tallest) sets the hub's floor on a short screen: pad by height too */
+  .hp-desk .card-hub .card-hub-tile { padding-block: clamp(15px, 3.6vh, 33px); }
+}
+
+/* Wide screens: the hub fills the width like the prototype (1920 shot) instead of stopping at the 1440 app column. */
+@media (min-width: 1441px) {
+  .k-app:has(.card-hub) :is(.hp-deck-in, .hp-rail-layout) { max-width: 1920px; }
+}
+
+/*
+ * The member line on an Apple pass preview wraps between words, at most three lines, then ends in "…" (Apple Wallet
+ * truncates a field value too). The prototype's overflow-wrap:anywhere broke a two-word name like "ram prasad tws"
+ * letter by letter on the programme cards. Three lines, not two: the prototype's own sample member "Ram (sample)" takes
+ * three lines in the narrow member column at 1440 ("Ram", "(sample", ")"), and two cut it to "(samp…" (parity 7%).
+ */
+.hp-desk .wallet-apple .wallet-apple-fields > div:last-child { min-width: 0; overflow-wrap: break-word; }
+.hp-desk .wallet-apple .wallet-apple-fields > div:last-child > :is(b, strong, dd) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; min-width: 0; overflow-wrap: break-word; word-break: normal; }

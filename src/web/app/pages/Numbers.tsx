@@ -72,7 +72,16 @@ export function NumbersPage() {
   const sv = r?.secondVisit;
   const rate = sv ? ratio(sv.repeated, sv.eligible) : null;
   const pp = sv ? rateDifference(sv.repeated, sv.eligible, sv.priorRepeated, sv.priorEligible) : null;
-  const jump = (id: string) => document.getElementById(id)?.focus();
+  // a metric's link button: bring its section into view, move focus there and mark it for a moment, so the jump is
+  // visible even when the section is already on screen (on a tall desktop the press used to look like nothing)
+  const jump = (id: string) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    el.focus({ preventScroll: true });
+    el.dataset.jumped = 'true';
+    setTimeout(() => el.removeAttribute('data-jumped'), 1600);
+  };
   const bucketEnd = (i: number) => (r ? (r.buckets[i + 1] ? shiftDay(r.buckets[i + 1]!.day, -1) : r.range.end) : '');
   const bucketLabel = (i: number) => (r ? rangeLabel(r.buckets[i]!.day, bucketEnd(i), today) : '');
   const selIndex = r && selected ? r.buckets.indexOf(selected) : -1;
@@ -84,7 +93,7 @@ export function NumbersPage() {
         <span className="hp-num-gauge" aria-hidden="true"><svg viewBox="0 0 126 78"><path d="M12 65a51 51 0 0 1 102 0" pathLength={100} />{gauge > 0 && <path className="hp-num-gauge-value" d="M12 65a51 51 0 0 1 102 0" pathLength={100} strokeDasharray={`${gauge} 100`} />}</svg></span>
       )}
       <small>{sub}</small>
-      <button type="button" className="hp-num-jump" onClick={() => jump(id)}>{label}<Arrow /></button>
+      <button type="button" className="hp-num-jump" aria-controls={id} data-hp-id={`numbers.jump.${id.replace(/^hp-num-/, '')}`} onClick={() => jump(id)}>{label}<Arrow /></button>
     </article>
   );
   const applyDates = (e: React.FormEvent<HTMLFormElement>) => {

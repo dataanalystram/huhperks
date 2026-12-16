@@ -171,10 +171,10 @@ for (const [i, [kind, name]] of KINDS.entries()) {
         await next.click();
       }
       await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
-      // Done publishes what is set; this shop's card was a Coupon, so a first Stamps setup goes on to the card's next
-      // screen (When it's full) instead of back to the hub
+      // Done publishes what is set and lands on the card hub, a first Stamps setup included (this shop's card was a
+      // Coupon; the prototype's Done opens the card's own dashboard, not the reward moment)
       await page.getByRole('button', { name: /^Done/ }).click();
-      await expect(page).toHaveURL(/\/app\/reward$/, { timeout: 15_000 });
+      await expect(page).toHaveURL(/\/app\/card$/, { timeout: 15_000 });
       const prog = await s.api.call('GET', `/api/t/${s.tid}/program`);
       expect((prog.program?.revision ?? prog.revision).kind).toBe('stamps');
       await page.goto('/app/card/design');
@@ -399,7 +399,7 @@ test('Public join page: shop design, first name + birthday behind consent, then 
 });
 
 for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
-  test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
+  test(`Onboarding wizard: ${name} end to end, then sign up, land on the card hub, then Today`, async ({ page }) => {
     await page.goto('/create');
     await expect(page.getByRole('heading', { name: /What kind of shop is it/i })).toBeVisible();
     // design-3: Ram's 11 templates, no filter chips in the first-run gallery
@@ -433,7 +433,8 @@ for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['poi
     if (await nameField.count()) await nameField.first().fill('Ana');
     await page.getByRole('button', { name: /Create account|Sign up/ }).click();
     await page.getByRole('button', { name: 'Save my card' }).click();
-    await expect(page).toHaveURL(/\/app$/);
+    await expect(page).toHaveURL(/\/app\/card$/); // setup Done lands on the card hub (first setup included)
+    await page.goto('/app');
     await expect(page.getByText(`Today at Lumen ${kind}`)).toBeVisible();
   });
 }

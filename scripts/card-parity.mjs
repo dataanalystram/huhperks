@@ -7,7 +7,7 @@
  *
  * For each surface it crops the same card region (a CSS selector) on both sides, scales ours to the prototype crop's
  * size when they differ by more than a few pixels (pads/crops otherwise), masks the QR modules and the member code
- * under them (the prototype encodes its practice member HP-TEST-RAM, ours a sample member's code: different data) and counts differing pixels with pixelmatch. A surface fails when
+ * under them (and the Google pass's Member ID field, the same code) (the prototype encodes its practice member HP-TEST-RAM, ours a sample member's code: different data) and counts differing pixels with pixelmatch. A surface fails when
  * more than THRESHOLD (default 3 %) of its pixels differ.
  *
  * Reward surfaces (/app/reward vs #dashboard/card/full) crop the phone (.reward-phone) and come in three captures:
@@ -93,6 +93,22 @@ const joinCustomer = async (p, side) => {
 /** name, prototype hash, our path, crop selector (same class on both sides: the port keeps the prototype markup), action. */
 export const SURFACES = [
   { name: 'hub', platform: 'apple', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone' },
+  // The prototype's hub draws the Apple card only (desk.js deskCardHome: studioFrame(p, {platform:'apple', editor,
+  // designOnly})); our hub also has a Google switch. Its reference is that same hub call with platform 'google': the
+  // prototype's studioFrame draws the Google phone (no designer viewport, title "<Shop> stamp card"). The act swaps the
+  // platform in the prototype's own studioFrame and draws the hub again; nothing else on the page changes.
+  { name: 'hub-google', platform: 'google', proto: 'dashboard/card', ours: '/app/card', crop: '.card-hub-preview .studio-phone', snap: true, unstick: true,
+    act: async (p, side) => {
+      if (side !== 'proto') return;
+      await p.evaluate(() => { const o = window.studioFrame; window.studioFrame = (q, opt = {}) => o(q, { ...opt, platform: 'google' }); location.hash = '#dashboard/today'; });
+      await p.waitForTimeout(500);
+      await p.evaluate(() => { location.hash = '#dashboard/card'; });
+      await p.locator('.card-hub-preview .studio-phone[data-device="android"]').first().waitFor({ timeout: 4000 });
+      // the prototype's generic Google preview rule (desk.css width:min(100%,400px)) would fill the hub column (347 px at
+      // 1440); our previews keep the prototype's compact 328 px everywhere (fit.css). Compare the drawing at that width.
+      await p.locator('.card-hub-preview .studio-phone').first().evaluate((el) => { el.style.width = '328px'; });
+      await p.waitForTimeout(300);
+    } },
   { name: 'designer-google', platform: 'google', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone' },
   { name: 'designer-apple', platform: 'apple', proto: 'dashboard/card/design', ours: '/app/card/design', crop: '.studio-shared-preview .studio-phone', act: click('[data-card-preview="apple"]:visible') },
   // "When it's full" (/app/reward vs #dashboard/card/full). Crop = the phone itself (.reward-phone: frame, notch, the
@@ -172,6 +188,8 @@ SURFACES.push(...PROGRAMME_KINDS.flatMap((k) => {
   return [
     { name: `hub-${k}`, platform: 'apple', shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true,
       act: async (p, side) => { if (side !== 'proto') return; await protoApple(p); await p.locator('[data-setup-preview] .studio-phone').first().evaluate((el, w) => { el.style.width = `${w}px`; }, HUB_WIDTH); await p.waitForTimeout(300); } },
+    // our hub's Google switch for this kind: the prototype's Google setup phone (its own Google card for the kind)
+    { name: `hub-${k}-google`, platform: 'google', shop, proto: `dashboard/program/${id}/setup`, ours: '/app/card', crop: '[data-setup-preview] .studio-phone', cropOurs: '.card-hub-preview .studio-phone', snap: true },
     { name: `setup-${k}-google`, platform: 'google', shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true },
     { name: `setup-${k}-apple`, platform: 'apple', shop, unstick: true, proto: `dashboard/program/${id}/setup`, ours: `/app/card/setup/${k}`, crop: '[data-setup-preview] .studio-phone', snap: true, act: async (p, side) => (side === 'proto' ? protoApple(p) : oursSetupApple(p)) },
     { name: `designer-${k}-google`, platform: 'google', shop, proto: `dashboard/program/${id}`, ours: '/app/card/design', crop: '[data-programme-wallet] .studio-phone', snap: true },
@@ -332,7 +350,7 @@ async function grab(page, sel, s = {}) {
   const png = await loc.screenshot({ animations: s.motion === 'frame' ? 'allow' : 'disabled' });
   const masks = await loc.evaluate((el) => {
     const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll('.studio-scan-paper > svg, .studio-scan-paper > img, .kind-demo-code > svg, .kind-demo-code > img, .studio-scan span, .studio-scan small')].map((q) => { const r = q.getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height]; });
+    return [...el.querySelectorAll('.studio-scan-paper > svg, .studio-scan-paper > img, .kind-demo-code > svg, .kind-demo-code > img, .studio-scan span, .studio-scan small, .wallet-google-fields > div:nth-child(2) dd')].map((q) => { const r = q.getBoundingClientRect(); return [r.x - b.x, r.y - b.y, r.width, r.height]; });
   });
   return { png, masks };
 }

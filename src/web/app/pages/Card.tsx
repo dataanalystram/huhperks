@@ -3,7 +3,7 @@
  * Apple/Google toggle and "Publish changes" while dirty; setting tiles per kind open one focused part at
  * a time with Done / "Next: …" chaining; the kind picker is a coverflow of live previews of all 8 kinds.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
@@ -11,7 +11,7 @@ import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from 
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
 import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
-import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
+import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, rewardMidSentence, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
@@ -42,6 +42,48 @@ export function useSampleMember(tid: string): { name: string; code: string } {
 export const sampleName = (who: { name: string; code: string }) => (who.code === 'HP-SAMPLE' ? who.name : `${who.name} (sample)`);
 
 // ================================================================== hub
+/**
+ * Desktop: keep the hub on one screen. When the page is still taller than the window, the Apple stamp card in the preview
+ * column is scaled down (CSS zoom, so the column really shrinks) by just enough, never below 0.7. The Google phone keeps
+ * its real size and the page scrolls for it. Phones stack and scroll as before. Re-measured when the card or the
+ * window changes, never from a ResizeObserver on the hub (the zoom itself resizes it).
+ */
+export const HUB_FIT_QUERY = '(min-width: 851px)';
+export const HUB_MIN_ZOOM = 0.7;
+function useHubFit(ref: RefObject<HTMLElement | null>, deps: unknown[]) {
+  useLayoutEffect(() => {
+    const hub = ref.current;
+    if (!hub || typeof matchMedia === 'undefined') return;
+    const mq = matchMedia(HUB_FIT_QUERY);
+    const apply = () => {
+      hub.style.removeProperty('--hub-card-zoom');
+      const card = hub.querySelector<HTMLElement>('.card-hub-preview > .studio-phone'); // the stamp card (programme phones keep their size)
+      // only the Apple card: the Google phone is drawn at its real size and scrolls (Ram: the Google preview is right)
+      if (!card || !mq.matches || hub.dataset.hubPlatform !== 'apple') return;
+      let z = 1;
+      for (let i = 0; i < 4; i++) { // zoom changes the column's line boxes a little, so settle in a few passes
+        const over = document.documentElement.scrollHeight - innerHeight;
+        if (over <= 0) break;
+        const h = card.getBoundingClientRect().height;
+        if (h <= 0) break;
+        const next = Math.max(HUB_MIN_ZOOM, (z * (h - over - 1)) / h);
+        if (next >= z - 0.001) break;
+        z = next;
+        hub.style.setProperty('--hub-card-zoom', z.toFixed(3));
+        if (z <= HUB_MIN_ZOOM) break;
+      }
+    };
+    let raf = requestAnimationFrame(apply);
+    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(apply); };
+    addEventListener('resize', later);
+    mq.addEventListener('change', later);
+    void document.fonts?.ready.then(later);
+    const t = setTimeout(later, 600); // images (logo, QR) settle
+    return () => { cancelAnimationFrame(raf); clearTimeout(t); removeEventListener('resize', later); mq.removeEventListener('change', later); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+}
+
 export function CardHubPage() {
   const { tid, program, shopName } = useShop();
   const rev = program!.revision!;
@@ -58,11 +100,13 @@ export function CardHubPage() {
   const qr = useQr(program!.joinUrl, 216);
   const who = useSampleMember(tid);
   const [wallet, setWallet] = usePreviewPlatform();
+  const hubRef = useRef<HTMLElement>(null);
+  useHubFit(hubRef, [wallet, rev, who.name, nums.data]);
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
   return (
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
-        <section className="card-hub" aria-label="Your card overview">
+        <section ref={hubRef} className="card-hub" aria-label="Your card overview" data-hp-id={UI.card.hub.section} data-hub-platform={wallet}>
           <aside className="card-hub-preview studio-workspace">
             <div className="card-hub-intro">
               <h1 tabIndex={-1}>Your card</h1>
@@ -81,7 +125,7 @@ export function CardHubPage() {
               kind={rev.kind}
               design={rev.design}
               shopName={shopName}
-              title={shopName}
+              title={protoPassTitle(shopName, rev.kind, rev.design.cardName)}
               reward={reward}
               rule={earn.line}
               logoUrl={rev.logoUrl}
@@ -99,11 +143,11 @@ export function CardHubPage() {
             <small>Sample Wallet preview · no live passes shown</small>
           </aside>
           <div className="card-hub-actions">
-            <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="earn" href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'}, then ${reward}` : earn.line}</span></div>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="full" href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="join" href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="print" href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="design" data-hp-id={UI.card.hub.design} href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="earn" data-hp-id={UI.card.hub.earn} href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'}, then ${rewardMidSentence(reward)}` : earn.line}</span></div>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="full" data-hp-id={UI.card.hub.full} href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="join" data-hp-id={UI.card.hub.join} href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="print" data-hp-id={UI.card.hub.print} href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
           </div>
         </section>
       </div></div></div></div>
@@ -164,7 +208,7 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-  // the kind the shop's card had when the designer opened: Done after switching kinds goes on to the card's next screen
+  // the kind the shop's card had when the designer opened (Done goes to the hub either way)
   const [publishedKind] = useState<ProgramKind>(rev.kind);
   /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
   const doDone = async () => {
@@ -214,7 +258,7 @@ export function DesignPage() {
       shopName={shopLabel}
       title={title}
       reward={reward}
-      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${reward}.` : earnSummary(d.kind, d.config).line}
+      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${rewardMidSentence(reward)}.` : earnSummary(d.kind, d.config).line}
       logoUrl={d.logoUrl}
       n={shown}
       count={total ?? 1}

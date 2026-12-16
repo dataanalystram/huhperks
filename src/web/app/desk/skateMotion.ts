@@ -20,6 +20,7 @@ export function playSkate(frame: HTMLElement): () => void {
   let raf = 0;
   const reset = () => { cancelAnimationFrame(raf); hpSkateDraw(character, streak, 0); frame.removeAttribute('data-skating'); };
   frame.dataset.skating = 'true';
+  frame.dataset.skateRun = String((Number(frame.dataset.skateRun) || 0) + 1); // each play (and replay) counts: tests see a replay restart a skate already running
   const started = performance.now();
   const tick = (now: number) => {
     if (!frame.isConnected || reduced()) return reset();
