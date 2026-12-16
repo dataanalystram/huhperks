@@ -9,7 +9,7 @@
   background:radial-gradient(60% 42% at 50% 36%,color-mix(in srgb,var(--rf-accent) 30%,transparent),transparent 70%)}
 .hp-rf[data-state=celebrating] .hp-rf-ambient,.hp-rf[data-state=redeemed] .hp-rf-ambient{opacity:1}
 .hp-rf[data-state=redeemed] .hp-rf-ambient{background:radial-gradient(55% 34% at 50% 40%,color-mix(in srgb,var(--rf-shop) 38%,transparent),transparent 72%)}
-.hp-rf-content{position:relative;z-index:2;min-height:0;display:grid;align-content:center;overflow-y:auto;overscroll-behavior:contain;max-width:420px;width:100%;margin:0 auto}
+.hp-rf-content{position:relative;z-index:2;min-height:0;display:grid;align-content:center;align-content:safe center;overflow-y:auto;overscroll-behavior:contain;max-width:420px;width:100%;margin:0 auto}
 .hp-rf-controls{position:relative;z-index:4;display:grid;gap:8px;max-width:420px;width:100%;margin:0 auto;padding-top:12px}
 .hp-rf-screen{display:grid;gap:10px;text-align:center;justify-items:center}
 .hp-rf-screen h2{margin:0;font-size:clamp(26px,7.4vw,36px);line-height:1.05;letter-spacing:-.04em;font-weight:820;max-width:16ch;overflow-wrap:anywhere}
