@@ -107,11 +107,11 @@ export function Swipe(p: SwipeProps) {
       {p.error && <p id="hp-sw-err" className="hp-sw-err" role="alert">{p.error} Nothing was used. Swipe again to retry.</p>}
       {!p.busy && (confirm ? (
         <span className="hp-sw-alt">
-          <button type="button" className="hp-sw-alt-yes" onClick={finish} data-analytics={p.analytics ? `${p.analytics}.button` : undefined}>Use it now</button>
-          <button type="button" className="hp-sw-alt-no" onClick={() => setConfirm(false)}>Cancel</button>
+          <button type="button" className="hp-sw-alt-yes" onClick={finish} data-hp-id={p.hpId ? `${p.hpId}-alt-yes` : undefined} data-analytics={p.analytics ? `${p.analytics}.button` : undefined}>Use it now</button>
+          <button type="button" className="hp-sw-alt-no" onClick={() => setConfirm(false)} data-hp-id={p.hpId ? `${p.hpId}-alt-no` : undefined}>Cancel</button>
         </span>
       ) : (
-        <button type="button" className="hp-sw-alt-open" onClick={() => setConfirm(true)}>Use without swiping</button>
+        <button type="button" className="hp-sw-alt-open" onClick={() => setConfirm(true)} data-hp-id={p.hpId ? `${p.hpId}-alt-open` : undefined}>Use without swiping</button>
       ))}
     </div>
   );

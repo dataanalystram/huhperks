@@ -497,10 +497,10 @@ export function CardPage({ t }: { t: string }) {
           <span className="hp-level" data-testid="level-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z" /></svg>{card.level.name} member · {card.level.perk}</span>
         )}
         {stampKind && card.view.rewardsReady > 0 && card.moment && (
-          <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => (studio ? setPremium('swipe') : setMoment({ celebrate: false }))}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
+          <button type="button" className="k-btn k-btn--lime k-btn--block" data-hp-id={UI.customerCard.studio.useReward} onClick={() => (studio ? setPremium('swipe') : setMoment({ celebrate: false }))}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
         )}
         {liveTicket && !ticket && !premium && (
-          <button type="button" className="k-btn k-btn--block" onClick={() => (studio ? setPremium('ticket') : setTicket(liveTicket))}>Show my reward ticket again</button>
+          <button type="button" className="k-btn k-btn--block" data-hp-id={UI.customerCard.studio.ticketAgain} onClick={() => (studio ? setPremium('ticket') : setTicket(liveTicket))}>Show my reward ticket again</button>
         )}
         {card.wallet.syncPending && (
           <p className="k-banner" role="status">Your latest stamp is recorded. Your Wallet pass will catch up shortly.</p>
