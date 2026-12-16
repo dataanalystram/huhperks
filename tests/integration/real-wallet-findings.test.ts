@@ -64,3 +64,44 @@ describe('B6: the stamp route only stamps cards that take stamps', () => {
     expect((r.json.error.fields as { field: string }[]).map((d) => d.field)).toEqual(['kind']);
   });
 });
+
+describe('B7: the join page promises the welcome stamp only where it is granted', () => {
+  const info = async (o: { joinCode: string }) => (await new (await import('./client')).Client().get(`/api/public/join/${o.joinCode}`)).json;
+
+  it('challenge shop with the untouched default: no "first one is on us", no welcome stamp, and join gives 0', async () => {
+    const o = await kindShop('challenge', { days: 30, countAfterMinutes: 60, restTotal: 1 }, { welcomeStamp: true });
+    const j = await info(o);
+    const jp = j.program?.joinPage ?? j.joinPage;
+    expect(jp.welcome).toBe('Check in every time you visit and build your streak.');
+    expect(jp.welcome).not.toMatch(/on us/i);
+    expect(jp.welcomeStamp).toBe(false);
+    const c = await joinedCustomer(o.joinCode);
+    const card = await c.cust.post('/api/public/card', { cardToken: c.token });
+    expect(card.json.card.stamps).toBe(0);
+    // stored settings are untouched (read-time only)
+    const s = await o.c.get(`/api/t/${o.tid}/settings`);
+    expect(s.json.settings?.join_page?.welcome ?? s.json.join_page?.welcome).toBe('One stamp every time you visit. The first one is on us.');
+  });
+
+  it("challenge shop with its own text: shown exactly as the shop wrote it", async () => {
+    const o = await kindShop('challenge', { days: 30, countAfterMinutes: 60, restTotal: 1 }, { welcomeStamp: true });
+    const mine = 'Thirty days. Show up, check in, win a free month.';
+    expect((await o.c.put(`/api/t/${o.tid}/settings/join_page`, { value: { welcome: mine } })).status).toBe(200);
+    const j = await info(o);
+    expect((j.program?.joinPage ?? j.joinPage).welcome).toBe(mine);
+  });
+
+  it('stamp shop with the switch on keeps the promise and keeps it (1 welcome stamp)', async () => {
+    const o = await ownerWithShop('Synthetic Welcome Shop', { welcomeStamp: true });
+    const j = await info(o);
+    expect((j.program?.joinPage ?? j.joinPage)).toMatchObject({ welcome: 'One stamp every time you visit. The first one is on us.', welcomeStamp: true });
+    const c = await joinedCustomer(o.joinCode);
+    expect((await c.cust.post('/api/public/card', { cardToken: c.token })).json.card.stamps).toBe(1);
+  });
+
+  it('stamp shop with the switch off: the default no longer says the first one is free', async () => {
+    const o = await ownerWithShop('Synthetic No Welcome Shop');
+    const j = await info(o);
+    expect((j.program?.joinPage ?? j.joinPage)).toMatchObject({ welcome: 'One stamp every time you visit.', welcomeStamp: false });
+  });
+});

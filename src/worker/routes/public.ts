@@ -16,6 +16,7 @@ import { requireHuman, turnstileConfigured } from '../http/turnstile';
 import { readJson } from '../http/security';
 import { cardView, challengeCardView } from '../../shared/rules';
 import { expireWithRetry } from '../services/wallet-expire';
+import { joinPageFor } from '../../shared/join-welcome';
 import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type CardRow } from '../services/programs';
 import { walletProvider, walletModeOf } from '../wallet';
 import { prepareSave } from '../services/wallet-save';
@@ -71,7 +72,9 @@ async function publicV2(db: D1Database, tenantId: string) {
   const rev = prog?.current_revision_id ? await getRevision(db, prog.current_revision_id) : null;
   const v = rev ? revisionV2(rev) : null;
   const s = await loadSettings(db, tenantId);
-  return { kind: v?.kind ?? 'stamps', config: v?.config ?? null, design: v?.design ?? null, joinPage: s.join_page, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
+  const kind = v?.kind ?? 'stamps';
+  // B7: the welcome stamp is shown only where it is granted, and the untouched default text is kind-aware
+  return { kind, config: v?.config ?? null, design: v?.design ?? null, joinPage: joinPageFor(s.join_page, kind), visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
 }
 
 /** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
