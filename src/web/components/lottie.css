@@ -1,0 +1,44 @@
+/*
+ * Celebration animation layer (src/web/lib/lottie.ts). Theme tokens: the player reads these custom properties and paints
+ * the animation with them. Defaults follow the HuhPerks theme (lime + deep green); a moment overrides them with the shop's
+ * own colours. Never blocks a tap: the host and its layer ignore the pointer.
+ */
+.hp-lottie {
+  --hp-lottie-accent: var(--k-lime);
+  --hp-lottie-accent-soft: color-mix(in srgb, var(--hp-lottie-accent) 55%, white);
+  --hp-lottie-deep: color-mix(in srgb, var(--hp-lottie-accent) 22%, var(--k-dark));
+  --hp-lottie-ink: var(--k-dark);
+  --hp-lottie-paper: white;
+  --hp-lottie-pop: var(--k-mint);
+  --hp-lottie-shade: color-mix(in srgb, var(--hp-lottie-ink) 16%, transparent);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  z-index: 3;
+}
+.hp-lottie-layer { grid-area: 1 / 1; width: 100%; height: 100%; display: block; pointer-events: none; }
+.hp-lottie-layer svg { display: block; width: 100% !important; height: 100% !important; }
+/* the reward seal hides its still gift while the animated one plays over it */
+.hp-seal .hp-lottie { inset: -14px; }
+/* the stamp press artwork sits small in its frame: scale it up inside the seal and on the card */
+.hp-lottie-layer[data-lottie='stamp-press'] { transform: scale(1.45); }
+.hp-seal:has(.hp-lottie[data-lottie-state='playing']) > svg { opacity: 0; transition: opacity 0.12s; }
+/* customer card: the stamp press lands over the card, just above the stamp toast */
+.hp-lottie--stamp { position: fixed; inset: auto auto calc(max(18px, env(safe-area-inset-bottom)) + 60px) 50%; width: 150px; height: 150px; transform: translateX(-50%); z-index: 51; }
+/* owner /app/reward: the tick stamps the top-right corner of the sample receipt (absolute: the receipt layout does not move) */
+.hp-lottie--receipt { position: absolute; inset: 4px 4px auto auto; width: 52px; height: 52px; }
+@media (prefers-reduced-motion: reduce) {
+  .hp-lottie-layer { display: none; }
+}
+/* inside the reward seal (background = the shop's stamp colour): draw in the seal's ink so the gift stands out */
+.hp-lottie--seal {
+  --hp-lottie-accent: var(--m-accent-ink);
+  --hp-lottie-accent-soft: color-mix(in srgb, var(--m-accent-ink) 62%, var(--m-accent));
+  --hp-lottie-deep: color-mix(in srgb, var(--m-ink) 72%, var(--m-accent));
+  --hp-lottie-paper: var(--m-accent-ink);
+  --hp-lottie-pop: var(--m-accent);
+  --hp-lottie-ink: var(--m-ink);
+}
+.hp-lottie--receipt { --hp-lottie-deep: var(--reward-ink, var(--k-dark)); --hp-lottie-accent: var(--hp-lottie-paper); }

@@ -19,6 +19,8 @@ import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
 import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
 import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
+import { LottieMoment } from '../components/LottieMoment';
+import { lottieFor } from '../lib/lottie-manifest';
 import { joinConsentText } from '../../shared/messaging-policy';
 import { JOIN_MONTHS, WELCOME_BADGE, daysIn, joinSettingsFrom, joinWelcomeLine, merchantBranding, type JoinCard } from '../app/desk/protoJoin';
 import type { CardDesign } from '../../shared/schemas/design';
@@ -567,6 +569,8 @@ export function CardPage({ t }: { t: string }) {
         />
       )}
       {ticket && <LiveTicket shopName={p.shopName} name={card.firstName ?? null} reward={ticket.reward} redeemedAt={ticket.redeemedAt} thankYouStamps={ticket.thankYouStamps} onDone={() => setTicket(null)} cardColor={design.cardColor} stampColor={design.stampColor} />}
+      {/* celebration-lottie: the stamp press plays above the toast when a stamp lands (none for Quiet or reduced motion) */}
+      <LottieMoment names={lottieFor('stamp', card.moment?.effect)} play={bump} hpId="customer-card.lottie.stamp" className="hp-lottie--stamp" prefetch style={{ ['--hp-lottie-accent' as string]: design.stampColor }} />
       {toast && <p key={toast.id} className="hp-toast" role="status" data-testid="stamp-toast">{toast.text}</p>}
     </main>
   );

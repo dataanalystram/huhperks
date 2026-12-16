@@ -199,6 +199,11 @@ const CREDITS: { name: string; by: string; url: string; licence: string; use: st
   { name: 'Astryx design system', by: 'Meta (meta/astryx)', url: 'https://github.com/meta/astryx', licence: 'MIT', use: 'Components and tokens behind the forms and dialogs.' },
   { name: 'Figtree typeface', by: 'The Figtree Project Authors (Erik Kennedy)', url: 'https://github.com/erikdkennedy/figtree', licence: 'SIL Open Font License 1.1', use: 'The type across HuhPerks. Licence text: /fonts/figtree-OFL.txt' },
   { name: 'unslop', by: 'Damir Sokolovsky (@heydamir)', url: 'https://github.com/heydamir/unslop', licence: 'CC BY 4.0', use: 'The design review checklist we follow. Not changed.' },
+  { name: 'lottie-web 5.13.0', by: 'Bodymovin (Hernan Torrisi) and contributors', url: 'https://github.com/airbnb/lottie-web', licence: 'MIT', use: 'Plays the short celebration animations, loaded only when one plays.' },
+  { name: 'violet stamp (animation)', by: '주현 이', url: 'https://lottiefiles.com/free-animation/violetstamp-0YqiE6oeX7', licence: 'Lottie Simple License', use: 'The stamp press when a stamp is added. Changed: text bubble removed, recoloured. Licence: /lottie/LICENCE.txt' },
+  { name: 'Gift Box Opening Animation', by: 'Goodeisgn', url: 'https://lottiefiles.com/free-animation/gift-box-opening-animation-unvQpnOiEv', licence: 'Lottie Simple License', use: 'The gift that opens when a reward is ready. Recoloured.' },
+  { name: 'Success Checkmark (animation)', by: 'Pipzen', url: 'https://lottiefiles.com/free-animation/success-checkmark-jN6a1IDXvg', licence: 'Lottie Simple License', use: 'The tick on a redeemed reward. Recoloured.' },
+  { name: 'Confetti Burst (animation)', by: 'Ann Sniechowski', url: 'https://lottiefiles.com/free-animation/confetti-burst-4zag06zOt1', licence: 'Lottie Simple License', use: 'Extra confetti for the Arcade Finale reward moment. Recoloured.' },
   { name: 'Trail of Bits skills and Semgrep rules', by: 'Trail of Bits', url: 'https://github.com/trailofbits/skills', licence: 'CC BY-SA 4.0', use: 'Security review guidance and the supply-chain report in our docs. Not changed.' },
 ];
 

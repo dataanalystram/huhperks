@@ -28,7 +28,9 @@
     "e2e:smoke": "playwright test e2e/smoke.spec.ts --project=desktop --project=phone --project=iphone",
     "size": "node scripts/worker-size.mjs",
     "parity": "node scripts/card-parity.mjs",
-    "agents:sync": "node scripts/sync-agent-docs.mjs"
+    "agents:sync": "node scripts/sync-agent-docs.mjs",
+    "size:worker": "node scripts/worker-size.mjs",
+    "size:embedded": "node scripts/worker-size.mjs --mode=embedded"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.23",
@@ -37,6 +39,7 @@
     "@stylexjs/stylex": "^0.19.0",
     "hono": "^4.10.0",
     "jsqr": "1.4.0",
+    "lottie-web": "5.13.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

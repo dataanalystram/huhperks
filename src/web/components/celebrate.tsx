@@ -16,6 +16,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import './celebrate.css';
 import { celebrationColours, inkOn } from '../../shared/schemas/design';
+import { LottieMoment } from './LottieMoment';
+import { lottieFor } from '../lib/lottie-manifest';
 
 export type Effect = 'confetti' | 'stamp_rain' | 'fireworks' | 'sparkle' | 'burst' | 'finale' | 'foil' | 'arcade' | 'quiet';
 /** Gold used by the prototype's Arcade Finale and Foil stamp (desk.css --gold family). */
@@ -258,6 +260,8 @@ export function RewardMoment(p: {
       <div className="hp-moment-in">
         <span className="hp-seal" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h16v11H4zM3 6h18v4H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z" /></svg>
+          {/* celebration-lottie: the gift opens over the seal (Foil: the stamp presses; Finale: plus confetti), once, with the particles */}
+          <LottieMoment names={lottieFor('ready', p.moment.effect)} play={play} hpId="customer-card.lottie.reward" prefetch={p.celebrate !== false} className="hp-lottie--seal" />
         </span>
         <small className="hp-moment-shop">{p.shopName}</small>
         <h2 id="hp-moment-h">{fillMoment(p.moment.headline, v)}</h2>
