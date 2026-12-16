@@ -104,6 +104,10 @@ async function ownerWithShop(label) {
   const tid = shop.json.tenantId;
   const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
   assert.equal(st.status, 200, `status ${label}: ${st.status} ${st.text}`);
+  // The join page's welcome stamp (on by default since 15 Dec) is switched off, so these probes count paid stamps from 0,
+  // as the e2e seeds and integration tests do; 'the public counter QR never awards a stamp' checks the welcome stamp itself.
+  const wj = await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
+  assert.equal(wj.status, 200, `join_page ${label}: ${wj.status} ${wj.text}`);
   return { c, email, tid, locationId: shop.json.locationId, joinCode: st.json.program.joinCode };
 }
 
@@ -287,6 +291,18 @@ test('the public counter QR never awards a stamp', async () => {
   await fresh.cust.post('/api/public/card/delete', { cardToken: fresh.token });
   const after = (await A.c.post(`/api/t/${A.tid}/lookup`, { code: custA.code })).json.member.stamps;
   assert.equal(after, before);
+  // With the welcome stamp on, a NEW card gets exactly one, and joining again with the same card gives no second one.
+  assert.equal((await A.c.put(`/api/t/${A.tid}/settings/join_page`, { value: { welcomeStamp: true } })).status, 200);
+  try {
+    const w = await joinedCustomer(A.joinCode);
+    assert.equal((await w.cust.post('/api/public/card', { cardToken: w.token })).json.card.stamps, 1, 'welcome stamp');
+    const w2 = await w.cust.post(`/api/public/join/${A.joinCode}`, { cardToken: w.token });
+    assert.equal(w2.json.created, false);
+    assert.equal(w2.json.card.stamps, 1, 'second welcome stamp on re-join');
+    await w.cust.post('/api/public/card/delete', { cardToken: w.token });
+  } finally {
+    await A.c.put(`/api/t/${A.tid}/settings/join_page`, { value: { welcomeStamp: false } });
+  }
   // Turnstile: a join without a bot-check token is refused before any card exists.
   const noHuman = await new Client().post(`/api/public/join/${A.joinCode}`, { cardToken: `sec-${RUN}-nohuman-0000000000000000000000000`, turnstileToken: '' });
   assert.equal(noHuman.status, 400, `join without Turnstile token: ${noHuman.status}`);
