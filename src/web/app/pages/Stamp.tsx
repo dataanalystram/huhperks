@@ -224,6 +224,7 @@ export function StampPage() {
               <Icon name="next" />
             </A>
           )}
+          <RewardCheck tid={tid} />
           {!chosen && banner && <p className={`k-banner k-banner--${banner.tone}`} role="status">{banner.text}</p>}
           <article className="k-tile k-counter-tile" aria-labelledby="counter-title">
             <span className="hp-counter-today-head">
@@ -592,5 +593,41 @@ function SpinDialog({ cfg, colour, who, onDone }: { cfg: KindConfig['spin']; col
         {won && <button type="button" className="k-btn k-btn--lime" onClick={() => onDone(won)} autoFocus>Done</button>}
       </div>
     </dialog>
+  );
+}
+
+/**
+ * Reward Studio: staff check the reference on a customer's metal reward card (GET /api/t/:tid/redemptions/by-ref/:ref,
+ * tenant-scoped, read-only). Shows the reward, when it was used (shop clock) and whether the 15-minute ticket is live.
+ */
+function RewardCheck({ tid }: { tid: string }) {
+  const [ref, setRef] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const check = async () => {
+    const q = ref.trim();
+    if (!q) return;
+    setBusy(true);
+    try {
+      const r = await api<{ redemption: { reward: string; status: string; redeemedAtIso: string; live: boolean; cardTail: string } }>('GET', `/api/t/${tid}/redemptions/by-ref/${encodeURIComponent(q)}`);
+      const d = r.redemption;
+      const at = new Intl.DateTimeFormat('en-IE', { timeZone: 'Europe/Dublin', hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(d.redeemedAtIso));
+      setRes({ ok: d.live, text: d.status === 'reversed' ? `${d.reward}: this reward was reversed. Do not hand it over.` : d.live ? `${d.reward}, used at ${at} on card …${d.cardTail}. Live: hand it over once.` : `${d.reward}, used at ${at} on card …${d.cardTail}. Older than 15 minutes: do not accept it.` });
+    } catch {
+      setRes({ ok: false, text: 'No reward with that reference at this shop.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="k-tile hp-reward-check">
+      <summary>Check a reward</summary>
+      <form onSubmit={(e) => { e.preventDefault(); void check(); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+        <label className="k-sr" htmlFor="reward-check-ref">Reference on the customer&apos;s reward card</label>
+        <input id="reward-check-ref" className="k-input" style={{ flex: '1 1 160px', fontFamily: 'ui-monospace, monospace' }} placeholder="Reference, like Ab3x 9QzK" maxLength={9} value={ref} onChange={(e) => setRef(e.target.value)} data-hp-id={UI.rewardCheck.input} autoComplete="off" />
+        <button type="submit" className="k-btn" disabled={busy || !ref.trim()} data-hp-id={UI.rewardCheck.button}>Check</button>
+      </form>
+      {res && <p className={`k-banner k-banner--${res.ok ? 'ok' : 'warn'}`} role="status" data-hp-id={UI.rewardCheck.result} style={{ marginTop: 10 }}>{res.text}</p>}
+    </details>
   );
 }

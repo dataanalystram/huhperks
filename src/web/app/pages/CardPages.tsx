@@ -451,6 +451,7 @@ export function RewardPage() {
             </aside>
           </div>
           <div className="full-studio-next">
+            {stampKind && <A href="/app/reward/studio" data-hp-id={UI.rewardStudio.open}>Open the Reward Studio <span aria-hidden="true">→</span></A>}
             <A href="/app/stamp">Try it at the counter <span aria-hidden="true">→</span></A>
             <A href="/app/join-page">The page they join on <span aria-hidden="true">→</span></A>
           </div>

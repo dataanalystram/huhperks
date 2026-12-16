@@ -126,6 +126,21 @@ export const UI = {
   reviews: { google: { panel: 'reviews.google.panel', rule: 'reviews.google.rule', ask: 'reviews.google.ask', afterVisits: 'reviews.google.after-visits', link: 'reviews.google.link', save: 'reviews.google.save' } },
   /** ROADMAP-2 Phase 1: "When it is full" self-redeem switch and its security warning. */
   reward: { selfRedeem: { toggle: 'reward.self-redeem.toggle', warning: 'reward.self-redeem.warning' } },
+  /**
+   * Reward Studio (/app/reward/studio). Repeated tiles add `-<id>`: `${UI.rewardStudio.preset}-${presetId}`,
+   * `${UI.rewardStudio.effect}-${effect}`, `${UI.rewardStudio.finish}-${finish}`, `reward-studio.preview.state-<state>`.
+   */
+  rewardStudio: {
+    page: 'reward-studio.page.root', back: 'reward-studio.header.back', saveDraft: 'reward-studio.header.save-draft', publish: 'reward-studio.header.publish', status: 'reward-studio.header.status',
+    preset: 'reward-studio.presets.preset', section: 'reward-studio.sections.tab',
+    mode: 'reward-studio.celebration.mode', effect: 'reward-studio.celebration.effect', intensity: 'reward-studio.celebration.intensity', duration: 'reward-studio.celebration.duration', haptics: 'reward-studio.celebration.haptics', sound: 'reward-studio.celebration.sound', palette: 'reward-studio.celebration.palette',
+    finish: 'reward-studio.card.finish', seal: 'reward-studio.card.seal', pattern: 'reward-studio.card.pattern',
+    events: 'reward-studio.advanced.events', classic: 'reward-studio.advanced.classic',
+    preview: { phone: 'reward-studio.preview.phone', replay: 'reward-studio.preview.replay', swipe: 'reward-studio.preview.swipe' },
+    open: 'reward.studio.open',
+  },
+  /** Reward Studio: staff check the reference on a customer's metal reward card (counter). */
+  rewardCheck: { input: 'counter.reward-check.input', button: 'counter.reward-check.button', result: 'counter.reward-check.result' },
   notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' }, public: { brand: 'not-found.public.brand', home: 'not-found.public.home', app: 'not-found.public.app' } },
 } as const;
 
