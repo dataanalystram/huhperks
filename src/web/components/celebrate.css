@@ -3,6 +3,9 @@
 
 /* ---------------- full-card sheet ---------------- */
 .hp-moment { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: var(--m-bg); color: var(--m-ink); animation: hp-fade 0.24s ease-out both; }
+/* The design system's base styles colour headings, p and small with :where() (zero specificity), which beat inheritance
+   and drew the headline dark on dark cards. Take the moment's own ink instead (still below .hp-moment-err). */
+.hp-moment :where(h1, h2, h3, p, small) { color: inherit; }
 .hp-moment-in { position: relative; z-index: 2; min-height: 100%; max-width: 440px; margin: 0 auto; padding: 56px 22px 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; }
 .hp-moment h2 { font-size: clamp(2rem, 9vw, 2.7rem); line-height: 1.04; letter-spacing: -0.035em; font-weight: 900; margin: 0; animation: hp-rise 0.5s 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .hp-moment p { margin: 0; font-size: 1.05rem; line-height: 1.45; opacity: 0.92; animation: hp-rise 0.5s 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }

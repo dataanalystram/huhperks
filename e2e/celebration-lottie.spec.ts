@@ -41,9 +41,9 @@ async function watch(page: Page) {
   };
 }
 
-async function shopWithCustomer(effect: string, stamps = 4) {
+async function shopWithCustomer(effect: string, stamps = 4, colours: { card: string; stamp: string } = { card: CARD, stamp: STAMP }) {
   stamps = Math.max(4, stamps);
-  const s = await seedShop({ config: { stamps, reward: 'A free coffee', moment: { effect, headline: '{name}, the card is full!', message: 'Thanks for {visits} visits. Enjoy {reward}.', thankYouStamps: 0, selfRedeem: true } }, design: { cardColor: CARD, stampColor: STAMP, background: 'pattern', pattern: 'rings', symbol: 'cup' } });
+  const s = await seedShop({ config: { stamps, reward: 'A free coffee', moment: { effect, headline: '{name}, the card is full!', message: 'Thanks for {visits} visits. Enjoy {reward}.', thankYouStamps: 0, selfRedeem: true } }, design: { cardColor: colours.card, stampColor: colours.stamp, background: 'pattern', pattern: 'rings', symbol: 'cup' } });
   const c = new Api();
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
   const j = await c.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Lena', consent: true } });
@@ -195,4 +195,20 @@ test('reduced motion: no animation is fetched or drawn on the card, the reward m
   expect(w.errors).toEqual([]);
   expect(await w.csp()).toEqual([]);
   await ctx.close();
+});
+
+test('reward moment on a dark card: headline, message and shop name use the moment ink, not the page ink', async ({ page }) => {
+  const { token, give } = await shopWithCustomer('finale', 4, { card: '#17301F', stamp: '#C6F135' });
+  for (let i = 0; i < 4; i++) await give();
+  await page.goto(`/card#${token}`);
+  const moment = page.getByTestId('reward-moment');
+  await expect(moment).toBeVisible({ timeout: 9000 });
+  const c = await moment.evaluate((m) => {
+    const col = (sel: string) => getComputedStyle(m.querySelector(sel) as Element).color;
+    return { ink: getComputedStyle(m).color, h2: col('h2'), shop: col('.hp-moment-shop'), msg: col('h2 + p') };
+  });
+  expect(c.ink).toBe('rgb(255, 255, 255)');
+  expect(c.h2).toBe(c.ink);
+  expect(c.shop).toBe(c.ink);
+  expect(c.msg).toBe(c.ink);
 });
