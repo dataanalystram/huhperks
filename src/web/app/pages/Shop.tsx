@@ -461,9 +461,11 @@ export function LocationsPage() {
   const view = (l: Loc) => edits[l.id] ?? { name: l.name, address: l.address ?? '', mapPoint: l.lat != null ? `${l.lat}, ${l.lng}` : '', lockMessage: l.lock_message ?? '' };
   const edit = (l: Loc, k: string, v: string) => setEdits((e) => ({ ...e, [l.id]: { ...view(l), [k]: v } }));
   const dirty = Object.keys(edits).length > 0;
+  // the first location opens once when the list arrives; Close then closes it (it used to reopen at once)
+  const autoOpened = useRef(false);
   useEffect(() => {
-    if (data && !open && data.locations[0]) setOpen(data.locations[0].id);
-  }, [data, open]);
+    if (data && !autoOpened.current && data.locations[0]) { autoOpened.current = true; setOpen(data.locations[0].id); }
+  }, [data]);
   const preview = data?.locations[0] ? view(data.locations[0]).lockMessage || `Passing ${shopName}? Your card is ready.` : '';
   return (
     <section>

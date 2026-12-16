@@ -43,13 +43,13 @@ const OUT = 'test-results/button-audit';
 
 async function collect(page: Page) {
   return page.evaluate(() => {
-    const vis = (e: Element) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width > 2 && r.height > 2 && c.visibility !== 'hidden' && c.display !== 'none' && Number(c.opacity) > 0.05; };
+    const vis = (e: Element) => { if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, contentVisibilityAuto: true })) return false; const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return r.width > 2 && r.height > 2 && c.visibility !== 'hidden' && c.display !== 'none' && Number(c.opacity) > 0.05; };
     const els = [...document.querySelectorAll<HTMLElement>('a[href], button, [role="button"], summary, input[type="submit"]')]
       .filter((e) => vis(e) && !e.closest('[inert], [aria-hidden="true"]') && !e.closest('.hp-fitbox-in [aria-hidden="true"]'));
     return els.map((e, i) => {
       e.setAttribute('data-audit-i', String(i));
       const label = (e.getAttribute('aria-label') || e.innerText || e.getAttribute('title') || (e as HTMLInputElement).value || '').replace(/\s+/g, ' ').trim().slice(0, 70);
-      return { i, hpId: e.getAttribute('data-hp-id') ?? '', label, tag: e.tagName.toLowerCase(), href: e.getAttribute('href') ?? '', target: e.getAttribute('target') ?? '', disabled: (e as HTMLButtonElement).disabled || e.getAttribute('aria-disabled') === 'true', on: e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-checked') === 'true' };
+      return { i, hpId: e.getAttribute('data-hp-id') ?? '', label, tag: e.tagName.toLowerCase(), href: e.getAttribute('href') ?? '', target: e.getAttribute('target') ?? '', invalidForm: e.tagName === 'BUTTON' && (e as HTMLButtonElement).type === 'submit' && !!(e as HTMLButtonElement).form && !(e as HTMLButtonElement).form!.checkValidity(), disabled: (e as HTMLButtonElement).disabled || e.getAttribute('aria-disabled') === 'true', on: e.getAttribute('aria-pressed') === 'true' || e.getAttribute('aria-selected') === 'true' || e.getAttribute('aria-checked') === 'true' || (e.tagName === 'BUTTON' && e.getAttribute('aria-current') === 'true') };
     });
   });
 }
@@ -79,8 +79,10 @@ async function instrument(ctx: BrowserContext) {
 const fingerprint = (page: Page) => page.evaluate(() => {
   const st = [...document.querySelectorAll('[aria-expanded],[aria-pressed],[aria-selected],[aria-checked],[open],[hidden],[data-state],[aria-busy],input,select,textarea')]
     .map((e) => [e.getAttribute('aria-expanded'), e.getAttribute('aria-pressed'), e.getAttribute('aria-selected'), e.getAttribute('aria-checked'), e.hasAttribute('open'), e.hasAttribute('hidden'), e.getAttribute('data-state'), (e as HTMLInputElement).value ?? ''].join(',')).join('|');
-  const playing = document.querySelectorAll('[data-skating],[data-playing],[data-animating]').length;
-  return `${playing}:${document.body.innerText.length}:${document.getElementsByTagName('*').length}:${st.length}:${st.split('').reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)}`;
+  const playing = `${document.querySelectorAll('[data-skating],[data-playing],[data-animating]').length}/${[...document.querySelectorAll<HTMLElement>('[data-skate-run]')].map((e) => e.dataset.skateRun).join(',')}`;
+  const text = document.body.innerText;
+  const th = text.split('').reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7);
+  return `${playing}:${th}:${document.querySelectorAll('[data-jumped]').length}:${Math.round(scrollY)}:${text.length}:${document.getElementsByTagName('*').length}:${st.length}:${st.split('').reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7)}`;
 });
 const markTime = (page: Page) => page.evaluate(() => Number(document.timeline.currentTime ?? 0));
 /** Animations that started after t (a replay, a celebration, a tick) */
@@ -149,6 +151,8 @@ async function audit(page: Page, ctx: BrowserContext, name: string, url: string,
     }, key);
     if (again === null) { row.actual = 'not found after reload'; row.status = 'skipped'; fresh = true; continue; }
     const el = page.locator(`[data-audit-i="${again}"]`).first();
+    await el.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(150);
     const before = { url: norm(page.url()), dialogs: await page.locator('dialog[open], [role="dialog"], [role="alertdialog"]').count() };
     const fp0 = await fingerprint(page);
     await page.waitForTimeout(300);
@@ -192,6 +196,8 @@ async function audit(page: Page, ctx: BrowserContext, name: string, url: string,
     if (!effects.length && fp1 !== fpIdle && !idleChanges) effects.push('changes the page');
     if (!effects.length && fp1 !== fpIdle && idleChanges && mut > 0) effects.push('changes the page (page also updates by itself)');
     if (!effects.length && (await startedSince(page, t0)) > 0) effects.push('plays an animation');
+    // a submit button on an empty form: the browser shows its own "fill in this field" message (not in the DOM)
+    if (!effects.length && c.invalidForm) effects.push('the browser asks for the required fields');
     row.actual = effects.join('; ') || 'nothing happened';
     if (errors.length > errBefore) { row.status = 'error'; row.actual += ` (page error: ${errors[errors.length - 1]!.slice(0, 80)})`; }
     else if (notFound) row.status = '404';
@@ -299,7 +305,11 @@ test('Done on every setup step lands on the card hub (stepper, designer, wizard)
   await page.locator('[data-hp-id="card.setup.done"]').click();
   await expect(page).toHaveURL(/\/app\/card$/, { timeout: 15_000 });
   // designer: back to Stamps from another kind is a first setup too, and still goes to the hub (never the reward moment)
-  await page.goto('/app/card/design/stamps');
+  // (the shop is a coupon card now: pick Stamps in the kind picker, which opens the designer on the stamp card)
+  await page.goto('/app/card/design/kind');
+  await page.locator('[data-studio-kind-dot="0"]').click();
+  await page.locator('[data-studio-kind-action]').click();
+  await expect(page).toHaveURL(/\/app\/card\/design\/[a-z]+$/, { timeout: 15_000 });
   const done = page.locator('[data-hp-id="card.designer.done"]').first();
   await done.click();
   await expect(page).toHaveURL(/\/app\/card$/, { timeout: 15_000 });
