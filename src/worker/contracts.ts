@@ -57,6 +57,7 @@ export const CONTRACTS: Record<string, Contract> = {
   'POST /api/public/card/redeem': legacy(cardToken),
   'POST /api/public/card/feedback': legacy(cardToken),
   'POST /api/public/card/booking': legacy(cardToken),
+  'POST /api/public/card/marketing': strict(cardToken.extend({ on: z.boolean() }), z.object({ marketing: z.object({ on: z.boolean(), at: z.string().nullable() }) })),
   'POST /api/public/card/delete': legacy(cardToken),
   'GET /api/public/mock-wallet/{objectId}': legacy(none),
   'POST /api/public/station/stamp': legacy(),

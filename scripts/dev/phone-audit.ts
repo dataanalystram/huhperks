@@ -16,7 +16,7 @@ const s = await seedShop({ config: { stamps: 8, reward: 'A free cut' }, design: 
 // a customer card token for /card
 const cust = new Api();
 const tok = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: tok, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true } });
+await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: tok, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true, marketing: true } });
 
 const pub = ['/', '/create', '/create/kind', '/create/name', '/create/goal', '/create/stamps', '/create/reward', '/create/gift', '/create/look', '/create/where', '/create/message', '/create/save', '/signin', '/privacy', '/credits', `/j/${s.joinCode}`, `/card#${tok}`, '/station', '/nope'];
 const app = ['/app', '/app/stamp', '/app/customers', `/app/customers/${s.members[0]!.id}`, '/app/campaigns', '/app/card', '/app/card/design', ...['kind', 'stamps', 'reward', 'gift', 'colours', 'background', 'stamp', 'name'].map((x) => `/app/card/design?part=${x}`), '/app/programs', '/app/reward', '/app/join-page', '/app/poster', '/app/numbers', '/app/shop', '/app/settings', '/app/feedback', '/app/station', '/app/friends', '/app/team', '/app/locations', '/app/account', '/app/billing'];

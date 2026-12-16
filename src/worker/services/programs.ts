@@ -461,7 +461,7 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
     db
       .prepare(
         `UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL,
-           consent_at = NULL, marketing_consent_at = NULL, deleted_at = ?
+           consent_at = NULL, marketing_consent_at = NULL, marketing_consent_version = NULL, deleted_at = ?
          WHERE tenant_id = ? AND id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
            AND NOT EXISTS (SELECT 1 FROM members m2 WHERE m2.customer_id = customers.id AND m2.tenant_id = ? AND m2.status = 'active')`,
       )

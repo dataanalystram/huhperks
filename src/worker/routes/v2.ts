@@ -225,7 +225,8 @@ export const v2Routes = new Hono<AppEnv>()
     const id = c.req.param('id');
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const m = await c.env.DB.prepare(
-      `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required
+      `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required,
+              cu.consent_at, cu.marketing_consent_at, cu.marketing_consent_version
        ${MEMBER_FROM} AND m.id = ?`,
     ).bind(t, id).first<Record<string, any>>();
     if (!m) throw notFound('Customer not found');
@@ -244,6 +245,12 @@ export const v2Routes = new Hono<AppEnv>()
         rewardsUsed: rewards, spendCents: m.visit_count * settings.money.avgSpendCents, wallet: wallet ? { provider: wallet.provider, saved: Boolean(wallet.saved_at) } : null,
         lastMessage: lastMsg?.message ?? null, segment: segmentOf(m.visit_count, m.last_visit_at, Date.now()),
         challenge: await challengeState(c.env.DB, t, id),
+        // ROADMAP-2 Phase 1: the two separate consents, as ISO times (null = not given / withdrawn)
+        consent: {
+          details: m.consent_at ? new Date(m.consent_at).toISOString() : null,
+          marketing: m.marketing_consent_at ? new Date(m.marketing_consent_at).toISOString() : null,
+          marketingVersion: m.marketing_consent_at ? (m.marketing_consent_version ?? null) : null,
+        },
       },
       timeline: tl.results.map((e) => ({ id: e.id, kind: e.kind, quantity: e.quantity, sourceId: e.source_id, at: e.created_at, by: e.actor, meta: JSON.parse(e.meta_json) })),
     });

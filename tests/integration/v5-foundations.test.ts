@@ -55,7 +55,7 @@ describe('schema version and public ids', () => {
 
 describe('domain events (outbox) and webhooks', () => {
   it('a stamp writes one visit.recorded event with public ids and no personal data; the log is append-only and tenant-scoped', async () => {
-    const j = await joinedCustomer(A.joinCode, { firstName: 'Ana', consent: true });
+    const j = await joinedCustomer(A.joinCode, { firstName: 'Ana', consent: true, marketing: true });
     const mid = await lookup(A, j.code);
     expect((await stamp(A.c, A.tid, mid)).status).toBe(201);
     const ev = await A.c.get(`/api/t/${A.tid}/events?after=0&limit=200`);
@@ -232,7 +232,7 @@ describe('counter cooldown (D2)', () => {
 describe('service notices (D7)', () => {
   it('go to every saved pass without consent, never carry offers, once per 30 days; marketing still needs consent', async () => {
     const o = await ownerWithShop('Notice Shop');
-    const withConsent = await joinedCustomer(o.joinCode, { firstName: 'Cara', consent: true });
+    const withConsent = await joinedCustomer(o.joinCode, { firstName: 'Cara', consent: true, marketing: true });
     const without = await joinedCustomer(o.joinCode);
     for (const j of [withConsent, without]) expect((await j.cust.post('/api/public/card/save', { cardToken: j.token })).status).toBe(200);
     const offer = { kind: 'free_item', value: 1, onWhat: 'coffee', lastDay: '2099-01-01' };
@@ -260,7 +260,7 @@ describe('service notices (D7)', () => {
 describe('retention, shop close and accounts', () => {
   it('deletes cards inactive for 24 months and logs older than 30 days; recent ones stay', async () => {
     const o = await ownerWithShop('Retention Shop');
-    const old = await lookup(o, (await joinedCustomer(o.joinCode, { firstName: 'Old', consent: true })).code);
+    const old = await lookup(o, (await joinedCustomer(o.joinCode, { firstName: 'Old', consent: true, marketing: true })).code);
     const fresh = await lookup(o, (await joinedCustomer(o.joinCode)).code);
     const longAgo = Date.now() - CARD_INACTIVE_MS - 86_400_000;
     await D().prepare(`UPDATE members SET created_at = ?, last_visit_at = ? WHERE id = ?`).bind(longAgo, longAgo, old).run();
@@ -279,7 +279,7 @@ describe('retention, shop close and accounts', () => {
 
   it('closing a shop needs a fresh export and the shop name; afterwards everything is 404; personal data is purged after 30 days', async () => {
     const o = await ownerWithShop('Closing Shop');
-    const j = await joinedCustomer(o.joinCode, { firstName: 'Dee', consent: true });
+    const j = await joinedCustomer(o.joinCode, { firstName: 'Dee', consent: true, marketing: true });
     const mid = await lookup(o, j.code);
     const { s } = await staffFor(o);
     expect((await s.post(`/api/t/${o.tid}/shop/close`, { confirmName: 'Closing Shop' })).status).toBe(403);
@@ -358,7 +358,7 @@ describe('security lows (v5)', () => {
   it('Y2: withdraw takes messages off in capped batches and the rest later', async () => {
     const o = await ownerWithShop('Withdraw Shop');
     for (let i = 0; i < 3; i++) {
-      const j = await joinedCustomer(o.joinCode, { firstName: `W${i}`, consent: true });
+      const j = await joinedCustomer(o.joinCode, { firstName: `W${i}`, consent: true, marketing: true });
       await j.cust.post('/api/public/card/save', { cardToken: j.token });
     }
     const sent = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Hello all', offer: null, send: true });

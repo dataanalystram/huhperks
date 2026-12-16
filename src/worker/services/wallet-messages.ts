@@ -1,7 +1,9 @@
 /**
  * Messages tab -> Google Wallet messages.
- *  - Messages are marketing. Since v4 round 5 (14 Dec 2026) they reach ONLY customers who ticked the consent box
- *    on the join page (customers.consent_at, not deleted), exactly like the automatic messages (auto-run.ts).
+ *  - Messages are marketing. Since ROADMAP-2 Phase 1 (16 Dec 2026) they reach ONLY customers who gave the SEPARATE
+ *    marketing consent ("Send me offers", customers.marketing_consent_at, not deleted), exactly like the automatic
+ *    messages (auto-run.ts). The "keep my details" tick (consent_at) does not count. A service notice (D7) is not
+ *    marketing and reaches every saved pass.
  *  - Every audience, "everyone" included, is sent as one addMessage per saved pass of a consenting customer, queued
  *    in campaign_deliveries and sent in small batches (Workers Free allows 50 subrequests per invocation), the rest
  *    by the 5-minute cron. A class-level message is never used for a campaign: it shows on every pass of the card,
@@ -74,8 +76,11 @@ export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_j
 /** classMessages stays in the report for API compatibility and is always 0: campaigns are sent per pass (consent). */
 export interface SendReport { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; skippedNoConsent: number; classMessages: number; queued: number; notify: boolean; failures: string[] }
 
-/** SQL condition (customers cu) for "may receive marketing messages": the same rule the automatic messages use. */
-export const MESSAGE_CONSENT_SQL = 'cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL';
+/**
+ * SQL condition (customers cu) for "may receive marketing messages": the separate marketing consent (ROADMAP-2
+ * Phase 1), the same rule the automatic messages, streak reminders and offers use.
+ */
+export const MESSAGE_CONSENT_SQL = 'cu.marketing_consent_at IS NOT NULL AND cu.deleted_at IS NULL';
 
 /**
  * Send (or schedule) a campaign. Idempotent: only a draft/scheduled campaign moves to sending, once.

@@ -388,7 +388,7 @@ test('Public join page: shop design, first name + birthday behind consent, then 
   };
   await pick('Birthday, month', 'April');
   await pick('Birthday, day', '4');
-  await page.getByRole('checkbox').check();
+  await page.getByRole('checkbox', { name: /may keep these details/ }).check();
   await page.getByRole('button', { name: 'Get my card' }).click();
   await expect(page).toHaveURL(/\/card#/);
   const list = await s.api.call('GET', `/api/t/${s.tid}/members?q=Lena`);

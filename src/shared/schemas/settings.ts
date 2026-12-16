@@ -225,6 +225,8 @@ export const joinDetails = z
     birthdayDay: z.number().int().min(1).max(31).nullable().default(null),
     email: z.union([z.string().trim().toLowerCase().email().max(120), z.literal('')]).default(''),
     consent: z.boolean().default(false),
+    /** ROADMAP-2 Phase 1: the separate, optional marketing tick (offers, campaigns, automatic messages). Never needed to join. */
+    marketing: z.boolean().default(false),
   })
   .refine((d) => (d.birthdayMonth === null) === (d.birthdayDay === null), { message: 'Pick both month and day, or neither', path: ['birthdayDay'] })
   .refine((d) => d.birthdayMonth === null || d.birthdayDay! <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][d.birthdayMonth - 1]!, { message: 'That day does not exist in that month', path: ['birthdayDay'] })

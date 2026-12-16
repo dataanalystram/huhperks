@@ -3,8 +3,8 @@
  *
  * Rules (the same promises the Messages tab makes under "Sent for you" and "Never too much"):
  *  - only cards with a pass saved on the current wallet provider (there is nobody to message otherwise);
- *  - only customers who ticked the consent box on the join page (customers.consent_at) — the birthday is only ever
- *    collected behind that tick;
+ *  - only customers with the separate marketing consent (customers.marketing_consent_at, ROADMAP-2 Phase 1); the
+ *    birthday itself is only ever kept behind the "keep my details" tick (consent_at);
  *  - never in the shop's quiet hours, and only from the shop's send hour (SEND_FROM_HOUR, local time) onwards, so a
  *    message never lands at 06:00 just because the cron ran then;
  *  - at most `maxPerWeek` messages per pass per 7 days counting campaigns and these automations (welcome and

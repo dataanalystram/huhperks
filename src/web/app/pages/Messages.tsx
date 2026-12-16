@@ -139,13 +139,13 @@ export function MessagesPage() {
   const sendReport = (r: SendResult) =>
     r.status === 'scheduled'
       ? 'Scheduled. It goes out at the time you picked.'
-      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.skippedNoConsent ? ` ${plural(r.skippedNoConsent, 'person', 'people')} did not agree to messages when they joined, so they were left out.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
+      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.skippedNoConsent ? ` ${plural(r.skippedNoConsent, 'person', 'people')} have not ticked "Send me offers", so they were left out.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
   const send = async () => {
     if (!msg.trim()) return;
     const when = later ? new Date(later).getTime() : null;
     const ok = await confirm.ask(
       when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
-      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : service ? 'Service notice: it goes to everyone who saved your card, without the marketing consent tick. Use it only for real service news (terms, closures, opening hours), never for offers. You can send one every 30 days.' : 'It goes only to customers who agreed to messages when they joined, and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
+      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : service ? 'Service notice: it goes to everyone who saved your card, without the marketing consent tick. Use it only for real service news (terms, closures, opening hours), never for offers. You can send one every 30 days.' : 'It goes only to customers who ticked "Send me offers" (when they joined or later, on their card page), and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
       when ? 'Schedule' : 'Send now',
     );
     if (!ok) return;
@@ -396,7 +396,7 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   return (
     <section className="hp-message-autos" aria-labelledby="auto-h">
       <h2 id="auto-h">Automatic messages</h2>
-      <p>Sent for you by the scheduler, only to customers who agreed to messages, never in quiet hours and within your weekly limit.</p>
+      <p>Sent for you by the scheduler, only to customers who ticked "Send me offers" (a separate box from joining), never in quiet hours and within your weekly limit.</p>
       <div>
         {AUTO_TILES.map(([k, t, c]) => data.automations[k] && <AutoTile key={k} tid={tid} kind={k} title={t} copy={c} initial={data.automations[k]!} />)}
         <section className="hp-message-auto hp-message-limits" aria-labelledby="lim-h">

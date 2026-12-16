@@ -102,7 +102,7 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await expect(cust.getByText(shopName).first()).toBeVisible();
   await cust.getByLabel('First name').fill('Maya');
   await expect(cust.getByRole('button', { name: 'Get my card' })).toBeDisabled(); // a typed name needs the consent tick
-  await cust.getByRole('checkbox').check();
+  await cust.getByRole('checkbox', { name: /may keep these details/ }).check();
   await cust.getByRole('button', { name: 'Get my card' }).click();
   await expect(cust).toHaveURL(/\/card#/);
   // a new shop's join page gives 1 welcome stamp (on by default, not a paid visit)
