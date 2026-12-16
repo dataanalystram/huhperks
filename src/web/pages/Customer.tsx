@@ -18,8 +18,12 @@ import { useTurnstile } from '../lib/turnstile';
 import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
 import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
-import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
+import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, fillMoment, type Effect } from '../components/celebrate';
 import { LottieMoment } from '../components/LottieMoment';
+import { PremiumReward } from '../premium/PremiumReward';
+import { CelebrationLayer } from '../premium/CelebrationLayer';
+import type { MetalTicket } from '../premium/MetalCard';
+import { TICKET_POLICY_MS, paletteFor, resolveCelebration, stampEvent, visitMilestone, type Resolved, type StudioConfig } from '../../shared/studio';
 import { lottieFor } from '../lib/lottie-manifest';
 import { joinConsentText, marketingConsentText } from '../../shared/messaging-policy';
 import { JOIN_MONTHS, WELCOME_BADGE, daysIn, joinSettingsFrom, joinWelcomeLine, merchantBranding, type JoinCard } from '../app/desk/protoJoin';
@@ -270,13 +274,13 @@ export function challengeCopy(ch: CustomerChallenge): { title: string; line: str
   }
 }
 
-interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number }
+interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number; /** Reward Studio (server ticketJson) */ reference?: string; redeemedAtIso?: string; expiresAt?: number }
 interface CardResp {
   card: {
     memberCode: string; stamps: number; view: CardView; wallet: { mode: string; label: string; prepared: boolean; syncPending: boolean; testMode?: boolean };
     // v3.2 extras (older servers omit them)
     firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
-    moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
+    moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean; /** Reward Studio: present only once the shop published one */ studio?: StudioConfig } | null;
     ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
     /** ROADMAP-2 Phase 1: the shop's Google review link for every eligible card (never rating-gated, never rewarded). */
     googleReview?: { url: string } | null;
@@ -308,6 +312,11 @@ function redeemRef(code: string, cycle: number) {
   }
 }
 
+/** Server ticket -> metal card data (older servers without the Studio fields fall back to the existing 15-minute policy). */
+function metalOf(t: Ticket): MetalTicket {
+  return { reference: t.reference ?? '—', redeemedAt: t.redeemedAt, expiresAt: t.expiresAt ?? t.redeemedAt + TICKET_POLICY_MS, thankYouStamps: t.thankYouStamps };
+}
+
 export function CardPage({ t }: { t: string }) {
   useTitle('My card');
   const [data, setData] = useState<CardResp | null>(null);
@@ -323,6 +332,9 @@ export function CardPage({ t }: { t: string }) {
   const [redeeming, setRedeeming] = useState(false);
   const [redeemErr, setRedeemErr] = useState<string | null>(null);
   const [bump, setBump] = useState(0);
+  // Reward Studio (shops that published one): the premium flow and the per-event celebrations
+  const [premium, setPremium] = useState<'celebrate' | 'swipe' | 'ticket' | null>(null);
+  const [eventFx, setEventFx] = useState<{ key: number; fx: Resolved; colours: string[] } | null>(null);
   const prev = useRef<CardResp | null>(null);
 
   const react = useCallback((next: CardResp) => {
@@ -335,11 +347,26 @@ export function CardPage({ t }: { t: string }) {
       setToast({ id: Date.now(), text: left === 1 ? 'Stamp added. One more and it is yours.' : `Stamp added. ${left} to go.` });
       setBump((n) => n + 1);
     }
+    const studio = c.moment?.studio;
+    if (studio && before) {
+      // progressive per-event celebrations, only for events the server already tells the card page about
+      const day = new Date().toLocaleDateString('en-CA');
+      const ev = stampEvent(before.card.view.filled, c.view.filled, c.view.required);
+      const mile = visitMilestone(before.card.visits ?? 0, c.visits ?? 0);
+      const upgraded = !!c.level && c.level.name !== before.card.level?.name;
+      const which = upgraded ? 'level_up' : mile ? 'visit_milestone' : ev && ev !== 'unlocked' ? ev : null;
+      if (which && c.view.rewardsReady === 0) {
+        const fx = resolveCelebration(studio, which, day);
+        const design = (next.program as PublicProgram & PublicV2).design;
+        if (fx.effect) setEventFx({ key: Date.now(), fx, colours: paletteFor(studio.palette.mode, design?.cardColor ?? '#111111', design?.stampColor ?? next.program.accent, studio.palette.custom, design?.cardColor ?? '#111111') });
+      }
+    }
     if (c.view.rewardsReady > 0 && c.moment) {
       const k = momentKey(c.memberCode, cycle);
       if (!seen(k)) {
         markSeen(k);
-        setMoment({ celebrate: true });
+        if (studio) setPremium('celebrate');
+        else setMoment({ celebrate: true });
       }
     }
   }, []);
@@ -426,6 +453,18 @@ export function CardPage({ t }: { t: string }) {
       setRedeeming(false);
     }
   };
+  /** Reward Studio: the same EXISTING redeem call and idempotency ref; resolves with the server's ticket or throws. */
+  const redeemPremium = async (): Promise<MetalTicket> => {
+    try {
+      const r = await api<CardResp & { ticket: Ticket }>('POST', '/api/public/card/redeem', { cardToken: t, ref: redeemRef(card.memberCode, card.rewardCycle ?? 0) });
+      prev.current = r;
+      setData(r);
+      return metalOf(r.ticket);
+    } catch (e) {
+      throw new Error((e as ApiFailure).message);
+    }
+  };
+  const studio = card.moment?.studio ?? null;
   const challenge = p.kind === 'challenge' ? card.challenge ?? null : null;
   const chCopy = challenge ? challengeCopy(challenge) : null;
   const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
@@ -458,10 +497,10 @@ export function CardPage({ t }: { t: string }) {
           <span className="hp-level" data-testid="level-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z" /></svg>{card.level.name} member · {card.level.perk}</span>
         )}
         {stampKind && card.view.rewardsReady > 0 && card.moment && (
-          <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => setMoment({ celebrate: false })}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
+          <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => (studio ? setPremium('swipe') : setMoment({ celebrate: false }))}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
         )}
-        {liveTicket && !ticket && (
-          <button type="button" className="k-btn k-btn--block" onClick={() => setTicket(liveTicket)}>Show my reward ticket again</button>
+        {liveTicket && !ticket && !premium && (
+          <button type="button" className="k-btn k-btn--block" onClick={() => (studio ? setPremium('ticket') : setTicket(liveTicket))}>Show my reward ticket again</button>
         )}
         {card.wallet.syncPending && (
           <p className="k-banner" role="status">Your latest stamp is recorded. Your Wallet pass will catch up shortly.</p>
@@ -581,6 +620,26 @@ export function CardPage({ t }: { t: string }) {
           onClose={() => { setMoment(null); setRedeemErr(null); }}
         />
       )}
+      {premium && studio && card.moment && (premium === 'ticket' ? liveTicket : true) && (
+        <PremiumReward
+          open={premium}
+          studio={studio}
+          shopName={p.shopName}
+          logoUrl={p.logoUrl}
+          reward={p.rewardText}
+          firstName={card.firstName ?? null}
+          headline={fillMoment(card.moment.headline, { name: card.firstName ?? null, visits: card.visits ?? card.view.required, reward: p.rewardText })}
+          message={fillMoment(card.moment.message, { name: card.firstName ?? null, visits: card.visits ?? card.view.required, reward: p.rewardText })}
+          selfRedeem={card.moment.selfRedeem}
+          thankYouStamps={card.moment.thankYouStamps}
+          colours={{ bg: design.cardColor, accent: design.stampColor }}
+          patternSeed={p.shopName}
+          ticket={premium === 'ticket' && liveTicket ? metalOf(liveTicket) : null}
+          redeem={redeemPremium}
+          onClose={() => setPremium(null)}
+        />
+      )}
+      {eventFx && <CelebrationLayer fixed effect={eventFx.fx.effect} playKey={eventFx.key} intensity={eventFx.fx.intensity} duration={eventFx.fx.duration} haptic={eventFx.fx.haptics} colours={eventFx.colours} zIndex={55} hpId="customer-card.studio.event" onDone={() => setEventFx(null)} />}
       {ticket && <LiveTicket shopName={p.shopName} name={card.firstName ?? null} reward={ticket.reward} redeemedAt={ticket.redeemedAt} thankYouStamps={ticket.thankYouStamps} onDone={() => setTicket(null)} cardColor={design.cardColor} stampColor={design.stampColor} />}
       {/* celebration-lottie: the stamp press plays above the toast when a stamp lands (none for Quiet or reduced motion) */}
       <LottieMoment names={lottieFor('stamp', card.moment?.effect)} play={bump} hpId="customer-card.lottie.stamp" className="hp-lottie--stamp" prefetch style={{ ['--hp-lottie-accent' as string]: design.stampColor }} />
