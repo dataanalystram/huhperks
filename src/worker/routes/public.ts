@@ -50,8 +50,8 @@ export const TICKET_MS = TICKET_POLICY_MS;
  * `reference` (staff check it with GET /api/t/:tid/redemptions/by-ref/:ref), `redeemedAtIso` and `expiresAt`
  * (redeemedAt + TICKET_MS, the existing 15-minute policy). Older clients ignore the new fields.
  */
-function ticketJson(id: string, reward: string, redeemedAt: number, thankYouStamps: number) {
-  return { reward, redeemedAt, thankYouStamps, reference: redemptionReference(id), redeemedAtIso: new Date(redeemedAt).toISOString(), expiresAt: redeemedAt + TICKET_MS };
+async function ticketJson(id: string, reward: string, redeemedAt: number, thankYouStamps: number) {
+  return { reward, redeemedAt, thankYouStamps, reference: await redemptionReference(id), redeemedAtIso: new Date(redeemedAt).toISOString(), expiresAt: redeemedAt + TICKET_MS };
 }
 
 const JOIN_CODE_RE = /^J[A-Z0-9]{11}$/;
@@ -119,7 +119,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     offers: (await openOffers(db, m.tenant_id, m.id)).map((o) => ({ title: o.title, expiresAt: o.expiresAt })),
     rewardCycle: cycle?.n ?? 0,
     moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem, ...(moment.studio ? { studio: moment.studio } : {}) } : null,
-    ticket: last ? ticketJson(last.id, last.reward_text, last.created_at, last.bonus_stamps) : null,
+    ticket: last ? await ticketJson(last.id, last.reward_text, last.created_at, last.bonus_stamps) : null,
     shopNote,
     ratedRecently: Boolean(rated),
     // ROADMAP-2 Phase 1: a plain "Review us on Google" link for EVERY card holder past the shop's visit count,
@@ -287,7 +287,7 @@ export const publicRoutes = new Hono<AppEnv>()
     const r = await redeemReward(c.env.DB, { tenantId: m.tenant_id, locationId: loc.id, memberId: m.id, redemptionRef: ref, staffUserId: CUSTOMER_ACTOR, actorRole: 'customer', bonusStamps: moment.thankYouStamps });
     kickMember(c, m.id);
     const fresh = (await memberByToken(c.env.DB, b.cardToken as string))!;
-    return c.json({ ticket: ticketJson(r.redemption.id, r.redemption.reward_text, r.redemption.created_at, r.redemption.bonus_stamps ?? 0), duplicate: r.duplicate, ...(await cardJson(c, fresh)) }, r.duplicate ? 200 : 201);
+    return c.json({ ticket: await ticketJson(r.redemption.id, r.redemption.reward_text, r.redemption.created_at, r.redemption.bonus_stamps ?? 0), duplicate: r.duplicate, ...(await cardJson(c, fresh)) }, r.duplicate ? 200 : 201);
   })
   /** v3.2: "How was your visit?" — private to the shop (Reviews page), at most one rating per card per 12 hours. */
   .post('/card/feedback', rateLimit(LIMITS.join), async (c) => {

@@ -624,7 +624,7 @@ function RewardCheck({ tid }: { tid: string }) {
       <summary>Check a reward</summary>
       <form onSubmit={(e) => { e.preventDefault(); void check(); }} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
         <label className="k-sr" htmlFor="reward-check-ref">Reference on the customer&apos;s reward card</label>
-        <input id="reward-check-ref" className="k-input" style={{ flex: '1 1 160px', fontFamily: 'ui-monospace, monospace' }} placeholder="Reference, like Ab3x 9QzK" maxLength={9} value={ref} onChange={(e) => setRef(e.target.value)} data-hp-id={UI.rewardCheck.input} autoComplete="off" />
+        <input id="reward-check-ref" className="k-input" style={{ flex: '1 1 160px', fontFamily: 'ui-monospace, monospace' }} placeholder="Reference, like 7K3M Q9XD" maxLength={10} value={ref} onChange={(e) => setRef(e.target.value)} data-hp-id={UI.rewardCheck.input} autoComplete="off" />
         <button type="submit" className="k-btn" disabled={busy || !ref.trim()} data-hp-id={UI.rewardCheck.button}>Check</button>
       </form>
       {res && <p className={`k-banner k-banner--${res.ok ? 'ok' : 'warn'}`} role="status" data-hp-id={UI.rewardCheck.result} style={{ marginTop: 10 }}>{res.text}</p>}

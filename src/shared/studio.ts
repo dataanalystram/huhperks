@@ -308,9 +308,23 @@ export function ticketTiming(redeemedAt: number, expiresAt: number, now = Date.n
   const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000));
   return { remaining, expired: now >= expiresAt, fraction: Math.max(0, Math.min(1, (expiresAt - now) / (expiresAt - redeemedAt))), label: `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` };
 }
-/** The staff-checkable reference of a redemption: the last 8 characters of its id, shown as two groups of four. */
-export const redemptionReference = (redemptionId: string) => { const s = redemptionId.replace(/^[a-z]+_/, '').slice(-8); return `${s.slice(0, 4)} ${s.slice(4)}`; };
-export const REFERENCE_RE = /^[A-Za-z0-9_-]{4} ?[A-Za-z0-9_-]{4}$/;
+/**
+ * The staff-checkable reference of a redemption: 8 Crockford base-32 characters (no I, L, O or U, so it reads aloud
+ * cleanly) from the SHA-256 of the redemption id, shown as two groups of four ("7K3M Q9XD"). Derived, never stored, and
+ * not guessable from the card. Staff check it with GET /api/t/:tid/redemptions/by-ref/:ref (same shop only).
+ */
+const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+export async function redemptionReference(redemptionId: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(redemptionId)));
+  let bits = 0, val = 0, out = '';
+  for (let i = 0; i < 5; i++) { val = (val << 8) | d[i]!; bits += 8; while (bits >= 5) { bits -= 5; out += CROCKFORD[(val >>> bits) & 31]; } }
+  return `${out.slice(0, 4)} ${out.slice(4, 8)}`;
+}
+/** What staff type, made canonical: upper case, spaces/dashes dropped, O->0 and I/L->1 as Crockford reads them. */
+export function normaliseReference(input: string): string | null {
+  const s = input.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return /^[0-9A-HJKMNP-TV-Z]{8}$/.test(s) ? `${s.slice(0, 4)} ${s.slice(4)}` : null;
+}
 /** Shop-local (Europe/Dublin by default) date + time for people; data keeps ISO. */
 export function localStamp(ms: number, timeZone = 'Europe/Dublin') {
   const d = new Date(ms);
