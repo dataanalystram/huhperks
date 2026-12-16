@@ -335,7 +335,10 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await expect(page.getByRole('link', { name: /Shop details/ })).toContainText('12 Market Street, Ennis');
   await page.getByRole('link', { name: /Reviews/ }).click();
   await expect(page.getByText(/No reviews yet/).first()).toBeVisible();
-  await page.getByRole('switch', { name: 'Ask happy customers for a Google review' }).click();
+  // ROADMAP-2 Phase 1: every regular is asked (never only happy ones, never rewarded); the old rating-gated copy is gone
+  await expect(page.getByRole('switch', { name: /happy customers/i })).toHaveCount(0);
+  await expect(page.getByText(/whatever stars they gave/)).toBeVisible();
+  await page.getByRole('switch', { name: 'Ask regulars for a Google review' }).click();
   await page.getByPlaceholder('https://g.page/r/…').fill('https://g.page/r/example');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
