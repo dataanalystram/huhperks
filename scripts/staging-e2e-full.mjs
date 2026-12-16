@@ -96,7 +96,7 @@ try {
   // ------------------------------------------------------------ customer joins -> Google save link
   const anon = new Client('customer');
   const cardToken = token();
-  const join = await anon.call('POST', `/api/public/join/${st.program.joinCode}?src=poster`, { cardToken, turnstileToken: TT, details: { firstName: 'Synth', consent: true } });
+  const join = await anon.call('POST', `/api/public/join/${st.program.joinCode}?src=poster`, { cardToken, turnstileToken: TT, details: { firstName: 'Synth', consent: true, marketing: true } });
   const member = (await owner.call('POST', `/api/t/${tid}/lookup`, { code: join.card.memberCode })).member;
   const save = await anon.call('POST', '/api/public/card/save', { cardToken, turnstileToken: TT });
   const read = () => owner.call('GET', `/api/t/${tid}/dev/wallet/${member.id}`);
@@ -188,7 +188,7 @@ try {
   const ch = await owner2.call('POST', '/api/shops', { program: { ...program, shopName: `${shopName} Streak` }, v2: { kind: 'challenge', config: { days: 7, reward: 'A free treat', countAfterMinutes: 0, restPerWeek: 1, restTotal: 2, closedWeekdays: [], reminderHour: null, layout: 'weeks' }, design: {}, placeType: tpl.place } }, idem());
   const st2 = await owner2.call('POST', `/api/t/${ch.tenantId}/program/status`, { status: 'test' });
   const anon3 = new Client('customer3');
-  const join3 = await anon3.call('POST', `/api/public/join/${st2.program.joinCode}`, { cardToken: token(), turnstileToken: TT, details: { firstName: 'Streak', consent: true } });
+  const join3 = await anon3.call('POST', `/api/public/join/${st2.program.joinCode}`, { cardToken: token(), turnstileToken: TT, details: { firstName: 'Streak', consent: true, marketing: true } });
   const m3 = (await owner2.call('POST', `/api/t/${ch.tenantId}/lookup`, { code: join3.card.memberCode })).member;
   const ci = await owner2.raw('POST', `/api/t/${ch.tenantId}/members/${m3.id}/checkin`);
   must(ci.status === 201 && ci.json.challenge.done === 1 && ci.json.challenge.todayDone === true, `check-in counted (${ci.status} ${ci.json?.outcome})`);

@@ -9,6 +9,15 @@ async function tabletCode(o: Awaited<ReturnType<typeof ownerWithShop>>) {
   const code = await dev.req('GET', '/api/station/code', undefined, { 'x-station-token': r.json.stationToken });
   return (code.json.stampUrl as string).split('#')[1]!;
 }
+/** ROADMAP-2 Phase 1: a tablet code gives one stamp on one card, so each customer at the counter reads the NEXT code. */
+async function tablet(o: Awaited<ReturnType<typeof ownerWithShop>>) {
+  const r = await o.c.post(`/api/t/${o.tid}/stations`, { label: 'Till' });
+  const dev = new Client();
+  return async () => {
+    const code = await dev.req('GET', '/api/station/code', undefined, { 'x-station-token': r.json.stationToken });
+    return (code.json.stampUrl as string).split('#')[1]!;
+  };
+}
 async function join(code: string, extra: Record<string, unknown> = {}, query = '') {
   const cust = new Client();
   const t = cardToken();
@@ -59,7 +68,7 @@ describe('bring a friend', () => {
   it('own code, bad codes and a shop with it off do not link; the cap stops extra stamps', async () => {
     const o = await ownerWithShop('Friend Cap');
     expect((await o.c.put(`/api/t/${o.tid}/settings/friends`, { value: { on: true, extraStamps: 2, maxRewards: 3 } })).status).toBe(200);
-    const station = await tabletCode(o);
+    const nextCode = await tablet(o);
     const lena = await join(o.joinCode);
     const ref = (lena.card.invite.url as string).split('ref=')[1]!;
     const bad = await join(o.joinCode, { ref: 'NOTREAL!!' });
@@ -69,7 +78,7 @@ describe('bring a friend', () => {
     // 4 friends, cap 3: the 4th friend's stamp gives no bonus
     const friends = [];
     for (let i = 0; i < 4; i++) friends.push(await join(o.joinCode, { ref }));
-    for (const f of friends) expect((await f.cust.post('/api/public/station/stamp', { code: station, cardTokens: [f.token] })).status).toBe(201);
+    for (const f of friends) expect((await f.cust.post('/api/public/station/stamp', { code: await nextCode(), cardTokens: [f.token] })).status).toBe(201);
     const rewarded = await env.DB.prepare(`SELECT status, COUNT(*) AS n FROM referrals WHERE tenant_id = ? AND referred_customer_id IS NOT NULL GROUP BY status`).bind(o.tid).all<{ status: string; n: number }>();
     const by = Object.fromEntries(rewarded.results.map((x) => [x.status, x.n]));
     expect(by.rewarded).toBe(3);

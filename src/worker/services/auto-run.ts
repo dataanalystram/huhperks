@@ -3,8 +3,8 @@
  *
  * Rules (the same promises the Messages tab makes under "Sent for you" and "Never too much"):
  *  - only cards with a pass saved on the current wallet provider (there is nobody to message otherwise);
- *  - only customers who ticked the consent box on the join page (customers.consent_at) — the birthday is only ever
- *    collected behind that tick;
+ *  - only customers with the separate marketing consent (customers.marketing_consent_at, ROADMAP-2 Phase 1); the
+ *    birthday itself is only ever kept behind the "keep my details" tick (consent_at);
  *  - never in the shop's quiet hours, and only from the shop's send hour (SEND_FROM_HOUR, local time) onwards, so a
  *    message never lands at 06:00 just because the cron ran then;
  *  - at most `maxPerWeek` messages per pass per 7 days counting campaigns and these automations (welcome and
@@ -185,7 +185,8 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
           .bind(messageId, tid, c.member_id, kind, now, now).run();
         if ((reserved.meta.changes ?? 0) !== 1) { skip('reserved'); continue; }
         const phase = (v: string) => db.prepare(`UPDATE auto_sends SET phase = ?, updated_at = ? WHERE slot = ?`).bind(v, now, messageId).run();
-        if ((cfg.bonusStamps ?? 0) > 0) {
+        // ROADMAP-2 Phase 1: a review ask never adds stamps, even if an old saved setting says so (no reward for reviews).
+        if (kind !== 'review_request' && (cfg.bonusStamps ?? 0) > 0) {
           try {
             if (kind === 'birthday') {
               if (c.customer_id) await grantBirthdayBonus(db, { tenantId: tid, memberId: c.member_id, customerId: c.customer_id, year: local.year, now });

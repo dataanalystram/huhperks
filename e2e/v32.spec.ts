@@ -41,7 +41,7 @@ async function groomer(o: { thankYouStamps?: number; selfRedeem?: boolean; coold
 async function customer(joinCode: string, name: string) {
   const c = new Api();
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-  const j = await c.call('POST', `/api/public/join/${joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: name, consent: true } });
+  const j = await c.call('POST', `/api/public/join/${joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: name, consent: true, marketing: true } });
   return { c, token, code: j.card.memberCode as string };
 }
 const lookup = async (s: { a: Api; tid: string }, code: string) => (await s.a.call('POST', `/api/t/${s.tid}/lookup`, { code })).member.id as string;

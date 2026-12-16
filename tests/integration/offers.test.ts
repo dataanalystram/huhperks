@@ -5,7 +5,7 @@ import { joinedCustomer, ownerWithShop } from './client';
 describe('tracked offers', () => {
   it('sending puts the offer on the card; staff mark it used once; the message counts it', async () => {
     const o = await ownerWithShop('Offer Cafe');
-    const cust = await joinedCustomer(o.joinCode, { firstName: 'Orla', consent: true });
+    const cust = await joinedCustomer(o.joinCode, { firstName: 'Orla', consent: true, marketing: true });
     const noConsent = await joinedCustomer(o.joinCode); // no consent: gets neither the message nor the offer
     const look = await o.c.post(`/api/t/${o.tid}/lookup`, { code: cust.code });
     const memberId = look.json.member.id as string;

@@ -230,7 +230,7 @@ export function RewardPage() {
     setRr(r);
   }, auto?.enabled ? 'Saved. The next full card gets this message.' : 'Saved. Full cards will not get a message.');
   const links = [settings?.details?.address ? 'Find Us' : null, rev.bookingUrl ? 'Book A Visit' : null, 'Privacy'].filter(Boolean) as string[];
-  const [mo, setMo] = useState<RewardMoment>(() => structuredClone(cfg.moment ?? { effect: 'finale', headline: '{name}, you made it!', message: 'Thanks for coming back {visits} times. Your reward: {reward}.', thankYouStamps: 0, selfRedeem: true }) as RewardMoment);
+  const [mo, setMo] = useState<RewardMoment>(() => structuredClone(cfg.moment ?? { effect: 'finale', headline: '{name}, you made it!', message: 'Thanks for coming back {visits} times. Your reward: {reward}.', thankYouStamps: 0, selfRedeem: false }) as RewardMoment);
   const webSaver = useSaver();
   const dirty = JSON.stringify(mo) !== JSON.stringify(cfg.moment ?? null);
   const saveWeb = () => webSaver.run(async () => {
@@ -379,7 +379,13 @@ export function RewardPage() {
                   <button type="button" data-reward-bonus="1" aria-label="One more thank-you stamp" disabled={mo.thankYouStamps >= bonusMax} onClick={() => setM((x) => { x.thankYouStamps = Math.min(bonusMax, x.thankYouStamps + 1); })}>+</button>
                 </div>
               </div>
-              <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} />
+              <Switch label="Customers can swipe to use it" shown={mo.selfRedeem ? 'Customers can swipe to use it' : 'Only staff give it at the counter'} sub="Swiping shows a live ticket with a ticking clock and moving colours, so staff can tell it is not a screenshot." checked={mo.selfRedeem} onChange={(v) => setM((x) => { x.selfRedeem = v; })} hpId={UI.reward.selfRedeem.toggle} />
+              {mo.selfRedeem && (
+                // ROADMAP-2 Phase 1 (security High): off by default for new cards; shops that had it keep it, with this warning.
+                <p className="k-banner k-banner--warn" role="note" data-hp-id={UI.reward.selfRedeem.warning}>
+                  We recommend switching this off. Anyone who has a customer&apos;s card link can spend a ready reward without staff seeing the card, and the reward is used as soon as they swipe. With it off, staff give every reward at the counter.
+                </p>
+              )}
               <div className="desk-actions">
                 <button type="submit" className="desk-btn" disabled={!stampKind || webSaver.busy || !dirty || !mo.headline.trim() || !mo.message.trim()}>Save reward moment</button>
                 <button type="button" className="desk-btn desk-btn-alt full-mobile-replay" data-celebration-replay onClick={() => { play('reveal', true); if (innerWidth < 780) document.querySelector('.reward-phone')?.scrollIntoView({ block: 'start' }); }}>See phone preview</button>

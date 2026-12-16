@@ -54,7 +54,7 @@ test('P11: a Challenge check-in at the counter shows on the counter and on the c
   // one customer joins with their own private card link
   const cust = new Api();
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-  const j = await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: 'Maeve', consent: true } });
+  const j = await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: 'Maeve', consent: true, marketing: true } });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 

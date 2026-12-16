@@ -478,8 +478,9 @@ export const tenantRoutes = new Hono<AppEnv>()
     const data = await exportTenant(c.env.DB, actor(c).tenantId);
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
     if (c.req.query('format') === 'csv') {
-      const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc']];
-      for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString()]);
+      // ROADMAP-2 Phase 1: each row says whether that card's customer currently agrees to offers (separate consent)
+      const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc', 'marketing_consent', 'marketing_consent_at_utc', 'marketing_consent_version']];
+      for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString(), v.marketing_consent_at ? 'yes' : 'no', v.marketing_consent_at ? new Date(v.marketing_consent_at).toISOString() : '', v.marketing_consent_at ? (v.marketing_consent_version ?? '') : '']);
       const csv = rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`).join(',')).join('\n');
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="huhperks-visits.csv"' } });
     }

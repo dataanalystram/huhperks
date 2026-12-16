@@ -82,7 +82,7 @@ const programId = st.program.id;
 
 // ---------------------------------------------------------------- join -> save link (+ welcome note)
 const cardToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-const join = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken, turnstileToken: TT, details: { firstName: 'Testy', consent: true } }, {}, false);
+const join = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken, turnstileToken: TT, details: { firstName: 'Testy', consent: true, marketing: true } }, {}, false);
 const save = await call('POST', '/api/public/card/save', { cardToken, turnstileToken: TT }, {}, false);
 must(save.saveUrl.startsWith('https://pay.google.com/gp/v/save/'), 'Google save link');
 step('customer joined + signed Google save link', `${save.saveUrl.length} chars`);

@@ -127,7 +127,9 @@ export function CustomersPage() {
 }
 
 interface Detail {
-  customer: { id: string; name: string | null; code: string; fullCode: string; visits: number; lastVisitAt: number | null; joinedAt: number; birthday: { month: number; day: number } | null; stamps: number; required: number; rewardsUsed: number; spendCents: number; wallet: { provider: string; saved: boolean } | null; lastMessage: string | null; segment: string };
+  customer: { id: string; name: string | null; code: string; fullCode: string; visits: number; lastVisitAt: number | null; joinedAt: number; birthday: { month: number; day: number } | null; stamps: number; required: number; rewardsUsed: number; spendCents: number; wallet: { provider: string; saved: boolean } | null; lastMessage: string | null; segment: string;
+    /** ROADMAP-2 Phase 1: the two separate consents (ISO times; null = not given or withdrawn). Older servers omit it. */
+    consent?: { details: string | null; marketing: string | null; marketingVersion: string | null } };
   timeline: { id: string; kind: string; quantity: number; at: number; by: string | null; meta: Record<string, unknown> }[];
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -320,7 +322,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
     ['rewards', 'Rewards used', String(c.rewardsUsed), 'View rewards', UI.customerDetail.kpi.rewards],
     ['spend', 'Spend with you', cash(c.spendCents), 'Estimate', UI.customerDetail.kpi.spend],
   ];
-  const detail = (key: string, value: string, symbol: string) => <div><ProfileIcon k={symbol} /><dl><dt>{key}</dt><dd>{value}</dd></dl></div>;
+  const detail = (key: string, value: string, symbol: string, hpId?: string) => <div {...(hpId ? { 'data-hp-id': hpId } : {})}><ProfileIcon k={symbol} /><dl><dt>{key}</dt><dd>{value}</dd></dl></div>;
   return (
     <div className="hp-desk hp-customer-detail" data-hp-id={UI.customerDetail.page}>
       {confirm.node}
@@ -383,6 +385,8 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   {detail('Joined', new Date(c.joinedAt).toLocaleDateString('en-IE', { day: 'numeric', month: 'short', year: 'numeric' }), 'joined')}
                   {detail('Birthday', c.birthday ? `${c.birthday.day} ${MONTHS[c.birthday.month - 1]}` : 'Not shared', 'birthday')}
                   {detail('Wallet', c.wallet ? (c.wallet.saved ? (c.wallet.provider === 'mock' ? 'Simulated Wallet' : 'Google Wallet') : 'Not saved yet') : 'Web card only', 'wallet')}
+                  {c.consent && detail('Offers', c.consent.marketing ? `Agreed ${c.consent.marketing.slice(0, 10)}` : 'Not agreed: gets no offers or messages', 'other', UI.customerDetail.consent.marketing)}
+                  {c.consent && detail('Details kept', c.consent.details ? `Agreed ${c.consent.details.slice(0, 10)}` : 'No details kept', 'other', UI.customerDetail.consent.details)}
                 </div>
               </section>
               <section className="desk-panel profile-history" data-hp-id={UI.customerDetail.activity.panel}>

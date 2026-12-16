@@ -11,7 +11,7 @@ const DEFAULT_DESIGN = cardDesign.parse({});
 
 const STATION_KEY = 'hp_station_token';
 
-interface CodeResp { shopName: string; accepting: boolean; stampUrl: string; expiresAt: number; windowMs: number; joinUrl: string | null; stampsRequired: number | null; rewardText: string | null; design: { cardColor?: string; stampColor?: string } | null }
+interface CodeResp { shopName: string; accepting: boolean; stampUrl: string; expiresAt: number; windowMs: number; pollMs?: number; joinUrl: string | null; stampsRequired: number | null; rewardText: string | null; design: { cardColor?: string; stampColor?: string } | null }
 
 export function StationScreen() {
   useTitle('Counter tablet');
@@ -31,7 +31,8 @@ export function StationScreen() {
         if (stop) return;
         setErr(null);
         setD(j as CodeResp);
-        const wait = Math.max(500, (j as CodeResp).expiresAt - Date.now() + 150);
+        // ROADMAP-2 Phase 1: a code gives one stamp, so ask again every few seconds (pollMs) to show the next one soon
+        const wait = Math.max(500, Math.min((j as CodeResp).pollMs ?? 3000, (j as CodeResp).expiresAt - Date.now() + 150));
         timer.current = window.setTimeout(load, wait);
       } catch {
         setErr('No connection. The code comes back when the tablet is online.');
@@ -132,7 +133,7 @@ export function StationStampPage({ code }: { code: string }) {
       )}
       {state && !state.ok && (
         <>
-          <h1>{state.code === 'COOLDOWN' ? 'You are stamped for this visit' : state.code === 'CODE_EXPIRED' ? 'Scan again' : 'No stamp this time'}</h1>
+          <h1>{state.code === 'COOLDOWN' ? 'You are stamped for this visit' : state.code === 'CODE_EXPIRED' || state.code === 'CODE_USED' ? 'Scan again' : 'No stamp this time'}</h1>
           <p role="status" data-testid="stamped-error">{state.msg}</p>
         </>
       )}

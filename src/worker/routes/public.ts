@@ -26,8 +26,10 @@ import { openGift } from '../services/gifts';
 import { openOffers } from '../services/offers';
 import { resolveJoinCode } from '../services/join-links';
 import { consentedFirstName, momentFor } from '../services/programs';
-import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
+import { CUSTOMER_ACTOR, audit, redeemReward } from '../services/ledger';
+import { MARKETING_CONSENT_VERSION } from '../../shared/messaging-policy';
 import { feedbackInput } from '../../shared/schemas/settings';
+import { googleAskDue } from '../../shared/review-policy';
 import { loadAutomations } from '../services/wallet-auto';
 import { processOutbox } from '../services/outbox';
 import { grantWelcomeStamp } from '../services/auto-run';
@@ -83,6 +85,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     db.prepare(`SELECT message, sent_at FROM campaigns WHERE tenant_id = ? AND status = 'sent' AND audience = 'everyone' ORDER BY sent_at DESC LIMIT 1`).bind(m.tenant_id).first<{ message: string; sent_at: number }>(),
     db.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first(),
   ]);
+  const mkt = await marketingOf(db, m);
   const visits = row?.visit_count ?? 0;
   const vip = (program.config as { earn?: { vip?: { on: boolean; silverAfter: number; silverPerk: string; goldAfter: number; goldPerk: string } } } | null)?.earn?.vip;
   const level = vip?.on ? (visits >= vip.goldAfter ? { name: 'Gold', perk: vip.goldPerk } : visits >= vip.silverAfter ? { name: 'Silver', perk: vip.silverPerk } : null) : null;
@@ -110,7 +113,36 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,
     shopNote,
     ratedRecently: Boolean(rated),
+    // ROADMAP-2 Phase 1: a plain "Review us on Google" link for EVERY card holder past the shop's visit count,
+    // whatever they rated (or if they never rated). Never a reward.
+    googleReview: googleAskDue(settings.reviews, visits) ? { url: settings.reviews.googleLink } : null,
+    // ROADMAP-2 Phase 1: the customer's own offers consent (the card page lets them change it). ISO time, no PII.
+    marketing: { on: mkt !== null, at: mkt ? new Date(mkt).toISOString() : null },
   };
+}
+
+/** ROADMAP-2 Phase 1: when this card's customer gave the separate marketing consent (null = not given / withdrawn). */
+async function marketingOf(db: D1Database, m: CardRow): Promise<number | null> {
+  const r = await db
+    .prepare(`SELECT cu.marketing_consent_at AS at FROM members m JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ? AND cu.deleted_at IS NULL`)
+    .bind(m.id, m.tenant_id)
+    .first<{ at: number | null }>();
+  return r?.at ?? null;
+}
+
+/**
+ * ROADMAP-2 Phase 1: give or withdraw the separate marketing consent for this card's customer (tenant-scoped through
+ * the card). Giving it stores the time and the wording version; withdrawing clears both. Audited without PII.
+ */
+async function setMarketing(db: D1Database, m: { id: string; tenant_id: string }, on: boolean, actor: 'customer', now = Date.now()) {
+  await db
+    .prepare(
+      `UPDATE customers SET marketing_consent_at = ?, marketing_consent_version = ?
+       WHERE tenant_id = ? AND id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?) AND deleted_at IS NULL`,
+    )
+    .bind(on ? now : null, on ? MARKETING_CONSENT_VERSION : null, m.tenant_id, m.id, m.tenant_id)
+    .run();
+  await audit(db, { tenantId: m.tenant_id, actorUserId: null, actorRole: actor, action: on ? 'customer.marketing_consent.given' : 'customer.marketing_consent.withdrawn', subjectType: 'member', subjectId: m.id, detail: on ? { version: MARKETING_CONSENT_VERSION } : {} }, now);
 }
 
 async function cardJson(c: { env: AppEnv['Bindings'] }, m: CardRow) {
@@ -181,6 +213,11 @@ export const publicRoutes = new Hono<AppEnv>()
         `UPDATE customers SET first_name = ?, birthday_month = ?, birthday_day = ?, email = ?, consent_at = ? WHERE id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?) AND tenant_id = ?`,
       ).bind(d.data.firstName || null, d.data.birthdayMonth, d.data.birthdayDay, d.data.email || null, Date.now(), r.memberId, r.tenantId, r.tenantId).run();
     }
+    if (r.created && d.data.marketing) {
+      // ROADMAP-2 Phase 1: the separate, optional "Send me offers" tick. Independent of the details tick: offers reach
+      // the Wallet card itself, so no name or email is needed for them.
+      await setMarketing(c.env.DB, { id: r.memberId, tenant_id: r.tenantId }, true, 'customer');
+    }
     if (r.created) {
       // v3.2: where they came from, and the friend who invited them (Bring a friend)
       const cust = await c.env.DB.prepare(`SELECT customer_id FROM members WHERE id = ? AND tenant_id = ?`).bind(r.memberId, r.tenantId).first<{ customer_id: string | null }>();
@@ -224,7 +261,7 @@ export const publicRoutes = new Hono<AppEnv>()
   })
   /**
    * v3.2: the customer spends their OWN ready reward with a swipe on the card page (shop setting moment.selfRedeem,
-   * on by default). Same ledger as the counter (stamps guard, thank-you stamps, outbox, audit as 'customer');
+   * OFF by default since ROADMAP-2 Phase 1; cards made before keep their setting). Same ledger as the counter (stamps guard, thank-you stamps, outbox, audit as 'customer');
    * idempotent by the client's ref, so a retried swipe never spends two rewards. The page then shows the live ticket.
    */
   .post('/card/redeem', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
@@ -256,13 +293,27 @@ export const publicRoutes = new Hono<AppEnv>()
       loadSettings(c.env.DB, m.tenant_id),
       c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND google_prompted_at IS NOT NULL LIMIT 1`).bind(m.id, m.tenant_id).first(),
     ]);
-    // G10 (FV parity): a happy regular is asked once, after the private rating, to say it on Google too.
+    // ROADMAP-2 Phase 1: NOT gated on the rating (Google forbids asking only happy customers). Every regular with at
+    // least afterVisits visits is asked once, after the private rating, whatever the stars. The rating itself stays
+    // private to the shop and is never passed to Google. Nothing is ever given for a review (no reward path exists).
     const rv = settings.reviews;
-    const askGoogle = rv.askGoogle && !!rv.googleLink && !asked && f.data.rating >= rv.happyFrom && (cu?.visit_count ?? 0) >= rv.afterVisits;
+    const askGoogle = googleAskDue(rv, cu?.visit_count ?? 0) && !asked;
     const now = Date.now();
     await c.env.DB.prepare(`INSERT INTO feedback (id, tenant_id, customer_id, member_id, rating, comment, source, google_prompted_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'card', ?, ?)`)
       .bind(newId('fbk'), m.tenant_id, cu?.customer_id ?? null, m.id, f.data.rating, f.data.comment || null, askGoogle ? now : null, now).run();
     return c.json({ ok: true, ...(askGoogle ? { google: { url: rv.googleLink } } : {}) }, 201);
+  })
+  /**
+   * ROADMAP-2 Phase 1: the customer turns offers and messages on or off from their own card page (withdrawing is as
+   * easy as giving). Only their own card's customer, found through the card token; nothing else changes.
+   */
+  .post('/card/marketing', rateLimit(LIMITS.join), async (c) => {
+    const b = await readJson(c.req.raw);
+    const m = await needCard(c.env.DB, b);
+    if (typeof b.on !== 'boolean') throw new ApiError(400, 'VALIDATION_FAILED', 'Say whether offers are on or off', [{ field: 'on', message: 'Must be true or false' }]);
+    await setMarketing(c.env.DB, m, b.on, 'customer');
+    const at = await marketingOf(c.env.DB, m);
+    return c.json({ marketing: { on: at !== null, at: at ? new Date(at).toISOString() : null } });
   })
   .post('/card/booking', rateLimit(LIMITS.publicCard), async (c) => {
     const m = await needCard(c.env.DB, await readJson(c.req.raw));

@@ -105,7 +105,7 @@ describe('Challenge kind (migration 0014)', () => {
 
   it('evening reminder: only to cards whose streak ends tonight, at the reminder hour, once a day', async () => {
     const { o, memberId } = await challengeShop({ days: 14, restTotal: 1, reminderHour: 19 });
-    await env.DB.prepare(`UPDATE customers SET consent_at = 1 WHERE id = (SELECT customer_id FROM members WHERE id = ?)`).bind(memberId).run();
+    await env.DB.prepare(`UPDATE customers SET consent_at = 1, marketing_consent_at = 1 WHERE id = (SELECT customer_id FROM members WHERE id = ?)`).bind(memberId).run();
     const t0 = Date.UTC(2026, 11, 14, 11, 0);
     await recordCheckIn(env.DB, { tenantId: o.tid, memberId, actorUserId: null, now: t0 });
     // day 2 at 19:00: one rest day left, so a miss would not end it -> no reminder

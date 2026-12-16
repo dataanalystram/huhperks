@@ -56,21 +56,21 @@ export function Coin({ symbol, className = 'k-coin' }: { symbol?: ReactNode; cla
 }
 
 // ------------------------------------------------------------------ controls
-export function Switch({ checked, onChange, label, sub, id, shown }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; id?: string; shown?: string }) {
+export function Switch({ checked, onChange, label, sub, id, shown, hpId }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; id?: string; shown?: string; hpId?: string }) {
   return (
     <span className="k-switchrow">
       <span>
         <strong id={id ? `${id}-l` : undefined}>{shown ?? label}</strong>
         {sub && <span className="k-help">{sub}</span>}
       </span>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} className="k-switch" onClick={() => onChange(!checked)} />
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} className="k-switch" onClick={() => onChange(!checked)} {...(hpId ? { 'data-hp-id': hpId } : {})} />
     </span>
   );
 }
 
-export function Stepper({ value, onChange, min, max, step = 1, label, unit }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; unit?: (n: number) => string }) {
+export function Stepper({ value, onChange, min, max, step = 1, label, unit, hpId }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; unit?: (n: number) => string; hpId?: string }) {
   return (
-    <span className="k-stepper" role="group" aria-label={label}>
+    <span className="k-stepper" role="group" aria-label={label} {...(hpId ? { 'data-hp-id': hpId } : {})}>
       <button type="button" aria-label={`Fewer: ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - step))}>
         −
       </button>
