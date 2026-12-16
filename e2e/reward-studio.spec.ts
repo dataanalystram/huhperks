@@ -51,7 +51,16 @@ const frames = (page: Page) => page.evaluate(() => (window as unknown as { __raf
 async function swipe(page: Page, scope = page.locator('body')) {
   const knob = scope.locator('.hp-sw-knob');
   const track = scope.locator('.hp-sw');
-  const k = (await knob.boundingBox())!, t = (await track.boundingBox())!;
+  // wait for the knob to settle: after a short drag it snaps back with a CSS transition, and the screen itself
+  // fades in; grabbing it mid-move can miss it (seen once in CI)
+  let k = (await knob.boundingBox())!;
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(100);
+    const n = (await knob.boundingBox())!;
+    if (Math.abs(n.x - k.x) < 0.5 && Math.abs(n.y - k.y) < 0.5) break;
+    k = n;
+  }
+  const t = (await track.boundingBox())!;
   await page.mouse.move(k.x + k.width / 2, k.y + k.height / 2);
   await page.mouse.down();
   for (let x = 0; x <= t.width + 20; x += 18) await page.mouse.move(k.x + k.width / 2 + x, k.y + k.height / 2, { steps: 1 });
