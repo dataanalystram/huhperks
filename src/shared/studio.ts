@@ -160,7 +160,7 @@ export function contrast(a: string, b: string): number {
 export function recommendFinish(cardColor: string, stampColor: string): { finish: Finish; reason: string } {
   const c = hsl(cardColor), s = hsl(stampColor);
   const hueIn = (h: number, a: number, b: number) => (a <= b ? h >= a && h < b : h >= a || h < b);
-  if (c.s > 0.18 && hueIn(c.h, 250, 300)) return { finish: 'lavender-titanium', reason: 'Your card is violet, so a soft lavender metal keeps it on brand.' };
+  if (c.s > 0.18 && hueIn(c.h, 245, 300)) return { finish: 'lavender-titanium', reason: 'Your card is violet, so a soft lavender metal keeps it on brand.' };
   if (c.s > 0.25 && c.l > 0.55 && hueIn(c.h, 315, 20)) return { finish: 'rose-gold', reason: 'Your card is blush pink, which rose gold warms up.' };
   if (s.s > 0.45 && hueIn(s.h, 36, 56) && s.l > 0.35) return { finish: 'champagne-gold', reason: 'Your stamp colour is golden, so champagne gold matches it.' };
   if (c.s > 0.3 && c.l < 0.6 && hueIn(c.h, 0, 36)) return { finish: 'brushed-copper', reason: 'Your card is a warm red-brown, close to copper.' };

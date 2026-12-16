@@ -201,7 +201,7 @@ export default function RewardStudioPage() {
         {PRESETS.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={studio.preset === p.id} className="rs-preset" data-hp-id={`${UI.rewardStudio.preset}-${p.id}`} data-analytics="studio.preset.select" onClick={() => change((s) => fromPreset(p.id, s), true)}>
             <span className="rs-preset-card"><MetalCard variant="thumb" finish={p.finish} shopName={shopName} reward={rewardText} seal pattern={false} logoUrl={rev.logoUrl} /></span>
-            <span className="rs-preset-text"><strong>{p.label}</strong><small>{p.line}</small></span>
+            <span className="rs-preset-text" title={p.line}><strong>{p.label}</strong><small>{EFFECT_LABELS[p.effect]}</small></span>
           </button>
         ))}
       </div>

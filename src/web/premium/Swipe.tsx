@@ -16,6 +16,8 @@ function buzz(on: boolean, ms: number | number[]) {
 
 export interface SwipeProps {
   label: string;
+  /** fuller accessible name when the visible label is shortened */
+  a11yLabel?: string;
   busy?: boolean;
   error?: string | null;
   haptics?: boolean;
@@ -86,7 +88,7 @@ export function Swipe(p: SwipeProps) {
           ref={knob}
           type="button"
           className="hp-sw-knob"
-          aria-label={`${p.label}. Press Enter to use it now.`}
+          aria-label={`${p.a11yLabel ?? p.label}. Press Enter to use it now.`}
           aria-describedby={p.error ? 'hp-sw-err' : undefined}
           disabled={p.busy}
           data-hp-id={p.hpId}

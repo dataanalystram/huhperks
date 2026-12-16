@@ -1,13 +1,13 @@
 /* Reward Studio (/app/reward/studio). Pure white canvas, lavender accents, restrained lime, editorial type,
    whitespace, hairline borders and soft shadows. No gradients here: only the metal cards carry them. */
 .rs-page{--rs-ink:#16131f;--rs-ink-2:#575169;--rs-line:#ece8f4;--rs-lav:#5b3fb5;--rs-lav-soft:#f3effc;--rs-lav-mid:#d9cdf6;--rs-lime:#d4f06a;--rs-shadow:0 1px 2px #16131f0a,0 8px 24px #16131f0d;
-  background:#fff;color:var(--rs-ink);font-family:var(--k-font);display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:14px;padding:clamp(14px,2vh,24px) clamp(16px,2.4vw,36px) clamp(12px,2vh,22px);box-sizing:border-box;min-width:0;max-width:100%}
+  background:#fff;color:var(--rs-ink);font-family:var(--k-font);display:flex;flex-direction:column;gap:14px;padding:clamp(14px,2vh,24px) clamp(16px,2.4vw,36px) clamp(12px,2vh,22px);box-sizing:border-box;min-width:0;max-width:100%}
 .rs-page *,.rs-page *::before,.rs-page *::after{box-sizing:border-box}
 .rs-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
 .rs-back{font-weight:700;font-size:13px;color:var(--rs-ink-2);text-decoration:none}
 .rs-back:hover{color:var(--rs-lav)}
-.rs-head h1{margin:4px 0 2px;font-size:clamp(2rem,3.4vw,3.1rem);font-weight:900;letter-spacing:-.045em;line-height:.98}
-.rs-lede{margin:0;color:var(--rs-ink-2);max-width:60ch;font-size:15px}
+.rs-head h1{margin:2px 0 2px;font-size:clamp(1.9rem,2.9vw,2.8rem);font-weight:900;letter-spacing:-.045em;line-height:.98}
+.rs-lede{margin:0;color:var(--rs-ink-2);max-width:72ch;font-size:14.5px}
 .rs-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .rs-status{font-size:13px;font-weight:700;color:var(--rs-ink-2);display:inline-flex;align-items:center;gap:7px}
 .rs-status::before{content:'';width:8px;height:8px;border-radius:50%;background:#c9c3d6}
@@ -36,7 +36,7 @@
 .rs-preset-text strong{font-size:13.5px;font-weight:800;letter-spacing:-.01em}
 .rs-preset-text small{font-size:11px;color:var(--rs-ink-2);line-height:1.25;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 /* split: canvas left, sticky phone right */
-.rs-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);gap:clamp(16px,2vw,32px);min-height:0}
+.rs-split{flex:1 1 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:clamp(16px,2vw,32px);min-height:0}
 .rs-canvas{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0;border:1px solid var(--rs-line);border-radius:24px;background:#fff;box-shadow:var(--rs-shadow);overflow:hidden}
 .rs-tabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--rs-line);overflow-x:auto;scrollbar-width:none}
 .rs-tabs button{font:inherit;font-weight:750;font-size:14px;min-height:40px;padding:0 16px;border-radius:99px;border:0;background:none;color:var(--rs-ink-2);cursor:pointer;white-space:nowrap}
@@ -98,20 +98,27 @@
 .rs-events tr[data-dormant] th{color:var(--rs-ink-2)}
 /* phone preview */
 .rs-preview{min-height:0;min-width:0;display:grid}
-.rs-phone-wrap{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;min-height:0;justify-items:center}
-.rs-states{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;padding:4px;border-radius:16px;background:#f7f6fa;border:1px solid var(--rs-line);max-width:100%}
-.rs-states button{font:inherit;font-size:12px;font-weight:740;min-height:32px;padding:0 10px;border-radius:99px;border:0;background:none;color:var(--rs-ink-2);cursor:pointer}
+.rs-phone-wrap{display:grid;grid-template-columns:auto auto;grid-template-rows:minmax(0,1fr) auto;gap:10px 14px;min-height:0;height:100%;align-items:start}
+.rs-states{display:grid;gap:4px;padding:6px;border-radius:18px;background:#f7f6fa;border:1px solid var(--rs-line);align-self:center;grid-row:1}
+.rs-states::before{content:'Preview';font-size:10px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--rs-ink-2);padding:4px 8px 2px}
+.rs-states button{font:inherit;font-size:12.5px;font-weight:740;min-height:34px;padding:0 12px;text-align:left;border-radius:99px;border:0;background:none;color:var(--rs-ink-2);cursor:pointer}
 .rs-states button[aria-pressed=true]{background:#fff;color:var(--rs-lav);box-shadow:0 1px 3px #16131f1f}
-.rs-phone{margin:0;position:relative;height:min(100%,640px);aspect-ratio:300/620;min-height:0;max-width:100%;border-radius:44px;padding:10px;background:#111015;box-shadow:inset 0 0 0 1.5px #3a3644,0 18px 40px #16131f2e}
+.rs-phone{margin:0;position:relative;grid-row:1;grid-column:2;height:min(100%,660px);aspect-ratio:300/620;min-height:0;border-radius:44px;padding:10px;background:#111015;box-shadow:inset 0 0 0 1.5px #3a3644,0 18px 40px #16131f2e}
 .rs-phone-notch{position:absolute;top:18px;left:50%;width:84px;height:22px;margin-left:-42px;border-radius:20px;background:#000;z-index:5}
 .rs-phone-screen{position:relative;width:100%;height:100%;border-radius:34px;overflow:hidden;background:var(--rs-shop);container-type:size}
-.rs-phone-foot{display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap;max-width:360px}
+.rs-phone-foot{grid-column:1 / span 2;display:flex;align-items:center;gap:12px;justify-content:center;flex-wrap:wrap}
 .rs-replay{font:inherit;font-weight:760;font-size:13px;min-height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--rs-line);background:#fff;color:var(--rs-ink);display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .rs-replay:hover{border-color:var(--rs-lav-mid);color:var(--rs-lav)}
 .rs-phone-note{font-size:12px;color:var(--rs-ink-2);text-align:center}
 .rs-page :focus-visible{outline:3px solid var(--rs-lav);outline-offset:2px}
 /* the reward screens inside the phone are sized for a ~280 px screen */
-.rs-phone-screen .hp-rf[data-embedded]{padding:46px 16px 14px}
+.rs-phone-screen .hp-rf[data-embedded]{padding:max(40px,8cqh) 6cqi 4cqh}
+.rs-phone-screen .hp-rf-screen h2{font-size:clamp(17px,9.4cqi,27px)}
+.rs-phone-screen .hp-rf-line{font-size:clamp(11.5px,4.7cqi,14px)}
+.rs-phone-screen .hp-rf-kicker{font-size:clamp(9px,3.6cqi,11px)}
+.rs-phone-screen .hp-rf-medal{width:clamp(52px,27cqi,88px);height:clamp(52px,27cqi,88px);font-size:clamp(18px,9cqi,30px);margin-bottom:2cqh}
+.rs-phone-screen .hp-rf-primary{min-height:clamp(40px,15cqi,52px);font-size:clamp(13px,5cqi,15px)}
+.rs-phone-screen .hp-rf-screen{gap:clamp(5px,2.4cqh,10px)}
 .rs-phone-screen .hp-rf-ticket .hp-mc{max-width:100%}
 .rs-phone-screen .hp-rf-details dd{font-size:13px}
 .rs-phone-screen .hp-sw{height:54px}
@@ -121,16 +128,20 @@
 @media (min-width:900px) and (min-height:700px){
   html body .k-app[data-fit] .rs-page{height:100%;min-height:0;overflow:hidden}
 }
-@media (max-width:1320px){.rs-presets{grid-template-columns:repeat(4,minmax(0,1fr))}.rs-preset-text small{-webkit-line-clamp:1}}
-@media (max-width:1320px) and (min-width:900px) and (min-height:700px){.rs-presets .rs-preset{padding:6px 8px 6px 6px}.rs-preset-card{width:44px}.rs-preset{grid-template-columns:44px minmax(0,1fr)}}
+@media (max-width:1360px){.rs-preset-text small{display:none}.rs-preset{grid-template-columns:44px minmax(0,1fr);padding:7px 8px 7px 7px;gap:8px}.rs-preset-card{width:44px}}
+@media (max-width:1100px) and (min-width:900px){.rs-presets{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* phones and narrow screens: stack, no horizontal page overflow */
 @media (max-width:899.98px){
-  .rs-page{grid-template-rows:none;padding:14px 14px 28px}
+  .rs-page{padding:14px 14px 28px}
   .rs-presets{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;margin:0 -14px;padding-left:14px;padding-right:14px;scrollbar-width:thin}
   .rs-preset{flex:0 0 200px;scroll-snap-align:start}
   .rs-split{grid-template-columns:minmax(0,1fr)}
   .rs-preview{order:-1}
-  .rs-phone{height:auto;width:min(300px,100%)}
+  .rs-phone-wrap{grid-template-columns:minmax(0,1fr);justify-items:center;height:auto}
+  .rs-states{display:flex;flex-wrap:wrap;justify-content:center;grid-row:auto;max-width:100%}
+  .rs-states::before{display:none}
+  .rs-phone{height:auto;width:min(300px,100%);grid-row:auto;grid-column:auto}
+  .rs-phone-foot{grid-column:auto}
   .rs-canvas{overflow:visible}
   .rs-panel{overflow:visible}
   .rs-palettes{grid-template-columns:minmax(0,1fr)}
@@ -140,3 +151,5 @@
   .rs-status{width:100%}
 }
 @media (prefers-reduced-motion:reduce){.rs-preset,.rs-effect,.rs-toggle input,.rs-toggle input::after{transition:none}}
+.hp-rail-layout > .k-main:has(> .rs-page){padding:0;max-width:none}
+.rs-finish .hp-mc .hp-mc-status{display:none}

@@ -75,6 +75,7 @@ export function RewardFlow(p: RewardFlowProps) {
     ['--rf-shop' as string]: p.colours.bg,
   } as CSSProperties;
   const lowerReward = p.reward.charAt(0).toLowerCase() + p.reward.slice(1);
+  // the long form is always in the knob's accessible name
   const ticket = p.ticket;
   const card = (reveal: boolean, expired: boolean) => (
     <MetalCard finish={p.finish} shopName={p.shopName} logoUrl={p.logoUrl} reward={p.reward} firstName={p.firstName} seal={p.seal} pattern={p.pattern} patternSeed={p.patternSeed} ticket={ticket} sample={p.sample} timeZone={p.timeZone} reveal={reveal} forceExpired={expired} hpId={`${p.hpPrefix}.metal-card`} />
@@ -156,7 +157,8 @@ export function RewardFlow(p: RewardFlowProps) {
         )}
         {p.state === 'swipe' && p.selfRedeem && (
           <Swipe
-            label={`Swipe to use ${lowerReward}`}
+            label={lowerReward.length <= 14 ? `Swipe to use ${lowerReward}` : 'Swipe to use it'}
+            a11yLabel={`Swipe to use ${lowerReward}`}
             busy={p.busy}
             error={p.error}
             haptics={p.celebration.haptics}

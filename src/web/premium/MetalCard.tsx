@@ -169,9 +169,9 @@ export function MetalTicketDetails({ ticket, timeZone, sample, forceExpired }: {
   return (
     <section className="hp-rf-details" aria-label="Ticket details" data-expired={t.expired || undefined}>
       <dl>
-        <div><dt>Used at</dt><dd><time dateTime={at.iso} data-testid="metal-used-at">{at.time.slice(0, 5)} · {at.date}</time></dd></div>
-        <div><dt>{t.expired ? 'Status' : 'Valid for'}</dt><dd data-testid="metal-remaining">{t.expired ? 'Expired' : t.label}</dd></div>
-        {ticket.thankYouStamps > 0 && <div><dt>Next card</dt><dd>+{ticket.thankYouStamps} thank-you stamp{ticket.thankYouStamps === 1 ? '' : 's'}</dd></div>}
+        <div><dt>Used at</dt><dd><time dateTime={at.iso} data-testid="metal-used-at">{at.time}</time><small>{at.date}</small></dd></div>
+        <div><dt>{t.expired ? 'Status' : 'Valid for'}</dt><dd data-testid="metal-remaining">{t.expired ? 'Expired' : t.label}<small>{t.expired ? 'older than 15 min' : 'of 15:00'}</small></dd></div>
+        {ticket.thankYouStamps > 0 && <div><dt>Next card</dt><dd>+{ticket.thankYouStamps} stamp{ticket.thankYouStamps === 1 ? '' : 's'}<small>thank-you</small></dd></div>}
       </dl>
       <span className="hp-rf-meter" aria-hidden="true"><i style={{ width: `${Math.round(t.fraction * 100)}%` }} /></span>
       <p className="hp-rf-staff" data-testid="metal-staff">
