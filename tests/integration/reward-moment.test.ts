@@ -119,6 +119,51 @@ describe('reward moment: card page extras, own redeem + live ticket, thank-you s
     expect((await p2.cust.post('/api/public/card/redeem', { cardToken: cardToken(), ref })).status).toBe(404);
   });
 
+  it('ROADMAP-2 Phase 1 (security High): a NEW card has self-redeem OFF unless the owner turns it on; the swipe is refused', async () => {
+    // a card saved without any selfRedeem value (what the wizard and older clients send)
+    const c = new Client();
+    await c.post('/api/auth/signup', { email: `sr.${crypto.randomUUID().slice(0, 8)}@example.test`, password: 'correct-horse-9', displayName: 'Owner' });
+    const config = { ...GROOMER.v2.config, moment: { effect: 'confetti', thankYouStamps: 0 } };
+    const shop = await c.post('/api/shops', { program: GROOMER.program, v2: { ...GROOMER.v2, config } }, idem());
+    expect(shop.status).toBe(201);
+    const tid = shop.json.tenantId as string;
+    await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
+    const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
+    const o = { c, tid, joinCode: st.json.program.joinCode as string };
+    const p = await join(o.joinCode);
+    const id = await memberId(o, p.code);
+    for (let i = 0; i < 6; i++) await stamp(o, id, `sr-off-${i}`, { stampAgain: true });
+    const card = (await p.cust.post('/api/public/card', { cardToken: p.token })).json.card;
+    expect(card.view.rewardsReady).toBe(1);
+    expect(card.moment.selfRedeem).toBe(false);
+    const r = await p.cust.post('/api/public/card/redeem', { cardToken: p.token, ref: `cr-${crypto.randomUUID().replace(/-/g, '')}` });
+    expect(r.status).toBe(403);
+    expect(r.json.error.code).toBe('COUNTER_ONLY');
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ?`).bind(id).first<{ n: number }>();
+    expect(n!.n).toBe(0);
+    // the program API reports the stored default as off
+    const prog = await c.get(`/api/t/${tid}/program`);
+    expect(JSON.stringify(prog.json)).toContain('"selfRedeem":false');
+  });
+
+  it('ROADMAP-2 Phase 1: migration 0017 keeps an EXISTING card\'s implicit self-redeem on, leaves saved values alone, and is idempotent', async () => {
+    const o = await groomer();
+    const p = await join(o.joinCode);
+    const row = await env.DB.prepare(`SELECT pr.id, pr.config_json FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.tenant_id = ?`).bind(o.tid).first<{ id: string; config_json: string }>();
+    // simulate a revision saved before this release: no selfRedeem at all (old default = on)
+    await env.DB.prepare(`UPDATE program_revisions SET config_json = json_remove(config_json, '$.moment.selfRedeem') WHERE id = ?`).bind(row!.id).run();
+    // and another shop that had explicitly switched it off
+    const off = await groomer({ selfRedeem: false });
+    const mig = (env.TEST_MIGRATIONS as unknown as { name: string; queries: string[] }[]).find((m) => m.name.startsWith('0017_'));
+    expect(mig).toBeTruthy();
+    for (let run = 0; run < 2; run++) for (const q of mig!.queries) await env.DB.prepare(q).run();
+    const cfg = await env.DB.prepare(`SELECT json_extract(config_json, '$.moment.selfRedeem') AS v FROM program_revisions WHERE id = ?`).bind(row!.id).first<{ v: number }>();
+    expect(cfg!.v).toBe(1);
+    expect((await p.cust.post('/api/public/card', { cardToken: p.token })).json.card.moment.selfRedeem).toBe(true);
+    const offCfg = await env.DB.prepare(`SELECT json_extract(pr.config_json, '$.moment.selfRedeem') AS v FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.tenant_id = ?`).bind(off.tid).first<{ v: number }>();
+    expect(offCfg!.v).toBe(0);
+  });
+
   it('staff redeem also adds the thank-you stamps and reports them; reversing takes them back', async () => {
     const o = await groomer({ thankYouStamps: 2 });
     const p = await join(o.joinCode);

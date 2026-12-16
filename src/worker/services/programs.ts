@@ -498,6 +498,7 @@ export async function momentFor(db: D1Database, tenantId: string, programId: str
     headline: m.headline ?? '{name}, the card is full!',
     message: m.message ?? '{visits} visits, thank you. {reward} is ready for you.',
     thankYouStamps: Math.max(0, Math.min(5, m.thankYouStamps ?? 0)),
-    selfRedeem: m.selfRedeem ?? true,
+    // ROADMAP-2 Phase 1: off unless the shop turned it on (migration 0017 kept older cards' implicit `true`)
+    selfRedeem: m.selfRedeem ?? false,
   };
 }

@@ -261,7 +261,7 @@ export const publicRoutes = new Hono<AppEnv>()
   })
   /**
    * v3.2: the customer spends their OWN ready reward with a swipe on the card page (shop setting moment.selfRedeem,
-   * on by default). Same ledger as the counter (stamps guard, thank-you stamps, outbox, audit as 'customer');
+   * OFF by default since ROADMAP-2 Phase 1; cards made before keep their setting). Same ledger as the counter (stamps guard, thank-you stamps, outbox, audit as 'customer');
    * idempotent by the client's ref, so a retried swipe never spends two rewards. The page then shows the live ticket.
    */
   .post('/card/redeem', edgeLimit('RL_JOIN', ipKey), rateLimit(LIMITS.join), async (c) => {
