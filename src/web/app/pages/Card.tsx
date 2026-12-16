@@ -125,7 +125,7 @@ export function CardHubPage() {
               kind={rev.kind}
               design={rev.design}
               shopName={shopName}
-              title={shopName}
+              title={protoPassTitle(shopName, rev.kind, rev.design.cardName)}
               reward={reward}
               rule={earn.line}
               logoUrl={rev.logoUrl}
