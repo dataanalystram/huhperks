@@ -28,6 +28,7 @@ import { resolveJoinCode } from '../services/join-links';
 import { consentedFirstName, momentFor } from '../services/programs';
 import { CUSTOMER_ACTOR, redeemReward } from '../services/ledger';
 import { feedbackInput } from '../../shared/schemas/settings';
+import { googleAskDue } from '../../shared/review-policy';
 import { loadAutomations } from '../services/wallet-auto';
 import { processOutbox } from '../services/outbox';
 import { grantWelcomeStamp } from '../services/auto-run';
@@ -110,6 +111,9 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     ticket: last ? { reward: last.reward_text, redeemedAt: last.created_at, thankYouStamps: last.bonus_stamps } : null,
     shopNote,
     ratedRecently: Boolean(rated),
+    // ROADMAP-2 Phase 1: a plain "Review us on Google" link for EVERY card holder past the shop's visit count,
+    // whatever they rated (or if they never rated). Never a reward.
+    googleReview: googleAskDue(settings.reviews, visits) ? { url: settings.reviews.googleLink } : null,
   };
 }
 
@@ -256,9 +260,11 @@ export const publicRoutes = new Hono<AppEnv>()
       loadSettings(c.env.DB, m.tenant_id),
       c.env.DB.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND google_prompted_at IS NOT NULL LIMIT 1`).bind(m.id, m.tenant_id).first(),
     ]);
-    // G10 (FV parity): a happy regular is asked once, after the private rating, to say it on Google too.
+    // ROADMAP-2 Phase 1: NOT gated on the rating (Google forbids asking only happy customers). Every regular with at
+    // least afterVisits visits is asked once, after the private rating, whatever the stars. The rating itself stays
+    // private to the shop and is never passed to Google. Nothing is ever given for a review (no reward path exists).
     const rv = settings.reviews;
-    const askGoogle = rv.askGoogle && !!rv.googleLink && !asked && f.data.rating >= rv.happyFrom && (cu?.visit_count ?? 0) >= rv.afterVisits;
+    const askGoogle = googleAskDue(rv, cu?.visit_count ?? 0) && !asked;
     const now = Date.now();
     await c.env.DB.prepare(`INSERT INTO feedback (id, tenant_id, customer_id, member_id, rating, comment, source, google_prompted_at, created_at) VALUES (?, ?, ?, ?, ?, ?, 'card', ?, ?)`)
       .bind(newId('fbk'), m.tenant_id, cu?.customer_id ?? null, m.id, f.data.rating, f.data.comment || null, askGoogle ? now : null, now).run();

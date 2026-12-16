@@ -67,9 +67,14 @@ export const messagingSection = z
 export const friendsSection = z
   .object({ on: z.boolean().default(true), extraStamps: z.number().int().min(1).max(5).default(1), maxRewards: z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(10) })
   .prefault({});
+/**
+ * ROADMAP-2 Phase 1 (16 Dec 2026): the Google review ask is NOT gated on the rating. Google's Business Profile rules
+ * forbid asking only happy customers ("selectively soliciting positive reviews") and any reward for a review. So every
+ * card holder with at least `afterVisits` visits is asked once, whatever stars they gave privately, and nothing is
+ * ever given for it. The old `happyFrom` key is dropped (zod strips it from saved settings and old clients).
+ */
 export const reviewsSection = z
-  // happyFrom: the fewest stars that count as happy (only those customers are asked, once, for a Google review)
-  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), happyFrom: z.number().int().min(1).max(5).default(4), googleLink: optHttps })
+  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), googleLink: optHttps })
   .prefault({});
 
 /** Design pass 1 (P6): the poster studio's saved choices. Empty text means the default headline / line. */

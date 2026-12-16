@@ -185,7 +185,8 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
           .bind(messageId, tid, c.member_id, kind, now, now).run();
         if ((reserved.meta.changes ?? 0) !== 1) { skip('reserved'); continue; }
         const phase = (v: string) => db.prepare(`UPDATE auto_sends SET phase = ?, updated_at = ? WHERE slot = ?`).bind(v, now, messageId).run();
-        if ((cfg.bonusStamps ?? 0) > 0) {
+        // ROADMAP-2 Phase 1: a review ask never adds stamps, even if an old saved setting says so (no reward for reviews).
+        if (kind !== 'review_request' && (cfg.bonusStamps ?? 0) > 0) {
           try {
             if (kind === 'birthday') {
               if (c.customer_id) await grantBirthdayBonus(db, { tenantId: tid, memberId: c.member_id, customerId: c.customer_id, year: local.year, now });

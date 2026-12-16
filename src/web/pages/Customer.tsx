@@ -274,6 +274,10 @@ interface CardResp {
     firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
     moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
     ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
+    /** ROADMAP-2 Phase 1: the shop's Google review link for every eligible card (never rating-gated, never rewarded). */
+    googleReview?: { url: string } | null;
+    /** ROADMAP-2 Phase 1: the customer's own offers consent (separate from keeping their details). */
+    marketing?: { on: boolean; at: string | null };
     invite?: { url: string; extraStamps: number } | null;
     gift?: { text: string; atStamp: number } | null;
     offers?: { title: string; expiresAt: number | null }[];
@@ -504,6 +508,12 @@ export function CardPage({ t }: { t: string }) {
             <p style={{ margin: 0 }}>{card.shopNote.text}</p>
           </section>
         )}
+        {card.googleReview && /^https:\/\//.test(card.googleReview.url) && (
+          <section className="k-form" aria-labelledby="g-review-h" data-hp-id={UI.customerCard.review.panel}>
+            <span id="g-review-h" className="hp-note-from">Public reviews</span>
+            <a className="k-btn k-btn--block" href={card.googleReview.url} target="_blank" rel="noopener noreferrer" data-hp-id={UI.customerCard.review.link}>Review {p.shopName} on Google</a>
+          </section>
+        )}
         <span className="k-form k-public-more">
           <details>
             <summary>If you lose this link</summary>
@@ -579,13 +589,14 @@ function RateVisit({ t, shopName }: { t: string; shopName: string }) {
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
   const [err, setErr] = useState<string | null>(null);
   const [google, setGoogle] = useState<string | null>(null);
+  // ROADMAP-2 Phase 1: asked whatever the stars (never only happy customers), once, and never for a reward.
   if (state === 'sent' && google)
     return (
-      <section className="k-form" role="status" aria-labelledby="g-ask-h">
-        <h2 id="g-ask-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>Glad it went well!</h2>
-        <small className="k-help">Would you say it on Google too? It helps {shopName} more than anything. We only ask once.</small>
-        <a className="k-btn k-btn--lime k-btn--block" href={google} target="_blank" rel="noopener noreferrer">Write a Google review</a>
-        <button type="button" className="k-link" onClick={() => setGoogle(null)}>Not now</button>
+      <section className="k-form" role="status" aria-labelledby="g-ask-h" data-hp-id={UI.customerCard.review.ask}>
+        <h2 id="g-ask-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>Thanks for telling {shopName}</h2>
+        <small className="k-help">Your stars stay private to {shopName}. If you like, you can also leave a public review on Google, whatever you thought. We only ask once.</small>
+        <a className="k-btn k-btn--lime k-btn--block" href={google} target="_blank" rel="noopener noreferrer" data-hp-id={UI.customerCard.review.askLink}>Write a Google review</a>
+        <button type="button" className="k-link" onClick={() => setGoogle(null)} data-hp-id={UI.customerCard.review.notNow}>Not now</button>
       </section>
     );
   if (state === 'sent') return <p className="k-form" role="status">Thank you. Only {shopName} sees your rating.</p>;
