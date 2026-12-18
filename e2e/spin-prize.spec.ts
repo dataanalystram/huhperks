@@ -22,7 +22,7 @@ test('Spin: publish four stamps, customer joins, counter reveals the server’s 
     const guest = await guestContext.newPage();
     await guest.goto('/j/'+shop.joinCode);
     await guest.getByLabel('First name').fill('Spin Client');
-    await guest.getByRole('checkbox').check();
+    await guest.getByRole('checkbox',{name:/may keep these/}).check();
     const join = guest.waitForResponse(r=>r.request().method()==='POST' && r.url().includes('/api/public/join/'));
     await guest.getByRole('button',{name:'Get my card'}).click();
     const { card:memberCard } = await (await join).json();

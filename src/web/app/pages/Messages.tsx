@@ -4,8 +4,10 @@
  * card class; a segment: on each saved pass). In mock mode it goes to the simulated wallet and the page says so.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { previewClockParts } from '../../../shared/report';
+import { OfferExpiry } from './OfferExpiry';
+import { previewClockParts, shiftDay } from '../../../shared/report';
 import { SYMBOLS } from '../pass';
+import { zoneParts } from '../../../shared/tz';
 import { inkOn } from '../../../shared/schemas/design';
 import { api } from '../../lib/api';
 import { navigate, useLocation } from '../../lib/router';
@@ -89,7 +91,6 @@ function historyState(c: { status: string; sentAt: number | null; keepDays?: num
   return STATUS_LABEL[c.status] ?? c.status;
 }
 interface SendResult { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; skippedNoConsent?: number; queued: number; notify: boolean; failures: string[] }
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 function offerLine(o: Offer, cash: (cents: number) => string): string {
   const until = new Date(`${o.lastDay}T12:00:00`).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' });
   const what = o.kind === 'percent_off' ? `${o.value}% off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'amount_off' ? `${cash(o.value * 100)} off${o.onWhat ? ` ${o.onWhat}` : ''}` : o.kind === 'free_item' ? `${o.onWhat || 'something'} free` : `${plural(o.value, 'bonus stamp')}`;
@@ -103,6 +104,8 @@ function inQuiet(m: Settings['messaging'], tz: string, d = new Date()): boolean 
 export function MessagesPage() {
   const { tid, shopName, program } = useShop();
   const tz = useShopZone();
+  const { year, month, day } = zoneParts(tz, Date.now());
+  const localToday = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const cash = useCash();
   const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
@@ -226,7 +229,7 @@ export function MessagesPage() {
                           <label><span>{offer.kind === 'percent_off' ? 'Discount (%)' : offer.kind === 'amount_off' ? 'Amount off' : 'Number of bonus stamps'}</span><input type="number" inputMode="numeric" min={1} max={offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100} value={offer.value} onChange={(e) => setOffer({ ...offer, value: Math.max(1, Math.min(offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100, Number(e.target.value) || 1)) })} /></label>
                         )}
                         {offer.kind !== 'bonus_stamps' && <label><span>{offer.kind === 'free_item' ? 'What is free?' : 'Applies to (optional)'}</span><input maxLength={40} placeholder="e.g. any pastry" value={offer.onWhat} onChange={(e) => setOffer({ ...offer, onWhat: e.target.value })} /></label>}
-                        <div className="hp-offer-expiry"><label htmlFor="hp-offer-date">Last day of offer</label><div className="hp-offer-date-field"><input id="hp-offer-date" type="date" value={offer.lastDay} min={isoDay(Date.now())} onChange={(e) => setOffer({ ...offer, lastDay: e.target.value })} /></div></div>
+                        <OfferExpiry value={offer.lastDay} min={localToday} onChange={(lastDay) => setOffer({ ...offer, lastDay })} />
                       </div>
                       <p id="hp-offer-summary">It goes on their card, for one use: {offerLine(offer, cash)}.</p>
                     </div>
@@ -250,7 +253,7 @@ export function MessagesPage() {
                 </div>
                 <div className="hp-campaign-buttons hp-campaign-actions">
                   <button type="submit" className="desk-btn" data-hp-id={UI.messages.composer.send} disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
-                  {!offer && !service && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: isoDay(Date.now() + 14 * 86400000) })}>Add an offer</button>}
+                  {!offer && !service && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: shiftDay(localToday, 14) })}>Add an offer</button>}
                   <button type="button" className="hp-compose-inline" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Schedule' : 'Send now instead'}</button>
                   <button type="button" className="desk-btn desk-btn-alt" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save draft</button>
                 </div>

@@ -142,7 +142,7 @@ test('Spin rejects an unfinished prize; welcome stamp grants once and only when 
   expect((await shop.api.call('GET','/api/t/'+shop.tid+'/program')).program.revision.kind).toBe('stamps');
   await page.locator('.hp-setup-form').getByLabel('Prize 4',{exact:true}).fill('Sample tea');
   await page.locator(id('done')).click();
-  await expect(page).toHaveURL(/\/app\/reward$/);
+  await expect(page).toHaveURL(/\/app\/card$/);
   for (const [mode, balance] of [['on',1],['off',0]] as const) {
     if (mode === 'off') await shop.api.call('PUT','/api/t/'+shop.tid+'/settings/join_page',{value:{welcomeStamp:false}});
     const guest = new Api(), token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
