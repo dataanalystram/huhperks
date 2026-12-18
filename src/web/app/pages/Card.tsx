@@ -3,7 +3,7 @@
  * Apple/Google toggle and "Publish changes" while dirty; setting tiles per kind open one focused part at
  * a time with Done / "Next: …" chaining; the kind picker is a coverflow of live previews of all 8 kinds.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
@@ -29,6 +29,7 @@ import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
 import '../desk/studio.css';
 import './hub-platform.css';
+import './card-editor-preview.css';
 
 /** Who a studio sample face shows (prototype hpPracticeMember): the shop's most recent customer, else a sample member. */
 interface SampleRow { name: string | null; code: string }
@@ -42,54 +43,99 @@ export function useSampleMember(tid: string): { name: string; code: string } {
 export const sampleName = (who: { name: string; code: string }) => (who.code === 'HP-SAMPLE' ? who.name : `${who.name} (sample)`);
 
 // ================================================================== hub
-/**
- * Desktop: keep the hub on one screen. When the page is still taller than the window, the Apple stamp card in the preview
- * column is scaled down (CSS zoom, so the column really shrinks) by just enough, never below 0.7. The Google phone keeps
- * its real size and the page scrolls for it. Phones stack and scroll as before. Re-measured when the card or the
- * window changes, never from a ResizeObserver on the hub (the zoom itself resizes it).
- */
-export const HUB_FIT_QUERY = '(min-width: 851px)';
-export const HUB_MIN_ZOOM = 0.7;
-function useHubFit(ref: RefObject<HTMLElement | null>, deps: unknown[]) {
+/** Fit the complete Apple face to the actual desktop space, including longer programme faces.
+ * Phones and landscape retain natural page scrolling rather than shrinking the text. */
+function HubAppleFit({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const face = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const hub = ref.current;
-    if (!hub || typeof matchMedia === 'undefined') return;
-    const mq = matchMedia(HUB_FIT_QUERY);
-    const apply = () => {
-      hub.style.removeProperty('--hub-card-zoom');
-      const card = hub.querySelector<HTMLElement>('.card-hub-preview > .studio-phone'); // the stamp card (programme phones keep their size)
-      // only the Apple card: the Google phone is drawn at its real size and scrolls (Ram: the Google preview is right)
-      if (!card || !mq.matches || hub.dataset.hubPlatform !== 'apple') return;
-      let z = 1;
-      for (let i = 0; i < 4; i++) { // zoom changes the column's line boxes a little, so settle in a few passes
-        const over = document.documentElement.scrollHeight - innerHeight;
-        if (over <= 0) break;
-        const h = card.getBoundingClientRect().height;
-        if (h <= 0) break;
-        const next = Math.max(HUB_MIN_ZOOM, (z * (h - over - 1)) / h);
-        if (next >= z - 0.001) break;
-        z = next;
-        hub.style.setProperty('--hub-card-zoom', z.toFixed(3));
-        if (z <= HUB_MIN_ZOOM) break;
-      }
+    const outer = box.current;
+    const inner = face.current;
+    const stage = outer?.parentElement;
+    if (!outer || !inner || !stage) return;
+    const desktop = matchMedia('(min-width: 851px) and (min-height: 680px)');
+    const measure = () => {
+      const height = inner.offsetHeight;
+      const top = outer.getBoundingClientRect().top + window.scrollY;
+      const style = getComputedStyle(stage);
+      const caption = outer.nextElementSibling?.getBoundingClientRect().height ?? 0;
+      const footer = caption + (parseFloat(style.rowGap) || 0) + (parseFloat(style.paddingBottom) || 0) + 8;
+      const room = document.documentElement.clientHeight - top - footer;
+      const scale = desktop.matches && height > 0 ? Math.max(.72, Math.min(1, room / height)) : 1;
+      outer.style.height = scale < 1 ? `${Math.ceil(height * scale)}px` : '';
+      inner.style.transform = scale < 1 ? `scale(${scale})` : '';
     };
-    let raf = requestAnimationFrame(apply);
-    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(apply); };
-    addEventListener('resize', later);
-    mq.addEventListener('change', later);
-    void document.fonts?.ready.then(later);
-    const t = setTimeout(later, 600); // images (logo, QR) settle
-    return () => { cancelAnimationFrame(raf); clearTimeout(t); removeEventListener('resize', later); mq.removeEventListener('change', later); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(inner);
+    if (outer.previousElementSibling) observer.observe(outer.previousElementSibling);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  return <div ref={box} className="card-hub-apple-fit"><div ref={face} className="card-hub-apple-fit-face">{children}</div></div>;
+}
+
+/** Keep the device still; only its own screen moves. Native wheel/touch/keyboard scrolling stays available. */
+function HubGooglePreview({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLElement | null>(null);
+  const [position, setPosition] = useState<'fits' | 'more' | 'end'>('fits');
+
+  useLayoutEffect(() => {
+    const screen = box.current?.querySelector<HTMLElement>('.wallet-google-viewport');
+    if (!screen) return;
+    viewport.current = screen;
+    const update = () => {
+      const remaining = screen.scrollHeight - screen.clientHeight;
+      setPosition(remaining <= 2 ? 'fits' : remaining - screen.scrollTop <= 2 ? 'end' : 'more');
+    };
+    screen.id = 'card-hub-google-screen';
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(screen);
+    Array.from(screen.children).forEach(child => observer.observe(child));
+    screen.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      screen.removeEventListener('scroll', update);
+      viewport.current = null;
+    };
+  }, [children]);
+
+  function scrollPreview() {
+    const screen = viewport.current;
+    if (!screen) return;
+    screen.scrollTo({
+      top: position === 'end' ? 0 : screen.scrollHeight - screen.clientHeight,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+
+  return <>
+    <div ref={box} className="card-hub-google-stage">{children}</div>
+    <div className="card-hub-google-footer">
+      <small>Sample only · Not scannable</small>
+      {position !== 'fits' && <button type="button" className="card-hub-scroll"
+        data-scroll-direction={position === 'end' ? 'up' : 'down'}
+        aria-controls="card-hub-google-screen" onClick={scrollPreview}>
+        {position === 'end' ? 'Back to top' : 'Scroll for details'}
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </button>}
+    </div>
+  </>;
 }
 
 export function CardHubPage() {
   const { tid, program, shopName } = useShop();
   const rev = program!.revision!;
-  const nums = useApi<{ cards: number; inWalletPct: number }>(`/api/t/${tid}/numbers?days=30`);
+  const nums = useApi<{ cards: number; inWallet: number }>(`/api/t/${tid}/numbers?view=cards`);
   const cards = nums.data?.cards ?? 0;
-  const inWallet = Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
+  const inWallet = nums.data?.inWallet ?? 0;
   const earn = earnSummary(rev.kind, rev.config);
   const cfg = rev.config as any;
   const reward = cfg.reward ?? cfg.line ?? rev.rewardText;
@@ -100,32 +146,15 @@ export function CardHubPage() {
   const qr = useQr(program!.joinUrl, 216);
   const who = useSampleMember(tid);
   const [wallet, setWallet] = usePreviewPlatform();
-  const hubRef = useRef<HTMLElement>(null);
-  useHubFit(hubRef, [wallet, rev, who.name, nums.data]);
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
-  return (
-    <div className="hp-desk hp-studio-page">
-      <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
-        <section ref={hubRef} className="card-hub" aria-label="Your card overview" data-hp-id={UI.card.hub.section} data-hub-platform={wallet}>
-          <aside className="card-hub-preview studio-workspace">
-            <div className="card-hub-intro">
-              <h1 tabIndex={-1}>Your card</h1>
-              <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
-            </div>
-            <div className="card-hub-platform" role="group" aria-label="Wallet preview" data-hp-id={UI.previewPlatform.hubGroup}>
-              {(['apple', 'google'] as const).map((k) => (
-                <button key={k} type="button" data-hub-preview={k} aria-pressed={wallet === k} onClick={() => setWallet(k)} data-hp-id={k === 'apple' ? UI.previewPlatform.hubApple : UI.previewPlatform.hubGoogle}>
-                  {k === 'apple' ? 'Apple Wallet' : 'Google Wallet'}
-                </button>
-              ))}
-            </div>
-            {rev.kind === 'stamps' || !isProgrammeKind(rev.kind) ? (
+  const preview = rev.kind === 'stamps' || !isProgrammeKind(rev.kind) ? (
             <StudioFrame
               platform={wallet}
               kind={rev.kind}
               design={rev.design}
               shopName={shopName}
               title={protoPassTitle(shopName, rev.kind, rev.design.cardName)}
+              inStudio={wallet === 'google'}
               reward={reward}
               rule={earn.line}
               logoUrl={rev.logoUrl}
@@ -139,9 +168,30 @@ export function CardHubPage() {
               <ProgrammeScope kind={rev.kind} variant="hub">
                 <ProgrammeFrame kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" />
               </ProgrammeScope>
-            )}
-            <small>Sample Wallet preview · no live passes shown</small>
-          </aside>
+            );
+  return (
+    <div className="hp-desk hp-studio-page">
+      <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
+        <section className="card-hub" aria-label="Your card overview" data-hp-id={UI.card.hub.section} data-hub-wallet={wallet}>
+          <div className="card-hub-preview studio-workspace">
+            <div className="card-hub-toolbar">
+              <div className="card-hub-intro">
+                <h1 tabIndex={-1}>Your card</h1>
+                <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
+              </div>
+              <div className="card-hub-platform" role="group" aria-label="Wallet preview" data-hp-id={UI.previewPlatform.hubGroup}>
+                {(['apple', 'google'] as const).map((k) => (
+                  <button key={k} type="button" data-hub-preview={k} aria-label={k === 'apple' ? 'Apple Wallet' : 'Google Wallet'} aria-pressed={wallet === k} onClick={() => setWallet(k)} data-hp-id={k === 'apple' ? UI.previewPlatform.hubApple : UI.previewPlatform.hubGoogle}>
+                    {k === 'apple' ? 'Apple' : 'Google'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {wallet === 'apple' ? <>
+              <HubAppleFit>{preview}</HubAppleFit>
+              <small>Sample only · Not scannable</small>
+            </> : <HubGooglePreview>{preview}</HubGooglePreview>}
+          </div>
           <div className="card-hub-actions">
             <A className="card-hub-tile" data-hub-tile="design" data-hp-id={UI.card.hub.design} href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
             <A className="card-hub-tile" data-hub-tile="earn" data-hp-id={UI.card.hub.earn} href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'}, then ${rewardMidSentence(reward)}` : earn.line}</span></div>{arrow}</A>
@@ -169,7 +219,7 @@ export function DesignPage() {
   const [wallet, setWallet] = usePreviewPlatform();
   const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full' | `n${number}`>('auto');
   const saver = useSaver();
-  const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
+  const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?view=cards`);
   const cards = nums.data?.cards ?? 0;
   const heading = useRef<HTMLHeadingElement>(null);
   const who = useSampleMember(tid);
@@ -224,10 +274,7 @@ export function DesignPage() {
   };
 
   const useKind = (k: ProgramKind) => {
-    if (k !== 'stamps') return toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
-    // Stamps stays in the designer; navigate directly (open() would read the old kind before the state update lands)
-    if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x) }));
-    navigate(`/app/card/design${k === d.kind ? '' : `/${PARTS[k][1]!}`}`);
+    toSetup(k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) });
   };
 
   const idx = part ? parts.indexOf(part) : -1;
@@ -273,7 +320,7 @@ export function DesignPage() {
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
         <div className="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">
-          <article className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
+          <article id="card-editor-live-preview" className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
             <div className="studio-preview-header studio-preview-toolbar">
               <A className="studio-preview-back" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back to Your card'}>
                 <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -452,7 +499,7 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
 // ================================================================== part editors
 type Setter = (fn: (x: CardDraft) => CardDraft) => void;
 
-export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
+export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = false }: { part: PartId; wheelInPreview?: boolean; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
   const c = d.config as any;
   const { symbol: cur } = useCurrency();
   const place = placeById(d.placeType);
@@ -472,7 +519,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <H sub="Any number from 4 to 12.">{d.kind === 'spin' ? 'How many stamps to a spin?' : 'How many stamps fill the card?'}</H>
           <span className="k-readout" aria-live="polite">{c.stamps}<small>stamps</small></span>
           <Slider label="Stamps on a full card" min={MIN_CARD_STAMPS} max={MAX_CARD_STAMPS} value={c.stamps} onChange={(n) => cfg((x) => { x.stamps = n; if (x.gift?.atStamp && x.gift.atStamp > n - 1) x.gift.atStamp = Math.round(n / 2); })} />
-          <Switch label="First stamp free" sub="They get one for joining." checked={c.firstStampFree} onChange={(v) => cfg((x) => (x.firstStampFree = v))} />
+          <Switch label="First stamp free" sub="New members get one stamp if the welcome stamp is enabled on your join page." checked={c.firstStampFree} onChange={(v) => cfg((x) => (x.firstStampFree = v))} />
           {d.kind === 'spin' && (
             <Field label="The line under the stamps">
               <input className="k-input" value={c.line} maxLength={60} onChange={(e) => cfg((x) => (x.line = e.target.value))} />
@@ -500,8 +547,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               <Field label={`Prize ${i + 1}`}>
                 <input className="k-input" value={p.title} maxLength={40} onChange={(e) => cfg((x) => (x.prizes[i].title = e.target.value))} />
               </Field>
-              <Field label={`How often ${p.title || 'it'} comes up`}>
-                <select className="k-select" value={p.odds} onChange={(e) => cfg((x) => (x.prizes[i].odds = e.target.value))}>
+              <Field label="Frequency">
+                <select className="k-select" aria-label={`Frequency for prize ${i + 1}`} value={p.odds} onChange={(e) => cfg((x) => (x.prizes[i].odds = e.target.value))}>
                   <option value="very_often">Very often</option><option value="often">Often</option><option value="sometimes">Sometimes</option><option value="rarely">Rarely</option>
                 </select>
               </Field>
@@ -513,7 +560,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
             <button type="button" className="k-btn" disabled={c.prizes.length >= 6} onClick={() => cfg((x) => x.prizes.push({ title: '', odds: 'sometimes' }))}><Icon name="plus" size={18} /> Add a prize</button>
           </span>
           <p className="k-help">Every spin wins a prize. Customers see these chances on their card.</p>
-          <span style={{ display: 'grid', placeItems: 'center' }}><PrizeWheel prizes={c.prizes.map((p: { title: string }) => p.title || '…')} chances={ch} colour={d.design.stampColor} /></span>
+          {!wheelInPreview && <span className="hp-inline-wheel"><PrizeWheel prizes={c.prizes.map((p: { title: string }) => p.title || '…')} chances={ch} colour={d.design.stampColor} /></span>}
         </>
       );
     }

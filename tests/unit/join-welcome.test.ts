@@ -13,7 +13,7 @@ describe('kind-aware join welcome', () => {
       for (const on of [true, false]) {
         const promised = /on us|free|first one/i.test(defaultWelcome(k, on));
         expect(promised, `${k} ${on}`).toBe(grantsWelcomeStamp(k, on));
-        expect(joinPageFor({ welcome: OLD_DEFAULT_WELCOME, welcomeStamp: on }, k).welcomeStamp).toBe(k === 'stamps' && on);
+        expect(joinPageFor({ welcome: OLD_DEFAULT_WELCOME, welcomeStamp: on }, k).welcomeStamp).toBe((k === 'stamps' || k === 'spin') && on);
       }
     }
     expect(defaultWelcome('challenge', true)).toBe('Check in every time you visit and build your streak.');
@@ -25,4 +25,12 @@ describe('kind-aware join welcome', () => {
     expect(joinPageFor({ welcome: OLD_DEFAULT_WELCOME, welcomeStamp: true }, 'stamps').welcome).toBe(OLD_DEFAULT_WELCOME);
     expect(joinPageFor({ welcome: OLD_DEFAULT_WELCOME, welcomeStamp: false }, 'stamps').welcome).toBe('One stamp every time you visit.');
   });
+  it('uses the Spin welcome draft setting and preserves merchant-written text', () => {
+    const jp = { welcome: OLD_DEFAULT_WELCOME, welcomeStamp: true };
+    expect(joinPageFor(jp, 'spin', { firstStampFree: true })).toEqual(jp);
+    expect(joinPageFor(jp, 'spin', { firstStampFree: false })).toEqual({
+      welcome: 'One stamp every time you visit. A full card earns you a spin.', welcomeStamp: false,
+    });
+  });
+
 });

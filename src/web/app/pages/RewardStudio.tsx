@@ -135,7 +135,7 @@ export default function RewardStudioPage() {
   const cfg = rev.config as StampCfg;
   const moment: RewardMoment = (cfg.moment ?? rewardMoment.parse({})) as RewardMoment;
   const published = useMemo(() => (moment as { studio?: unknown }).studio ? parseStudio((moment as { studio?: unknown }).studio) : null, [moment]);
-  const draft = (settings as unknown as { reward_studio?: { draft: StudioConfig | null } } | null)?.reward_studio?.draft ?? null;
+  const draft = settings?.reward_studio?.draft ?? null;
   const design = rev.design;
   const [studio, setStudio] = useState<StudioConfig>(() => draft ?? published ?? studioFromLegacy(moment.effect, design.cardColor, design.stampColor));
   const [savedDraft, setSavedDraft] = useState<StudioConfig | null>(draft);
@@ -160,9 +160,9 @@ export default function RewardStudioPage() {
   const sample = { name: 'Sam', visits, reward: rewardText };
 
   const saveDraft = () => saver.run(async () => {
-    const r = await api<{ value: { draft: StudioConfig | null } }>('PUT', `/api/t/${tid}/settings/reward_studio`, { value: { draft: studio, savedAt: new Date().toISOString() } });
+    const r = await api<{ value: { draft: StudioConfig | null; savedAt: string | null } }>('PUT', `/api/t/${tid}/settings/reward_studio`, { value: { draft: studio, savedAt: new Date().toISOString() } });
     setSavedDraft(r.value.draft);
-    if (settings) setSettings({ ...settings, reward_studio: r.value } as typeof settings);
+    if (settings) setSettings({ ...settings, reward_studio: r.value });
   }, 'Draft saved. Customers still see what you published.');
   const doPublish = (next: StudioConfig | null) => saver.run(async () => {
     const d = draftFrom(rev);
@@ -170,9 +170,19 @@ export default function RewardStudioPage() {
     if (next) m.studio = next; else delete m.studio;
     (d.config as StampCfg).moment = m as RewardMoment;
     setProgram(await publish(tid, program!, d));
-    await api('PUT', `/api/t/${tid}/settings/reward_studio`, { value: { draft: null, savedAt: null } });
-    setSavedDraft(null);
-  }, next ? 'Published. The next full card plays it.' : 'Back to the classic reward moment.');
+    if (!next) setStudio(studioFromLegacy(moment.effect, design.cardColor, design.stampColor));
+    // The programme revision is already committed. A failed draft cleanup is not a failed publish.
+    const publishedMessage = next ? 'Published. The next full card plays it.' : 'Back to the classic reward moment.';
+    if (!savedDraft) return publishedMessage;
+    try {
+      await api('PUT', `/api/t/${tid}/settings/reward_studio`, { value: { draft: null, savedAt: null }, ifSavedAt: settings?.reward_studio?.savedAt ?? null });
+      setSavedDraft(null);
+      if (settings) setSettings({ ...settings, reward_studio: { draft: null, savedAt: null } });
+      return publishedMessage;
+    } catch {
+      return `${publishedMessage} The saved draft was kept. Reload to review it.`;
+    }
+  }, (result) => String(result));
 
   // contrast check of the celebration colours on the three customer screens
   const checks = (Object.entries(CHECK_BACKGROUNDS) as [keyof typeof CHECK_BACKGROUNDS, string][]).map(([k, bg]) => {
@@ -330,7 +340,7 @@ export default function RewardStudioPage() {
                                 </select>
                               </td>
                               <td>
-                                <select aria-label={`${EVENT_LABELS[ev]} intensity`} value={o.intensity} onChange={(e) => set({ intensity: e.target.value as Intensity })} data-hp-id={`${UI.rewardStudio.events}-${ev.replace(/_/g, '-')}-intensity`}>
+                                <select aria-label={`${EVENT_LABELS[ev]} intensity`} disabled={ev === 'redeemed'} value={ev === 'redeemed' ? 'low' : o.intensity} onChange={(e) => set({ intensity: e.target.value as Intensity })} data-hp-id={`${UI.rewardStudio.events}-${ev.replace(/_/g, '-')}-intensity`}>
                                   {INTENSITIES.map((i) => <option key={i} value={i}>{i[0]!.toUpperCase() + i.slice(1)}</option>)}
                                 </select>
                               </td>

@@ -79,6 +79,23 @@ describe('persistence: draft vs published', () => {
     expect((await o.c.get(`/api/t/${o.tid}/settings`)).json.settings.reward_studio).toEqual({ draft: null, savedAt: null });
   });
 
+  it('does not expose the draft to staff or clear a more recently saved draft', async () => {
+    const o = await shop('Studio Draft Rotation');
+    const path = `/api/t/${o.tid}/settings`;
+    const earlier = '2026-12-16T12:00:00.000Z';
+    const newer = '2026-12-16T12:01:00.000Z';
+    const clear = { draft: null, savedAt: null };
+    await o.c.put(`${path}/reward_studio`, { value: { draft: fromPreset('grand'), savedAt: earlier } });
+    const { s } = await staffFor({ ...o, email: '', locationId: '' });
+    expect((await s.get(path)).json.settings.reward_studio).toEqual(clear);
+    expect((await s.put(`${path}/reward_studio`, { value: clear, ifSavedAt: earlier })).status).toBe(403);
+    await o.c.put(`${path}/reward_studio`, { value: { draft: fromPreset('minimal'), savedAt: newer } });
+    expect((await o.c.put(`${path}/reward_studio`, { value: clear, ifSavedAt: earlier })).status).toBe(409);
+    expect((await o.c.get(path)).json.settings.reward_studio.draft.preset).toBe('minimal');
+    expect((await o.c.put(`${path}/reward_studio`, { value: clear, ifSavedAt: newer })).status).toBe(200);
+    expect((await o.c.get(path)).json.settings.reward_studio).toEqual(clear);
+  });
+
   it('backward compatible: a shop that never opened the studio gets the legacy moment exactly as before', async () => {
     const o = await shop('Studio Legacy Barbers');
     const cust = await fullCard(o);

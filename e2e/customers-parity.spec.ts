@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+import { seedShop, signIn } from './v2-seed';
+
+test('Customers: reference dropdowns combine with a quick group and name search', async ({ context, page, request }) => {
+  const s = await seedShop({ customers: [{ name: 'Zara', visits: 8 }, { name: 'Ada', visits: 5 }, { name: 'New member', visits: 0 }] });
+  await signIn(context, s.api);
+  await page.goto('/app/customers?status=regular');
+  const panel = page.getByRole('region', { name: 'Customer list' });
+  const results = panel.locator('.customer-rows > li');
+  const filter = panel.getByLabel('Visit or reward status');
+  await expect(filter.locator('option')).toHaveText(['Any visit or reward status', 'Reward ready (1)', 'Here today (2)', 'Repeat guests (2)', 'VIP (0)']);
+  await panel.getByLabel('Sort customers').selectOption('name');
+  await expect(results.first()).toContainText('Ada');
+  await filter.selectOption('ready');
+  await expect(page).toHaveURL(/status=regular.*sort=name.*visitStatus=ready/);
+  await expect(results).toHaveCount(1);
+  await expect(results.first()).toContainText('Zara');
+  await page.getByRole('searchbox').fill('Ada');
+  await expect(panel.getByText('No customers match.', { exact: false })).toBeVisible();
+  await page.getByRole('searchbox').fill('');
+  await filter.selectOption('vip');
+  await expect(panel.getByText('No customers match.', { exact: false })).toBeVisible();
+  await page.reload();
+  await expect(filter).toHaveValue('vip');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  expect((await request.get(`/api/t/${s.tid}/members?page=1`, { headers: { cookie: s.api.cookie } })).ok()).toBe(true);
+});
+
+test('What happened: five rows per page and a reward still appears when it is older than page one', async ({ context, page }) => {
+  const s = await seedShop({ customers: [{ name: 'Calendar member', visits: 8 }] });
+  const memberId = s.members[0]!.id;
+  const prefix = `/api/t/${s.tid}`;
+  await s.api.call('POST', `${prefix}/redemptions`, { memberId, redemptionRef: `parity-${Date.now()}` }, { 'idempotency-key': crypto.randomUUID() });
+  for (let i = 0; i < 6; i++) await s.api.call('POST', `${prefix}/visits`, { memberId, checkoutRef: `after-${Date.now()}-${i}` }, { 'idempotency-key': crypto.randomUUID() });
+  await signIn(context, s.api);
+  await page.goto(`/app/customers/${memberId}`);
+  const panel = page.locator('[data-hp-id="customer-detail.activity.panel"]');
+  const rows = panel.locator('.profile-timeline li');
+  await expect(rows).toHaveCount(5);
+  await expect(panel.getByRole('status')).toHaveText('Showing 1–5');
+  await panel.getByRole('button', { name: 'Older ›' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Showing 6–10');
+  await expect(panel.getByText('Page 2')).toBeVisible();
+  await panel.getByRole('button', { name: '‹ Newer' }).click();
+  await expect(panel.getByRole('status')).toHaveText('Showing 1–5');
+  await panel.getByRole('button', { name: 'Rewards', exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Used the reward');
+  await expect(panel.getByRole('status')).toHaveText('Showing 1–1');
+});

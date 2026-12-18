@@ -128,14 +128,19 @@ export async function memberMessages(db: D1Database, tenantId: string, memberId:
 export interface ActivityRow { id: string; kind: string; quantity: number; at: number; atIso: string; by: string | null; sourceId: string | null; meta: Record<string, unknown> }
 
 /** The card's ledger (stamps, visits, rewards, reversals, bonuses), newest first. */
-export async function memberActivity(db: D1Database, tenantId: string, memberId: string, o: { limit: number; cursor: Cursor | null }) {
+export type ActivityFilter = 'all' | 'visits' | 'rewards';
+
+export async function memberActivity(db: D1Database, tenantId: string, memberId: string, o: { limit: number; cursor: Cursor | null; filter?: ActivityFilter }) {
   await memberIn(db, tenantId, memberId);
   const c = o.cursor ?? START;
+  const kind = o.filter === 'visits' ? " AND le.kind IN ('stamp', 'stamp_reversal')"
+    : o.filter === 'rewards' ? " AND le.kind IN ('redeem', 'redeem_reversal', 'prize')" : '';
+  // nosemgrep: huhperks-sql-template-interpolation -- reviewed: kind is a constant SQL fragment; tenant, member and cursor are bound.
   const r = await db
     .prepare(
       `SELECT le.id, le.kind, le.quantity, le.meta_json, le.source_id, le.created_at AS at, u.display_name AS actor
        FROM ledger_events le LEFT JOIN users u ON u.id = le.actor_user_id
-       WHERE le.tenant_id = ? AND le.member_id = ? AND (le.created_at, le.id) < (?, ?)
+       WHERE le.tenant_id = ? AND le.member_id = ? AND (le.created_at, le.id) < (?, ?)${kind}
        ORDER BY le.created_at DESC, le.id DESC LIMIT ?`,
     )
     .bind(tenantId, memberId, c.at, c.id, o.limit + 1)

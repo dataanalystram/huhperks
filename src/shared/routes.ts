@@ -8,9 +8,9 @@ export interface PageRoute { key: string; pattern: RegExp; example: string; auth
 
 const CARD_PARTS = 'kind|stamps|reward|prizes|gift|earn|rewards|levels|topups|bonus|visits|price|pack|offer|days|print|colours|background|stamp|name|length|link|timer|rest|closed|reminder|layout';
 /** design-2: setup stepper kinds and steps (src/shared/card-model.ts setupSteps). */
-const SETUP_KINDS = 'challenge|spin|points|levels|prepaid|membership|visit_pack|coupon';
+const SETUP_KINDS = 'stamps|challenge|spin|points|levels|prepaid|membership|visit_pack|coupon';
 const WIZARD_STEPS = '[a-z_]+';
-export const SETTINGS_SECTIONS_URL = ['shop', 'money', 'counter', 'photos', 'data', 'close'] as const;
+export const SETTINGS_SECTIONS_URL = ['shop', 'money', 'counter', 'photos', 'data', 'close', 'phone'] as const;
 
 export const PAGE_ROUTES: PageRoute[] = [
   { key: 'landing', pattern: /^\/$/, example: '/', auth: 'public' },
@@ -31,6 +31,7 @@ export const PAGE_ROUTES: PageRoute[] = [
   // signed-in app
   { key: 'today', pattern: /^\/app\/?$/, example: '/app', auth: 'signed-in' },
   { key: 'counter', pattern: /^\/app\/stamp$/, example: '/app/stamp', auth: 'signed-in' },
+  { key: 'counter-rehearsal', pattern: /^\/app\/stamp\/rehearsal$/, example: '/app/stamp/rehearsal', auth: 'signed-in' },
   { key: 'customers', pattern: /^\/app\/customers$/, example: '/app/customers', auth: 'signed-in' },
   { key: 'customer', pattern: /^\/app\/customers\/[A-Za-z0-9_-]+$/, example: '/app/customers/<id>', auth: 'signed-in' },
   { key: 'messages', pattern: /^\/app\/(campaigns|messages)$/, example: '/app/messages', auth: 'signed-in' },
@@ -46,6 +47,8 @@ export const PAGE_ROUTES: PageRoute[] = [
   { key: 'poster', pattern: /^\/app\/poster$/, example: '/app/poster', auth: 'signed-in' },
   { key: 'numbers', pattern: /^\/app\/numbers$/, example: '/app/numbers', auth: 'signed-in' },
   { key: 'shop', pattern: /^\/app\/shop$/, example: '/app/shop', auth: 'signed-in' },
+  { key: 'shop-guides', pattern: /^\/app\/shop\/guides$/, example: '/app/shop/guides', auth: 'signed-in' },
+  { key: 'shop-videos', pattern: /^\/app\/shop\/videos$/, example: '/app/shop/videos', auth: 'signed-in' },
   { key: 'settings', pattern: new RegExp(`^/app/settings(?:/(${SETTINGS_SECTIONS_URL.join('|')}))?$`), example: '/app/settings/counter', auth: 'signed-in' },
   { key: 'feedback', pattern: /^\/app\/feedback$/, example: '/app/feedback', auth: 'signed-in' },
   { key: 'station-admin', pattern: /^\/app\/station$/, example: '/app/station', auth: 'signed-in' },

@@ -107,7 +107,6 @@ export async function sendCampaign(db: D1Database, provider: WalletProvider, ori
   const tz = shop.money.timezone;
   const currency = shop.money.currency;
   const quiet = messaging.ok ? inQuietHours(messaging.value as { quietFrom: number; quietUntil: number }, now, tz) : false;
-  const header = await shopHeader(db, tenantId);
   const q = audienceSql(c.audience);
   // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   const members = await db
@@ -158,7 +157,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
   // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
   const rows = await db
     .prepare(
-      `SELECT d.id, d.tenant_id, d.campaign_id, d.member_id, w.object_id, w.class_id, c.message, c.offer_json, c.keep_days,
+      `SELECT d.id, d.tenant_id, d.campaign_id, d.member_id, w.object_id, w.class_id, c.message, c.notification_title, c.offer_json, c.keep_days,
               CASE WHEN c.kind = 'service' OR ${MESSAGE_CONSENT_SQL} THEN 1 ELSE 0 END AS consented, c.kind
        FROM campaign_deliveries d JOIN campaigns c ON c.id = d.campaign_id AND c.tenant_id = d.tenant_id
        LEFT JOIN wallet_refs w ON w.member_id = d.member_id AND w.provider = ?
@@ -166,7 +165,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
        WHERE ${where.join(' AND ')} ORDER BY d.queued_at LIMIT ?`,
     )
     .bind(...binds, o.limit ?? BATCH)
-    .all<{ id: string; tenant_id: string; campaign_id: string; member_id: string; object_id: string | null; class_id: string | null; message: string; offer_json: string | null; keep_days: number | null; consented: number; kind: string }>();
+    .all<{ id: string; tenant_id: string; campaign_id: string; member_id: string; object_id: string | null; class_id: string | null; message: string; notification_title: string | null; offer_json: string | null; keep_days: number | null; consented: number; kind: string }>();
   let sent = 0;
   let alerted = 0;
   const failures: string[] = [];
@@ -185,7 +184,7 @@ export async function processDeliveries(db: D1Database, provider: WalletProvider
     if (!currencies.has(d.tenant_id)) currencies.set(d.tenant_id, (await loadSettings(db, d.tenant_id)).money.currency);
     const objectId = provider.objectId(d.tenant_id, d.member_id);
     const notify = !o.quiet && (await notifyBudgetLeft(db, [objectId, d.class_id ?? ''], now));
-    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.kind === 'service' ? null : d.offer_json, keep_days: d.keep_days }, headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id), now));
+    const r = await provider.addMessage({ type: 'object', id: objectId }, campaignMessage({ id: d.campaign_id, message: d.message, offer_json: d.kind === 'service' ? null : d.offer_json, keep_days: d.keep_days }, d.notification_title ?? headers.get(d.tenant_id)!, notify, currencies.get(d.tenant_id), now));
     await record(db, { tenantId: d.tenant_id, campaignId: d.campaign_id, provider: provider.mode, type: 'object', target: objectId, messageId: d.campaign_id, notify, ok: r.ok, detail: r.detail, now });
     await db.prepare(`UPDATE campaign_deliveries SET status = ?, sent_at = ?, error = ? WHERE id = ?`).bind(r.ok ? 'sent' : 'failed', r.ok ? now : null, r.ok ? null : r.detail.slice(0, 200), d.id).run();
     if (r.ok) sent++;

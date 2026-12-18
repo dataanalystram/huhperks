@@ -194,6 +194,29 @@ test('publish -> customer: celebration, swipe, server-confirmed metal card; doub
   expect(await noSideways(cp)).toBeLessThanOrEqual(0);
 });
 
+test('publish preserves a newer draft and reports the revision as published', async ({ context, page }) => {
+  const s = await studioShop();
+  const base = `/api/t/${s.tid}`;
+  await signIn(context, s.api);
+  await page.goto('/app/reward/studio');
+  const status = page.locator('[data-hp-id="reward-studio.header.status"]');
+  await page.click('[data-hp-id="reward-studio.presets.preset-boutique"]');
+  await page.click('[data-hp-id="reward-studio.header.save-draft"]');
+  await expect(status).toContainText('Draft saved');
+  await page.reload();
+  await expect(status).toContainText('Draft saved');
+  const loaded = await s.api.call('GET', `${base}/settings`);
+  await s.api.call('PUT', `${base}/settings/reward_studio`, { value: {
+    draft: { ...loaded.settings.reward_studio.draft, preset: 'signature' },
+    savedAt: new Date(Date.now() + 1000).toISOString(),
+  } });
+  await page.click('[data-hp-id="reward-studio.header.publish"]');
+  await expect(status).toContainText('Published.');
+  await expect(status).toContainText('saved draft was kept');
+  expect((await s.api.call('GET', `${base}/program`)).program.revision.config.moment.studio.preset).toBe('boutique');
+  expect((await s.api.call('GET', `${base}/settings`)).settings.reward_studio.draft.preset).toBe('signature');
+});
+
 test('cleanup and reduced motion: no canvas or animation frame left after close; reduced motion draws nothing', async ({ browser }, info) => {
   const s = await studioShop(STUDIO);
   for (const motion of ['no-preference', 'reduce'] as const) {

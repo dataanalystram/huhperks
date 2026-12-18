@@ -1,9 +1,9 @@
 /** Customers list (search, Show filters in the URL) and customer detail (card, +1/+2/+3, stats, timeline, delete). */
 import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
-import { useCash, useShop } from '../shell';
+import { useCash, useShop, useShopZone } from '../shell';
 import { customerName, lastSeen, plural, useApi, useConfirm } from '../ui';
 import { renderStampArt } from '../../../shared/proto-card';
 import { merchantBranding } from '../desk/protoJoin';
@@ -13,9 +13,10 @@ import { inkOn } from '../../../shared/schemas/design';
 import '../desk/proto.css';
 import '../desk/programme.css';
 import '../desk/studio.css';
+import './customers.css';
 
 interface Row { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; joinedAt: number; stamps: number; required: number; rewardsReady: number; spendCents: number }
-interface ListData { counts: Record<'everyone' | 'today' | 'regular' | 'coming_back' | 'new' | 'slipping' | 'quiet', number>; avgSpendCents: number; members: Row[] }
+interface ListData { counts: Record<'everyone' | 'today' | 'regular' | 'coming_back' | 'new' | 'slipping' | 'quiet', number>; avgSpendCents: number; members: Row[]; total: number; page: number; statusCounts: Record<Exclude<VisitStatus, 'all'>, number> }
 
 export function cadence(visits: number, joinedAt: number): string {
   if (visits <= 1) return plural(visits, 'visit');
@@ -36,6 +37,9 @@ const GROUPS: [Status, string, string][] = [
   ['today', 'Here today', 'Came in today'],
 ];
 const PAGE = 25;
+const SORTS = [['recent', 'Recent visit'], ['name', 'Name'], ['stamps', 'Most stamps']] as const;
+const VISIT_STATUSES = [['all', 'Any visit or reward status'], ['ready', 'Reward ready'], ['today', 'Here today'], ['repeat', 'Repeat guests'], ['vip', 'VIP']] as const;
+type VisitStatus = typeof VISIT_STATUSES[number][0];
 const TONES = ['green', 'violet', 'coral'];
 
 export function CustomersPage() {
@@ -46,19 +50,41 @@ export function CustomersPage() {
   const status = (GROUPS.some(([k]) => k === raw) ? raw : 'everyone') as Status;
   const [q, setQ] = useState(search.get('q') ?? '');
   const [debounced, setDebounced] = useState(q);
-  const [sort, setSort] = useState<'recent' | 'name' | 'stamps'>('recent');
+  const sort = SORTS.find(([k]) => k === search.get('sort'))?.[0] ?? 'recent';
+  const visitStatus = VISIT_STATUSES.find(([k]) => k === search.get('visitStatus'))?.[0] ?? 'all';
   const [page, setPage] = useState(1);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q), 200);
     return () => clearTimeout(t);
   }, [q]);
-  useEffect(() => setPage(1), [status, debounced, sort]);
-  const { data, error } = useApi<ListData>(`/api/t/${tid}/members?status=${status}${debounced ? `&q=${encodeURIComponent(debounced)}` : ''}`, [status, debounced]);
-  const setStatus = (s: string) => navigate(`/app/customers${s === 'everyone' ? '' : `?status=${s}`}`, { replace: true });
-  const list = [...(data?.members ?? [])].sort((a, b) => sort === 'name' ? customerName(a.name, a.code).localeCompare(customerName(b.name, b.code)) : sort === 'stamps' ? b.stamps - a.stamps || (b.lastVisitAt ?? 0) - (a.lastVisitAt ?? 0) : (b.lastVisitAt ?? b.joinedAt) - (a.lastVisitAt ?? a.joinedAt));
-  const pages = Math.max(1, Math.ceil(list.length / PAGE));
-  const cur = Math.min(page, pages);
-  const rows = list.slice((cur - 1) * PAGE, cur * PAGE);
+  const query = new URLSearchParams({ status, sort, visitStatus, page: String(page) });
+  if (debounced.trim()) query.set('q', debounced.trim());
+  const path = `/api/t/${tid}/members?${query}`;
+  const csvQuery = new URLSearchParams(query);
+  csvQuery.delete('page');
+  csvQuery.set('format', 'csv');
+  const [result, setResult] = useState<{ path: string; data?: ListData; error?: string }>();
+  useEffect(() => {
+    const request = new AbortController();
+    api<ListData>('GET', path, undefined, { signal: request.signal }).then(
+      (data) => { if (!request.signal.aborted) setResult({ path, data }); },
+      (e: Error) => { if (!request.signal.aborted) setResult({ path, error: e.message }); },
+    );
+    return () => request.abort();
+  }, [path]);
+  const current = result?.path === path ? result : undefined;
+  const data = current?.data;
+  const error = current?.error;
+  const setOption = (key: string, value: string, defaultValue: string) => {
+    const next = new URLSearchParams(search);
+    if (value === defaultValue) next.delete(key); else next.set(key, value);
+    setPage(1);
+    navigate(`/app/customers${next.size ? `?${next}` : ''}`, { replace: true });
+  };
+  const rows = data?.members ?? [];
+  const matched = data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(matched / PAGE));
+  const cur = data?.page ?? 1;
   const total = data?.counts.everyone ?? 0;
   const group = GROUPS.find(([k]) => k === status)!;
   return (
@@ -71,22 +97,23 @@ export function CustomersPage() {
               <h1 id="cust-title" tabIndex={-1}>Customers</h1>
               <p><strong>{data ? plural(total, 'customer') : 'Loading…'}</strong><span> · Your shop</span></p>
             </div>
-            {role !== 'staff' && <div className="hp-ops-directory-header-actions"><a className="hp-ops-download" href={`/api/t/${tid}/export?format=csv`} download>Download the list</a></div>}
+            {role !== 'staff' && <div className="hp-ops-directory-header-actions"><a className="hp-ops-download" href={`/api/t/${tid}/members?${csvQuery}`} download>Download the list</a></div>}
           </header>
           <section className="hp-ops-directory-panel" aria-label="Customer list">
             <div className="hp-ops-directory-tools">
-              <label className="hp-ops-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m20 20-4.2-4.2M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" /></svg><input id="desk-search" type="search" aria-label="Find a customer by name or card number" placeholder="Find a name or card number" maxLength={40} value={q} onChange={(e) => setQ(e.target.value)} /></label>
-              <label className="hp-ops-sort">Sort by<select id="desk-customer-sort" aria-label="Sort customers" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}><option value="recent">Recent visit</option><option value="name">Name</option><option value="stamps">Most stamps</option></select></label>
+              <label className="hp-ops-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m20 20-4.2-4.2M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" /></svg><input id="desk-search" type="search" aria-label="Find a customer by name or card number" placeholder="Find a name or card number" maxLength={40} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></label>
+              <label className="hp-ops-sort">Sort by<select id="desk-customer-sort" aria-label="Sort customers" value={sort} onChange={(e) => setOption('sort', e.target.value, 'recent')}>{SORTS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+              <label className="hp-ops-sort hp-customers-status">Visit or reward status<select value={visitStatus} onChange={(e) => setOption('visitStatus', e.target.value, 'all')}>{VISIT_STATUSES.map(([key, label]) => <option key={key} value={key}>{label}{key !== 'all' && data?.statusCounts ? ` (${data.statusCounts[key].toLocaleString('en-IE')})` : ''}</option>)}</select></label>
             </div>
             <p className="hp-customers-group-label" id="hp-customers-group-label">Quick groups</p>
             <div className="hp-ops-directory-filters" role="group" aria-labelledby="hp-customers-group-label">
-              {GROUPS.map(([k, l]) => <button key={k} type="button" data-desk-filter={k} aria-pressed={status === k} onClick={() => setStatus(k)}>{l} <span>{data?.counts[k] ?? ''}</span></button>)}
+              {GROUPS.map(([k, l]) => <button key={k} type="button" data-desk-filter={k} aria-pressed={status === k} onClick={() => setOption('status', k, 'everyone')}>{l} <span>{data?.counts[k] ?? ''}</span></button>)}
             </div>
-            <p className="hp-customers-group-note"><strong>{group[1]}</strong> · {plural(list.length, 'customer')}{group[2] ? ` · ${group[2]}` : ''}</p>
+            <p className="hp-customers-group-note"><strong>{group[1]}</strong> · {data ? plural(matched, 'customer') : 'Loading…'}{group[2] ? ` · ${group[2]}` : ''}</p>
             {error && <p className="k-status k-status--err" role="alert">{error}</p>}
-            <div id="hp-ops-customer-results">
-              {data && rows.length === 0 ? (
-                <p className="hp-ops-directory-empty" role="status">{debounced ? 'No one by that name or card number.' : status === 'everyone' ? 'No customers yet. Share your code and the first one shows up here.' : '0 customers in this group.'}</p>
+            <div id="hp-ops-customer-results" aria-busy={!current}>
+              {!current ? <p className="hp-ops-directory-empty" role="status">Loading customers…</p> : error ? null : rows.length === 0 ? (
+                <p className="hp-ops-directory-empty" role="status">{debounced || visitStatus !== 'all' || status !== 'everyone' ? 'No customers match. Try a different group, filter or search.' : 'No customers yet. Share your code and the first one shows up here.'}</p>
               ) : (
                 <>
                   <div className="hp-ops-directory-labels" aria-hidden="true"><span>Customer</span><span>Visits</span><span>Last visit</span><span>Estimated spend</span><span>Card progress</span></div>
@@ -97,7 +124,7 @@ export function CustomersPage() {
                       return (
                         <li key={m.id}>
                           <A className="hp-ops-directory-main" href={`/app/customers/${m.id}`}>
-                            <span className="hp-ops-dir-person"><span className="hp-ops-dir-avatar" data-tone={TONES[i % 3]} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span className="hp-ops-dir-name"><strong>{name}</strong><small>{m.code}</small></span></span>
+                            <span className="hp-ops-dir-person"><span className="hp-ops-dir-avatar" data-tone={TONES[i % 3]} aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span><span className="hp-ops-dir-name"><span className="hp-directory-title"><strong>{name}</strong>{m.visits >= 4 && <span className="hp-directory-tier">{m.visits >= 10 ? 'VIP' : 'Regular'}</span>}</span><small>{m.code}</small></span></span>
                             <span className="hp-ops-dir-visits">{cadence(m.visits, m.joinedAt)}</span>
                             <span className="hp-ops-dir-last">{lastSeen(m.lastVisitAt)}</span>
                             <span className="hp-ops-dir-spend"><span className="sr-only">Estimated spend </span>{cash(m.spendCents)}</span>
@@ -109,7 +136,7 @@ export function CustomersPage() {
                     })}
                   </ul>
                   <div className="customer-pagination">
-                    <p role="status">{list.length ? `${(cur - 1) * PAGE + 1}–${(cur - 1) * PAGE + rows.length} of ${list.length}` : ''}</p>
+                    <p role="status">{`${((cur - 1) * PAGE + 1).toLocaleString('en-IE')}–${((cur - 1) * PAGE + rows.length).toLocaleString('en-IE')} of ${matched.toLocaleString('en-IE')}`}</p>
                     <div>
                       <button type="button" className="desk-btn desk-btn-alt" disabled={cur <= 1} onClick={() => setPage(cur - 1)}>Previous</button>
                       <button type="button" className="desk-btn desk-btn-alt" disabled={cur >= pages} onClick={() => setPage(cur + 1)}>Next</button>
@@ -155,13 +182,10 @@ export const MESSAGE_TYPE_LABEL: Record<string, string> = {
   streak_reminder: 'Streak reminder (automatic)', automatic: 'Automatic message',
 };
 const STATUS_LABEL: Record<string, string> = { queued: 'Queued', sent: 'Sent', failed: 'Failed', skipped: 'Not sent', withdrawn: 'Withdrawn' };
-/** Absolute ISO time, to the second, in UTC (2026-12-15T10:04:12Z). */
-export const isoSecond = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z');
-
 interface MessageRow { id: string; at: number; atIso: string; sentAt: string | null; channel: string; type: string; text: string | null; status: string; alert: boolean; reason: string | null }
 interface ActivityRow { id: string; kind: string; quantity: number; at: number; atIso: string; by: string | null; meta: Record<string, unknown> }
 const MESSAGE_PAGE = 5; // the prototype's profilePageSize
-const ACTIVITY_PAGE = 20;
+const ACTIVITY_PAGE = 5;
 
 /** Prototype profileIcons (customer.js): visits, rewards, joined, wallet, birthday, arrow, other. */
 const PROFILE_ICONS: Record<string, string> = {
@@ -179,43 +203,54 @@ function ProfileIcon({ k }: { k: string }) {
 }
 type Filter = 'all' | 'visits' | 'rewards';
 const FILTERS: [Filter, string][] = [['all', 'All'], ['visits', 'Visits'], ['rewards', 'Rewards']];
-const inFilter = (f: Filter, kind: string) => f === 'all' || (f === 'visits' ? ['stamp', 'stamp_reversal'].includes(kind) : ['redeem', 'redeem_reversal', 'prize'].includes(kind));
+const historyTime = (ms: number, timeZone: string) => new Intl.DateTimeFormat('en-IE', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(ms);
 
 /** Paged history from one of the customer page APIs (keyset cursor; newest first). */
 function useHistory<T>(path: string | null, limit: number) {
-  const [pages, setPages] = useState<{ rows: T[]; next: string | null }[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  type Page = { rows: T[]; next: string | null };
+  type History = { key: string | null; pages: Page[]; page: number; error: string | null; busy: boolean };
+  const blank = (key: string | null): History => ({ key, pages: [], page: 0, error: null, busy: Boolean(key) });
+  const [state, set] = useState<History>(() => blank(path));
+  const request = useRef<AbortController | null>(null);
+  const current = state.key === path ? state : blank(path);
   const load = async (cursor: string | null, replace: boolean) => {
     if (!path) return;
-    setBusy(true);
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    set((p) => ({ ...(p.key === path ? p : blank(path)), busy: true, error: null }));
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
     try {
-      const r = await api<{ nextCursor: string | null } & Record<string, unknown>>('GET', `${path}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
-      const rows = (r.messages ?? r.activity ?? []) as T[];
-      setPages((p) => (replace ? [{ rows, next: r.nextCursor }] : [...p, { rows, next: r.nextCursor }]));
-      setError(null);
+      const r = await api<{ nextCursor: string | null; messages?: T[]; activity?: T[] }>('GET', `${path}${path.includes('?') ? '&' : '?'}${q}`, undefined, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const next = { rows: r.messages ?? r.activity ?? [], next: r.nextCursor };
+      set((p) => ({ key: path, pages: replace ? [next] : [...p.pages, next], page: replace ? 0 : p.pages.length, busy: false, error: null }));
     } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
+      // A failed Older request leaves the current page visible so it can be retried.
+      if (!controller.signal.aborted) set((p) => ({ ...p, busy: false, error: (e as Error).message }));
     }
   };
-  useEffect(() => { setPages([]); void load(null, true); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { pages, error, busy, more: (cursor: string | null) => load(cursor, false), reload: () => load(null, true) };
+  useEffect(() => {
+    set(blank(path));
+    void load(null, true);
+    return () => request.current?.abort();
+  }, [path, limit]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cur = current.pages[current.page];
+  const go = (to: number) => {
+    if (current.busy || to < 0) return;
+    if (current.pages[to]) set((p) => ({ ...p, page: to, error: null }));
+    else if (to === current.page + 1 && cur?.next) void load(cur.next, false);
+  };
+  return { ...current, rows: cur?.rows ?? [], hasOlder: Boolean(cur?.next), go, reload: () => load(null, true) };
 }
 
 /** "Messages": everything this card was sent, newest first, five at a time (prototype huhProfileMessageHistory). */
 function MemberMessages({ path, name }: { path: string; name: string }) {
   const h = useHistory<MessageRow>(path, MESSAGE_PAGE);
-  const [page, setPage] = useState(0);
-  useEffect(() => setPage(0), [path]);
-  const cur = h.pages[page];
-  const rows = cur?.rows ?? [];
+  const tz = useShopZone();
+  const { rows, page } = h;
   const first = page * MESSAGE_PAGE + 1;
-  const go = async (to: number) => {
-    if (to > page && !h.pages[to]) await h.more(cur?.next ?? null);
-    setPage(to);
-  };
   const icon = <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg>;
   const empty = h.pages.length > 0 && page === 0 && rows.length === 0;
   return (
@@ -225,6 +260,7 @@ function MemberMessages({ path, name }: { path: string; name: string }) {
         <A className="hp-member-history-link" href="/app/messages/history">View history <span aria-hidden="true">›</span></A>
       </div>
       {h.error && <p className="k-status k-status--err" role="alert">{h.error}</p>}
+      {h.error && h.pages.length === 0 && <button type="button" className="desk-btn desk-btn-alt" onClick={() => void h.reload()}>Try again</button>}
       {empty ? (
         <div className="hp-member-message-empty" data-hp-id={UI.customerDetail.messages.empty}><span className="hp-member-message-icon" aria-hidden="true">{icon}</span><div><strong>No messages for {name} yet</strong><p>Messages to this customer will appear here.</p></div></div>
       ) : (
@@ -236,7 +272,7 @@ function MemberMessages({ path, name }: { path: string; name: string }) {
                 <div className="hp-member-message-copy">
                   <strong>{MESSAGE_TYPE_LABEL[x.type] ?? 'Message'}</strong>
                   <p>{x.text ?? 'Text not kept for messages sent before 15 Dec 2026.'}</p>
-                  <small>Wallet <span aria-hidden="true">·</span> <time dateTime={x.atIso}>{isoSecond(x.at)}</time>{x.alert ? <> <span aria-hidden="true">·</span> with an alert</> : null}{x.reason ? <> <span aria-hidden="true">·</span> {x.reason}</> : null}</small>
+                  <small>Wallet <span aria-hidden="true">·</span> <time dateTime={x.atIso} title={x.atIso}>{historyTime(x.at, tz)}</time>{x.alert ? <> <span aria-hidden="true">·</span> with an alert</> : null}{x.reason ? <> <span aria-hidden="true">·</span> {x.reason}</> : null}</small>
                 </div>
                 <b className="hp-wallet-history-state hp-member-message-status" data-state={STATUS_LABEL[x.status] ?? x.status}>{STATUS_LABEL[x.status] ?? x.status}</b>
               </li>
@@ -245,10 +281,10 @@ function MemberMessages({ path, name }: { path: string; name: string }) {
           {(rows.length > 0 || page > 0) && (
             <footer className="hp-member-message-footer">
               <span role="status" tabIndex={-1} data-hp-member-page-range data-hp-id={UI.customerDetail.messages.range}>{rows.length ? `Showing ${first}–${first + rows.length - 1}` : ''}</span>
-              {(page > 0 || cur?.next) && (
-                <nav aria-label="Message history pages">
-                  <button type="button" className="desk-btn desk-btn-alt" data-hp-page-dir="newer" data-hp-id={UI.customerDetail.messages.newer} disabled={page === 0 || h.busy} onClick={() => void go(page - 1)}>‹ Newer</button>
-                  <button type="button" className="desk-btn desk-btn-alt" data-hp-page-dir="older" data-hp-id={UI.customerDetail.messages.older} disabled={!cur?.next || h.busy} onClick={() => void go(page + 1)}>Older ›</button>
+              {(page > 0 || h.hasOlder) && (
+                <nav aria-label="Message history pages"><span className="hp-profile-page">Page {page + 1}</span>
+                  <button type="button" className="desk-btn desk-btn-alt" data-hp-page-dir="newer" data-hp-id={UI.customerDetail.messages.newer} disabled={page === 0 || h.busy} onClick={() => h.go(page - 1)}>‹ Newer</button>
+                  <button type="button" className="desk-btn desk-btn-alt" data-hp-page-dir="older" data-hp-id={UI.customerDetail.messages.older} disabled={!h.hasOlder || h.busy} onClick={() => h.go(page + 1)}>Older ›</button>
                 </nav>
               )}
             </footer>
@@ -271,10 +307,11 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const cash = useCash();
   const rev = program!.revision!;
   const { data, error, reload } = useApi<Detail>(`/api/t/${tid}/members/${id}`, [id]);
-  const activity = useHistory<ActivityRow>(data ? `/api/t/${tid}/members/${id}/activity` : null, ACTIVITY_PAGE);
+  const tz = useShopZone();
+  const [filter, setFilter] = useState<Filter>('all');
+  const activity = useHistory<ActivityRow>(`/api/t/${tid}/members/${id}/activity?filter=${filter}`, ACTIVITY_PAGE);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
   const [copied, setCopied] = useState('');
   const confirm = useConfirm();
   if (error) return <p className="k-status k-status--err" role="alert">{error === 'Customer not found' ? 'This customer is not in your shop.' : error}</p>;
@@ -311,10 +348,9 @@ export function CustomerDetailPage({ id }: { id: string }) {
     try { await navigator.clipboard.writeText(c.fullCode); setCopied('Card number copied.'); } catch { setCopied('Card number selected. Use your device’s copy command.'); (document.getElementById('profile-card-number') as HTMLInputElement | null)?.select(); }
   };
   const tier = c.visits >= 10 ? 'VIP' : c.visits >= 4 ? 'Regular' : c.visits >= 2 ? 'Returning' : 'New';
-  const rows = activity.pages.flatMap((p) => p.rows);
-  const shownRows = rows.filter((e) => inFilter(filter, e.kind));
+  const { rows: shownRows, page: activityPage } = activity;
+  const firstEvent = activityPage * ACTIVITY_PAGE + 1;
   const lastVisit = c.lastVisitAt;
-  const next = activity.pages.at(-1)?.next ?? null;
   const mark = (name.trim()[0] ?? 'H').toUpperCase();
   const style = { ['--pass-bg' as string]: rev.design.cardColor, ['--pass-ink' as string]: inkOn(rev.design.cardColor), ['--pass-stamp' as string]: rev.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(rev.design.stampColor) };
   const kpis: [Filter | 'spend', string, string, string, string][] = [
@@ -396,7 +432,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     {FILTERS.map(([k, l]) => <button key={k} type="button" data-profile-filter={k} aria-pressed={k === filter} onClick={() => setFilter(k)} data-hp-id={`${UI.customerDetail.activity.filter}-${k}`}>{l}</button>)}
                   </div>
                 </div>
-                <div id="profile-activity" aria-live="polite">
+                <div id="profile-activity" aria-busy={activity.busy}>
                   {activity.error && <p className="k-status k-status--err" role="alert">{activity.error}</p>}
                   {shownRows.length ? (
                     <ol className="profile-timeline">
@@ -407,13 +443,20 @@ export function CustomerDetailPage({ id }: { id: string }) {
                           <li key={e.id} data-hp-id={UI.customerDetail.activity.row}>
                             <span className="profile-timeline-icon" data-kind={kind}><ProfileIcon k={kind} /></span>
                             <div><strong>{t.text}</strong>{(e.by || t.badge) && <small>{[e.by ? `by ${e.by}` : ''].filter(Boolean).join('')}{t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': `${UI.activity.override}-${i + 1}`, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}</small>}</div>
-                            <time dateTime={e.atIso}>{isoSecond(e.at)}</time>
+                            <time dateTime={e.atIso} title={e.atIso}>{historyTime(e.at, tz)}</time>
                           </li>
                         );
                       })}
                     </ol>
-                  ) : activity.pages.length ? <p className="desk-empty">No {filter === 'all' ? 'activity' : filter === 'visits' ? 'visits' : 'reward activity'} {next ? 'in what is loaded' : 'yet for this card'}.</p> : <p aria-busy="true">Loading…</p>}
-                  {next && <button type="button" className="desk-btn desk-btn-alt profile-older" disabled={activity.busy} onClick={() => void activity.more(next)} data-hp-id={UI.customerDetail.activity.older}>Show older</button>}
+                  ) : activity.pages.length ? <p className="desk-empty">No {filter === 'all' ? 'activity' : filter === 'visits' ? 'visits' : 'reward activity'} yet for this card.</p> : !activity.error ? <p role="status">Loading…</p> : <button type="button" className="desk-btn desk-btn-alt" onClick={() => void activity.reload()}>Try again</button>}
+                  {shownRows.length > 0 && <footer className="hp-member-message-footer hp-profile-activity-footer">
+                    <span role="status">Showing {firstEvent}–{firstEvent + shownRows.length - 1}</span>
+                    {(activityPage > 0 || activity.hasOlder) && <nav aria-label="Activity history pages">
+                      <span className="hp-profile-page">Page {activityPage + 1}</span>
+                      <button type="button" className="desk-btn desk-btn-alt" disabled={activityPage === 0 || activity.busy} onClick={() => activity.go(activityPage - 1)}>‹ Newer</button>
+                      <button type="button" className="desk-btn desk-btn-alt" data-hp-id={UI.customerDetail.activity.older} disabled={!activity.hasOlder || activity.busy} onClick={() => activity.go(activityPage + 1)}>Older ›</button>
+                    </nav>}
+                  </footer>}
                 </div>
               </section>
               {role !== 'staff' && <MemberMessages path={`/api/t/${tid}/members/${c.id}/messages`} name={name} />}

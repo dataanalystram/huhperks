@@ -129,6 +129,7 @@ export function JoinPage({ code }: { code: string }) {
   }, [load]);
 
   const join = async () => {
+    if (busy || birthdayIncomplete || (needsConsent && !details.consent)) return;
     setBusy(true);
     setError(null);
     // Reuse the pending token on retry, so a lost response never creates a second card.
@@ -137,7 +138,14 @@ export function JoinPage({ code }: { code: string }) {
     localStorage.setItem(PENDING_KEY, JSON.stringify({ ...pending, [code]: t }));
     try {
       const turnstileToken = await human.getToken();
-      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : { marketing: details.marketing }, ...origin });
+      const savedDetails = {
+        firstName: details.firstName,
+        ...(js.email && { email: details.email }),
+        ...(js.birthday && { birthdayMonth: details.birthdayMonth, birthdayDay: details.birthdayDay }),
+        consent: details.consent,
+        marketing: details.marketing,
+      };
+      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? savedDetails : { marketing: details.marketing }, ...origin });
       remember(code, t);
       delete pending[code];
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
@@ -176,9 +184,8 @@ export function JoinPage({ code }: { code: string }) {
   // app/desk/protoJoin.ts, CSS in app/desk/proto-join.css + join.css). Real wiring: the shop's saved settings, consent, Turnstile, the card.
   const card: JoinCard = { name: p.shopName, reward: cfg.reward ?? cfg.line ?? p.rewardText, count: cfg.stamps ?? p.stampsRequired, design, logoUrl: p.logoUrl };
   const js = joinSettingsFrom({ ...jp }, { address: p.visit?.address ?? '', hours: p.visit?.hours ?? '', instagram: p.visit?.instagram ?? '', website: '' });
-  // only a stamp card gets the welcome stamp (the join API adds it to stamp cards only), so only a stamp card promises it
-  if ((p.kind ?? 'stamps') !== 'stamps') js.welcomeStamp = false;
-  const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
+  const birthdayIncomplete = js.birthday && (details.birthdayMonth === null) !== (details.birthdayDay === null);
+  const needsConsent = Boolean(details.firstName.trim() || (js.email && details.email.trim()) || (js.birthday && (details.birthdayMonth || details.birthdayDay)));
   const days = daysIn(details.birthdayMonth);
   const test = data.mode !== 'live';
   return (
@@ -209,20 +216,22 @@ export function JoinPage({ code }: { code: string }) {
               <div className="join-field"><label htmlFor="join-first-name">First name <small>Optional</small></label><input id="join-first-name" name="firstName" autoComplete="given-name" placeholder="Your first name" maxLength={40} data-hp-id={UI.join.form.firstName} value={details.firstName} onChange={(e) => setDetails({ ...details, firstName: e.target.value })} /></div>
               {js.birthday && (
                 <fieldset className="join-field join-birthday"><legend>Birthday <small>Optional</small></legend><div>
-                  <select name="month" aria-label="Birthday, month" data-hp-id={UI.join.form.birthdayMonth} value={details.birthdayMonth ?? ''} onChange={(e) => { const m = e.target.value ? Number(e.target.value) : null; setDetails({ ...details, birthdayMonth: m, birthdayDay: details.birthdayDay && details.birthdayDay <= daysIn(m) ? details.birthdayDay : null }); }}>
+                  <select name="month" aria-label="Birthday, month" data-hp-id={UI.join.form.birthdayMonth} value={details.birthdayMonth ?? ''} onChange={(e) => { const m = e.target.value ? Number(e.target.value) : null; setDetails({ ...details, birthdayMonth: m, birthdayDay: m && details.birthdayDay && details.birthdayDay <= daysIn(m) ? details.birthdayDay : null }); }}>
                     <option value="">Month</option>{JOIN_MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
                   </select>
-                  <select name="day" aria-label="Birthday, day" data-hp-id={UI.join.form.birthdayDay} value={details.birthdayDay ?? ''} onChange={(e) => setDetails({ ...details, birthdayDay: e.target.value ? Number(e.target.value) : null })}>
+                  <select name="day" aria-label="Birthday, day" disabled={details.birthdayMonth === null} aria-describedby={birthdayIncomplete ? 'join-birthday-note' : undefined} data-hp-id={UI.join.form.birthdayDay} value={details.birthdayDay ?? ''} onChange={(e) => setDetails({ ...details, birthdayDay: e.target.value ? Number(e.target.value) : null })}>
                     <option value="">Day</option>{Array.from({ length: days }, (_, i) => <option key={i} value={i + 1}>{i + 1}</option>)}
                   </select>
-                </div></fieldset>
+                </div>
+                  {birthdayIncomplete && <p id="join-birthday-note" className="join-wallet-note">Choose a birthday day, or clear the month to leave it blank.</p>}
+                </fieldset>
               )}
               {js.email && <div className="join-field"><label htmlFor="join-email">Email <small>Optional</small></label><input id="join-email" name="customerEmail" type="email" placeholder="you@example.com" autoComplete="email" maxLength={120} data-hp-id={UI.join.form.email} value={details.email} onChange={(e) => setDetails({ ...details, email: e.target.value })} /></div>}
               <label className="join-consent"><input type="checkbox" name="consent" id="join-consent" data-hp-id={UI.join.form.consent} checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} /><span data-hp-id={UI.join.form.consentText}>{joinConsentText(p.shopName)}</span></label>
               <label className="join-consent"><input type="checkbox" name="marketing" id="join-marketing" data-hp-id={UI.join.form.marketing} checked={details.marketing} onChange={(e) => setDetails({ ...details, marketing: e.target.checked })} /><span data-hp-id={UI.join.form.marketingText}>{marketingConsentText(p.shopName)}</span></label>
               <div ref={human.ref} className="hp-humancheck" />
-              <button className="join-primary" type="submit" id="join-preview-save" data-hp-id={UI.join.form.getCard} disabled={busy || (needsConsent && !details.consent)}>Get my card</button>
-              {needsConsent && !details.consent && <p className="join-wallet-note">Tick the box to keep your name or birthday, or leave them empty.</p>}
+              <button className="join-primary" type="submit" id="join-preview-save" data-hp-id={UI.join.form.getCard} disabled={busy || birthdayIncomplete || (needsConsent && !details.consent)}>Get my card</button>
+              {needsConsent && !details.consent && <p className="join-wallet-note">Tick the box to keep the details you entered, or leave them empty.</p>}
               <p className="join-wallet-note">No extra app needed. Add it to your phone’s Wallet.</p>
               <details className="join-privacy"><summary data-hp-id={UI.join.form.privacy}>Privacy</summary><p>Your details are kept only with the first tick. Offers and messages come only with the second, which you can turn off on your card page. You can delete your card any time. <A href="/privacy">Privacy notice</A></p></details>
             </form>
@@ -281,7 +290,7 @@ interface CardResp {
     // v3.2 extras (older servers omit them)
     firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
     moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean; /** Reward Studio: present only once the shop published one */ studio?: StudioConfig } | null;
-    ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
+    ticket?: Ticket | null; shopNote?: { text: string; at: number; marketing?: boolean } | null; ratedRecently?: boolean;
     /** ROADMAP-2 Phase 1: the shop's Google review link for every eligible card (never rating-gated, never rewarded). */
     googleReview?: { url: string } | null;
     /** ROADMAP-2 Phase 1: the customer's own offers consent (separate from keeping their details). */
@@ -558,7 +567,14 @@ export function CardPage({ t }: { t: string }) {
           </section>
         )}
         <span className="k-form k-public-more">
-          {card.marketing && <OffersConsent t={t} shopName={p.shopName} marketing={card.marketing} onChange={(m) => setData((d) => (d ? { ...d, card: { ...d.card, marketing: m } } : d))} />}
+          {card.marketing && <OffersConsent t={t} shopName={p.shopName} marketing={card.marketing} onChange={(m) => setData((d) => d ? {
+            ...d,
+            card: {
+              ...d.card,
+              marketing: m,
+              ...(!m.on && { offers: [], ...(d.card.shopNote?.marketing && { shopNote: null }) }),
+            },
+          } : d)} />}
           <details>
             <summary>If you lose this link</summary>
             <p>We don&apos;t ask who you are to find a card, so we can&apos;t look it up by name or email. Your card stays on this phone and in your Wallet pass if you saved it. If you clear this browser and don&apos;t have the pass, we can&apos;t recover the card on another device.</p>

@@ -8,11 +8,44 @@ const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`
 test('Today: the card is the Wallet face and one link to Your card (check_today_wallet_preview)', async ({ page, context }) => {
   const s = await seedShop({ customers: [{ name: 'Niamh', visits: 3 }] });
   await signIn(context, s.api);
+  // The full Wallet preference must not pull phone chrome into the Today tile.
+  await page.addInitScript(() => localStorage.setItem('huhperks.preview-platform', 'google'));
   await page.goto('/app');
   const card = page.locator('[data-hp-id="today.card.open"]');
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute('href', '/app/card');
   await expect(card).toHaveAccessibleName('Open Your card');
+  const face = card.locator('.studio-wallet-preview');
+  await expect(face).toHaveAttribute('data-device', 'apple');
+  await expect(face.locator('.studio-status, .wallet-google-nav')).toHaveCount(0);
+  await expect(face.getByRole('img', { name: '3 of 8 stamps' })).toBeVisible();
+  await expect(face).toContainText('PREVIEW · NOT SCANNABLE');
+  const ticket = page.locator('.arcade-ticket');
+  const joinQR = ticket.getByRole('img', { name: 'QR code customers scan to get your card' });
+  await expect(joinQR).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const shelf = rect('.hp-today-card'), face = rect('.hp-today-card > .studio-wallet-preview');
+    const qr = rect('.hp-today-card .studio-scan-paper'), ticket = rect('.arcade-ticket');
+    const scan = rect('.arcade-ticket-scan'), cover = rect('.arcade-cover'), join = rect('.arcade-ticket .desk-qr-real');
+    return {
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      faceDrift: Math.abs(face.width - shelf.width),
+      qrDrift: Math.abs((qr.left + qr.right - face.left - face.right) / 2),
+      joinSquare: Math.abs(join.width - join.height),
+      joinSize: join.width,
+      spareScanSpace: ticket.height - (scan.height + (innerWidth <= 520 ? cover.height : 0)),
+      stacked: scan.top >= cover.bottom - 1,
+      narrow: innerWidth <= 520,
+    };
+  });
+  expect(layout.overflow).toBeLessThanOrEqual(1);
+  expect(layout.faceDrift).toBeLessThan(2);
+  expect(layout.qrDrift).toBeLessThan(2);
+  expect(layout.joinSquare).toBeLessThan(2);
+  expect(layout.joinSize).toBeGreaterThanOrEqual(140);
+  expect(layout.spareScanSpace).toBeLessThan(4);
+  if (layout.narrow) expect(layout.stacked).toBe(true);
   // read-only: no buttons or inputs inside the face
   await expect(card.locator('button, input, select, textarea')).toHaveCount(0);
   await card.click();
@@ -71,6 +104,16 @@ test('Numbers: the Custom date range applies an inclusive range and refuses an e
   const api = await s.api.call('GET', `/api/t/${s.tid}/numbers?from=${shift(today, -2)}&to=${today}`);
   expect(api.report.visits).toBe(2);
   await expect(page.locator('.hp-num-trend-total strong')).toHaveText('2');
+  const horizons = page.getByRole('group', { name: 'Return window' });
+  await expect(horizons.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+  await horizons.getByRole('button', { name: '60 days' }).click();
+  await expect(horizons.getByRole('button', { name: '60 days' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: '60-day second visit' })).toBeVisible();
+  const reportLink = page.getByRole('link', { name: 'Export CSV' });
+  await expect(reportLink).toHaveAttribute('href', new RegExp(`from=${shift(today, -2)}&to=${today}&returnDays=60&format=csv$`));
+  const file = await page.request.get((await reportLink.getAttribute('href'))!);
+  expect(file.ok()).toBe(true);
+  expect(await file.text()).toContain('"Current","60"');
   // a historical range is complete: no partial note
   await page.goto(`/app/numbers?from=${shift(today, -9)}&to=${shift(today, -3)}`);
   await expect(page.locator('.hp-num-window small')).not.toContainText('Today is partial');

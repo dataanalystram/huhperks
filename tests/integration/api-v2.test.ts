@@ -233,6 +233,19 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
   const objMsgs = async (objectId: string) =>
     ((JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_objects WHERE object_id = ?`).bind(objectId).first<{ body_json: string }>())!.body_json).messages ?? []) as { id: string; messageType: string; body: string; header: string }[]).filter((m) => !m.id.startsWith('welcome_'));
 
+  it('keeps an optional notification title in the draft and on the delivered mock pass', async () => {
+    const { o, cards, noConsent } = await shopWithPasses(1);
+    const path = `/api/t/${o.tid}/campaigns`;
+    const draft = await o.c.post(path, { title: '  Weekend   offer ', message: 'A little treat for your next visit.' });
+    expect(draft.status).toBe(201);
+    expect((await o.c.get(path)).json.campaigns[0]).toMatchObject({ title: 'Weekend offer', status: 'draft' });
+    expect(await objMsgs(cards[0]!.objectId)).toHaveLength(0);
+    expect((await o.c.post(path, { title: 'x'.repeat(30), message: 'Test' })).status).toBe(400);
+    expect((await o.c.post(`${path}/${draft.json.id}/send`)).status).toBe(200);
+    expect(await objMsgs(cards[0]!.objectId)).toMatchObject([{ header: 'Weekend offer' }]);
+    expect(await objMsgs(noConsent.objectId)).toHaveLength(0);
+  });
+
   it('everyone: one message per consenting saved pass, never a class-wide message; offer only for consenting cards; sending twice is refused', async () => {
     const { o, cards, noConsent } = await shopWithPasses(2);
     const r = await o.c.post(`/api/t/${o.tid}/campaigns`, { audience: 'everyone', message: 'Double stamps this Saturday.', offer: { kind: 'percent_off', value: 20, onWhat: '', lastDay: '2027-01-31' }, send: true });

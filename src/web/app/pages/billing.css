@@ -1,0 +1,56 @@
+.hp-billing {
+  --billing-ink: #191929;
+  --billing-muted: #4a4b60;
+  --billing-line: #dedee7;
+  --billing-paper: #f7f7fa;
+  --billing-lime: #daf878;
+  display: grid;
+  gap: clamp(14px, 2vw, 22px);
+  color: var(--billing-ink);
+}
+.hp-billing :is(h1,h2,h3,p,dl,dd) { margin: 0; color: inherit; }
+.hp-billing h1 { font-size: clamp(2.15rem, 5vw, 4rem); line-height: 1.02; letter-spacing: -.06em; }
+.hp-billing h2 { font-size: clamp(1.05rem, 2vw, 1.35rem); line-height: 1.15; letter-spacing: -.025em; }
+.hp-billing-heading { display: grid; gap: 4px; padding-block-end: 14px; border-bottom: 1px solid var(--billing-line); }
+.hp-billing-back { width: max-content; min-height: 44px; display: inline-flex; align-items: center; color: inherit; font-weight: 700; }
+.hp-billing-pilot { display: flex; align-items: flex-start; gap: 11px; background: #efedf9; border-radius: 14px; padding: 14px 18px; }
+.hp-billing-pilot h2 { margin-block-end: 3px; font-size: .99rem; }
+.hp-billing-pilot p { font-size: .87rem; color: var(--billing-muted); }
+.hp-billing-dot { flex: 0 0 8px; height: 8px; margin-block-start: .36rem; border-radius: 50%; background: #7455b0; }
+.hp-billing-plans, .hp-billing-extras { display: grid; gap: clamp(12px, 1.6vw, 20px); }
+.hp-billing-plans { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: stretch; }
+.hp-billing-extras { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.hp-billing-tile { display: grid; align-content: start; gap: 12px; min-width: 0; padding: clamp(16px, 2.4vw, 30px); border: 1px solid var(--billing-line); border-radius: clamp(15px, 2vw, 25px); background: var(--billing-paper); }
+.hp-billing-plans h2 { font-size: clamp(1.75rem, 3.8vw, 3.2rem); letter-spacing: -.055em; }
+.hp-billing-badge { width: fit-content; padding: 4px 9px; border-radius: 999px; background: #e6f4b4; color: #242a11; font-size: .74rem; font-weight: 800; }
+.hp-billing-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; font-variant-numeric: tabular-nums; }
+.hp-billing-price strong { font-size: clamp(2.25rem, 5.2vw, 4.25rem); line-height: 1.02; letter-spacing: -.06em; }
+.hp-billing-price span { font-size: .84rem; font-weight: 750; }
+.hp-billing-usage { display: grid; gap: 5px; background: #ebe8f7; border-radius: 13px; padding: 12px; }
+.hp-billing-usage h3 { font-size: .76rem; letter-spacing: .035em; text-transform: uppercase; }
+.hp-billing-usage p, .hp-billing-wallets dd, .hp-billing-note, .hp-billing-rate > p:last-child { font-size: .85rem; }
+.hp-billing-usage progress { width: 100%; height: 12px; accent-color: #7455b0; }
+.hp-billing-counter { justify-self: start; display: inline-flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 13px; border-radius: 10px; background: var(--billing-lime); color: #242a11; text-decoration: none; font-weight: 800; }
+.hp-billing-counter:hover { text-decoration: underline; }
+.hp-billing-unlimited { background: #191929; color: #fafaff; border-color: #191929; }
+.hp-billing-unlimited > .hp-billing-badge { background: #3b3654; color: #fafaff; }
+.hp-billing-price-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hp-billing-rate { display: grid; align-content: start; gap: 8px; padding: clamp(11px, 1.4vw, 18px); border: 1px solid #47475f; border-radius: 14px; background: #29293d; }
+.hp-billing-rate h3 { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: .92rem; }
+.hp-billing-rate .hp-billing-price strong, .hp-billing-next .hp-billing-price strong { font-size: clamp(1.7rem, 3.25vw, 2.8rem); }
+.hp-billing-rate-year { border-color: #e9e5fb; background: #e9e5fb; color: var(--billing-ink); }
+.hp-billing-rate-year .hp-billing-badge { background: var(--billing-lime); }
+.hp-billing-next { background: #ebe8f7; }
+.hp-billing-wallets > div, .hp-billing details { padding-block-start: 9px; border-block-start: 1px solid var(--billing-line); }
+.hp-billing-wallets > div + div { margin-block-start: 9px; }
+.hp-billing-wallets dt, .hp-billing summary { font-size: .9rem; font-weight: 760; }
+.hp-billing summary { cursor: pointer; min-height: 30px; }
+.hp-billing details p { font-size: .86rem; padding-block-start: 4px; }
+@media (max-width: 820px) {
+  .hp-billing-plans { grid-template-columns: minmax(0, 1fr); }
+  .hp-billing-extras { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hp-billing-extras > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 490px) {
+  .hp-billing-extras { grid-template-columns: minmax(0, 1fr); }
+}

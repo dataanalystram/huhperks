@@ -66,6 +66,30 @@ describe('join page welcome stamp', () => {
     expect((await ledger(m.id)).results.filter((r) => r.source_type === 'welcome')).toHaveLength(0);
   });
 
+  it('uses the Spin revision’s First stamp free setting and never grants twice', async () => {
+    const o = await ownerWithShop('Spin Cafe', { welcomeStamp: true });
+    const csrf = new Client();
+    for (const enabled of [false, true]) {
+      const saved = await o.c.put('/api/t/' + o.tid + '/program', { program, v2: { kind: 'spin', config: { firstStampFree: enabled } } });
+      expect(saved.status).toBe(200);
+      const path = '/api/public/join/' + o.joinCode;
+      expect((await csrf.get(path)).json.program.joinPage.welcomeStamp).toBe(enabled);
+      const token = cardToken();
+      const joined = await csrf.post(path, { cardToken: token });
+      expect(joined.json.card.stamps).toBe(Number(enabled));
+      expect((await csrf.post(path, { cardToken: token })).json.card.stamps).toBe(Number(enabled));
+    }
+  });
+
+  it('does not replace a live card with a design-only kind', async () => {
+    const o = await ownerWithShop('Live sample');
+    await env.DB.prepare("UPDATE programs SET status = 'live' WHERE tenant_id = ?").bind(o.tid).run();
+    const before = (await o.c.get('/api/t/' + o.tid + '/program')).json.program;
+    const result = await o.c.put('/api/t/' + o.tid + '/program', {program, v2:{kind:'points',config:{}}});
+    expect(result.status).toBe(409);
+    expect((await o.c.get('/api/t/' + o.tid + '/program')).json.program.revision.id).toBe(before.revision.id);
+  });
+
   it('on but not a stamp card: nothing is added', async () => {
     const o = await ownerWithShop('Points Cafe', { welcomeStamp: true });
     expect((await o.c.put(`/api/t/${o.tid}/program`, { program, v2: { kind: 'points', config: {} } })).status).toBe(200);

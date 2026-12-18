@@ -1,0 +1,32 @@
+/* First shift layout from chatgpt/dist/desk.css, scoped to the rehearsal. */
+.hp-counter-practice .hp-visit-rehearsal{display:grid;min-width:0;gap:14px}
+.hp-counter-practice .rehearsal-heading-meta{display:grid;justify-items:start;gap:8px;font-size:.85rem}
+.hp-counter-practice .rehearsal-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;list-style:none;padding:0;margin:0}
+.hp-counter-practice .rehearsal-steps li{display:flex;align-items:center;gap:8px;min-height:53px;padding:8px 11px;border:1px solid var(--dark-edge,#d9dce6);border-radius:8px;color:var(--dark-soft,#53576a);font-weight:690;font-size:.86rem}
+.hp-counter-practice .rehearsal-steps li b{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:4px;color:#31265a;background:#ece8f7;font-size:.77rem}
+.hp-counter-practice .rehearsal-steps li[aria-current]{background:#e5e0fa;border-color:#9c85d9;color:#241e37}
+.hp-counter-practice .rehearsal-steps li[data-done=true] b{color:#29380c;background:#dbf78b}
+.hp-counter-practice .rehearsal-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.82fr);grid-template-areas:'main card' 'results card';grid-template-rows:auto 1fr;align-items:start;gap:12px}
+.hp-counter-practice .rehearsal-grid>*{min-width:0}
+.hp-counter-practice .rehearsal-main{grid-area:main}
+.hp-counter-practice .rehearsal-view{grid-area:card}
+.hp-counter-practice .rehearsal-results{grid-area:results}
+.hp-counter-practice .rehearsal-role{letter-spacing:.08em;text-transform:uppercase;font-size:.76rem;font-weight:780}
+.hp-counter-practice .rehearsal-main h2{margin:8px 0 5px}
+.hp-counter-practice .rehearsal-controls{display:flex;flex-wrap:wrap;gap:7px;margin:13px 0}
+.hp-counter-practice .rehearsal-controls button{min-height:44px}
+.hp-counter-practice .rehearsal-feedback{border-left:2px solid #9c85d9;padding-left:12px;font-size:.9rem}
+.hp-counter-practice .rehearsal-phone{display:grid;justify-items:center;margin-top:8px;min-width:0;padding:8px 0}
+.hp-counter-practice .rehearsal-phone .studio-phone{width:min(100%,286px);min-width:0;justify-self:center}
+.hp-counter-practice .rehearsal-step-position,.hp-counter-practice .rehearsal-view-head,.hp-counter-practice .rehearsal-progress{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+.hp-counter-practice .rehearsal-view progress{width:100%;accent-color:#7958be}
+.hp-counter-practice .rehearsal-receipt{margin:10px 0 0;display:grid;gap:0}
+.hp-counter-practice .rehearsal-receipt div{border-top:1px solid var(--dark-edge,#d9dce6);padding:8px 0;display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);gap:10px}
+.hp-counter-practice .rehearsal-receipt dd{margin:0;font-weight:650}
+.hp-counter-practice .rehearsal-boundaries{background:#eeebf7;color:#241e37;border-radius:8px;padding:11px 12px}
+.hp-counter-practice .rehearsal-boundaries p{margin:4px 0 8px}
+@media(max-width:720px){
+  .hp-counter-practice .rehearsal-steps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .hp-counter-practice .rehearsal-steps li{min-height:44px;padding:5px 7px;font-size:.77rem}
+  .hp-counter-practice .rehearsal-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:'main' 'card' 'results'}
+}

@@ -102,7 +102,7 @@ interface Candidate { member_id: string; customer_id: string | null; tenant_id: 
  */
 export { BIRTHDAY_BONUS_MAX };
 export const birthdayBonusRef = (customerId: string, year: number) => `bday:${customerId}:${year}`;
-/** The join page's welcome stamp: exactly 1 per card (ref welcome:<member>), stamp cards only, when the shop turned it on. */
+/** The join page's welcome stamp: exactly 1 per card (ref welcome:<member>), for Stamps and Spin to win, when the shop turned it on. */
 export const WELCOME_STAMPS = 1;
 export const welcomeStampRef = (memberId: string) => `welcome:${memberId}`;
 export async function grantWelcomeStamp(db: D1Database, a: { tenantId: string; memberId: string; now?: number }): Promise<boolean> {

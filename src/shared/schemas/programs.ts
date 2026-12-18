@@ -234,3 +234,9 @@ export function prizeChances(prizes: { title: string; odds: keyof typeof ODDS_WE
 
 /** Kinds whose counter flow (stamping + reward) is fully wired in v2. Others are designed + saved, counter later. */
 export const COUNTER_READY_KINDS: readonly ProgramKind[] = ['stamps', 'challenge', 'spin'];
+
+/** The card's earning rules and the join-page promise must both allow the welcome stamp. */
+export function welcomeStampAllowed(kind: string, config: unknown, enabled: boolean): boolean {
+  return enabled && (kind === 'stamps' || kind === 'spin') &&
+    (config as { firstStampFree?: boolean } | null)?.firstStampFree !== false;
+}

@@ -16,7 +16,7 @@ import { Pass } from '../pass';
 import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
 import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
-import { usePreviewPlatform } from '../previewPlatform';
+import './today.css';
 
 interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }
 interface TodayData {
@@ -118,7 +118,7 @@ function CounterPrint({ kind }: { kind: string }) {
     <>
       <div className="hp-brand-motion-tools">
         <button type="button" className="hp-brand-replay" hidden={!canReplay} onClick={replay} aria-label={`Replay ${name} skate`}>▶ <span>Replay skate</span></button>
-        <button type="button" onClick={download} aria-busy={gif.busy || undefined} aria-label={`Download ${name} HD GIF`}>↓ <span>{gif.busy ? 'Making HD GIF…' : 'Download HD GIF'}</span></button>
+        <button type="button" data-brand-download onClick={download} aria-busy={gif.busy || undefined} aria-label={`Download ${name} HD GIF`}>↓ <span>{gif.busy ? 'Making HD GIF…' : 'Download HD GIF'}</span></button>
         <span className="hp-brand-download-status" role="status">{gif.busy ? 'Rendering 1,280 px artwork…' : gif.error ?? (gif.url ? <a href={gif.url} download={`${kind}-skate-hd.gif`}>Save GIF</a> : '')}</span>
       </div>
       <div className="hp-brand-art-frame" data-skate-icon={kind} ref={frame} dangerouslySetInnerHTML={{ __html: html }} />
@@ -171,7 +171,7 @@ export function todayMember(rows: MemberRow[] | undefined, count: number): { nam
 
 /**
  * Prototype deskTodayCard (desk.js, 1c33ff3): Today shows the Wallet face itself, read-only, as one link to Your card,
- * with an illustrative (not scannable) QR. Drawn by the same studio pass as the card hub (shared card scene).
+ * with an illustrative (not scannable) QR. Use the same flat face as the reference; the full Wallet choices stay in Your card.
  */
 function TodayCard({ staff }: { staff: boolean }) {
   const { tid, program, shopName } = useShop();
@@ -180,13 +180,12 @@ function TodayCard({ staff }: { staff: boolean }) {
   const count = Math.min(12, Math.max(1, Number((rev.config as { stamps?: number }).stamps ?? rev.stampsRequired ?? 1)));
   const who = todayMember(list.data?.members, count);
   const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
-  const [wallet] = usePreviewPlatform();
   return (
     <A className="arcade-card-shelf hp-today-card" href={staff ? '/app/stamp' : '/app/card'} aria-label={staff ? 'Open the counter' : 'Open Your card'} data-hp-id="today.card.open">
       {stampKind ? (
-        <StudioFrame platform={wallet} kind={rev.kind} design={rev.design} shopName={shopName} title={shopName} reward={rev.rewardText} rule="" logoUrl={rev.logoUrl} n={who.balance} count={count} member={who.name} code="HP-SAMPLE" />
+        <StudioFrame platform="apple" kind={rev.kind} design={rev.design} shopName={shopName} title={shopName} reward={rev.rewardText} rule="" logoUrl={rev.logoUrl} n={who.balance} count={count} member={who.name} code="HP-SAMPLE" />
       ) : (
-        <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet={wallet} code="HP-SAMPLE" sample />
+        <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="HP-SAMPLE" member="Sample member" filled={0} hideCode sample />
       )}
     </A>
   );
@@ -200,6 +199,9 @@ export function TodayPage() {
   const design = rev.design;
   const kind = brandKind(design.symbol, rev.placeType);
   const total = Math.max(1, rev.stampsRequired || 1);
+  const rewardLine = rev.kind === 'stamps' || rev.kind === 'spin'
+    ? `${rev.rewardText} after ${total} ${total === 1 ? 'stamp' : 'stamps'}.`
+    : rev.rewardText;
   const totals = data?.totals ?? { members: 0, repeats: 0, rewards: 0 };
   const staff = role === 'staff';
   const time = (ms: number) => new Intl.DateTimeFormat('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(ms));
@@ -214,7 +216,10 @@ export function TodayPage() {
             <h1 tabIndex={-1}>{greeting(tz)}</h1>
             <p>Here’s what’s happening at your counter.</p>
           </div>
-          <A className="desk-btn" href="/app/stamp">Stamp a card</A>
+          <div className="desk-actions">
+            <A className="desk-btn desk-btn-alt" href="/app/stamp/rehearsal">Rehearse a visit</A>
+            <A className="desk-btn" href="/app/stamp">Stamp a card</A>
+          </div>
         </div>
 
         {data && totals.members === 0 && (
@@ -239,7 +244,7 @@ export function TodayPage() {
               <span className="arcade-shop-name">{shopName}</span>
               <SprayQr value={program!.joinUrl} />
               <h2 id="counter-ticket-title">Join the rewards club.</h2>
-              <p>{rev.rewardText} after {total} stamps.</p>
+              <p>{rewardLine}</p>
               <div className="desk-actions">
                 <a className="desk-btn" href={program!.joinUrl} target="_blank" rel="noopener noreferrer">Try the join page</a>
                 {!staff && <A className="desk-btn desk-btn-alt" href="/app/poster">Printable sign</A>}

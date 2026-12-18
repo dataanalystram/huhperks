@@ -8,16 +8,21 @@ import { A, navigate } from '../../lib/router';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { currencySymbol, useShop } from '../shell';
-import { AUTO_SEND_FROM_HOUR } from '../../../shared/schemas/settings';
+import { zoneParts } from '../../../shared/tz';
+import { httpsLink } from '../../../shared/https-link';
+import { AUTO_SEND_FROM_HOUR, SHOP_WEBSITE_MAX_LENGTH } from '../../../shared/schemas/settings';
 import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money as fmtMoney, plural, useApi, useConfirm, useSaver } from '../ui';
 import { MiniQr, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import '../desk/proto.css';
 import '../desk/studio.css';
+import './billing.css';
 import type { Settings } from '../../../shared/schemas/settings';
 import { CloseShopPanel, CounterCooldownPanel, PhotosPanel, RecoveryAndDeletePanels } from './ShopV5';
 import { useLocation as useLoc5 } from '../../lib/router';
 import { UI } from '../../../shared/ui-ids';
+import { ReviewInbox, reviewNeedsAnswer, type ReviewRow } from './ReviewInbox';
+import { PhoneSetup } from './ShopGuides';
 
 // ================================================================== hub
 export function ShopHubPage() {
@@ -78,7 +83,9 @@ export function ShopHubPage() {
               <span className="hp-shop-big">{locs.data?.locations.length ?? 0}<small>{locs.data?.locations[0]?.name ?? 'No locations added'}</small></span>
             </A>
             <A className="hp-shop-utility" data-shop-tile="account" data-tone="paper" href="/app/account"><strong>Your account</strong><small>{me?.user?.displayName ?? 'Your profile'}</small></A>
-            <A className="hp-shop-utility" data-shop-tile="billing" data-tone="paper" href="/app/billing"><strong>Plan</strong><small>Free pilot · No card needed</small></A>
+            <A className="hp-shop-utility" data-shop-tile="billing" data-tone="paper" href="/app/billing"><strong>Plan &amp; billing</strong><small>Free pilot · No card needed</small></A>
+            <A className="hp-shop-utility" data-shop-tile="guides" data-tone="paper" href="/app/shop/guides"><strong>How-to guides</strong><small>Step-by-step walkthroughs</small></A>
+            <A className="hp-shop-utility" data-shop-tile="videos" data-tone="paper" href="/app/shop/videos"><strong>How-to videos</strong><small>Interactive walkthroughs</small></A>
           </nav>
           {hideInstall ? (
             <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.removeItem('hp.hideInstall'); setHideInstall(false); }}>Show phone setup</button>
@@ -87,7 +94,8 @@ export function ShopHubPage() {
               <span className="hp-shop-app-icon" aria-hidden="true">✦</span>
               <div>
                 <h2 id="install-title">Put HuhPerks on your phone</h2>
-                <p>Open HuhPerks on your phone, then add it to your home screen. It opens straight to the counter.</p>
+                <p>Open HuhPerks on your phone, then add it to your home screen.</p>
+                <A className="hp-shop-setup-link" href="/app/settings/phone">Show setup steps</A>
                 <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.setItem('hp.hideInstall', '1'); setHideInstall(true); }}>Hide this</button>
               </div>
               {appQr && <img src={`data:image/svg+xml;utf8,${encodeURIComponent(appQr)}`} width={108} height={108} alt="QR code to open HuhPerks on your phone" />}
@@ -115,12 +123,30 @@ export function SettingsPage() {
   const [det, setDet] = useState<Settings['details']>(() => ({ ...settings!.details }));
   const [money, setMoney] = useState<Settings['money']>(() => ({ ...settings!.money }));
   const saver = useSaver();
-  const save = () =>
-    saver.run(async () => {
-      const a = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: det });
+  const websiteInput = useRef<HTMLInputElement>(null);
+  const [websiteError, setWebsiteError] = useState('');
+  const websiteChanged = det.website !== settings!.details.website;
+  const legacyWebsite = !websiteChanged && Boolean(det.website.trim()) && !httpsLink(det.website);
+
+  const save = () => {
+    const raw = det.website.trim();
+    const website = websiteChanged && raw ? httpsLink(raw) : raw;
+    if (websiteChanged && (website === null || website.length > SHOP_WEBSITE_MAX_LENGTH)) {
+      setWebsiteError(website === null
+        ? 'Enter an HTTPS website or a domain such as yourshop.ie.'
+        : `Use a website under ${SHOP_WEBSITE_MAX_LENGTH + 1} characters including https://.`);
+      saver.setStatus(null);
+      websiteInput.current?.focus();
+      return;
+    }
+    const next = { ...det, website: websiteChanged ? (website ?? '') : settings!.details.website };
+    return saver.run(async () => {
+      const a = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: next });
+      setDet(a.value);
       const b = await api<{ value: Settings['money'] }>('PUT', `/api/t/${tid}/settings/money`, { value: money });
       setSettings({ ...settings!, details: a.value, money: b.value });
     }, 'Saved.');
+  };
   return (
     <section aria-labelledby="set-title">
       <Hero title="Shop details" sub="Your shop's details, shown on the back of every card." back={['/app/shop', 'Shop']} navy />
@@ -132,7 +158,9 @@ export function SettingsPage() {
             <Field label="Address"><input className="k-input" placeholder="12 Market St" maxLength={160} value={det.address} onChange={(e) => setDet({ ...det, address: e.target.value })} /></Field>
             <Field label="Opening hours"><input className="k-input" placeholder="Tue to Sat, 8 to 6" maxLength={80} value={det.hours} onChange={(e) => setDet({ ...det, hours: e.target.value })} /></Field>
             <Field label="Instagram"><input className="k-input" placeholder="@yourshop" maxLength={31} value={det.instagram} onChange={(e) => setDet({ ...det, instagram: e.target.value })} /></Field>
-            <Field label="Website"><input className="k-input" placeholder="yourshop.ie" maxLength={120} value={det.website} onChange={(e) => setDet({ ...det, website: e.target.value })} /></Field>
+            <Field label="Website" error={websiteError || null} help={legacyWebsite ? 'This saved value is not a valid HTTPS link and isn’t shown in Wallet. Update or clear it whenever you’re ready.' : 'Enter an HTTPS link or a domain such as yourshop.ie.'}>
+              <input ref={websiteInput} className="k-input" type="text" inputMode="url" aria-label="Website" aria-invalid={Boolean(websiteError)} placeholder="yourshop.ie" maxLength={SHOP_WEBSITE_MAX_LENGTH} value={det.website} onChange={(e) => { setDet({ ...det, website: e.target.value }); setWebsiteError(''); }} />
+            </Field>
           </span>
         </article>
         <article className="k-tile" id="money">
@@ -156,18 +184,14 @@ export function SettingsPage() {
             <Status text={saver.status?.text ?? null} error={saver.status?.error} />
           </span>
         </article>
-        <span className="k-grid2">
+        <div className="k-grid2">
           <article className="k-tile" id="data">
             <h2 className="k-tile-label">Your data</h2>
             <p className="k-help">Download it as spreadsheets any time.</p>
             <span className="k-actions"><a className="k-link" href={`/api/t/${tid}/export?format=csv`} download>Visits CSV</a><a className="k-link" href={`/api/t/${tid}/export`} download>Everything (JSON)</a></span>
           </article>
-          <article className="k-tile">
-            <h2 className="k-tile-label">Use it as an app</h2>
-            <p className="k-help">iPhone: in Safari, tap Share, then Add to Home Screen.</p>
-            <p className="k-help">Android: in the browser menu, tap Install app.</p>
-          </article>
-        </span>
+          <PhoneSetup />
+        </div>
         <CounterCooldownPanel earnHours={earnHours} />
         <PhotosPanel />
         {role === 'owner' && <CloseShopPanel />}
@@ -179,14 +203,12 @@ export function SettingsPage() {
 // ================================================================== Reviews
 export function FeedbackPage() {
   const { tid, settings, setSettings } = useShop();
-  const { data } = useApi<{ reviews: { id: string; rating: number; comment: string | null; reply_text: string | null; created_at: number; first_name: string | null }[]; askedGoogleThisMonth: number; avgReplyMs: number | null }>(`/api/t/${tid}/feedback`);
-  const [filter, setFilter] = useState<'answer' | 'all'>('all');
+  const { data, error, loading, reload, setData } = useApi<{ reviews: ReviewRow[]; askedGoogleThisMonth: number; avgReplyMs: number | null }>(`/api/t/${tid}/feedback`);
   const [rv, setRv] = useState<Settings['reviews']>(() => ({ ...settings!.reviews }));
   const dirty = JSON.stringify(rv) !== JSON.stringify(settings!.reviews);
   const saver = useSaver();
   const reviews = data?.reviews ?? [];
-  const toAnswer = reviews.filter((r) => !r.reply_text && (r.rating <= 3 || r.comment));
-  const shown = filter === 'answer' ? toAnswer : reviews;
+  const toAnswer = reviews.filter(reviewNeedsAnswer);
   const avg = reviews.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : '–';
   return (
     <section>
@@ -196,20 +218,10 @@ export function FeedbackPage() {
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">To answer</h2><span className="k-num">{toAnswer.length}</span><span className="k-tile-sub">{toAnswer.length ? 'Waiting for you' : 'Nothing waiting'}</span></article>
         <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">Asked for Google</h2><span className="k-num">{data?.askedGoogleThisMonth ?? 0}</span><span className="k-tile-sub">This month</span></article>
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">You answer in</h2><span className="k-num" style={{ fontSize: '2rem' }}>{data?.avgReplyMs != null ? replyTime(data.avgReplyMs) : 'None yet'}</span><span className="k-tile-sub">{data?.avgReplyMs != null ? 'On average' : 'Once you answer one'}</span></article>
-        <article className="k-tile k-span-7">
-          <span className="k-chips" role="group" aria-label="Which reviews to show">
-            <button type="button" className="k-chip" aria-pressed={filter === 'answer'} onClick={() => setFilter('answer')}>To answer<b>{toAnswer.length}</b></button>
-            <button type="button" className="k-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All<b>{reviews.length}</b></button>
-          </span>
-          {shown.length === 0 && <p className="k-empty">{filter === 'answer' ? 'Nothing to answer. Three stars or less, and anything with a comment, lands here.' : 'No reviews yet. Customers will rate a visit from their card when card reviews switch on.'}</p>}
-          {shown.map((r) => (
-            <article key={r.id} className="k-subtile" style={{ border: '1px solid var(--k-line)' }}>
-              <span className="k-actions" style={{ justifyContent: 'space-between' }}><strong aria-label={`${r.rating} out of 5 stars`}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</strong><span className="k-help">{ago(r.created_at)}</span></span>
-              <p>{r.comment || 'No words, just the stars.'}</p>
-              {r.reply_text && <p className="k-banner k-banner--info">You answered: {r.reply_text}</p>}
-            </article>
-          ))}
-        </article>
+        <ReviewInbox key={tid} tid={tid} reviews={reviews} error={error} loading={loading} onSaved={(id, text) => {
+          setData(previous => previous && { ...previous, reviews: previous.reviews.map(review => review.id === id ? { ...review, reply_text: text } : review) });
+          void reload();
+        }} />
         <article className="k-tile k-span-5" data-hp-id={UI.reviews.google.panel}>
           <h2 className="k-tile-label">Google reviews</h2>
           <p className="k-help" data-hp-id={UI.reviews.google.rule}>Every regular is asked once for a Google review after they rate a visit, whatever stars they gave. Google does not allow asking only happy customers, or giving anything for a review, so there is no reward. Their rating here stays private to you.</p>
@@ -469,7 +481,7 @@ export function LocationsPage() {
   const preview = data?.locations[0] ? view(data.locations[0]).lockMessage || `Passing ${shopName}? Your card is ready.` : '';
   return (
     <section>
-      <Hero title="Locations" sub="One card works in all your shops. Phones can show it when a customer walks by." back={['/app/shop', 'Shop']} navy />
+      <Hero title="Locations" sub="One card works in all your shops. Map points can be shared with supported Wallets." back={['/app/shop', 'Shop']} navy />
       <div className="k-sidegrid">
         <div className="k-stack-col">
           {data?.locations.map((l, i) => {
@@ -479,7 +491,7 @@ export function LocationsPage() {
                 <span className="k-actions" style={{ flexWrap: 'nowrap' }}>
                   <span className="k-avatar">{i + 1}</span>
                   <span className="k-grow" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}><strong>{v.name}</strong><span className="k-help">{v.address || 'No address yet'}</span></span>
-                  <span className={`k-badge ${l.lat != null ? 'k-badge--lime' : 'k-badge--warn'}`}>{l.lat != null ? 'Lock screen on' : 'No map point'}</span>
+                  <span className={`k-badge ${l.lat != null ? 'k-badge--lime' : 'k-badge--warn'}`}>{l.lat != null ? 'Map point set' : 'No map point'}</span>
                   <button type="button" className="k-link" onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Close' : 'Open'}</button>
                 </span>
                 {open === l.id && (
@@ -502,7 +514,7 @@ export function LocationsPage() {
                       <small className="k-help">Stand in the shop and tap I am here, or paste it from Google Maps.</small>
                       {geoErr && <small className="k-err">{geoErr}</small>}
                     </span>
-                    <Field label="Lock screen message" help="Shown near this shop when Wallet supports it. Leave it empty for an automatic one."><input className="k-input" maxLength={60} placeholder="Time for a coffee? We are right here." value={v.lockMessage} onChange={(e) => edit(l, 'lockMessage', e.target.value)} /></Field>
+                    <Field label="Lock screen message (preview only)" help="Saved for the preview in this page. HuhPerks doesn’t send this text to Wallet."><input className="k-input" maxLength={60} placeholder="Time for a coffee? We are right here." value={v.lockMessage} onChange={(e) => edit(l, 'lockMessage', e.target.value)} /></Field>
                   </>
                 )}
               </article>
@@ -514,12 +526,12 @@ export function LocationsPage() {
               for (const [id, v] of Object.entries(edits)) await api('PUT', `/api/t/${tid}/locations/${id}`, v);
               setEdits({});
               await reload();
-            }, 'Saved. Wallet cards pick up the new places in a minute.')}>Save locations</button>
+            }, 'Locations saved.')}>Save locations</button>
             <Status text={saver.status?.text ?? null} error={saver.status?.error} />
           </span>
         </div>
         <aside className="k-stack-col k-sticky">
-          <article className="k-tile"><h2 className="k-tile-label">On the lock screen</h2><p className="k-help">What a phone can show nearby.</p></article>
+          <article className="k-tile"><h2 className="k-tile-label">Lock screen preview</h2><p className="k-help">A mock-up only. This doesn’t confirm a nearby notification.</p></article>
           <span className="k-phone"><span className="k-phone-screen k-lock" style={{ minHeight: 420 }}><span className="k-lock-time">9:41</span><span className="k-notif"><span className="k-seal" style={{ background: program!.revision!.design.stampColor }} /><span><b>{shopName}</b><p>{preview}</p></span></span></span></span>
         </aside>
       </div>
@@ -558,19 +570,77 @@ export function AccountPage() {
   );
 }
 
-// ================================================================== Plan
+// These are proposed prices, not active plans or billable entitlements.
+const PREVIEW_PLANS = { includedVisits: 50, monthly: 16, yearly: 168 } as const;
+
 export function BillingPage() {
-  const { program } = useShop();
+  const { tid, settings, program } = useShop();
+  const tz = settings?.money.timezone;
+  const day = tz ? zoneParts(tz, Date.now()) : null;
+  const month = day ? `${day.year}-${String(day.month).padStart(2, '0')}` : null;
+  const from = month ? `${month}-01` : null;
+  const to = day ? `${month}-${String(day.day).padStart(2, '0')}` : null;
+  const { data } = useApi<{ report: { visits: number; range: { start: string; end: string } } }>(
+    from && to ? `/api/t/${tid}/numbers?view=usage&from=${from}&to=${to}` : null,
+  );
+  const report = data?.report;
+  const visits = report && report.range.start === from && report.range.end === to ? report.visits : null;
+  const { includedVisits, monthly, yearly } = PREVIEW_PLANS;
+  const savings = monthly * 12 - yearly;
+  const count = (n: number) => new Intl.NumberFormat('en-IE').format(n);
   return (
-    <section>
-      <Hero title="Plan" sub="HuhPerks is free during the pilot. There is nothing to pay and no card to add." back={['/app/shop', 'Shop']} navy />
-      <div className="k-bento">
-        <article className="k-tile k-tile--mint k-span-12"><h2 className="k-num" style={{ fontSize: 'clamp(2rem,5vw,3.4rem)' }}>Free pilot</h2><p>Unlimited stamps and customers while the pilot runs. We will tell you well before anything changes.</p></article>
-        <article className="k-tile k-tile--navy k-span-12">
-          <h2 className="k-tile-label">What is in the pilot</h2>
-          <ul className="k-bullets k-two-col">
-            <li>{program?.wallet.mode === 'google' ? 'Real Google Wallet passes' : program?.wallet.mode === 'mock' ? 'Google Wallet card (this server runs a simulated wallet)' : 'Google Wallet card'}</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Wallet messages, plus automatic welcome, reward-ready, birthday and win-back messages</li><li>Numbers on visits and who came back</li>
-          </ul>
+    <section className="hp-billing" aria-labelledby="hp-billing-title">
+      <header className="hp-billing-heading">
+        <A href="/app/shop" className="hp-billing-back">‹ Shop</A>
+        <h1 id="hp-billing-title" tabIndex={-1}>Plan &amp; billing</h1>
+      </header>
+      <aside className="hp-billing-pilot" aria-label="Your current plan">
+        <span className="hp-billing-dot" aria-hidden="true" />
+        <div><h2>Free pilot is active</h2><p>No visit limit during the pilot. €0 due, no payment method, and no automatic upgrade.</p></div>
+      </aside>
+
+      <section className="hp-billing-plans" aria-label="Proposed plans">
+        <article className="hp-billing-tile hp-billing-starter" aria-labelledby="hp-billing-starter">
+          <span className="hp-billing-badge">Proposed free plan</span>
+          <h2 id="hp-billing-starter">Starter</h2>
+          <p className="hp-billing-price"><strong>€0</strong><span> per month</span></p>
+          <p>One location, one branded stamp card and a QR code for your counter.</p>
+          <div className="hp-billing-usage">
+            <h3>Proposed monthly allowance</h3>
+            <p><strong>{includedVisits} confirmed paid visits</strong> per calendar month.</p>
+            {visits !== null && <>
+              <progress max={includedVisits} value={Math.min(visits, includedVisits)} aria-label="This month’s confirmed paid visits compared with the proposed Starter allowance" />
+              <p>{count(visits)} recorded this month. {visits >= includedVisits ? 'Pilot visits can still be recorded.' : 'The pilot has no cap.'}</p>
+            </>}
+          </div>
+          <A className="hp-billing-counter" href="/app/stamp">Open the counter <span aria-hidden="true">→</span></A>
+        </article>
+
+        <article className="hp-billing-tile hp-billing-unlimited" aria-labelledby="hp-billing-unlimited">
+          <span className="hp-billing-badge">Proposed paid plan</span>
+          <h2 id="hp-billing-unlimited">Unlimited visits</h2>
+          <p>No per-visit fees. See how many first-time customers come back.</p>
+          <div className="hp-billing-price-grid">
+            <div className="hp-billing-rate"><h3>Monthly</h3><p className="hp-billing-price"><strong>€{monthly}</strong><span> / month</span></p><p>Billed monthly per location.</p></div>
+            <div className="hp-billing-rate hp-billing-rate-year"><h3>Yearly <span className="hp-billing-badge">Save €{savings}</span></h3><p className="hp-billing-price"><strong>€{yearly}</strong><span> / year</span></p><p>Paid upfront per location. Equivalent to €{yearly / 12}/month.</p></div>
+          </div>
+          <p className="hp-billing-note">Before VAT, if applicable. These prices cannot be purchased here.</p>
+        </article>
+      </section>
+
+      <div className="hp-billing-extras">
+        <article className="hp-billing-tile hp-billing-next"><h2>Next payment</h2><p className="hp-billing-price"><strong>€0 due</strong></p><p>No subscription or upcoming charge during the pilot.</p></article>
+        <article className="hp-billing-tile">
+          <h2>How customers save the card</h2>
+          <dl className="hp-billing-wallets">
+            <div><dt>Google Wallet</dt><dd>{program?.wallet.mode === 'google' ? 'Live Google Wallet passes.' : program?.wallet.mode === 'mock' ? 'Simulated on this server.' : 'Not enabled for this shop.'}</dd></div>
+            <div><dt>Apple Wallet</dt><dd>Design preview only.</dd></div>
+          </dl>
+        </article>
+        <article className="hp-billing-tile">
+          <h2>Plan details</h2>
+          <details><summary>What counts as one visit?</summary><p>One confirmed paid checkout counts once, even if it awards multiple stamps. Joins, bonus stamps and undone visits don’t count.</p></details>
+          <details><summary>What happens after {includedVisits} visits?</summary><p>Nothing changes during the pilot. The Starter allowance is proposed, not enforced.</p></details>
         </article>
       </div>
     </section>

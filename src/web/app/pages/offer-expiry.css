@@ -1,0 +1,21 @@
+.hp-offer-cal-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.hp-offer-cal-field input { flex: 1 1 9rem; min-width: 0; }
+.hp-offer-cal-toggle, .hp-offer-cal button {
+  min-height: 36px; border: 1px solid #827695; border-radius: 9px;
+  background: #2b2638; color: #fff; padding-inline: 8px; font: inherit; cursor: pointer;
+}
+.hp-offer-cal {
+  display: grid; gap: 9px; margin-top: 6px; padding: 8px; color: #fff;
+  background: #231e2e; border: 1px solid #827695; border-radius: 12px;
+}
+.hp-offer-cal-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px; text-align: center; }
+.hp-offer-cal-week { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; margin-bottom: 2px; }
+.hp-offer-cal-week :is(button,[role=columnheader]) { width: 100%; padding-inline: 0; text-align: center; font-size: .75rem; }
+.hp-offer-cal-week button { border-color: transparent; background: transparent; }
+.hp-offer-cal button:disabled { opacity: .45; cursor: default; }
+.hp-offer-cal [aria-selected=true] button { background: #dfcdf8; color: #1b1426; font-weight: 750; }
+.hp-offer-cal button:focus-visible, .hp-offer-cal-toggle:focus-visible { outline: 2px solid #dfcdf8; outline-offset: 1px; }
+.hp-offer-cal-close { justify-self: end; }
+@media (pointer: coarse) { .hp-offer-cal button, .hp-offer-cal-toggle { min-height: 44px; } }
+/* Keep the calendar usable under the full form width when the offer has two other fields. */
+.hp-offer-detail-grid:has(.hp-offer-cal) > .hp-offer-expiry { grid-column: 1 / -1; }
