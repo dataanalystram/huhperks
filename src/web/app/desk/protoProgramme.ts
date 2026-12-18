@@ -191,7 +191,7 @@ export function programmeArt(design: CardDesign, shopName: string, logoUrl?: str
 
 // ------------------------------------------------------------------------------------------------ the phone
 
-export interface ProgrammePhoneParts { cls: string; device: 'apple' | 'android'; style: Record<string, string>; inner: string }
+export interface ProgrammePhoneParts { cls: string; device: 'apple' | 'android'; style: Record<string, string>; inner: string; artwork: string }
 export interface ProgrammeWalletInput {
   kind: ProgrammeKind; platform: 'apple' | 'google'; art: ProgrammeArt; view: [string, string]; config: ProtoProgrammeConfig;
   /** The sample run's state (the stepper's practice run and the spin rehearsal); none = the start state. */
@@ -254,8 +254,8 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const header = `<div class="studio-pass-head"><span class="${editor && !apple ? 'studio-logo' : 'programme-pass-icon'}">${logo || svgMark(art.symbol)}</span><strong>${esc(art.name)}</strong>${apple ? score : editor ? `<p>${esc(`${art.name} ${d.name.toLowerCase()} card`)}</p>` : ''}</div>`;
   const style = { '--wallet-base': art.base, '--wallet-text': cardTextInk(art.base), '--merchant-ink': art.accent };
   const content = `<article class="studio-pass" aria-label="${esc(real ? `${art.name} ${d.name.toLowerCase()} card` : `${d.name} sample Wallet pass`)}">${header}${apple ? strip + challengeRewardLine + fields + qr : qr + score + strip + fields}</article>`;
-  if (!apple && editor) return { cls: 'studio-phone studio-wallet-preview wallet-google wallet-google-editor', device: 'android', style, inner: `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="${UI.card.programme.viewport}">${STATUS}${content}</div>` };
-  return { cls: `studio-phone studio-wallet-preview ${apple ? 'wallet-apple' : 'wallet-google'}`, device: apple ? 'apple' : 'android', style, inner: content };
+  if (!apple && editor) return { cls: 'studio-phone studio-wallet-preview wallet-google wallet-google-editor', device: 'android', style, artwork: strip, inner: `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="${UI.card.programme.viewport}">${STATUS}${content}</div>` };
+  return { cls: `studio-phone studio-wallet-preview ${apple ? 'wallet-apple' : 'wallet-google'}`, device: apple ? 'apple' : 'android', style, artwork: strip, inner: content };
 }
 
 /** Everything a programme phone needs, from the saved kind, config and design. */

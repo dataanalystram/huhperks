@@ -193,10 +193,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-stepper output, .k-stepper input { min-width: 56px; text-align: center; font-weight: 800; border: 0; background: none; font: inherit; font-weight: 800; width: 64px; }
 
 /* slider with ticks */
-.k-slider { display: flex; flex-direction: column; gap: 6px; }
-.k-slider input[type='range'] { width: 100%; accent-color: var(--k-ink); height: 32px; }
-.k-ticks { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--k-ink-3); padding: 0 6px; }
-.k-ticks span[data-on='true'] { color: var(--k-ink); font-weight: 900; }
 .k-readout { font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 900; letter-spacing: -0.05em; line-height: 1; }
 .k-readout small { font-size: 0.4em; letter-spacing: -0.01em; margin-left: 8px; font-weight: 800; }
 
@@ -698,11 +694,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-pass-tint { position: absolute; inset: 0; pointer-events: none; }
 
 /* v3.2 designer (ported from the prototype): live stamp strip, palettes */
-.k-strip { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--k-radius-sm); aspect-ratio: 480 / 185; display: flex; align-items: center; padding: 0 6%; }
-.k-strip-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 62%; }
-.k-strip-slots i { aspect-ratio: 1; border-radius: 50%; border: 2px dashed; display: grid; place-items: center; }
-.k-strip-slots i[data-on='true'] { border-style: solid; }
-.k-strip-slots svg { width: 60%; height: 60%; }
 .k-palettes { display: flex; flex-wrap: wrap; gap: 8px; }
 .k-palette-dots { display: inline-flex; margin-right: 6px; }
 .k-palette-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--k-line); margin-left: -4px; }
@@ -746,8 +737,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 /* v3.2 phone pass (Ram's top complaint). Wide content never widens a column: every grid/flex child may shrink, long
    slider scales collapse (see Slider), and touch targets reach 44px on touch screens. */
 .k-slider, .k-ticks, .k-studio > *, .k-part, .k-preview, .k-field > *, .k-thumbs { min-width: 0; }
-.k-ticks { overflow: hidden; }
-.k-ticks[data-compact] span { flex: none; }
 img, svg, video, canvas { max-width: 100%; }
 @media (pointer: coarse), (max-width: 900px) {
   .k-shopname, .k-back, .k-link, .k-linkbtn, .k-chip, .k-seg button, .k-nav a, .k-btn--sm { min-height: 44px; display: inline-flex; align-items: center; }
@@ -755,7 +744,6 @@ img, svg, video, canvas { max-width: 100%; }
   /* the switch keeps its 52x30 look; its hit area grows to 52x44 */
   .k-switch { height: 30px; margin-block: 7px; }
   .k-switch::before { content: ''; position: absolute; inset: -7px 0; }
-  .k-slider input[type='range'] { height: 44px; }
   .k-colorwell { min-height: 44px; min-width: 48px; }
 }
 /* Pattern thumbnails and the hub's Background tile: the art sat at z-index -1 behind the thumb's own fill, so every

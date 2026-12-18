@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { CARD_HUB_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
@@ -18,7 +18,7 @@ import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
 import { StudioKindChooser } from '../desk/KindChooser';
-import { ProgrammeFrame } from '../desk/ProgrammeFrame';
+import { LiveCardArtwork, ProgrammeFrame } from '../desk/ProgrammeFrame';
 import { ProgrammeScope } from '../desk/ProgrammeScope';
 import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
@@ -258,19 +258,16 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-  // the kind the shop's card had when the designer opened: Done after switching kinds goes on to the card's next screen
-  const [publishedKind] = useState<ProgramKind>(rev.kind);
   /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
   const doDone = async () => {
-    const target = doneTarget(d.kind, publishedKind !== d.kind);
-    if (!dirty) { keepDraft(tid, null); navigate(target); return; }
+    if (!dirty) { keepDraft(tid, null); navigate(CARD_HUB_PATH); return; }
     const ok = await saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-    if (ok) navigate(target);
+    if (ok) navigate(CARD_HUB_PATH);
   };
 
   const useKind = (k: ProgramKind) => {
@@ -383,7 +380,9 @@ export function DesignPage() {
                         />
                       </>
                     ) : (
-                      <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid} />
+                      <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid}
+                        artwork={part === 'background' && <LiveCardArtwork kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl}
+                          platform={wallet} mode="start" stampCount={total ?? 1} stampBalance={shown} />} />
                     )}
                   </fieldset>
                   )}
@@ -499,7 +498,7 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
 // ================================================================== part editors
 type Setter = (fn: (x: CardDraft) => CardDraft) => void;
 
-export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = false }: { part: PartId; wheelInPreview?: boolean; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
+export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = false, artwork }: { part: PartId; wheelInPreview?: boolean; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null; artwork?: ReactNode }) {
   const c = d.config as any;
   const { symbol: cur } = useCurrency();
   const place = placeById(d.placeType);
@@ -785,13 +784,7 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
                   </button>
                 ))}
               </span>
-              <span className="k-field" data-testid="live-strip">
-                <span>Live stamp strip</span>
-                <span className="k-strip" style={{ background: patternById(d.design.pattern).fixed?.base ?? d.design.cardColor }}>
-                  <CardArt design={d.design} />
-                  <span className="k-strip-slots" aria-hidden="true">{Array.from({ length: Math.min(10, (d.config as { stamps?: number }).stamps ?? 8) }, (_, i) => <i key={i} data-on={i < 3} style={{ borderColor: d.design.stampColor, background: i < 3 ? d.design.stampColor : 'transparent', color: inkOn(d.design.stampColor) }}>{i < 3 ? <Glyph s={d.design.symbol} /> : null}</i>)}</span>
-                </span>
-              </span>
+              {artwork}
               {patternById(d.design.pattern).fixed ? (
                 <p className="k-help">The original artwork keeps its own card and line colours. Choose another pattern or a photo to use yours.</p>
               ) : d.design.pattern !== 'plain' && (
@@ -827,6 +820,7 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
                   </span>
                 </span>
               ))}
+              {artwork}
               <Slider label={bg.photo.shadeLabel} min={bg.photo.shadeMin} max={bg.photo.shadeMax} value={d.design.photoShade} onChange={(n) => des((x) => (x.photoShade = n))} />
               <span className="k-field"><span>{bg.photo.cropLabel}</span><Seg label={bg.photo.cropLabel} value={String(d.design.photoCrop)} options={bg.photo.crops.map(([v, l]) => [String(v), l] as [string, string])} onChange={(v) => des((x) => (x.photoCrop = Number(v)))} /></span>
             </>

@@ -11,16 +11,16 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useShop, useShopZone } from '../shell';
-import { useSaver, plural } from '../ui';
+import { Slider, useSaver, plural } from '../ui';
 import { PartEditor, sampleName, useSampleMember } from './Card';
 import { SetupPrizeWheel } from './SetupPrizeWheel';
 import { StudioFrame } from '../desk/studio';
 import { protoPassTitle } from '../../../shared/proto-card';
-import { ProgrammeFrame } from '../desk/ProgrammeFrame';
+import { LiveCardArtwork, ProgrammeFrame } from '../desk/ProgrammeFrame';
 import { ProgrammeScope } from '../desk/ProgrammeScope';
 import '../desk/proto.css';
 import { CardScene } from '../../components/CardScene';
-import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
+import { CARD_HUB_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
 import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupStepFromUrl, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
 import { CHALLENGE, COUNTER_READY_KINDS, ODDS_WEIGHT, PROGRAM_KINDS, parseKindConfig, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
@@ -60,7 +60,7 @@ export default function ProgramSetupPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
-  // the kind the shop's card had when the stepper opened: Done after setting up a new kind goes on to its next screen
+  // Compare the kind at entry with the draft to explain a change of active card type.
   const [publishedKind] = useState<ProgramKind>(rev.kind);
 
   useEffect(() => { if (d.kind !== kind) setD((x) => ({ ...x, kind, config: kindDefaults(kind, x.placeType, x) })); }, [kind, d.kind]);
@@ -122,7 +122,6 @@ export default function ProgramSetupPage() {
    * typed but left unfinished is the one thing the server would refuse, so that step opens instead.
    */
   const doDone = async () => {
-    const target = doneTarget(kind, publishedKind !== kind);
     const link = isCh ? ch.lastDayLink : null;
     if (link?.url && !LINK_OK.test(link.url)) {
       saver.setStatus({ text: 'Finish the last-day link (a full link that starts with https://) or clear it.', error: true });
@@ -130,14 +129,14 @@ export default function ProgramSetupPage() {
       return;
     }
     if (!validate()) return;
-    if (!dirty) { keepDraft(tid, null); navigate(target); return; }
+    if (!dirty) { keepDraft(tid, null); navigate(CARD_HUB_PATH); return; }
     const ok = await saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, publishMessage);
-    if (ok) navigate(target);
+    if (ok) navigate(CARD_HUB_PATH);
   };
 
   const c = d.config as any;
@@ -196,7 +195,10 @@ export default function ProgramSetupPage() {
             ) : isCh && isChallengePart(step) ? (
               <ChallengePart step={step} c={ch} d={d} cfg={cfg} headingRef={heading} done={done!} quiet={settings?.messaging ?? null} tz={tz} />
             ) : (
-              <PartEditor part={step as PartId} d={d} set={set} headingRef={heading} tid={tid} wheelInPreview={kind === 'spin'} />
+              <PartEditor part={step as PartId} d={d} set={set} headingRef={heading} tid={tid} wheelInPreview={kind === 'spin'}
+                artwork={step === 'background' && <LiveCardArtwork kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl}
+                  platform={wallet} mode="setup" practice={practice} stampCount={c.stamps ?? 1}
+                  stampBalance={Math.min(c.stamps ?? 1, practice ?? Math.min(3, (c.stamps ?? 1) - 1))} />} />
             )}
           </form>
           {step === 'review' && publishedKind !== kind && <p className="k-help">Saving replaces this shop’s card setup. Your join link stays the same.</p>}
@@ -245,15 +247,6 @@ function Chips<T extends string | number>({ step, label, value, options, onPick,
     </span>
   );
 }
-function Range({ step, label, min, max, value, ticks, onChange }: { step: string; label: string; min: number; max: number; value: number; ticks?: readonly number[]; onChange: (n: number) => void }) {
-  return (
-    <span className="k-slider">
-      <input type="range" min={min} max={max} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} data-hp-id={ctl(step, 'range')} />
-      <span className="k-ticks" aria-hidden="true">{(ticks ?? [min, max]).map((n) => <span key={n} data-on={n === value}>{n}</span>)}</span>
-    </span>
-  );
-}
-
 /** P10: the Challenge questions (our own words). */
 function ChallengePart({ step, c, d, cfg, headingRef, done, quiet, tz }: { step: ChPart; c: ChCfg; d: CardDraft; cfg: (fn: (c: any) => void) => void; headingRef: React.RefObject<HTMLHeadingElement | null>; done: number; quiet: { quietFrom: number; quietUntil: number } | null; tz: string }) {
   const place = placeById(d.placeType);
@@ -264,7 +257,7 @@ function ChallengePart({ step, c, d, cfg, headingRef, done, quiet, tz }: { step:
         <>
           <H headingRef={headingRef} sub="They come in on each of these days, and the last one earns the reward. A challenge already under way keeps the length it started with.">How many days in a row?</H>
           <span className="k-readout" aria-live="polite">{c.days}<small>days</small></span>
-          <Range step={step} label="Days in the challenge" min={CHALLENGE.days.min} max={CHALLENGE.days.max} value={c.days} ticks={CHALLENGE.days.ticks} onChange={(n) => cfg((x) => { x.days = n; if (x.restTotal >= n) x.restTotal = Math.min(CHALLENGE.restTotal.max, n - 1); })} />
+          <Slider id={ctl(step, 'range')} valueText={plural(c.days, 'day')} label="Days in the challenge" min={CHALLENGE.days.min} max={CHALLENGE.days.max} value={c.days} ticks={CHALLENGE.days.ticks} onChange={(n) => cfg((x) => { x.days = n; if (x.restTotal >= n) x.restTotal = Math.min(CHALLENGE.restTotal.max, n - 1); })} />
           <p className="hp-setup-live" data-hp-id={ctl(step, 'live')}>On the sample card: Day {Math.min(done, c.days)} / {plural(toGo, 'day')} to go</p>
           <p className="k-help">Closed days and rest days still count as days, so a {c.days}-day challenge ends {c.days} days after the first check-in.</p>
         </>
@@ -318,7 +311,7 @@ function ChallengePart({ step, c, d, cfg, headingRef, done, quiet, tz }: { step:
           </span>
           <span className="k-field"><span>In the whole challenge</span>
             <span className="k-readout" aria-live="polite">{c.restTotal}<small>{c.restTotal === 1 ? 'rest day' : 'rest days'}</small></span>
-            <Range step={step} label="Rest days in the whole challenge" min={CHALLENGE.restTotal.min} max={Math.min(CHALLENGE.restTotal.max, c.days - 1)} value={c.restTotal} onChange={(n) => cfg((x) => (x.restTotal = n))} />
+            <Slider id={ctl(step, 'range')} valueText={plural(c.restTotal, 'rest day')} ticks={[CHALLENGE.restTotal.min, Math.min(CHALLENGE.restTotal.max, c.days - 1)]} label="Rest days in the whole challenge" min={CHALLENGE.restTotal.min} max={Math.min(CHALLENGE.restTotal.max, c.days - 1)} value={c.restTotal} onChange={(n) => cfg((x) => (x.restTotal = n))} />
           </span>
           <p className="k-help">The weekly allowance starts again every seven days from their first check-in.</p>
         </>

@@ -6,6 +6,8 @@
 import type { CSSProperties } from 'react';
 import type { CardDesign } from '../../../shared/schemas/design';
 import { UI } from '../../../shared/ui-ids';
+import { renderStampArt } from '../../../shared/proto-card';
+import type { ProgramKind } from '../../../shared/schemas/programs';
 import { customerProgrammePhone, programmePhone, type CustomerCardProgress, type ProgrammeKind } from './protoProgramme';
 import { ProgrammeScope } from './ProgrammeScope';
 import { useQr } from '../../components/cards';
@@ -40,6 +42,20 @@ export function ProgrammeFrame(p: ProgrammeFrameProps) {
       // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: programmeWallet() escapes every shop value (esc), passes the logo through safeImageUrl, takes only checked #rrggbb colours and builds the rest from constants; proven by tests/unit/proto-markup-xss.test.ts
       dangerouslySetInnerHTML={{ __html: f.inner }}
     />
+  );
+}
+
+/** Render the Wallet card’s own artwork at editor scale, without the device, QR or controls. */
+export function LiveCardArtwork(p: Omit<ProgrammeFrameProps, 'kind' | 'member'> & { kind: ProgramKind; stampCount: number; stampBalance: number }) {
+  const f = p.kind === 'stamps' ? null : programmePhone({ ...p, kind: p.kind, member: '' });
+  const html = f?.artwork ?? renderStampArt({ design: p.design, n: p.stampBalance, count: p.stampCount, shopName: p.shopName, logoUrl: p.logoUrl });
+  return (
+    <div className="k-field hp-live-artwork" data-testid="live-strip">
+      <span>{p.kind === 'challenge' ? 'Live challenge artwork' : p.kind === 'stamps' || p.kind === 'spin' ? 'Live stamp strip' : 'Live card artwork'}</span>
+      <div className="hp-desk hp-live-artwork-visual" style={f?.style as CSSProperties | undefined}
+        // nosemgrep: react-dangerouslysetinnerhtml -- The same escaped markup and sanitized URLs already used in the Wallet preview.
+        dangerouslySetInnerHTML={{ __html: html }} />
+    </div>
   );
 }
 

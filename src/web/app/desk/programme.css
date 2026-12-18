@@ -41,3 +41,7 @@
 /* the card page draws the dashboard face at the hub card's width (324 px, never wider than the page) */
 .hp-desk.hp-card-face .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(324px, 100%); }
 .hp-desk.hp-card-face .hp-card-face-page { display: contents !important; }
+
+/* Keep the exact Wallet art at editor width, with no second set of tokens or slots. */
+.hp-desk.hp-live-artwork-visual { overflow: hidden; min-width: 0; width: 100%; border-radius: 12px; background: var(--wallet-base, transparent); color: var(--wallet-text, inherit); }
+.hp-live-artwork-visual > .stamp-panel, .hp-live-artwork-visual > .challenge-art { display: block; width: 100%; height: auto; }

@@ -15,7 +15,7 @@ test('Spin: publish four stamps, customer joins, counter reveals the server’s 
   await page.getByLabel('Prize 1',{exact:true}).fill('Test espresso');
   await page.getByLabel('Prize 2',{exact:true}).fill('Test biscuit');
   await page.getByRole('button',{name:/Done: publish these settings/}).click();
-  await expect(page).toHaveURL(/\/app\/reward$/);
+  await expect(page).toHaveURL(/\/app\/card$/);
 
   const guestContext = await stubTurnstile(await browser.newContext());
   try {

@@ -22,8 +22,9 @@
 .hp-setup-pips { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .hp-setup-pips li { flex: 1; height: 6px; border-radius: var(--k-pill); background: var(--k-line); }
 .hp-setup-pips li[data-on='true'] { background: var(--k-ink); }
-.hp-setup-form { display: grid; gap: 16px; min-width: 0; }
+.hp-setup-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .hp-setup-form h1 { font-size: var(--k-h2); }
+.hp-setup[data-step="background"] .hp-setup-form > .k-btn--block { min-width: 0; white-space: normal; }
 .hp-setup-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
 /* Done sits beside Next (outlined, the quieter of the two): it publishes what is set and leaves */
 .hp-setup-actions-end { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; min-width: 0; }

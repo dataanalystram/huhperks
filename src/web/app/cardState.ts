@@ -69,16 +69,8 @@ export async function publish(tid: string, program: ProgramView, d: CardDraft): 
   return r.program;
 }
 
-/**
- * "Done" on any setup step (the stepper and the stamp designer): publish the draft as it stands, so a step the owner
- * never opened keeps the default it was given when the kind was picked (kindDefaults), then leave. It is a first setup
- * when the shop's published card is another kind; that goes on to the card's next screen, a later edit back to the hub.
- */
-export const isFirstSetup = (publishedKind: ProgramKind, kind: ProgramKind) => publishedKind !== kind;
-export function doneTarget(kind: ProgramKind, firstSetup: boolean): string {
-  if (!firstSetup) return '/app/card';
-  return isStampKind(kind) ? '/app/reward' : '/app/join-page';
-}
+// Finish setup on the Card hub. Reward styling and join settings are separate actions.
+export const CARD_HUB_PATH = '/app/card';
 
 export async function uploadLogo(tid: string, file: File): Promise<{ assetId: string; url: string }> {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Use a PNG, JPG or WebP image.');

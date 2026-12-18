@@ -1,7 +1,8 @@
 /** Primitives for the v2 app: icons, controls, inline status, confirm dialog, data hooks. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { A } from '../lib/router';
 import { api, ApiFailure } from '../lib/api';
+import './settings-range.css';
 
 // ------------------------------------------------------------------ icons (24px, stroke)
 const P: Record<string, string> = {
@@ -84,28 +85,26 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: { 
 
 const MAX_TICKS = 11;
 
-export function Slider({ value, onChange, min, max, step = 1, label, ticks }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; ticks?: number[] }) {
-  const all = ticks ?? Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
-  // A wide range (e.g. line intensity 5–80) can't print every number: on a 360px phone the row of 76 labels forced the
-  // whole designer ~1250px wide (v3.2 phone bug). Past MAX_TICKS show the ends and the current value instead.
-  const many = all.length > MAX_TICKS;
+type SliderProps = {
+  value: number; onChange: (n: number) => void; min: number; max: number; step?: number;
+  label: string; ticks?: readonly number[]; id?: string; valueText?: string;
+};
+
+export function Slider({ value, onChange, min, max, step = 1, label, ticks, id, valueText }: SliderProps) {
+  const count = Math.floor((max - min) / step) + 1;
+  const compact = !ticks && count > MAX_TICKS;
+  const marks = [...new Set(compact ? [min, value, max] : (ticks ?? Array.from({ length: count }, (_, i) => min + i * step)))];
+  const percent = (n: number) => (max === min ? 0 : Math.max(0, Math.min(1, (n - min) / (max - min)))) * 100 + '%';
   return (
     <span className="k-slider">
-      <input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="k-ticks" aria-hidden="true" data-compact={many || undefined}>
-        {many ? (
-          <>
-            <span>{min}</span>
-            <span data-on="true">{value}</span>
-            <span>{max}</span>
-          </>
-        ) : (
-          all.map((n) => (
-            <span key={n} data-on={n === value}>
-              {n}
-            </span>
-          ))
-        )}
+      <input type="range" min={min} max={max} step={step} value={value}
+        aria-label={label} aria-valuetext={valueText} data-hp-id={id} data-hp-settings-range=""
+        style={{ '--hp-settings-fill': percent(value) } as CSSProperties}
+        onChange={(e) => onChange(e.currentTarget.valueAsNumber)} />
+      <span className="k-ticks" aria-hidden="true" data-compact={compact || undefined}>
+        {marks.map((n) => (
+          <span key={n} data-on={n === value} style={{ '--hp-range-tick': percent(n) } as CSSProperties}>{n}</span>
+        ))}
       </span>
     </span>
   );

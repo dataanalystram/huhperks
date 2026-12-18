@@ -1,21 +1,12 @@
 // "Done" on the card setup steps: where it goes, and which draft it publishes when steps were never opened.
 import { describe, expect, it } from 'vitest';
-import { doneTarget, isFirstSetup, kindDefaults, publishBody, type CardDraft } from '../../src/web/app/cardState';
+import { CARD_HUB_PATH, kindDefaults, publishBody, type CardDraft } from '../../src/web/app/cardState';
 import { PROGRAM_KINDS, kindConfigSchemas, type ProgramKind } from '../../src/shared/schemas/programs';
 import { PLACES } from '../../src/shared/card-model';
 
 describe('setup Done', () => {
-  it('a later edit goes back to the hub; a first setup of a kind goes on to that card\'s next screen', () => {
-    for (const k of PROGRAM_KINDS) expect(doneTarget(k, false)).toBe('/app/card');
-    expect(doneTarget('stamps', true)).toBe('/app/reward');
-    expect(doneTarget('spin', true)).toBe('/app/reward');
-    for (const k of PROGRAM_KINDS.filter((x) => x !== 'stamps' && x !== 'spin')) expect(doneTarget(k, true)).toBe('/app/join-page');
-  });
-
-  it('it is a first setup only when the published card is another kind', () => {
-    expect(isFirstSetup('stamps', 'stamps')).toBe(false);
-    expect(isFirstSetup('stamps', 'visit_pack')).toBe(true);
-    expect(isFirstSetup('coupon', 'stamps')).toBe(true);
+  it('finishes at the Card hub regardless of card type or setup state', () => {
+    expect(CARD_HUB_PATH).toBe('/app/card');
   });
 
   it('the defaults every unopened step keeps parse under the kind schema the server validates with, for every place', () => {
