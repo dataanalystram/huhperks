@@ -23,7 +23,7 @@ import {
   type RevisionV2,
 } from '../services/programs';
 import { momentFor } from '../services/programs';
-import { PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
+import { COUNTER_READY_KINDS, PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
 import { parseDesign } from '../../shared/schemas/design';
 import type { ProgramInput } from '../../shared/program';
 import { processOutbox, requeueDead } from '../services/outbox';
@@ -154,6 +154,10 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (v2) applyV2ToInput(raw, v2);
     const v = validateProgram(raw);
     if (!v.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', v.errors);
+    if (v2 && !COUNTER_READY_KINDS.includes(v2.kind)) {
+      const current = await getProgramForTenant(c.env.DB, actor(c).tenantId);
+      if (current?.status === 'live') throw new ApiError(409, 'CONFLICT', 'That card type is design-only. Your live card has not changed.');
+    }
     if (v2?.kind === 'challenge') {
       // design-2: the evening reminder must sit outside the shop's quiet hours (Messages > Never too much)
       const hour = (v2.config as KindConfig['challenge']).reminderHour;
@@ -177,6 +181,9 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (target !== 'test' && target !== 'live' && target !== 'paused') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be test, live or paused');
     const st = await programState(c, actor(c).tenantId);
     if (!st) throw notFound('Program not found');
+    if (target === 'live' && st.revision && !COUNTER_READY_KINDS.includes(st.revision.kind)) {
+      throw new ApiError(409, 'CONFLICT', 'This card type is not enabled at the counter yet.');
+    }
     if (target === 'live' && walletModeOf(c.env) === 'google') {
       // Verify the issuer for real before allowing live (no issuer settings are changed).
       const provider = walletProvider(c.env);

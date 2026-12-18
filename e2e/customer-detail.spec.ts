@@ -24,11 +24,11 @@ test('customer page: card, till, activity and the messages they were sent, newes
   const panel = page.locator('[data-hp-id="customer-detail.messages.panel"]');
   const rows = panel.locator('[data-hp-id="customer-detail.messages.row"]');
   await expect(rows).toHaveCount(5);
-  // newest first, the text as typed (escaped, never markup), an absolute ISO time, the channel and status
+  // newest first, the text as typed (escaped, never markup), a readable time with an ISO machine-readable value, the channel and status
   await expect(rows.first()).toContainText(sent[6]!);
   await expect(rows.first()).toContainText('Message to everyone');
   await expect(rows.first()).toContainText('Sent');
-  await expect(rows.first().locator('time')).toHaveText(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  await expect(rows.first().locator('time')).toHaveAttribute('dateTime', /^\d{4}-\d{2}-\d{2}T/);
   await expect(panel.locator('[data-hp-id="customer-detail.messages.range"]')).toHaveText('Showing 1–5');
   await panel.locator('[data-hp-id="customer-detail.messages.older"]').click();
   // page 2: the two oldest notes, then the automatic welcome message the saved pass got first (8 messages in all)
@@ -44,7 +44,7 @@ test('customer page: card, till, activity and the messages they were sent, newes
   await expect(page.getByRole('group', { name: 'Their card' })).toContainText('3 of 8 stamps');
   const act = page.locator('[data-hp-id="customer-detail.activity.row"]');
   await expect(act.first()).toContainText('Got a stamp');
-  await expect(act.first().locator('time')).toHaveText(/^\d{4}-\d{2}-\d{2}T/);
+  await expect(act.first().locator('time')).toHaveAttribute('dateTime', /^\d{4}-\d{2}-\d{2}T/);
   await page.locator('[data-hp-id="customer-detail.activity.filter-rewards"]').click();
   await expect(act).toHaveCount(0);
   await noOverflow(page);

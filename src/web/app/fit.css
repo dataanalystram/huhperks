@@ -55,8 +55,6 @@ html body .hp-setup-card > .k-gphone { width: min(100%, 310px); }
   html body .k-app[data-fit] .hp-desk .card-hub-preview { min-height: 0; grid-template-rows: auto minmax(0, 1fr) auto; align-content: stretch; gap: clamp(8px, 1.6vh, 22px); padding: clamp(14px, 2.6vh, 36px); }
   html body .k-app[data-fit] .hp-desk .card-hub-actions { min-height: 0; grid-template-rows: repeat(3, minmax(0, 1fr)); }
   html body .k-app[data-fit] .hp-desk .card-hub .card-hub-tile { min-height: 0; padding: clamp(12px, 2.4vh, 33px) clamp(14px, 2.2vw, 33px); gap: clamp(4px, 1vh, 12px); }
-  html body .k-app[data-fit] .hp-desk .card-hub .card-hub-intro h1 { font-size: clamp(2rem, min(5vw, 6.4vh), 4rem); }
-  html body .k-app[data-fit] .hp-desk .card-hub .card-hub-intro p { font-size: clamp(.95rem, min(1.55vw, 2vh), 1.25rem); }
   html body .k-app[data-fit] .hp-desk .card-hub .card-hub-tile > span:first-child { font-size: clamp(.9rem, min(1.48vw, 2vh), 1.22rem); }
   html body .k-app[data-fit] .hp-desk .card-hub .card-hub-tile > strong { font-size: clamp(1rem, min(2.1vw, 3.4vh), 2.08rem); }
   html body .k-app[data-fit] .hp-desk .card-hub .card-hub-tile[data-hub-tile=full] > strong { font-size: clamp(1.4rem, min(4vw, 6vh), 3.8rem); }

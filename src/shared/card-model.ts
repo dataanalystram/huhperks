@@ -89,9 +89,9 @@ export const PART_LABEL: Record<PartId, string> = {
 export const LAYOUT_LABEL = { weeks: 'Weeks', calendar: 'Calendar', count: 'Count', ring: 'Ring', stamps: 'Stamps' } as const;
 export const delayLabel = (m: number) => (m === 0 ? 'At the scan' : m === 60 ? 'After an hour' : m === 120 ? 'After two hours' : `After ${m} minutes`);
 
-/** design-2 (P7): the setup stepper for every kind but Stamps: its own parts in order, then a review. */
+/** design-2 (P7): the setup stepper for every kind: its own parts in order, then a review. */
 export type SetupStep = Exclude<PartId, 'kind'> | 'review';
-export const SETUP_KINDS = KIND_ORDER.filter((k) => k !== 'stamps');
+export const SETUP_KINDS = KIND_ORDER;
 export const setupSteps = (kind: ProgramKind): SetupStep[] => [...PARTS[kind].filter((p): p is Exclude<PartId, 'kind'> => p !== 'kind'), 'review'];
 /** The step a setup URL segment names: a step name, or its 1-based number (/1 is the first step). Anything else is the first step. */
 export function setupStepFromUrl(kind: ProgramKind, seg: string | undefined): SetupStep {

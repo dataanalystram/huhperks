@@ -1,3 +1,4 @@
+import { welcomeStampAllowed } from '../../../shared/schemas/programs';
 /** Card sub-pages: What they earn (/app/programs), When it is full (/app/reward), Join page (/app/join-page), Posters (/app/poster). */
 import { useEffect, useRef, useState } from 'react';
 import { A } from '../../lib/router';
@@ -507,9 +508,9 @@ export function JoinPageSettings() {
       setFeedback((f) => ({ ...f, [kind]: 'Selected for copying. Use your device’s Copy command.' }));
     }
   };
-  // the welcome stamp is a stamp-card thing (the join API adds it only there): other kinds neither offer the switch nor promise it
-  const stampCard = (rev.kind ?? 'stamps') === 'stamps';
-  const shown: JoinSettings = stampCard ? js : { ...js, welcomeStamp: false };
+  const stampCard = (rev.kind ?? 'stamps') === 'stamps' || rev.kind === 'spin';
+  const welcome = welcomeStampAllowed(rev.kind ?? 'stamps', rev.config, js.welcomeStamp);
+  const shown: JoinSettings = { ...js, welcomeStamp: welcome };
   const phoneHtml = who ? joinSuccessMarkup(card, { surface: 'phone', ...who }) : customerJoinPhoneMarkup(card, shown);
   // Prototype handlers for the phone (desk.js): the practice form, its birthday lists, the Wallet choice, Try again.
   useEffect(() => {
@@ -522,7 +523,7 @@ export function JoinPageSettings() {
       const name = form.elements.namedItem('firstName') as HTMLInputElement, month = form.elements.namedItem('month') as HTMLSelectElement | null, day = form.elements.namedItem('day') as HTMLSelectElement | null;
       if (!name.value.trim()) { name.setCustomValidity('Enter a sample first name.'); name.reportValidity(); return; }
       if (month && day && Boolean(month.value) !== Boolean(day.value)) { const f = month.value ? day : month; f.setCustomValidity('Choose both a month and a day, or leave both blank.'); f.reportValidity(); return; }
-      const bonus = js.welcomeStamp && (rev.kind ?? 'stamps') === 'stamps';
+      const bonus = welcome;
       setWho({ firstName: name.value.trim(), balance: bonus ? 1 : 0, bonus, platform: readPreviewPlatform() });
     };
     const change = (e: Event) => {
@@ -542,7 +543,7 @@ export function JoinPageSettings() {
     };
     root.addEventListener('submit', submit); root.addEventListener('change', change); root.addEventListener('input', input); root.addEventListener('click', click);
     return () => { root.removeEventListener('submit', submit); root.removeEventListener('change', change); root.removeEventListener('input', input); root.removeEventListener('click', click); };
-  }, [js.welcomeStamp, rev.kind]);
+  }, [welcome]);
   // prototype hpRenderPhoneJoin: focus the status after a save, the first name after Try again; the Wallet choice keeps its button
   const lastWho = useRef<typeof who>(null);
   useEffect(() => {
@@ -581,7 +582,7 @@ export function JoinPageSettings() {
               <fieldset className="join-settings-group"><legend>Welcome</legend><label htmlFor="join-settings-headline">Headline</label><input id="join-settings-headline" {...field('headline')} placeholder="Get your stamp card" maxLength={JOIN_LIMITS.headline} data-hp-id={UI.joinPage.settings.headline} />
                 <label htmlFor="join-settings-welcome">Welcome text</label><textarea id="join-settings-welcome" {...field('welcome')} rows={3} placeholder="Collect a stamp every paid visit." maxLength={JOIN_LIMITS.welcome} aria-describedby="join-welcome-count" data-hp-id={UI.joinPage.settings.welcome} /><output id="join-welcome-count" htmlFor="join-settings-welcome">{js.welcome.length}/200</output></fieldset>
               <fieldset className="join-settings-group"><legend>When they join</legend>
-                {stampCard && sw('welcomeStamp', 'Welcome stamp', 'Promise one welcome stamp on the join page. It does not count as a paid visit.')}
+                {stampCard && sw('welcomeStamp', 'Welcome stamp', 'New members get one bonus stamp if First stamp free is also on in the card settings.')}
                 {sw('birthday', 'Ask for their birthday', 'Optional month and day. Used for the birthday stamp.')}
                 {sw('email', 'Ask for their email', 'Optional email. It helps them get their card back if they change to a new phone.')}</fieldset>
               <fieldset className="join-settings-group join-settings-contact"><legend>Find your shop</legend><div className="join-settings-pair"><div>

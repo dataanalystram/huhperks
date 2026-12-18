@@ -8,7 +8,7 @@ export interface PageRoute { key: string; pattern: RegExp; example: string; auth
 
 const CARD_PARTS = 'kind|stamps|reward|prizes|gift|earn|rewards|levels|topups|bonus|visits|price|pack|offer|days|print|colours|background|stamp|name|length|link|timer|rest|closed|reminder|layout';
 /** design-2: setup stepper kinds and steps (src/shared/card-model.ts setupSteps). */
-const SETUP_KINDS = 'challenge|spin|points|levels|prepaid|membership|visit_pack|coupon';
+const SETUP_KINDS = 'stamps|challenge|spin|points|levels|prepaid|membership|visit_pack|coupon';
 const WIZARD_STEPS = '[a-z_]+';
 export const SETTINGS_SECTIONS_URL = ['shop', 'money', 'counter', 'photos', 'data', 'close'] as const;
 

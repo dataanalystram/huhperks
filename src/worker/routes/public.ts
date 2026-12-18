@@ -1,3 +1,4 @@
+import { welcomeStampAllowed } from '../../shared/schemas/programs';
 /**
  * Customer-facing endpoints. No accounts, no email/phone/payment.
  * The card token travels in the JSON body (never the URL path or query), so it stays out of logs.
@@ -68,7 +69,9 @@ async function publicV2(db: D1Database, tenantId: string) {
   const rev = prog?.current_revision_id ? await getRevision(db, prog.current_revision_id) : null;
   const v = rev ? revisionV2(rev) : null;
   const s = await loadSettings(db, tenantId);
-  return { kind: v?.kind ?? 'stamps', config: v?.config ?? null, design: v?.design ?? null, joinPage: s.join_page, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
+  const kind = v?.kind ?? 'stamps';
+  const joinPage = { ...s.join_page, welcomeStamp: welcomeStampAllowed(kind, v?.config, s.join_page.welcomeStamp) };
+  return { kind, config: v?.config ?? null, design: v?.design ?? null, joinPage, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
 }
 
 /** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
@@ -193,7 +196,7 @@ export const publicRoutes = new Hono<AppEnv>()
       // The join page's welcome stamp (Join page settings > Welcome stamp): 1 bonus stamp on a NEW stamp card, through the
       // ledger (source 'welcome', ref per card, so a retry adds nothing; not a visit, so no cooldown), then the Wallet sync.
       const v = await publicV2(c.env.DB, r.tenantId);
-      if (v.kind === 'stamps' && v.joinPage.welcomeStamp && (await grantWelcomeStamp(c.env.DB, { tenantId: r.tenantId, memberId: r.memberId }))) kickMember(c, r.memberId);
+      if (v.joinPage.welcomeStamp && (await grantWelcomeStamp(c.env.DB, { tenantId: r.tenantId, memberId: r.memberId }))) kickMember(c, r.memberId);
     }
     const m = (await memberByToken(c.env.DB, b.cardToken as string))!;
     return c.json({ created: r.created, ...(await cardJson(c, m)) }, r.created ? 201 : 200);

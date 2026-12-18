@@ -29,6 +29,7 @@ export function kindDefaults(kind: ProgramKind, placeType: string | null, from?:
   if (kind === 'stamps' || kind === 'spin') {
     base.stamps = prev?.stamps ?? p.stamps;
     base.reward = prev?.reward ?? p.rewards[0];
+    if (typeof prev?.firstStampFree === 'boolean') base.firstStampFree = prev.firstStampFree;
     if (prev?.earn) base.earn = prev.earn;
     if (prev?.moment) base.moment = prev.moment;
     if (prev?.gift) base.gift = prev.gift;

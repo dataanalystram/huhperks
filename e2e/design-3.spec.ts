@@ -8,11 +8,44 @@ const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`
 test('Today: the card is the Wallet face and one link to Your card (check_today_wallet_preview)', async ({ page, context }) => {
   const s = await seedShop({ customers: [{ name: 'Niamh', visits: 3 }] });
   await signIn(context, s.api);
+  // The full Wallet preference must not pull phone chrome into the Today tile.
+  await page.addInitScript(() => localStorage.setItem('huhperks.preview-platform', 'google'));
   await page.goto('/app');
   const card = page.locator('[data-hp-id="today.card.open"]');
   await expect(card).toBeVisible();
   await expect(card).toHaveAttribute('href', '/app/card');
   await expect(card).toHaveAccessibleName('Open Your card');
+  const face = card.locator('.studio-wallet-preview');
+  await expect(face).toHaveAttribute('data-device', 'apple');
+  await expect(face.locator('.studio-status, .wallet-google-nav')).toHaveCount(0);
+  await expect(face.getByRole('img', { name: '3 of 8 stamps' })).toBeVisible();
+  await expect(face).toContainText('PREVIEW · NOT SCANNABLE');
+  const ticket = page.locator('.arcade-ticket');
+  const joinQR = ticket.getByRole('img', { name: 'QR code customers scan to get your card' });
+  await expect(joinQR).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const shelf = rect('.hp-today-card'), face = rect('.hp-today-card > .studio-wallet-preview');
+    const qr = rect('.hp-today-card .studio-scan-paper'), ticket = rect('.arcade-ticket');
+    const scan = rect('.arcade-ticket-scan'), cover = rect('.arcade-cover'), join = rect('.arcade-ticket .desk-qr-real');
+    return {
+      overflow: document.documentElement.scrollWidth - innerWidth,
+      faceDrift: Math.abs(face.width - shelf.width),
+      qrDrift: Math.abs((qr.left + qr.right - face.left - face.right) / 2),
+      joinSquare: Math.abs(join.width - join.height),
+      joinSize: join.width,
+      spareScanSpace: ticket.height - (scan.height + (innerWidth <= 520 ? cover.height : 0)),
+      stacked: scan.top >= cover.bottom - 1,
+      narrow: innerWidth <= 520,
+    };
+  });
+  expect(layout.overflow).toBeLessThanOrEqual(1);
+  expect(layout.faceDrift).toBeLessThan(2);
+  expect(layout.qrDrift).toBeLessThan(2);
+  expect(layout.joinSquare).toBeLessThan(2);
+  expect(layout.joinSize).toBeGreaterThanOrEqual(140);
+  expect(layout.spareScanSpace).toBeLessThan(4);
+  if (layout.narrow) expect(layout.stacked).toBe(true);
   // read-only: no buttons or inputs inside the face
   await expect(card.locator('button, input, select, textarea')).toHaveCount(0);
   await card.click();

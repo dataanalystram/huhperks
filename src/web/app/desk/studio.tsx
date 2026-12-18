@@ -49,7 +49,7 @@ export interface StudioFrameProps {
   onSlot?: (n: number) => void;
   /** Prototype rewardEmbedded: the compact face inside the reward-moment phone (no status bar, "Stamp card" title). */
   compact?: boolean;
-  /** Prototype googleViewport: the scrolling Google viewport of the card studio. Off on the hub and Today. */
+  /** Prototype googleViewport: the scrolling Google viewport of the card studio. Also used by the Card hub; off for the compact Today tile. */
   inStudio?: boolean;
   /** fullTicketCard: the final slot shows the stamp once it is filled. */
   finishWithStamp?: boolean;

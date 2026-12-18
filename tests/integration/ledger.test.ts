@@ -103,6 +103,30 @@ describe('ledger + outbox (D1)', () => {
     expect(await stamps(m.memberId)).toBe(0);
   });
 
+  it('stores the Spin prize once and returns the original prize after the rules change', async () => {
+    const shop = await makeShop({ stampsRequired: 4 });
+    const m = await makeMember(shop);
+    const setPrizes = async (label: string) => {
+      const current = await db().prepare('SELECT current_revision_id FROM programs WHERE id = ?').bind(shop.programId).first<{current_revision_id:string}>();
+      await db().prepare("UPDATE program_revisions SET kind = 'spin', config_json = ? WHERE id = ?")
+        .bind(JSON.stringify({stamps:4,prizes:[{title:label+' tea',odds:'often'},{title:label+' coffee',odds:'rarely'}]}),current!.current_revision_id).run();
+    };
+    await setPrizes('Original');
+    for (let i=0;i<4;i++) await visit(shop,m.memberId,'spin-checkout-'+i);
+    const settle = (ref: string) => redeemReward(db(), {tenantId:shop.tenantId, locationId:shop.locationId,memberId:m.memberId,redemptionRef:ref,staffUserId:shop.staffId,actorRole:'staff'});
+    const results = await Promise.all([settle('same-spin-press'), settle('same-spin-press')]);
+    expect(results.filter(x=>!x.duplicate)).toHaveLength(1);
+    expect(results[0]!.redemption.reward_text).toMatch(/^Original (tea|coffee)$/);
+    expect(results[1]!.redemption.reward_text).toBe(results[0]!.redemption.reward_text);
+    await setPrizes('New');
+    const retry = await settle('same-spin-press');
+    expect(retry.redemption.reward_text).toBe(results[0]!.redemption.reward_text);
+    expect(retry.redemption.id).toBe(results[0]!.redemption.id);
+    expect(await stamps(m.memberId)).toBe(0);
+    const history = await db().prepare("SELECT json_extract(meta_json,'$.reward') AS reward FROM ledger_events WHERE member_id = ? AND kind = 'redeem'").bind(m.memberId).all();
+    expect(history.results).toEqual([{reward:retry.redemption.reward_text}]);
+  });
+
   it('undo a visit reverts the stamp; undo twice is refused', async () => {
     const shop = await makeShop();
     const m = await makeMember(shop);

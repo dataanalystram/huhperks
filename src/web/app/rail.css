@@ -80,10 +80,6 @@
 @media print { .hp-rail { display: none !important; } .hp-rail-layout { display: block !important; padding: 0 !important; } }
 
 /* ---- design-3 page details the shell owns ---- */
-/* Today: the Wallet face fills its column (prototype .arcade-card-shelf .studio-wallet-preview.wallet-apple{width:100%}) */
-html body .hp-desk .arcade-card-shelf.hp-today-card .studio-wallet-preview.wallet-apple { width: 100%; max-width: none; }
-html body .hp-desk .arcade-card-shelf.hp-today-card .studio-wallet-preview .studio-scan-paper { width: clamp(90px, 31%, 118px); }
-.hp-today-card { color: inherit; }
 /* the pilot strip has no allowance meter: the label and line sit on one row */
 .hp-pilot-strip .hp-starter-meter-inner p { margin-top: 6px; }
 /* design-2 leftover: on phones the counter's selected-customer pass is the card itself, not a phone inside the phone
