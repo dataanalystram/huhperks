@@ -21,6 +21,7 @@ import { CloseShopPanel, CounterCooldownPanel, PhotosPanel, RecoveryAndDeletePan
 import { useLocation as useLoc5 } from '../../lib/router';
 import { UI } from '../../../shared/ui-ids';
 import { ReviewInbox, reviewNeedsAnswer, type ReviewRow } from './ReviewInbox';
+import { PhoneSetup } from './ShopGuides';
 
 // ================================================================== hub
 export function ShopHubPage() {
@@ -82,6 +83,8 @@ export function ShopHubPage() {
             </A>
             <A className="hp-shop-utility" data-shop-tile="account" data-tone="paper" href="/app/account"><strong>Your account</strong><small>{me?.user?.displayName ?? 'Your profile'}</small></A>
             <A className="hp-shop-utility" data-shop-tile="billing" data-tone="paper" href="/app/billing"><strong>Plan &amp; billing</strong><small>Free pilot · No card needed</small></A>
+            <A className="hp-shop-utility" data-shop-tile="guides" data-tone="paper" href="/app/shop/guides"><strong>How-to guides</strong><small>Step-by-step walkthroughs</small></A>
+            <A className="hp-shop-utility" data-shop-tile="videos" data-tone="paper" href="/app/shop/videos"><strong>How-to videos</strong><small>Interactive walkthroughs</small></A>
           </nav>
           {hideInstall ? (
             <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.removeItem('hp.hideInstall'); setHideInstall(false); }}>Show phone setup</button>
@@ -90,7 +93,8 @@ export function ShopHubPage() {
               <span className="hp-shop-app-icon" aria-hidden="true">✦</span>
               <div>
                 <h2 id="install-title">Put HuhPerks on your phone</h2>
-                <p>Open HuhPerks on your phone, then add it to your home screen. It opens straight to the counter.</p>
+                <p>Open HuhPerks on your phone, then add it to your home screen.</p>
+                <A className="hp-shop-setup-link" href="/app/settings/phone">Show setup steps</A>
                 <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.setItem('hp.hideInstall', '1'); setHideInstall(true); }}>Hide this</button>
               </div>
               {appQr && <img src={`data:image/svg+xml;utf8,${encodeURIComponent(appQr)}`} width={108} height={108} alt="QR code to open HuhPerks on your phone" />}
@@ -159,18 +163,14 @@ export function SettingsPage() {
             <Status text={saver.status?.text ?? null} error={saver.status?.error} />
           </span>
         </article>
-        <span className="k-grid2">
+        <div className="k-grid2">
           <article className="k-tile" id="data">
             <h2 className="k-tile-label">Your data</h2>
             <p className="k-help">Download it as spreadsheets any time.</p>
             <span className="k-actions"><a className="k-link" href={`/api/t/${tid}/export?format=csv`} download>Visits CSV</a><a className="k-link" href={`/api/t/${tid}/export`} download>Everything (JSON)</a></span>
           </article>
-          <article className="k-tile">
-            <h2 className="k-tile-label">Use it as an app</h2>
-            <p className="k-help">iPhone: in Safari, tap Share, then Add to Home Screen.</p>
-            <p className="k-help">Android: in the browser menu, tap Install app.</p>
-          </article>
-        </span>
+          <PhoneSetup />
+        </div>
         <CounterCooldownPanel earnHours={earnHours} />
         <PhotosPanel />
         {role === 'owner' && <CloseShopPanel />}
