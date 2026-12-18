@@ -131,3 +131,8 @@
   .hp-setup { grid-template-columns: minmax(0, 1fr); }
   .hp-setup .hp-setup-panel { max-width: none; }
 }
+
+/* Keep the current allowance prominent and separate from the weekly setting. */
+.hp-setup-rest-total { gap: 8px; padding-block-start: 12px; border-block-start: 1px solid #e6e3ed; }
+.hp-setup-rest-total output.k-readout { display: block; color: var(--k-ink); font-variant-numeric: tabular-nums; }
+.hp-setup-rest-total .k-slider .k-ticks { font-size: .9rem; font-weight: 650; color: var(--hp-range-ink); }

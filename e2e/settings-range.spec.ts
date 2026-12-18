@@ -76,3 +76,34 @@ test('all merchant settings ranges share the Site track, fit the panel and keep 
   const saved = await shop.api.call('GET', '/api/t/' + shop.tid + '/program');
   expect(saved.program.revision.kind).toBe('stamps');
 });
+
+test('Rest-day count follows the Challenge duration hierarchy and keeps both limits readable', async ({ context, page }, info) => {
+  if (info.project.name === 'desktop') await page.setViewportSize({ width: 1191, height: 794 });
+  if (info.project.name === 'iphone') await page.setViewportSize({ width: 320, height: 700 });
+  const shop = await seedShop();
+  await signIn(context, shop.api);
+  await page.goto('/app/card/setup/challenge/length');
+  const durationSize = await page.getByTestId('challenge-length-value').evaluate(el => getComputedStyle(el).fontSize);
+  await page.goto('/app/card/setup/challenge/rest');
+  const count = page.getByTestId('challenge-rest-value');
+  const slider = page.getByRole('slider', { name: 'Rest days in the whole challenge' });
+  const ticks = page.locator('.hp-setup-rest-total .k-ticks > span');
+  await expect(count).toHaveText('3 rest days');
+  await expect(count).toHaveCSS('font-size', durationSize);
+  expect(parseFloat(durationSize)).toBeGreaterThanOrEqual(38);
+  await expect(ticks).toHaveText(['1', '10']);
+  for (const tick of await ticks.all()) {
+    await expect(tick).toBeVisible();
+    expect(await tick.evaluate(el => {
+      const r = el.getBoundingClientRect(), panel = el.closest('.hp-setup-panel')!.getBoundingClientRect();
+      return parseFloat(getComputedStyle(el).fontSize) >= 14 && r.left >= panel.left && r.right <= panel.right;
+    })).toBe(true);
+  }
+  await slider.press('Home');
+  await expect(count).toHaveText('1 rest day');
+  await expect(slider).toHaveAttribute('aria-valuetext', '1 rest day');
+  await slider.press('End');
+  await expect(count).toHaveText('10 rest days');
+  await expect(slider).toHaveAttribute('aria-valuetext', '10 rest days');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});

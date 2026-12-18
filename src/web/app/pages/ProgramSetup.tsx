@@ -256,7 +256,7 @@ function ChallengePart({ step, c, d, cfg, headingRef, done, quiet, tz }: { step:
       return (
         <>
           <H headingRef={headingRef} sub="They come in on each of these days, and the last one earns the reward. A challenge already under way keeps the length it started with.">How many days in a row?</H>
-          <span className="k-readout" aria-live="polite">{c.days}<small>days</small></span>
+          <output className="k-readout" data-testid="challenge-length-value" aria-live="polite">{c.days}{' '}<small>days</small></output>
           <Slider id={ctl(step, 'range')} valueText={plural(c.days, 'day')} label="Days in the challenge" min={CHALLENGE.days.min} max={CHALLENGE.days.max} value={c.days} ticks={CHALLENGE.days.ticks} onChange={(n) => cfg((x) => { x.days = n; if (x.restTotal >= n) x.restTotal = Math.min(CHALLENGE.restTotal.max, n - 1); })} />
           <p className="hp-setup-live" data-hp-id={ctl(step, 'live')}>On the sample card: Day {Math.min(done, c.days)} / {plural(toGo, 'day')} to go</p>
           <p className="k-help">Closed days and rest days still count as days, so a {c.days}-day challenge ends {c.days} days after the first check-in.</p>
@@ -309,8 +309,8 @@ function ChallengePart({ step, c, d, cfg, headingRef, done, quiet, tz }: { step:
           <span className="k-field"><span>Each week</span>
             <Chips step={step} label="Rest days each week" value={c.restPerWeek} options={CHALLENGE.restPerWeek.map((n) => [n, n === 1 ? 'One a week' : 'Two a week'] as [number, string])} onPick={(v) => cfg((x) => (x.restPerWeek = v))} />
           </span>
-          <span className="k-field"><span>In the whole challenge</span>
-            <span className="k-readout" aria-live="polite">{c.restTotal}<small>{c.restTotal === 1 ? 'rest day' : 'rest days'}</small></span>
+          <span className="k-field hp-setup-rest-total"><span>In the whole challenge</span>
+            <output className="k-readout" data-testid="challenge-rest-value" aria-live="polite">{c.restTotal}{' '}<small>{c.restTotal === 1 ? 'rest day' : 'rest days'}</small></output>
             <Slider id={ctl(step, 'range')} valueText={plural(c.restTotal, 'rest day')} ticks={[CHALLENGE.restTotal.min, Math.min(CHALLENGE.restTotal.max, c.days - 1)]} label="Rest days in the whole challenge" min={CHALLENGE.restTotal.min} max={Math.min(CHALLENGE.restTotal.max, c.days - 1)} value={c.restTotal} onChange={(n) => cfg((x) => (x.restTotal = n))} />
           </span>
           <p className="k-help">The weekly allowance starts again every seven days from their first check-in.</p>
