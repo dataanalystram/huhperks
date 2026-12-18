@@ -69,8 +69,8 @@ export async function publish(tid: string, program: ProgramView, d: CardDraft): 
   return r.program;
 }
 
-// Finish setup on the Card hub. Reward styling and join settings are separate actions.
-export const CARD_HUB_PATH = '/app/card';
+// Finish setup on the designer overview. Reward styling and join settings are separate actions.
+export const CARD_DESIGN_PATH = '/app/card/design';
 
 export async function uploadLogo(tid: string, file: File): Promise<{ assetId: string; url: string }> {
   if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Use a PNG, JPG or WebP image.');

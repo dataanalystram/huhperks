@@ -20,7 +20,7 @@ import { LiveCardArtwork, ProgrammeFrame } from '../desk/ProgrammeFrame';
 import { ProgrammeScope } from '../desk/ProgrammeScope';
 import '../desk/proto.css';
 import { CardScene } from '../../components/CardScene';
-import { CARD_HUB_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
+import { CARD_DESIGN_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
 import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupStepFromUrl, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
 import { CHALLENGE, COUNTER_READY_KINDS, ODDS_WEIGHT, PROGRAM_KINDS, parseKindConfig, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
@@ -129,14 +129,14 @@ export default function ProgramSetupPage() {
       return;
     }
     if (!validate()) return;
-    if (!dirty) { keepDraft(tid, null); navigate(CARD_HUB_PATH); return; }
+    if (!dirty) { keepDraft(tid, null); navigate(CARD_DESIGN_PATH); return; }
     const ok = await saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, publishMessage);
-    if (ok) navigate(CARD_HUB_PATH);
+    if (ok) navigate(CARD_DESIGN_PATH);
   };
 
   const c = d.config as any;

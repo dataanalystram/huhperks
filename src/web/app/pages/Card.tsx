@@ -10,7 +10,7 @@ import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useS
 import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { CARD_HUB_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
+import { CARD_DESIGN_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
@@ -258,16 +258,16 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-  /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
+  /** Done (every part): publish what is set (parts never opened keep their defaults) and return to the designer overview. */
   const doDone = async () => {
-    if (!dirty) { keepDraft(tid, null); navigate(CARD_HUB_PATH); return; }
+    if (!dirty) { keepDraft(tid, null); navigate(CARD_DESIGN_PATH); return; }
     const ok = await saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-    if (ok) navigate(CARD_HUB_PATH);
+    if (ok) navigate(CARD_DESIGN_PATH);
   };
 
   const useKind = (k: ProgramKind) => {

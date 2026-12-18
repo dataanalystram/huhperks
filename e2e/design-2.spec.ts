@@ -169,21 +169,21 @@ test('Done on a setup step publishes what is set (defaults for the rest) without
   await expect(page.locator('[data-hp-id="card.setup.back"]')).toBeVisible();
   await expect(page.locator('[data-hp-id="card.setup.next"]')).toBeVisible();
   await expect(done).toBeVisible();
-  // change one thing on step 1, then Done returns to the Card hub even on first setup
+  // change one thing on step 1, then Done returns to the card designer even on first setup
   await page.locator('[data-hp-id="card.setup.page"] input[type="range"]').first().fill('12');
   await done.click();
-  await expect(page).toHaveURL(/\/app\/card$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/card\/design$/, { timeout: 15_000 });
   let r = await rev();
   expect(r.kind).toBe('visit_pack');
   expect(r.config.visits).toBe(12);
   expect(r.config.validDays).toBe(180); // the price step was never opened: its defaults stand
   expect(r.config.priceCents).toBe(9000);
-  // a later edit of the same kind: Done on a middle step goes back to the hub, with nothing to publish
+  // a later edit of the same kind: Done on a middle step goes back to the designer, with nothing to publish
   await page.goto('/app/card/setup/visit_pack/2');
   await expect(kicker).toHaveText(/^Step 2 of \d+$/);
   await expect(done).toBeVisible();
   await done.click();
-  await expect(page).toHaveURL(/\/app\/card$/);
+  await expect(page).toHaveURL(/\/app\/card\/design$/);
   r = await rev();
   expect(r.config.visits).toBe(12);
   // the phone layout keeps the actions inside the screen

@@ -1,12 +1,12 @@
 // "Done" on the card setup steps: where it goes, and which draft it publishes when steps were never opened.
 import { describe, expect, it } from 'vitest';
-import { CARD_HUB_PATH, kindDefaults, publishBody, type CardDraft } from '../../src/web/app/cardState';
+import { CARD_DESIGN_PATH, kindDefaults, publishBody, type CardDraft } from '../../src/web/app/cardState';
 import { PROGRAM_KINDS, kindConfigSchemas, type ProgramKind } from '../../src/shared/schemas/programs';
 import { PLACES } from '../../src/shared/card-model';
 
 describe('setup Done', () => {
-  it('finishes at the Card hub regardless of card type or setup state', () => {
-    expect(CARD_HUB_PATH).toBe('/app/card');
+  it('finishes at the designer overview regardless of card type or setup state', () => {
+    expect(CARD_DESIGN_PATH).toBe('/app/card/design');
   });
 
   it('the defaults every unopened step keeps parse under the kind schema the server validates with, for every place', () => {
