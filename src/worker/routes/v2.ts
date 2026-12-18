@@ -177,6 +177,17 @@ export const v2Routes = new Hono<AppEnv>()
     const day = dayStartIn(await shopZone(c.env.DB, t), now);
     const status = c.req.query('status') ?? 'everyone';
     const q = (c.req.query('q') ?? '').trim().slice(0, 40);
+    const sort = c.req.query('sort') ?? 'recent';
+    const visitStatus = c.req.query('visitStatus') ?? 'all';
+    const requestedPage = c.req.query('page');
+    if (!['recent', 'name', 'stamps'].includes(sort) || !['all', 'ready', 'today', 'repeat', 'vip'].includes(visitStatus) || (requestedPage !== undefined && (!/^\d+$/.test(requestedPage) || !Number.isSafeInteger(Number(requestedPage)) || Number(requestedPage) < 1))) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid customer sort, visit or reward status, or page');
+    }
+    const pageSize = requestedPage === undefined ? 200 : 25;
+    const readyRule = 'pr.stamps_required > 0 AND m.stamps >= pr.stamps_required';
+    const todayRule = 'm.last_visit_at >= ?';
+    const repeatRule = 'm.visit_count >= 2';
+    const vipRule = 'm.visit_count >= 10';
     let where = '1=1';
     const binds: unknown[] = [];
     if (status === 'today') { where = 'm.last_visit_at >= ?'; binds.push(day); }
@@ -189,17 +200,43 @@ export const v2Routes = new Hono<AppEnv>()
     else if (status !== 'everyone') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be everyone, today, regular, coming_back, new, slipping or quiet');
     if (q) {
       const code = q.toUpperCase().replace(/[\s-]/g, '');
-      where += ` AND (cu.first_name LIKE ? ESCAPE '\\' OR m.member_code LIKE ?)`;
-      binds.push(`%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`, `%${code.replace(/[^A-Z0-9]/g, '')}%`);
+      const name = `%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+      if (/^[A-Z0-9]+$/.test(code)) {
+        where += ` AND (cu.first_name LIKE ? ESCAPE '\\' OR m.member_code LIKE ?)`;
+        binds.push(name, `%${code}%`);
+      } else {
+        where += ` AND cu.first_name LIKE ? ESCAPE '\\'`;
+        binds.push(name);
+      }
     }
-    const settings = await loadSettings(c.env.DB, t);
-    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+    const groupWhere = where;
+    const groupBinds = [...binds];
+    if (visitStatus === 'ready') where += ` AND ${readyRule}`;
+    if (visitStatus === 'today') { where += ` AND ${todayRule}`; binds.push(day); }
+    if (visitStatus === 'repeat') where += ` AND ${repeatRule}`;
+    if (visitStatus === 'vip') where += ` AND ${vipRule}`;
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments; all user values are bound
+    const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
+    const visitCounts = async () => {
+      // nosemgrep: huhperks-sql-template-interpolation -- reviewed: all predicates are fixed fragments; group and time values are bound
+      const result = await c.env.DB.prepare(`SELECT COUNT(CASE WHEN ${readyRule} THEN 1 END) AS ready,
+        COUNT(CASE WHEN ${todayRule} THEN 1 END) AS today, COUNT(CASE WHEN ${repeatRule} THEN 1 END) AS repeat,
+        COUNT(CASE WHEN ${vipRule} THEN 1 END) AS vip ${MEMBER_FROM} AND ${groupWhere}`)
+        .bind(day, t, ...groupBinds).first<{ ready: number; today: number; repeat: number; vip: number }>();
+      return result ?? { ready: 0, today: 0, repeat: 0, vip: 0 };
+    };
+    const [settings, total, statusCounts] = await Promise.all([
+      loadSettings(c.env.DB, t), count(where, ...binds), requestedPage === undefined ? null : visitCounts(),
+    ]);
+    const page = Math.min(Number(requestedPage ?? 1), Math.max(1, Math.ceil(total / pageSize)));
+    const recent = 'COALESCE(m.last_visit_at, m.created_at) DESC, m.id ASC';
+    const order = sort === 'name' ? `COALESCE(NULLIF(TRIM(cu.first_name), ''), 'Card ' || SUBSTR(m.member_code, -4)) COLLATE NOCASE ASC, ${recent}`
+      : sort === 'stamps' ? `MIN(m.stamps, pr.stamps_required) DESC, ${recent}` : recent;
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: where/order are fixed SQL fragments; all user values are bound
     const rows = await c.env.DB.prepare(
       `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, cu.first_name, pr.stamps_required ${MEMBER_FROM} AND ${where}
-       ORDER BY COALESCE(m.last_visit_at, m.created_at) DESC LIMIT 200`,
-    ).bind(t, ...binds).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
-    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
+       ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ).bind(t, ...binds, pageSize, (page - 1) * pageSize).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
     const challenge = await challengeDays(c.env.DB, t, rows.results.map((r) => r.id), now);
     return c.json({
       counts: {
@@ -210,6 +247,7 @@ export const v2Routes = new Hono<AppEnv>()
         quiet: await count('m.last_visit_at IS NOT NULL AND m.last_visit_at < ?', now - 60 * DAY),
       },
       avgSpendCents: settings.money.avgSpendCents,
+      ...(requestedPage !== undefined ? { total, page, pageSize, statusCounts } : {}),
       members: rows.results.map((r) => ({
         id: r.id, name: r.first_name, code: r.member_code.slice(-6), visits: r.visit_count, lastVisitAt: r.last_visit_at, joinedAt: r.created_at,
         stamps: Math.min(r.stamps, r.stamps_required), required: r.stamps_required, rewardsReady: Math.floor(r.stamps / r.stamps_required),
@@ -254,7 +292,9 @@ export const v2Routes = new Hono<AppEnv>()
   })
   .get('/members/:id/activity', requireRole('owner', 'staff'), async (c) => {
     const q = (k: string) => c.req.query(k);
-    return c.json(await memberActivity(c.env.DB, actor(c).tenantId, c.req.param('id'), { limit: pageLimit(q('limit')), cursor: parseCursor(q('cursor')) }));
+    const filter = q('filter') ?? 'all';
+    if (filter !== 'all' && filter !== 'visits' && filter !== 'rewards') throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid activity filter');
+    return c.json(await memberActivity(c.env.DB, actor(c).tenantId, c.req.param('id'), { limit: pageLimit(q('limit')), cursor: parseCursor(q('cursor')), filter }));
   })
   // ------------------------------------------------------------ Numbers
   .get('/numbers', requireRole('owner'), async (c) => {

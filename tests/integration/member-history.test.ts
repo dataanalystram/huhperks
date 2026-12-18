@@ -134,6 +134,14 @@ describe('customer page: stamp and visit history', () => {
     for (let i = 1; i < all.length; i++) expect(all[i - 1].at).toBeGreaterThanOrEqual(all[i].at);
     const small = await pages(A.o.c, base, 'activity', 7);
     expect(small.all.map((r) => r.id)).toEqual(all.map((r) => r.id));
+    const visitPage = await A.o.c.get(`${base}?limit=5&filter=visits`);
+    expect(visitPage.status).toBe(200);
+    expect(visitPage.json.activity.every((x: { kind: string }) => x.kind === 'stamp')).toBe(true);
+    expect(visitPage.json.activity).toHaveLength(5);
+    const olderVisits = await A.o.c.get(`${base}?limit=5&filter=visits&cursor=${encodeURIComponent(visitPage.json.nextCursor)}`);
+    expect(olderVisits.json.activity.map((x: { id: string }) => x.id)).toEqual(all.filter((r) => r.kind === 'stamp').slice(5, 10).map((r) => r.id));
+    expect((await A.o.c.get(`${base}?filter=rewards`)).json.activity).toHaveLength(0);
+    expect((await A.o.c.get(`${base}?filter=bad`)).status).toBe(400);
     expect((await B.o.c.get(`/api/t/${B.o.tid}/members/${A.memberId}/activity`)).status).toBe(404);
   });
 });

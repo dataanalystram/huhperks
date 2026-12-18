@@ -1,5 +1,5 @@
 /**
- * design-2 (P7, P10, P13): the card-type setup stepper, /app/card/setup/<kind>/<step>, for every kind but Stamps.
+ * design-2 (P7, P10, P13): the card-type setup stepper, /app/card/setup/<kind>/<step>, for every card kind.
  * Each step has its own URL, a "Step N of M" kicker with progress, one question, Back / Next, and ends with a review.
  * Wide screens: a full-height live preview on the left (~37%, the card's accent colour, Apple/Google toggle and a
  * pinned "Publish changes"), the step on the right. Phones stack the preview on top.
@@ -13,13 +13,16 @@ import { A, navigate, useLocation } from '../../lib/router';
 import { useShop, useShopZone } from '../shell';
 import { useSaver, plural } from '../ui';
 import { PartEditor, sampleName, useSampleMember } from './Card';
+import { SetupPrizeWheel } from './SetupPrizeWheel';
+import { StudioFrame } from '../desk/studio';
+import { protoPassTitle } from '../../../shared/proto-card';
 import { ProgrammeFrame } from '../desk/ProgrammeFrame';
 import { ProgrammeScope } from '../desk/ProgrammeScope';
 import '../desk/proto.css';
 import { CardScene } from '../../components/CardScene';
 import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, publish, type CardDraft } from '../cardState';
 import { KIND_META, LAYOUT_LABEL, PART_LABEL, delayLabel, partValue, placeById, setupStepFromUrl, setupSteps, type PartId, type SetupStep } from '../../../shared/card-model';
-import { CHALLENGE, ODDS_WEIGHT, PROGRAM_KINDS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
+import { CHALLENGE, COUNTER_READY_KINDS, ODDS_WEIGHT, PROGRAM_KINDS, parseKindConfig, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { inkOn } from '../../../shared/schemas/design';
 import {
   WEEKDAYS, checkIn, claim, closedSummary, hourInQuiet, hourLabel, localDay, sampleCountsAt, sampleDone, streakReminder, viewOf, weekdayOf, clockIn, type ChallengeRun,
@@ -44,12 +47,13 @@ export default function ProgramSetupPage() {
   const tz = useShopZone();
   const { path } = useLocation();
   const m = path.match(/^\/app\/card\/setup\/([a-z_]+)(?:\/([a-z]+|[0-9]+))?$/);
-  const kind = (PROGRAM_KINDS as readonly string[]).includes(m?.[1] ?? '') && m![1] !== 'stamps' ? (m![1] as ProgramKind) : 'challenge';
+  const kind = (PROGRAM_KINDS as readonly string[]).includes(m?.[1] ?? '') ? (m![1] as ProgramKind) : 'challenge';
   const steps = setupSteps(kind);
   const step: SetupStep = setupStepFromUrl(kind, m?.[2]);
   const idx = steps.indexOf(step);
   const [d, setD] = useState<CardDraft>(() => startDraft(tid, draftFrom(rev), kind));
   const [wallet, setWallet] = usePreviewPlatform();
+  const [walletOnPrizes, setWalletOnPrizes] = useState(false);
   const [practice, setPractice] = useState<number | null>(null);
   const saver = useSaver();
   const who = useSampleMember(tid);
@@ -61,7 +65,7 @@ export default function ProgramSetupPage() {
 
   useEffect(() => { if (d.kind !== kind) setD((x) => ({ ...x, kind, config: kindDefaults(kind, x.placeType, x) })); }, [kind, d.kind]);
   useEffect(() => { keepDraft(tid, dirty ? d : null); }, [tid, d, dirty]);
-  useEffect(() => { heading.current?.focus(); setPractice(null); }, [step]);
+  useEffect(() => { heading.current?.focus(); setPractice(null); setWalletOnPrizes(false); }, [step]);
   const urlStep = m?.[2];
   useEffect(() => {
     if (urlStep !== step) navigate(`/app/card/setup/${kind}/${step}`, { replace: true });
@@ -70,13 +74,48 @@ export default function ProgramSetupPage() {
   const set = (fn: (x: CardDraft) => CardDraft) => { saver.setStatus(null); setD((x) => fn(structuredClone(x))); };
   const cfg = (fn: (c: any) => void) => set((x) => { fn(x.config as any); return x; });
   const go = (s: SetupStep) => navigate(`/app/card/setup/${kind}/${s}`);
-  const doPublish = () =>
-    saver.run(async () => {
+  const validate = () => {
+    if (program!.status === 'live' && !COUNTER_READY_KINDS.includes(kind)) {
+      saver.setStatus({ text: 'This type is design-only. Your live card has not changed.', error: true });
+      return false;
+    }
+    const result = parseKindConfig(d.kind, d.config);
+    const err = result.ok ? null : result.errors[0];
+    const validationSteps: Record<string, SetupStep> = {
+      prizes: 'prizes', line: 'stamps', stamps: 'stamps', gift: 'gift', reward: 'reward',
+      days: d.kind === 'challenge' ? 'length' : 'days', restTotal: 'rest', lastDayLink: 'link',
+      levels: 'levels', rewards: 'rewards', earnBy: 'earn', amountsCents: 'topups', bonusPercent: 'bonus',
+      planName: 'visits', priceCents: 'price', packName: 'pack', validDays: 'pack', offer: 'offer', smallPrint: 'print',
+    };
+    if (err) {
+      const field = err.field.split('.')[1] ?? '';
+      const dest = validationSteps[field];
+      const message = field === 'prizes' ? 'Give every prize a name before continuing.' :
+        field === 'levels' ? 'Give every level a name and set its visits higher than the previous level.' :
+        field === 'rewards' ? 'Give each reward a name and a valid points cost.' : err.message;
+      saver.setStatus({ text: message, error: true });
+      if (dest && steps.includes(dest) && step !== dest) go(dest);
+      return false;
+    }
+    if (d.shopName.trim().length < 2) {
+      saver.setStatus({ text: 'Enter at least two characters for the name customers see.', error: true });
+      if (step !== 'name') go('name');
+      return false;
+    }
+    return true;
+  };
+  const publishMessage = COUNTER_READY_KINDS.includes(kind)
+    ? 'Published. Your saved settings are now active for this shop.'
+    : 'Design saved. This card type is not enabled at the counter.';
+  const doPublish = () => {
+    if (!validate()) return;
+    return saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
-    }, 'Published. Cards in Wallets update within a few minutes.');
+    }, publishMessage);
+  };
   /**
    * Done (every step): publish the draft as it stands and leave. Steps never opened keep the defaults the kind was
    * given when it was picked (kindDefaults), the same values the full walk-through starts from. A link the owner
@@ -90,13 +129,14 @@ export default function ProgramSetupPage() {
       if (step !== 'link') go('link');
       return;
     }
+    if (!validate()) return;
     if (!dirty) { keepDraft(tid, null); navigate(target); return; }
     const ok = await saver.run(async () => {
       const p = await publish(tid, program!, d);
       setProgram(p);
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
-    }, 'Published. Cards in Wallets update within a few minutes.');
+    }, publishMessage);
     if (ok) navigate(target);
   };
 
@@ -109,33 +149,43 @@ export default function ProgramSetupPage() {
   const prev = idx > 0 ? steps[idx - 1]! : null;
   const label = (s: SetupStep) => (s === 'review' ? 'Review' : PART_LABEL[s]);
   const accent = d.design.stampColor;
+  const showWheel = kind === 'spin' && step === 'prizes' && !walletOnPrizes;
+  const prizes = showWheel ? (d.config as KindConfig['spin']).prizes : [];
 
   return (
     <div className="hp-setup" data-hp-id={UI.setup.page} data-kind={kind} data-step={step} style={{ ['--setup-accent' as string]: accent, ['--setup-ink' as string]: inkOn(accent) }}>
-      <aside className="hp-setup-preview" aria-label="Live preview" data-hp-id={UI.setup.preview.panel}>
+      <aside id="card-setup-live-preview" className="hp-setup-preview" aria-label="Live preview" data-hp-id={UI.setup.preview.panel}>
         <div className="hp-setup-bar">
           <A className="k-roundbtn" href="/app/card/design/kind" aria-label="Back to the kinds of card" data-hp-id={UI.setup.preview.back}>
             <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </A>
           <span className="hp-setup-toggle" role="group" aria-label="Show it in">
-            <button type="button" aria-pressed={wallet === 'apple'} onClick={() => setWallet('apple')} data-hp-id={UI.setup.preview.apple}>Apple Wallet</button>
-            <button type="button" aria-pressed={wallet === 'google'} onClick={() => setWallet('google')} data-hp-id={UI.setup.preview.google}>Google Wallet</button>
+            {kind === 'spin' && step === 'prizes' && <button type="button" aria-pressed={showWheel} onClick={() => setWalletOnPrizes(false)}>Wheel</button>}
+            <button type="button" aria-pressed={!showWheel && wallet === 'apple'} onClick={() => { setWallet('apple'); setWalletOnPrizes(true); }} data-hp-id={UI.setup.preview.apple} aria-label="Apple Wallet">Apple</button>
+            <button type="button" aria-pressed={!showWheel && wallet === 'google'} onClick={() => { setWallet('google'); setWalletOnPrizes(true); }} data-hp-id={UI.setup.preview.google} aria-label="Google Wallet">Google</button>
           </span>
         </div>
         <div className="hp-setup-card" aria-live="polite">
-          {/* the ported programme phone (program-studio.js programmeWallet): the prototype's sample customer, or the practice run */}
-          <ProgrammeScope kind={kind as Exclude<ProgramKind, 'stamps'>} variant="setup">
-            <ProgrammeFrame kind={kind as Exclude<ProgramKind, 'stamps'>} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" editor practice={practice} />
-          </ProgrammeScope>
+          {showWheel ? <SetupPrizeWheel prizes={prizes} /> : kind === 'stamps' ? <div className="hp-desk hp-setup-stamp-scope">
+            <div className="studio-workspace studio-editorial-page">
+              <StudioFrame platform={wallet} kind="stamps" design={d.design} shopName={shop}
+                title={protoPassTitle(shop, 'stamps', d.design.cardName)} inStudio reward={c.reward}
+                rule={`One stamp per paid visit. Collect ${c.stamps} stamps for ${c.reward}.`} logoUrl={d.logoUrl}
+                n={Math.min(c.stamps, practice ?? Math.min(3, c.stamps - 1))} count={c.stamps}
+                member={who.name} code={who.code} onSlot={(n) => setPractice(n)} />
+            </div>
+          </div> : <ProgrammeScope kind={kind} variant="setup">
+            <ProgrammeFrame kind={kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" editor practice={practice} />
+          </ProgrammeScope>}
         </div>
-        <p className="hp-setup-note">{isCh ? `A sample customer on day ${done} of ${ch.days}. Nothing is sent.` : 'A sample customer. Nothing is sent.'}{wallet === 'apple' ? ' Apple Wallet is a design preview for now.' : ''}</p>
-        <button type="button" className="hp-setup-publish" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.preview.publish}>{dirty ? 'Publish changes' : 'Published'}</button>
-        <p className="hp-setup-note" role="status">{saver.status?.text ?? (dirty ? 'Edits stay in the preview until you publish them.' : 'Cards in Wallets show what is published.')}</p>
+        <p className="hp-setup-note">{showWheel ? 'Chances update as you edit. This is a sample, not a spin.' : isCh ? `Sample customer · day ${done} of ${ch.days}` : 'Sample customer · QR is not scannable.'}</p>
+        <p className="hp-setup-note hp-setup-draft">{dirty ? 'Unpublished draft' : 'Saved settings'}</p>
       </aside>
 
       <section className="hp-setup-main" aria-labelledby="part-h">
         <div className="hp-setup-panel" data-hp-id={UI.setup.step.panel}>
           <p className="hp-setup-label">{KIND_META[kind].name}</p>
+          {!COUNTER_READY_KINDS.includes(kind) && <p className="hp-setup-preview-only">Design only · This card type is not enabled at the counter.</p>}
           <p className="hp-setup-kicker" data-hp-id={UI.setup.step.kicker}>Step {idx + 1} of {steps.length}</p>
           <ol className="hp-setup-pips" aria-hidden="true" data-hp-id={UI.setup.step.progress}>
             {steps.map((s, i) => <li key={s} data-on={i <= idx} />)}
@@ -146,9 +196,10 @@ export default function ProgramSetupPage() {
             ) : isCh && isChallengePart(step) ? (
               <ChallengePart step={step} c={ch} d={d} cfg={cfg} headingRef={heading} done={done!} quiet={settings?.messaging ?? null} tz={tz} />
             ) : (
-              <PartEditor part={step as PartId} d={d} set={set} headingRef={heading} tid={tid} />
+              <PartEditor part={step as PartId} d={d} set={set} headingRef={heading} tid={tid} wheelInPreview={kind === 'spin'} />
             )}
           </form>
+          {step === 'review' && publishedKind !== kind && <p className="k-help">Saving replaces this shop’s card setup. Your join link stays the same.</p>}
           {step === 'review' && <Practice kind={kind} d={d} tz={tz} onShow={setPractice} />}
           <div className="hp-setup-actions">
             {prev ? (
@@ -161,11 +212,11 @@ export default function ProgramSetupPage() {
               {next ? (
                 <button type="button" className="k-btn k-btn--lime" aria-label={`Next: ${label(next)}`} onClick={() => go(next)} data-hp-id={UI.setup.step.next}>Next: {label(next)} →</button>
               ) : (
-                <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.review.publish}>{dirty ? 'Publish changes' : 'Published'}</button>
+                <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={doPublish} data-hp-id={UI.setup.review.publish}>{dirty ? (COUNTER_READY_KINDS.includes(kind) ? 'Publish changes' : 'Save design') : (COUNTER_READY_KINDS.includes(kind) ? 'Published' : 'Saved')}</button>
               )}
             </span>
           </div>
-          {saver.status?.error && <p className="k-err hp-setup-done-error" data-hp-id={UI.setup.step.error}>{saver.status.text}</p>}
+          {saver.status && <p role={saver.status.error ? 'alert' : 'status'} className={saver.status.error ? 'k-err hp-setup-done-error' : 'k-help'} data-hp-id={UI.setup.step.error}>{saver.status.text}</p>}
         </div>
       </section>
     </div>
@@ -375,6 +426,11 @@ function Practice({ kind, d, tz, onShow }: { kind: ProgramKind; d: CardDraft; tz
     const ready = (t: number) => n >= t;
     const pick = <T,>(arr: T[]) => arr;
     switch (kind) {
+      case 'stamps':
+        line = n + ' of ' + c.stamps + ' stamps';
+        acts = [{ label: 'Add a stamp', disabled: ready(c.stamps), run: () => { const next = n + 1; setN(next); show(next); setMsg(next >= c.stamps ? 'Reward ready: ' + c.reward : c.stamps - next + ' to go.'); } },
+          { label: 'Give the reward', disabled: !ready(c.stamps), run: () => { setN(0); show(0); setMsg('Reward given. The card starts again.'); } }];
+        break;
       case 'spin': {
         const ch = prizeChances(c.prizes);
         acts = pick([{ label: 'Add a stamp', disabled: ready(c.stamps), run: () => { setN(n + 1); show(n + 1); setMsg(n + 1 >= c.stamps ? 'Full card: they can spin.' : `${c.stamps - n - 1} to go.`); } },

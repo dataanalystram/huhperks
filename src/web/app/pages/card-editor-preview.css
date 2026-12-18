@@ -1,0 +1,76 @@
+/* The designer owns the stage dimensions. Programme wrappers provide the
+   artwork's CSS selectors, but must never add a second panel or set its width. */
+.hp-desk .card-editor-bento > #card-editor-live-preview:has(> #studio-frame) {
+  max-height: none;
+  overflow: visible;
+}
+.hp-desk #studio-frame > [data-programme-scope='dashboard'],
+.hp-desk #studio-frame > [data-programme-scope='dashboard'] > .programme-preview,
+.hp-desk #studio-frame > [data-programme-scope='dashboard'] > .programme-preview > .programme-wallet {
+  display: contents;
+}
+.hp-desk #card-editor-live-preview > #studio-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: start center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.hp-desk #studio-frame .studio-phone.studio-wallet-preview {
+  box-sizing: border-box;
+  width: min(100%, var(--editor-device-width));
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  justify-self: center;
+}
+.hp-desk #studio-frame .studio-phone.wallet-apple {
+  --editor-device-width: 370px;
+}
+.hp-desk #studio-frame .studio-phone.wallet-google {
+  --editor-device-width: 312px;
+  aspect-ratio: 1 / 2;
+}
+.hp-desk #studio-frame .wallet-google-viewport {
+  overflow-x: hidden;
+  overscroll-behavior-y: auto;
+}
+.hp-desk #studio-frame :is(.studio-pass-head, .wallet-apple-fields, .wallet-google-fields) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hp-desk #studio-frame .wallet-apple .studio-scan-paper { width: min(48%, 160px); }
+.hp-desk #studio-frame .wallet-google .studio-scan-paper { width: min(54%, 166px); }
+
+/* Keep the phone's full outline in sight on laptop displays. Small screens
+   use the available width and scroll the page, not the lime preview tile. */
+@media (min-width: 851px) {
+  .hp-desk #studio-frame .studio-phone.wallet-google {
+    --editor-device-width: clamp(184px, calc((100svh - 236px) / 2), 312px);
+  }
+  .hp-desk #studio-frame .wallet-apple .studio-pass {
+    min-height: clamp(365px, calc(100svh - 282px), 515px);
+  }
+}
+
+
+@media (max-width: 850px) {
+  /* Pair the single-track layout with explicit row placement. Otherwise the
+     legacy desktop position on the settings column creates an implicit track. */
+  .hp-desk .card-editor-bento.studio-shared-layout > #card-editor-live-preview {
+    grid-area: 1 / 1;
+    position: static;
+  }
+  .hp-desk .card-editor-bento.studio-shared-layout > .studio-side {
+    grid-area: 2 / 1;
+  }
+}

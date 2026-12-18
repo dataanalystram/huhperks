@@ -1,0 +1,21 @@
+.hp-customers-page .hp-ops-directory-panel .hp-ops-directory-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(9rem, auto) minmax(13rem, auto);
+  align-items: end;
+  gap: 12px;
+}
+.hp-customers-page .hp-ops-directory-panel .hp-ops-directory-tools > label { min-width: 0; max-width: none; }
+.hp-customers-page .hp-ops-directory-tools select { width: 100%; max-width: 100%; min-width: 0; }
+.hp-directory-title { display: flex; align-items: center; flex-wrap: wrap; column-gap: .4rem; }
+.hp-directory-tier { display: inline-block; border-radius: .55rem; padding: .12rem .45rem; color: #24203a; background: #e8e4f3; font-size: .73rem; font-weight: 700; }
+.hp-desk .hp-profile-activity-footer { margin-top: .75rem; }
+.hp-desk :is(.hp-profile-activity-footer,.hp-member-message-footer) nav { flex-wrap: wrap; }
+.hp-desk .hp-profile-page { align-self: center; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+@media (max-width: 760px) {
+  .hp-customers-page .hp-ops-directory-panel .hp-ops-directory-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hp-customers-page .hp-ops-directory-tools .hp-ops-search { grid-column: 1 / -1; }
+}
+@media (max-width: 430px) {
+  .hp-customers-page .hp-ops-directory-panel .hp-ops-directory-tools { grid-template-columns: minmax(0, 1fr); }
+  .hp-desk :is(.hp-profile-activity-footer,.hp-member-message-footer) { flex-wrap: wrap; }
+}

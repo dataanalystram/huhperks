@@ -11,7 +11,7 @@ import { api, ApiFailure, newKey } from '../../lib/api';
 import { useShop } from '../shell';
 import { Icon, ago, customerName, initials, plural, useApi, useConfirm } from '../ui';
 import { Glyph, Pass, PrizeWheel } from '../pass';
-import { COUNTER_READY_KINDS, prizeChances, ODDS_WEIGHT, type KindConfig } from '../../../shared/schemas/programs';
+import { COUNTER_READY_KINDS, prizeChances, type KindConfig } from '../../../shared/schemas/programs';
 import { KIND_META } from '../../../shared/card-model';
 import { inkOn } from '../../../shared/schemas/design';
 import { REGULAR } from '../shared';
@@ -22,9 +22,6 @@ import { usePreviewPlatform } from '../previewPlatform';
 
 // design-2: Challenge cards check in at the counter (own chunk)
 const ChallengeCounter = lazy(() => import('./ChallengeCounter'));
-
-/** Uniform [0, 1) from the Web Crypto RNG. */
-const rand01 = () => crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32;
 
 interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number; challenge?: { done: number; days: number; status: string } }
 interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
@@ -83,7 +80,9 @@ export function StampPage() {
   const [banner, setBanner] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string; again?: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastVisit, setLastVisit] = useState<{ id: string; at: number } | null>(null);
-  const [spin, setSpin] = useState(false);
+  const [spin, setSpin] = useState<{ prize: string; who: string } | null>(null);
+  const pendingRedemption = useRef<{ key: string; ref: string; memberId: string } | null>(null);
+  const redeemBusy = useRef(false);
   // WEB-ONLY staff confirm moment (v3.2): the press that fills a card plays a short burst over the card + a buzz.
   const [fullFx, setFullFx] = useState(0);
   const [newSlots, setNewSlots] = useState<{ from: number; to: number } | null>(null);
@@ -183,20 +182,32 @@ export function StampPage() {
     }
   };
 
-  const redeem = async (prize?: string) => {
-    if (!chosen) return;
+  const redeem = async () => {
+    if (!chosen || redeemBusy.current) return;
+    redeemBusy.current = true;
     setBusy(true);
+    const previous = pendingRedemption.current;
+    const action = previous?.memberId === chosen.id ? previous : { memberId: chosen.id, key: newKey('red'), ref: newKey('red') };
+    pendingRedemption.current = action;
     try {
-      const r = await api<{ member: { stamps: number }; redemption: { rewardText: string; bonusStamps?: number } }>('POST', `/api/t/${tid}/redemptions`, { memberId: chosen.id, redemptionRef: newKey('red').slice(0, 40) }, { idempotencyKey: newKey('red') });
-      setChosen({ ...chosen, stamps: r.member.stamps });
+      const r = await api<{ member: { stamps: number }; redemption: { rewardText: string; bonusStamps?: number } }>('POST',
+        `/api/t/${tid}/redemptions`, { memberId: action.memberId, redemptionRef: action.ref }, { idempotencyKey: action.key });
+      pendingRedemption.current = null;
+      setChosen(current => current?.id === action.memberId ? { ...current, stamps: r.member.stamps } : current);
       setFullFx(0);
       setNewSlots(null);
+      const who = customerName(chosen.name, chosen.code);
+      const reward = r.redemption.rewardText;
       const bonus = r.redemption.bonusStamps ? ` ${r.redemption.bonusStamps} thank-you stamp${r.redemption.bonusStamps === 1 ? '' : 's'} added to the new card.` : '';
-      setBanner({ tone: 'ok', text: (prize ? `${customerName(chosen.name, chosen.code)} won ${prize.charAt(0).toLowerCase()}${prize.slice(1)}.` : `${customerName(chosen.name, chosen.code)} got ${r.redemption.rewardText.charAt(0).toLowerCase()}${r.redemption.rewardText.slice(1)}.`) + bonus });
+      if (kind === 'spin') setSpin({ prize: reward, who });
+      setBanner({ tone: 'ok', text: `${who} ${kind === 'spin' ? 'won' : 'got'} ${reward}.${bonus}` });
       refreshLists();
     } catch (e) {
+      // A lost response must retry the same redemption rather than spend again.
+      if (e instanceof ApiFailure && e.status >= 400 && e.status < 500 && e.status !== 429 && !e.retryable) pendingRedemption.current = null;
       setBanner({ tone: 'err', text: (e as Error).message });
     } finally {
+      redeemBusy.current = false;
       setBusy(false);
     }
   };
@@ -333,7 +344,7 @@ export function StampPage() {
                 </p>
               )}
               {ready > 0 && (
-                <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={busy} onClick={() => (kind === 'spin' ? setSpin(true) : void redeem())}>
+                <button type="button" className="k-btn k-btn--dark k-btn--block" disabled={busy} onClick={() => void redeem()}>
                   <Icon name={kind === 'spin' ? 'wheel' : 'gift'} /> {kind === 'spin' ? 'Spin the wheel' : 'Give the reward'}
                 </button>
               )}
@@ -371,8 +382,8 @@ export function StampPage() {
           )}
         </div>
       </div>
-      {spin && chosen && kind === 'spin' && (
-        <SpinDialog cfg={rev.config as KindConfig['spin']} colour={rev.design.stampColor} who={customerName(chosen.name, chosen.code)} onDone={(prize) => { setSpin(false); if (prize) void redeem(prize); }} />
+      {spin && kind === 'spin' && (
+        <SpinDialog cfg={rev.config as KindConfig['spin']} colour={rev.design.stampColor} who={spin.who} prize={spin.prize} onDone={() => setSpin(null)} />
       )}
     </section>
   );
@@ -566,30 +577,37 @@ function Scanner({ compact, onCode }: { compact: boolean; onCode: (code: string)
   );
 }
 
-function SpinDialog({ cfg, colour, who, onDone }: { cfg: KindConfig['spin']; colour: string; who: string; onDone: (prize: string | null) => void }) {
+function SpinDialog({ cfg, colour, who, prize, onDone }: { cfg: KindConfig['spin']; colour: string; who: string; prize: string; onDone: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [angle, setAngle] = useState(0);
-  const [won, setWon] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
   const chances = prizeChances(cfg.prizes);
+  const index = cfg.prizes.findIndex(p => p.title === prize);
+  // A stale local artwork preview must not invent a sector for a newly published prize.
+  const midpoint = index < 0 ? 0 : (chances.slice(0, index).reduce((a, b) => a + b, 0) + chances[index]! / 2)
+    / (chances.reduce((a, b) => a + b, 0) || 1) * 360;
   useEffect(() => {
-    ref.current?.showModal();
-    const total = cfg.prizes.reduce((a, p) => a + ODDS_WEIGHT[p.odds], 0);
-    // crypto RNG (not Math.random): the spin decides a real prize
-    let r = rand01() * total;
-    const idx = cfg.prizes.findIndex((p) => (r -= ODDS_WEIGHT[p.odds]) < 0);
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setTimeout(() => setAngle(360 * 5 + rand01() * 360), 50);
-    const t = setTimeout(() => setWon(cfg.prizes[Math.max(0, idx)]!.title), reduce ? 200 : 3100);
-    return () => clearTimeout(t);
-  }, [cfg.prizes]);
+    const modal = ref.current;
+    if (modal && !modal.open) modal.showModal();
+    if (index < 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setRevealed(true);
+      return;
+    }
+    const start = setTimeout(() => setAngle(360 * 6 - midpoint), 65);
+    const finish = setTimeout(() => setRevealed(true), 3100);
+    return () => { clearTimeout(start); clearTimeout(finish); };
+  }, [index, midpoint]);
   return (
-    <dialog ref={ref} className="k-dialog k-dialog--full" aria-labelledby="spin-title" onCancel={(e) => { e.preventDefault(); onDone(null); }}>
+    <dialog ref={ref} className="k-dialog k-dialog--full" aria-labelledby="spin-title" onCancel={(e) => { e.preventDefault(); if (revealed) onDone(); }}>
       <div className="k-dialog-in" style={{ color: '#fff', alignItems: 'center', textAlign: 'center', justifyContent: 'center', minHeight: '100%' }}>
-        <small style={{ letterSpacing: '0.12em', fontWeight: 800 }}>{won ? `${who.toUpperCase()} WON` : 'SPIN TO WIN'}</small>
-        <h2 id="spin-title" style={{ fontSize: '2.2rem' }}>{won ?? `Spinning for ${who}`}</h2>
-        {!won && <PrizeWheel prizes={cfg.prizes.map((p) => p.title)} chances={chances} colour={colour} spin={angle} />}
-        {won && <p>Hand it over now. It is saved on their card.</p>}
-        {won && <button type="button" className="k-btn k-btn--lime" onClick={() => onDone(won)} autoFocus>Done</button>}
+        <small style={{ letterSpacing: '0.12em', fontWeight: 800 }}>{revealed ? `${who.toUpperCase()} WON` : 'SPIN TO WIN'}</small>
+        <h2 id="spin-title" aria-live="polite" style={{ fontSize: '2.2rem' }}>{revealed ? prize : `Spinning for ${who}`}</h2>
+        {!revealed && <div style={{ position: 'relative', width: 'min(100%, 260px)' }}>
+          <span aria-hidden="true" style={{ position: 'absolute', zIndex: 1, top: 0, left: '50%', transform: 'translateX(-50%)', color: '#fff' }}>▼</span>
+          <PrizeWheel prizes={cfg.prizes.map((p) => p.title)} chances={chances} colour={colour} spin={angle} />
+        </div>}
+        {revealed && <p>Hand over this prize. It’s recorded in the customer’s history.</p>}
+        {revealed && <button type="button" className="k-btn k-btn--lime" onClick={onDone} autoFocus>Done</button>}
       </div>
     </dialog>
   );

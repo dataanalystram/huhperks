@@ -171,8 +171,6 @@ export function JoinPage({ code }: { code: string }) {
   // app/desk/protoJoin.ts, CSS in app/desk/proto-join.css + join.css). Real wiring: the shop's saved settings, consent, Turnstile, the card.
   const card: JoinCard = { name: p.shopName, reward: cfg.reward ?? cfg.line ?? p.rewardText, count: cfg.stamps ?? p.stampsRequired, design, logoUrl: p.logoUrl };
   const js = joinSettingsFrom({ ...jp }, { address: p.visit?.address ?? '', hours: p.visit?.hours ?? '', instagram: p.visit?.instagram ?? '', website: '' });
-  // only a stamp card gets the welcome stamp (the join API adds it to stamp cards only), so only a stamp card promises it
-  if ((p.kind ?? 'stamps') !== 'stamps') js.welcomeStamp = false;
   const needsConsent = Boolean(details.firstName.trim() || details.email.trim() || details.birthdayMonth);
   const days = daysIn(details.birthdayMonth);
   const test = data.mode !== 'live';
