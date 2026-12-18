@@ -65,6 +65,14 @@ export const PROTO_SYMBOLS: Record<StampSymbol | 'custom', string> = {
   bolt: '<path d="M13 2 4 14h7l-1 8 10-13h-7z"/>',
   heart: '<path d="M12 21 3.8 13A5 5 0 0 1 12 7a5 5 0 0 1 8.2 6Z"/>',
   gift: '<path d="M4 10h16v11H4zM3 6h18v5H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z"/>',
+  tea: '<path d="M5 8h13l-1.6 12H6.6L5 8Zm-1 0h15M6 4h11v4m-4 4 2-2m-5 5 2-2"/>',
+  pizza: '<path d="M3 5a18 18 0 0 1 18 0l-9 16L3 5Zm2 3a14 14 0 0 1 14 0"/><circle cx="10" cy="10" r="1"/><circle cx="14" cy="12" r="1"/>',
+  icecream: '<path d="M7 12a5 5 0 1 1 10 0H7Zm0 0 5 9 5-9m-9 3 4 2 4-2"/>',
+  book: '<path d="M12 6C9 3 6 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 2Zm0 0v15"/>',
+  camera: '<rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.1"/><path d="M8 6l1-2h6l1 2m2 3h.1"/>',
+  bike: '<circle cx="5.5" cy="16.5" r="3.8"/><circle cx="18.5" cy="16.5" r="3.8"/><path d="m5.5 16.5 4-7h5l4 7m-13 0h7l4-11h3M8 7h3"/>',
+  music: '<path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.3"/><ellipse cx="18" cy="15" rx="3" ry="2.3"/>',
+  massage: '<path d="M12 19c-6 0-9-3-9-8 4 0 7 2 9 5 2-3 5-5 9-5 0 5-3 8-9 8Zm0-3c-3-2-4-7 0-11 4 4 3 9 0 11Z"/>',
   // ours only (no prototype key): same 24x24 line style
   leaf: '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15Zm0 0 8-8"/>',
   drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12Z"/>',
@@ -127,8 +135,21 @@ export function protoDesign(d: CardDesign): ProtoDesign {
   };
 }
 
+/** One etched mark in the artwork band. Only constant SVG paths or escaped raster URLs are rendered. */
+function stampWatermark(d: ProtoDesign, label: string, mark?: string, logoUrl?: string | null): string {
+  if (!d.watermark || d.mode === 'photo') return '';
+  const ink = cardTextInk(d.base);
+  const logo = d.badge === 'logo' ? safeImageUrl(logoUrl) : '';
+  const face = logo
+    ? `<image x="35" y="35" width="100" height="100" preserveAspectRatio="xMidYMid meet" href="${esc(logo)}"/>`
+    : d.badge !== 'symbol'
+      ? `<text x="85" y="112" text-anchor="middle" fill="${ink}" font-family="system-ui,sans-serif" font-weight="830" font-size="66">${esc(cardInitials(label))}</text>`
+      : `<svg x="35" y="35" width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="${ink}" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS[mark as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>`;
+  return `<g data-stamp-watermark="${logo ? 'logo' : d.badge === 'symbol' ? 'symbol' : 'initials'}" aria-hidden="true" pointer-events="none" transform="translate(296 -1)"><circle cx="85" cy="85" r="78" fill="${ink}" fill-opacity="${logo ? '.25' : '.10'}" stroke="${ink}" stroke-opacity=".22" stroke-width="1.5"/><circle cx="85" cy="85" r="69" fill="none" stroke="${ink}" stroke-opacity=".12"/><g opacity="${logo ? '.40' : '.25'}">${face}</g></g>`;
+}
+
 /** Prototype cardBackdropMarkup (patterns and photos; the original artwork is drawn by bandSvg). */
-export function cardBackdropMarkup(d: ProtoDesign, stampColor: string, label: string): string {
+export function cardBackdropMarkup(d: ProtoDesign, stampColor: string, label: string, mark?: string, logoUrl?: string | null): string {
   const tint = d.same ? stampColor : d.line;
   let out = `<rect width="480" height="185" fill="${d.base}"/>`;
   if (d.mode === 'photo') {
@@ -137,8 +158,7 @@ export function cardBackdropMarkup(d: ProtoDesign, stampColor: string, label: st
   } else {
     out += `<g data-linework="${d.mode}" fill="none" stroke="${tint}" color="${tint}" stroke-width="1.25" opacity="${d.opacity / 100}">${cardPatternPaths(d.mode === 'legacy' ? 'contour' : d.mode)}</g>`;
   }
-  if (d.watermark) out += `<text x="452" y="175" text-anchor="end" font-family="system-ui,sans-serif" font-weight="850" font-size="142" fill="${cardTextInk(d.base)}" opacity=".055">${esc(cardInitials(label))}</text>`;
-  return out;
+  return out + stampWatermark(d, label, mark, logoUrl);
 }
 
 // ------------------------------------------------------------------------------------------------ app.js renderStampArt
@@ -171,7 +191,8 @@ export interface BandSlot {
 export interface BandModel {
   bg: string; ink: string; brand: string; label: string; n: number; count: number; redeemed: boolean;
   /** 'original' = the prototype's navy wave artwork; otherwise the layered backdrop (pattern or photo). */
-  art: { t: 'original'; color: string } | { t: 'layered'; design: ProtoDesign; brand: string };
+  art: { t: 'original'; color: string; design: ProtoDesign } | { t: 'layered'; design: ProtoDesign; brand: string };
+  mark: StampSymbol;
   slots: BandSlot[];
 }
 
@@ -215,7 +236,7 @@ export function bandModel(p: BandInput): BandModel {
       icon,
     };
   });
-  return { bg, ink, brand, label, n, count, redeemed: !!p.redeemed, art: layered ? { t: 'layered', design: d, brand } : { t: 'original', color: brand }, slots };
+  return { bg, ink, brand, label, n, count, redeemed: !!p.redeemed, mark: symbol, art: layered ? { t: 'layered', design: d, brand } : { t: 'original', color: brand, design: d }, slots };
 }
 
 /** The band's SVG, byte-for-byte the prototype's renderStampArt markup (plus data-hp-id on interactive slots). */
@@ -233,8 +254,8 @@ export function bandSvg(m: BandModel, opts: { interactive?: boolean; logoUrl?: s
     return `<g data-slot="${s.n}" data-state="${s.state}" ${act}transform="translate(${s.x} ${s.y})">${shape}${icon}${interactive ? `<circle r="${s.r + 8}" fill="transparent"/>` : ''}</g>`;
   };
   const art = m.art.t === 'layered'
-    ? cardBackdropMarkup(m.art.design, m.art.brand, m.label)
-    : `<g fill="none" stroke="${m.art.color}" opacity="${ORIGINAL_ART.opacity}" stroke-width="${ORIGINAL_ART.width}">${Array.from({ length: 13 }, (_, i) => `<path d="${wavePath(i)}"/>`).join('')}</g>`;
+    ? cardBackdropMarkup(m.art.design, m.art.brand, m.label, m.mark, logoUrl)
+    : `<g fill="none" stroke="${m.art.color}" opacity="${ORIGINAL_ART.opacity}" stroke-width="${ORIGINAL_ART.width}">${Array.from({ length: 13 }, (_, i) => `<path d="${wavePath(i)}"/>`).join('')}</g>` + stampWatermark({ ...m.art.design, base: m.bg }, m.label, m.mark, logoUrl);
   return `<svg class="stamp-panel" viewBox="0 0 480 185" role="${interactive ? 'group' : 'img'}" aria-label="${m.n} of ${m.count} stamps${m.redeemed ? ', reward redeemed' : ''}"><rect width="480" height="185" fill="${m.bg}"/>${art}<line x1="20" y1="167" x2="460" y2="167" stroke="${m.ink}" opacity=".22"/>${m.slots.map(slot).join('')}</svg>`;
 }
 
@@ -290,7 +311,7 @@ export function challengeProgress(layout: string, length: number, progress: numb
   if (kind === 'ring') artBody += svgText(379, 98, 27, `${Math.round((count / length) * 100)}%`, 'text-anchor="middle" font-weight="830"');
   if (start > 0 || stop < length) artBody += svgText(25, 173, 10, `Days ${start + 1}–${stop} of ${length}`);
   const bd: ProtoDesign = art.design ? { ...art.design, base } : { mode: (MODE_OF[art.pattern ?? 'plain'] ?? 'plain'), base, line: accent, fill: '', same: true, opacity: 12, shade: 22, crop: 50, photo: 'topography', badge: 'symbol', watermark: false };
-  const background = cardBackdropMarkup(bd, accent, art.name ?? '');
+  const background = cardBackdropMarkup(bd, accent, art.name ?? '', art.mark, art.branding);
   return `<svg class="challenge-art" viewBox="0 0 480 185" role="img" aria-label="Day ${count} of ${length}" data-challenge-layout="${kind}" fill="${ink}" xmlns="http://www.w3.org/2000/svg"><rect width="480" height="185" fill="${base}"/>${background}${artBody}</svg>`;
 }
 

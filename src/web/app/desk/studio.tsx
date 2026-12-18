@@ -124,7 +124,7 @@ export function stampFace(design: CardDesign, shopName: string, logoUrl?: string
   const face: 'symbol' | 'initials' | 'logo' = s === 'logo' ? (logoUrl ? 'logo' : 'initials') : s === 'seal' ? 'initials' : 'symbol';
   const html = face === 'logo' ? <img src={logoUrl!} alt="" /> : face === 'initials' ? <span>{cardInitials(shopName)}</span> : <Glyph24 s={design.symbol} />;
   const title = s === 'seal' ? 'Name initials' : s === 'logo' ? 'Shop logo' : SYMBOL_LABEL[design.symbol];
-  const mode = s === 'seal' ? 'Pressed name seal' : s === 'logo' ? (logoUrl ? 'Your uploaded mark' : 'Initials until you add a logo') : 'Embossed symbol';
+  const mode = s === 'seal' ? 'Pressed name seal' : s === 'logo' ? (logoUrl ? 'Your uploaded mark' : 'Add a logo to see it here') : 'Embossed symbol';
   const index = STAMP_SYMBOLS.indexOf(design.symbol);
   const more = s !== 'symbol' ? '' : `${String(index + 1).padStart(2, '0')} / ${String(STAMP_SYMBOLS.length).padStart(2, '0')}`;
   return { face, html, title, mode, more, symbol: protoMark(design.symbol) };
@@ -142,7 +142,7 @@ export function CeramicMedal({ design, shopName, logoUrl }: { design: CardDesign
 }
 
 /** Embossed stamp stage with tilt light and the symbol rail (prototype studioStampFields + studioUpdateStampStage). */
-export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAddLogo }: { design: CardDesign; shopName: string; logoUrl?: string | null; onSymbol: (s: StampSymbol) => void; onStyle: (s: CardDesign['stampStyle']) => void; onAddLogo: () => void }) {
+export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, logoTools, businessSymbol }: { design: CardDesign; shopName: string; logoUrl?: string | null; onSymbol: (s: StampSymbol) => void; onStyle: (s: CardDesign['stampStyle']) => void; logoTools?: ReactNode; businessSymbol: StampSymbol }) {
   const x = stampFace(design, shopName, logoUrl);
   const stage = useRef<HTMLDivElement>(null);
   const relief = useRef<HTMLDivElement>(null);
@@ -160,7 +160,7 @@ export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAdd
     if (!r || !b) return;
     const rr = r.getBoundingClientRect(), bb = b.getBoundingClientRect();
     r.scrollTo({ left: r.scrollLeft + bb.left - rr.left - (rr.width - bb.width) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }, [design.symbol]);
+  }, [design.symbol, design.stampStyle]);
   const tilt = (e: React.PointerEvent) => {
     const el = stage.current;
     if (!el || e.pointerType !== 'mouse' || !matchMedia('(hover: hover) and (pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -180,14 +180,22 @@ export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAdd
     requestAnimationFrame(() => rail.current?.querySelector<HTMLElement>(`[data-studio-symbol="${next}"]`)?.focus({ preventScroll: true }));
   };
   return (
-    <>
-      <p>Try a design and see it on the Wallet preview.</p>
-      <div className="studio-mode-switch" role="group" aria-label="Stamp style">
+    <div className="hp-desk studio-editorial-page hp-stamp-editor">
+      <div className="studio-mode-switch" role="radiogroup" aria-label="Stamp style" onKeyDown={(e) => {
+        const styles = ['symbol', 'seal', 'logo'] as const;
+        const key = e.key;
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+        e.preventDefault();
+        const index = styles.indexOf(design.stampStyle);
+        const next = styles[key === 'Home' ? 0 : key === 'End' ? 2 : (index + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : 2)) % styles.length]!;
+        e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-badge=${next}]`)?.focus();
+        onStyle(next);
+      }}>
         {([['symbol', 'Symbol'], ['seal', 'Name initials'], ['logo', 'Shop logo']] as const).map(([k, t]) => (
-          <button key={k} type="button" data-studio-badge={k} aria-pressed={design.stampStyle === k} onClick={() => onStyle(k)}>{t}</button>
+          <button key={k} type="button" role="radio" data-studio-badge={k} aria-checked={design.stampStyle === k} tabIndex={design.stampStyle === k ? 0 : -1} onClick={() => onStyle(k)}>{t}</button>
         ))}
       </div>
-      <div id="studio-stamp-stage" ref={stage} className="studio-stamp-stage" data-stamp-face={x.face} data-stamp-symbol={x.symbol} style={{ ['--press-colour' as string]: design.stampColor }} onPointerMove={tilt} onPointerLeave={untilt}>
+      <div id="studio-stamp-stage" data-testid="stamp-stage" ref={stage} className="studio-stamp-stage" data-stamp-face={x.face} data-stamp-symbol={x.symbol} data-logo-pending={design.stampStyle === 'logo' && !logoUrl ? 'true' : undefined} style={{ ['--press-colour' as string]: design.stampColor }} onPointerMove={tilt} onPointerLeave={untilt}>
         <span className="studio-press-kicker">STAMP PREVIEW</span>
         <div className="studio-press-light" aria-hidden="true" />
         <div className="studio-press-angle" aria-hidden="true"><div className="studio-press-seal"><div className="studio-press-relief" ref={relief}>{x.html}</div></div></div>
@@ -208,12 +216,13 @@ export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAdd
             </button>
           ))}
         </div>
-        <small>Swipe the templates or use the arrow keys to browse.</small>
+        <div className="hp-stamp-rail-footer">
+          <small>Swipe or use the arrow keys to browse.</small>
+          <button type="button" className="k-link" onClick={() => onSymbol(businessSymbol)}>Match business type</button>
+        </div>
       </div>
-      {design.stampStyle === 'logo' && !logoUrl && (
-        <div id="studio-press-logo-cta" className="studio-option-info"><span>Add a logo to preview it on your stamp.</span><button type="button" className="desk-btn desk-btn-alt" onClick={onAddLogo}>Add a logo</button></div>
-      )}
-    </>
+      {logoTools}
+    </div>
   );
 }
 

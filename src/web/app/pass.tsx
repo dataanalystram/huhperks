@@ -35,9 +35,17 @@ export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
   cloche: <path d="M3 16h18v2H3zM5 15a7 7 0 1 1 14 0M12 6V3" />,
   car: <path d="M3 17v3m18-3v3M5 10l2-5h10l2 5M3 11h18v6H3zM6 14h2m8 0h2" />,
   gift: <path d="M4 10h16v11H4zM3 6h18v4H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z" />,
+  tea: <path d="M5 8h13l-1.6 12H6.6L5 8Zm-1 0h15M6 4h11v4m-4 4 2-2m-5 5 2-2"/>,
+  pizza: <><path d="M3 5a18 18 0 0 1 18 0l-9 16L3 5Zm2 3a14 14 0 0 1 14 0"/><circle cx="10" cy="10" r="1"/><circle cx="14" cy="12" r="1"/></>,
+  icecream: <path d="M7 12a5 5 0 1 1 10 0H7Zm0 0 5 9 5-9m-9 3 4 2 4-2"/>,
+  book: <path d="M12 6C9 3 6 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 2Zm0 0v15"/>,
+  camera: <><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.1"/><path d="M8 6l1-2h6l1 2m2 3h.1"/></>,
+  bike: <><circle cx="5.5" cy="16.5" r="3.8"/><circle cx="18.5" cy="16.5" r="3.8"/><path d="m5.5 16.5 4-7h5l4 7m-13 0h7l4-11h3M8 7h3"/></>,
+  music: <><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.3"/><ellipse cx="18" cy="15" rx="3" ry="2.3"/></>,
+  massage: <path d="M12 19c-6 0-9-3-9-8 4 0 7 2 9 5 2-3 5-5 9-5 0 5-3 8-9 8Zm0-3c-3-2-4-7 0-11 4 4 3 9 0 11Z"/>,
   wheel: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" /></>,
 };
-export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt', bag: 'Shopping bag', gift: 'Gift', cloche: 'Cloche', car: 'Car' };
+export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt', bag: 'Shopping bag', gift: 'Gift', cloche: 'Cloche', car: 'Car', tea: 'Tea & boba', pizza: 'Pizza', icecream: 'Ice cream', book: 'Open book', camera: 'Camera', bike: 'Bicycle', music: 'Music note', massage: 'Lotus' };
 
 export function Glyph({ s, size }: { s: keyof typeof SYMBOLS; size?: number }) {
   return (

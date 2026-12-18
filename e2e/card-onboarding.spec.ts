@@ -85,7 +85,7 @@ test('all nine cards: choose, edit every screen, review, publish once, reload fr
         case 'print': await form.getByRole('textbox').fill('One offer per test member.'); config.smallPrint = 'One offer per test member.'; break;
         case 'colours': await form.getByRole('radiogroup', {name:'Colour pairs'}).getByRole('radio').nth(1).click(); break;
         case 'background': await form.getByRole('radiogroup', {name:'Background style'}).getByRole('radio').nth(1).click(); break;
-        case 'stamp': await form.getByRole('radio', { name: 'Name seal', exact: true }).click(); break;
+        case 'stamp': await form.getByRole('radio', { name: 'Name initials', exact: true }).click(); break;
         case 'name':
           await form.getByRole('textbox', {name:/Name on the card/}).fill('Test ' + kind);
           if (kind === 'stamps') {
@@ -129,12 +129,8 @@ test('all nine cards: choose, edit every screen, review, publish once, reload fr
     await expect(page.locator('[data-part="kind"]')).toContainText(KIND_META[kind].name);
     await page.locator('[data-part="stamp"]').click();
     await expect(page.getByRole('heading', { name: 'What is your stamp?' })).toBeVisible();
-    if (kind === 'stamps') {
-      await expect(page.getByRole('button', { name: 'Name initials', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    } else {
-      await expect(page).toHaveURL(new RegExp('/app/card/setup/' + kind + '/stamp$'));
-      await expect(page.getByRole('radio', { name: 'Name seal', exact: true })).toHaveAttribute('aria-checked', 'true');
-    }
+    if (kind !== 'stamps') await expect(page).toHaveURL(new RegExp('/app/card/setup/' + kind + '/stamp$'));
+    await expect(page.getByRole('radio', { name: 'Name initials', exact: true })).toHaveAttribute('aria-checked', 'true');
   });
 });
 

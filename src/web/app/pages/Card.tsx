@@ -7,12 +7,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCurrency, useShop } from '../shell';
 import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
-import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
+import { Glyph, Pass, PrizeWheel, MiniQr, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
 import { CARD_DESIGN_PATH, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
-import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
+import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
@@ -23,7 +23,7 @@ import { ProgrammeScope } from '../desk/ProgrammeScope';
 import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
-import { cardInitials, protoPassTitle } from '../../../shared/proto-card';
+import { protoPassTitle } from '../../../shared/proto-card';
 import { UI } from '../../../shared/ui-ids';
 import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
@@ -367,23 +367,9 @@ export function DesignPage() {
                   </fieldset>
                   ) : (
                   <fieldset data-studio-panel={TILE_KEY[part] ?? part} className="k-part hp-studio-part">
-                    {part === 'stamp' ? (
-                      <>
-                        <legend><h1 id="part-h" ref={heading} tabIndex={-1}>What is your stamp?</h1></legend>
-                        <StampStage
-                          design={d.design}
-                          shopName={shopLabel}
-                          logoUrl={d.logoUrl}
-                          onSymbol={(sym) => set((x) => { x.design.symbol = sym; return x; })}
-                          onStyle={(st) => set((x) => { x.design.stampStyle = st; return x; })}
-                          onAddLogo={() => open('name')}
-                        />
-                      </>
-                    ) : (
-                      <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid}
-                        artwork={part === 'background' && <LiveCardArtwork kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl}
-                          platform={wallet} mode="start" stampCount={total ?? 1} stampBalance={shown} />} />
-                    )}
+                    <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid}
+                      artwork={part === 'background' && <LiveCardArtwork kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl}
+                        platform={wallet} mode="start" stampCount={total ?? 1} stampBalance={shown} />} />
                   </fieldset>
                   )}
                   <div className="studio-focus-actions desk-actions">
@@ -843,29 +829,8 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
     case 'stamp':
       return (
         <>
-          <H sub={d.kind === 'challenge' ? 'This design appears on the day markers when you use the Stamps layout.' : d.kind !== 'stamps' && d.kind !== 'spin' ? 'Choose the mark shown in the card artwork. This does not change how customers earn.' : undefined}>What is your stamp?</H>
-          <span className="k-thumbs k-thumbs--3" role="radiogroup" aria-label="Your stamp">
-            {(['logo', 'seal', 'symbol'] as const).map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" disabled={s === 'logo' && !d.logoUrl} title={s === 'logo' && !d.logoUrl ? 'Add your logo under Name and logo first' : undefined} onClick={() => des((x) => (x.stampStyle = s))}>
-                <span className="k-thumb-art k-thumb-art--seal" aria-hidden="true">
-                  <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: inkOn(d.design.stampColor), border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
-                    {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{cardInitials(d.shopName)}</strong> : <Glyph s={d.design.symbol} />}
-                  </span>
-                </span>
-                {s === 'logo' ? 'Your logo' : s === 'seal' ? 'Name seal' : 'Symbol'}
-              </button>
-            ))}
-          </span>
-          <p className="k-help">{d.design.stampStyle === 'logo' ? (d.logoUrl ? 'Your logo goes on every stamp.' : 'Add your logo under Name and logo first.') : d.design.stampStyle === 'seal' ? 'Your shop initials in a seal.' : 'Pick the symbol your stamps carry.'}</p>
-          {d.design.stampStyle === 'symbol' && (
-            <span className="k-symbols" role="radiogroup" aria-label="Stamp symbol">
-              {STAMP_SYMBOLS.map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={d.design.symbol === s} aria-label={SYMBOL_LABEL[s]} className="k-symbol" onClick={() => des((x) => (x.symbol = s))}>
-                  <Glyph s={s} />
-                </button>
-              ))}
-            </span>
-          )}
+          <H sub={d.kind === 'challenge' ? 'Your stamp appears on day markers in the Stamps layout.' : d.kind !== 'stamps' && d.kind !== 'spin' ? 'Choose the mark shown on the card. This does not change how customers earn.' : 'Choose a stamp and see it on your Wallet preview.'}>What is your stamp?</H>
+          <StampPart key={d.kind} d={d} set={set} tid={tid} />
         </>
       );
     case 'name':
@@ -875,42 +840,83 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
   }
 }
 
-function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string | null; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
+function StampPart({ d, set, tid }: { d: CardDraft; set: Setter; tid: string | null }) {
+  // Preview an empty logo slot without saving logo mode until an image exists.
+  const [choosingLogo, setChoosingLogo] = useState(false);
+  const design = choosingLogo && !d.logoUrl ? { ...d.design, stampStyle: 'logo' as const } : d.design;
+  return (
+    <StampStage
+      design={design}
+      shopName={d.shopName}
+      logoUrl={d.logoUrl}
+      businessSymbol={placeById(d.placeType).symbol}
+      onSymbol={(symbol) => set((x) => ({ ...x, design: { ...x.design, symbol } }))}
+      onStyle={(style) => {
+        setChoosingLogo(style === 'logo' && !d.logoUrl);
+        if (style !== 'logo' || d.logoUrl) set((x) => ({ ...x, design: { ...x.design, stampStyle: style } }));
+      }}
+      logoTools={design.stampStyle === 'logo' ? (
+        <LogoPicker tid={tid} logoUrl={d.logoUrl}
+          onUpload={(r) => {
+            setChoosingLogo(false);
+            set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId, design: { ...x.design, stampStyle: 'logo' } }));
+          }} />
+      ) : null}
+    />
+  );
+}
+
+function LogoPicker({ logoUrl, tid, onUpload, onRemove }: {
+  logoUrl: string | null;
+  tid: string | null;
+  onUpload: (result: { assetId: string; url: string }) => void;
+  onRemove?: () => void;
+}) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const request = useRef(0);
+  useEffect(() => () => { request.current++; }, []);
+  return (
+    <div className="k-field hp-stamp-logo-tools" role="group" aria-label="Logo upload" aria-busy={busy}>
+      <div className="k-actions">
+        {onRemove && logoUrl && <img src={logoUrl} alt="Your logo" width={56} height={56} style={{ borderRadius: 12, objectFit: 'contain' }} />}
+        <button type="button" className="k-btn" disabled={busy} onClick={() => file.current?.click()}>{busy ? 'Uploading…' : logoUrl ? 'Change your logo' : 'Add your logo'}</button>
+        {onRemove && logoUrl && <button type="button" className="k-link" disabled={busy} onClick={onRemove}>Remove</button>}
+      </div>
+      <input ref={file} type="file" aria-label="Upload shop logo" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        const id = ++request.current;
+        setErr(null);
+        setBusy(true);
+        try {
+          if (!tid) throw new Error('Add your logo after you save the card.');
+          const r = await uploadLogo(tid, f);
+          if (request.current === id) onUpload(r);
+        } catch (ex) {
+          if (request.current === id) setErr((ex as Error).message);
+        } finally {
+          if (request.current === id) setBusy(false);
+        }
+      }} />
+      <small className="k-help">PNG, JPG or WebP up to 256 KB. A square or transparent PNG works best.</small>
+      {err && <small className="k-err" role="alert">{err}</small>}
+    </div>
+  );
+}
+
+function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string | null; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
   return (
     <>
       {H({ children: 'Your name and logo' })}
       <Field label="Name on the card" error={d.shopName.trim().length < 2 ? 'At least 2 letters' : null}>
         <input className="k-input" value={d.shopName} maxLength={40} onChange={(e) => set((x) => ({ ...x, shopName: e.target.value }))} />
       </Field>
-      <span className="k-field">
-        <span>Logo</span>
-        <span className="k-actions">
-          {d.logoUrl && <img src={d.logoUrl} alt="Your logo" width={56} height={56} style={{ borderRadius: 12, objectFit: 'cover' }} />}
-          <button type="button" className="k-btn" disabled={busy} onClick={() => file.current?.click()}>{d.logoUrl ? 'Change your logo' : 'Add your logo'}</button>
-          {d.logoUrl && <button type="button" className="k-link" onClick={() => set((x) => ({ ...x, logoUrl: null, logoAssetId: null, design: { ...x.design, stampStyle: x.design.stampStyle === 'logo' ? 'symbol' : x.design.stampStyle } }))}>Remove</button>}
-        </span>
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (!f) return;
-          setErr(null);
-          setBusy(true);
-          try {
-            if (!tid) throw new Error('Add your logo after you save the card.');
-            const r = await uploadLogo(tid, f);
-            set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId }));
-          } catch (ex) {
-            setErr((ex as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }} />
-        <small className="k-help">A PNG, JPG or WebP up to 256 KB. A square works best.</small>
-        {err && <small className="k-err">{err}</small>}
-      </span>
+      <LogoPicker tid={tid} logoUrl={d.logoUrl}
+        onUpload={(r) => set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId }))}
+        onRemove={() => set((x) => ({ ...x, logoUrl: null, logoAssetId: null, design: { ...x.design, stampStyle: x.design.stampStyle === 'logo' ? 'symbol' : x.design.stampStyle } }))} />
     </>
   );
 }

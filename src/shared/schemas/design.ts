@@ -28,7 +28,7 @@ export const PHOTO_LABELS: Record<string, string> = Object.fromEntries(BACKGROUN
 export const photoTone = (id: string): string | null => BACKGROUNDS.photos.find((p) => p.id === id)?.tone ?? null;
 export const photoUrl = (id: string) => `/brand/bg/${id}.webp`;
 export const photoHeroPath = (id: string) => `/brand/wallet/hero-${id}.jpg`;
-export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt', 'bag', 'gift', 'cloche', 'car'] as const; // last 4 ported from the chatgpt/ prototype (desk.js studioMarks: Shopping bag, Gift, Cloche, Car)
+export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt', 'bag', 'gift', 'cloche', 'car', 'tea', 'pizza', 'icecream', 'book', 'camera', 'bike', 'music', 'massage'] as const;
 export type StampSymbol = (typeof STAMP_SYMBOLS)[number];
 
 export const PRESETS = [

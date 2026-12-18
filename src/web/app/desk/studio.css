@@ -37,3 +37,26 @@
 /* The kind showcase's legend takes focus when the panel opens (as the prototype's studioShowPanel does) so a screen
    reader lands on the question; it is not a control, so it draws no ring (the prototype's legend draws none either). */
 .k-app .hp-desk #desk-card-form legend[tabindex="-1"]:focus { outline: none; }
+
+/* The same stamp stage sits beside the Wallet in both setup and the designer. */
+.hp-stamp-editor.studio-editorial-page{display:grid;gap:12px;min-width:0;background:transparent;color:#202b23}
+.hp-stamp-editor .studio-mode-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0}
+.hp-desk .hp-stamp-editor .studio-mode-switch button,
+.hp-setup .hp-stamp-editor .studio-mode-switch button{min-width:0;min-height:44px;padding:7px 5px;border:1px solid #c8d2c8;border-radius:10px;background:#f7f9f5;color:#202b23;line-height:1.15;font-size:clamp(.79rem,1.3vw,.98rem);font-weight:750}
+.hp-desk .hp-stamp-editor .studio-mode-switch button[aria-checked=true],
+.hp-setup .hp-stamp-editor .studio-mode-switch button[aria-checked=true]{border-color:#222d27;background:#222d27;color:#fff}
+.hp-stamp-editor .studio-stamp-stage{display:grid;min-width:0;min-height:0;margin:0;padding:clamp(14px,2.4vw,25px);gap:10px;overflow:hidden}
+.hp-stamp-editor .studio-press-angle{min-height:0;padding:6px 0 12px}
+.hp-stamp-editor .studio-press-seal{width:min(70%,clamp(128px,22vw,204px));height:auto;aspect-ratio:1}
+.hp-stamp-editor .studio-press-caption{margin-top:0}
+.hp-stamp-editor .studio-press-relief img{width:100%;height:100%;object-fit:contain;filter:none}
+.hp-stamp-editor [data-logo-pending=true] .studio-press-relief{opacity:.52}
+.hp-stamp-editor .studio-symbol-controls{min-width:0}
+.hp-stamp-editor .studio-symbol-controls[hidden]{display:none}
+.hp-stamp-editor .studio-symbol-rail button{display:grid;place-items:center;align-content:center;gap:5px;min-height:78px;border:1px solid #c8d2c8;border-radius:11px;background:#f7f9f5;color:#202b23;font-size:.78rem;font-weight:700;line-height:1.15;text-align:center;scroll-snap-align:start}
+.hp-stamp-editor .studio-symbol-rail button[aria-pressed=true]{border-color:#253429;box-shadow:inset 0 0 0 1px #253429;background:#e8efdf}
+.hp-stamp-editor .studio-template-heading button{min-width:44px;min-height:44px}
+.hp-stamp-editor .hp-stamp-rail-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 12px;color:#415345}
+.hp-stamp-editor .hp-stamp-rail-footer button{min-height:44px}
+.hp-stamp-editor .hp-stamp-logo-tools{min-width:0;padding:12px;border:1px solid #c8d2c8;border-radius:12px;background:#f7f9f5}
+.hp-stamp-editor :is(button,input):focus-visible{outline:2px solid #234dff;outline-offset:2px}

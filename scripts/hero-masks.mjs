@@ -16,7 +16,7 @@ for (const line of block.split('\n')) {
   symbols[m[1]] = m[2].replace(/^<>|<\/>$/g, '');
 }
 if (Object.keys(symbols).length < 14) throw new Error(`expected 14 symbols, got ${Object.keys(symbols).length}`);
-const b = await chromium.launch();
+const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const p = await b.newPage();
 await p.setContent('<canvas id="c" width="96" height="96"></canvas>');
 const out = {};
