@@ -104,6 +104,16 @@ test('Numbers: the Custom date range applies an inclusive range and refuses an e
   const api = await s.api.call('GET', `/api/t/${s.tid}/numbers?from=${shift(today, -2)}&to=${today}`);
   expect(api.report.visits).toBe(2);
   await expect(page.locator('.hp-num-trend-total strong')).toHaveText('2');
+  const horizons = page.getByRole('group', { name: 'Return window' });
+  await expect(horizons.getByRole('button', { name: '30 days' })).toHaveAttribute('aria-pressed', 'true');
+  await horizons.getByRole('button', { name: '60 days' }).click();
+  await expect(horizons.getByRole('button', { name: '60 days' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: '60-day second visit' })).toBeVisible();
+  const reportLink = page.getByRole('link', { name: 'Export CSV' });
+  await expect(reportLink).toHaveAttribute('href', new RegExp(`from=${shift(today, -2)}&to=${today}&returnDays=60&format=csv$`));
+  const file = await page.request.get((await reportLink.getAttribute('href'))!);
+  expect(file.ok()).toBe(true);
+  expect(await file.text()).toContain('"Current","60"');
   // a historical range is complete: no partial note
   await page.goto(`/app/numbers?from=${shift(today, -9)}&to=${shift(today, -3)}`);
   await expect(page.locator('.hp-num-window small')).not.toContainText('Today is partial');

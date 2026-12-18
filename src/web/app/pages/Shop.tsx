@@ -560,7 +560,7 @@ export function BillingPage() {
   const from = month ? `${month}-01` : null;
   const to = day ? `${month}-${String(day.day).padStart(2, '0')}` : null;
   const { data } = useApi<{ report: { visits: number; range: { start: string; end: string } } }>(
-    from && to ? `/api/t/${tid}/numbers?from=${from}&to=${to}` : null,
+    from && to ? `/api/t/${tid}/numbers?view=usage&from=${from}&to=${to}` : null,
   );
   const report = data?.report;
   const visits = report && report.range.start === from && report.range.end === to ? report.visits : null;

@@ -133,9 +133,9 @@ function HubGooglePreview({ children }: { children: ReactNode }) {
 export function CardHubPage() {
   const { tid, program, shopName } = useShop();
   const rev = program!.revision!;
-  const nums = useApi<{ cards: number; inWalletPct: number }>(`/api/t/${tid}/numbers?days=30`);
+  const nums = useApi<{ cards: number; inWallet: number }>(`/api/t/${tid}/numbers?view=cards`);
   const cards = nums.data?.cards ?? 0;
-  const inWallet = Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
+  const inWallet = nums.data?.inWallet ?? 0;
   const earn = earnSummary(rev.kind, rev.config);
   const cfg = rev.config as any;
   const reward = cfg.reward ?? cfg.line ?? rev.rewardText;
@@ -219,7 +219,7 @@ export function DesignPage() {
   const [wallet, setWallet] = usePreviewPlatform();
   const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full' | `n${number}`>('auto');
   const saver = useSaver();
-  const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
+  const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?view=cards`);
   const cards = nums.data?.cards ?? 0;
   const heading = useRef<HTMLHeadingElement>(null);
   const who = useSampleMember(tid);

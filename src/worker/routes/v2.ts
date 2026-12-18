@@ -5,7 +5,7 @@
  */
 import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
-import { customRange, lastDays, MAX_REPORT_DAYS, shiftDay } from '../../shared/report';
+import { customRange, lastDays, MAX_REPORT_DAYS, RETURN_WINDOWS, shiftDay } from '../../shared/report';
 import { dayKeyIn, dayStartMs, periodReport } from '../services/report';
 import { merchantCsv } from '../services/report-csv';
 import { challengeDays, challengeState } from '../services/challenge';
@@ -190,7 +190,7 @@ export const v2Routes = new Hono<AppEnv>()
       throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid customer sort, visit or reward status, or page');
     }
     const pageSize = requestedPage === undefined ? 200 : 25;
-    const readyRule = 'pr.stamps_required > 0 AND m.stamps >= pr.stamps_required';
+    const readyRule = "pr.kind IN ('stamps','spin') AND pr.stamps_required > 0 AND m.stamps >= pr.stamps_required";
     const todayRule = 'm.last_visit_at >= ?';
     const repeatRule = 'm.visit_count >= 2';
     const vipRule = 'm.visit_count >= 10';
@@ -323,6 +323,15 @@ export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ Numbers
   .get('/numbers', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
+    const view = c.req.query('view');
+    if (view === 'cards' && c.req.query('format') !== 'csv') {
+      const row = await c.env.DB.prepare(
+        `SELECT COUNT(*) AS cards, COALESCE(SUM(EXISTS (SELECT 1 FROM wallet_refs w
+          WHERE w.tenant_id = ?1 AND w.member_id = m.id AND w.saved_at IS NOT NULL)), 0) AS inWallet
+         FROM members m WHERE m.tenant_id = ?1 AND m.status = 'active'`,
+      ).bind(t).first<{ cards: number; inWallet: number }>();
+      return c.json(row ?? { cards: 0, inWallet: 0 });
+    }
     const settings = await loadSettings(c.env.DB, t);
     const tz = settings.money.timezone;
     const now = Date.now();
@@ -334,10 +343,18 @@ export const v2Routes = new Hono<AppEnv>()
     if (range && range.days > MAX_REPORT_DAYS) throw new ApiError(400, 'VALIDATION_FAILED', `Choose a range of ${MAX_REPORT_DAYS} days or fewer.`);
     const days = custom ? range!.days : Number(c.req.query('days') ?? '30');
     if (!custom && ![7, 30, 90].includes(days)) throw new ApiError(400, 'VALIDATION_FAILED', 'days must be 7, 30 or 90');
-    const report = await periodReport(c.env.DB, t, tz, range ?? lastDays(days, todayKey), todayKey, now);
-    const since = dayStartMs(tz, report.range.start);
-    const end = Math.min(now + 1, dayStartMs(tz, shiftDay(report.range.end, 1)));
+    const returnWindow = c.req.query('returnDays') ?? '30';
+    const returnDays = RETURN_WINDOWS.find(days => String(days) === returnWindow);
+    if (!returnDays) throw new ApiError(400, 'VALIDATION_FAILED', 'returnDays must be 30 or 60');
+    const selectedRange = range ?? lastDays(days, todayKey);
+    const since = dayStartMs(tz, selectedRange.start);
+    const end = Math.min(now + 1, dayStartMs(tz, shiftDay(selectedRange.end, 1)));
     const one = async (sql: string, ...b: unknown[]) => (await c.env.DB.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
+    if (view === 'usage' && c.req.query('format') !== 'csv') {
+      const visits = await one(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ? AND created_at < ?`, t, since, end);
+      return c.json({ report: { visits, range: { ...selectedRange, today: todayKey } } });
+    }
+    const report = await periodReport(c.env.DB, t, tz, selectedRange, todayKey, now, returnDays);
     // New regulars: their fourth recorded visit was inside the exact selected interval.
     const newRegulars = await one(
       `SELECT COUNT(*) AS n FROM (SELECT v.member_id, v.created_at, ROW_NUMBER() OVER (PARTITION BY v.member_id ORDER BY v.created_at, v.id) AS k FROM visits v WHERE v.tenant_id = ? AND v.status = 'recorded' AND v.created_at < ?) x WHERE x.k = ? AND x.created_at >= ?`,
@@ -350,7 +367,7 @@ export const v2Routes = new Hono<AppEnv>()
     const broughtBackCents = broughtBack * settings.money.avgSpendCents;
     if (c.req.query('format') === 'csv') {
       const a = actor(c);
-      await audit(c.env.DB, { tenantId: t, actorUserId: a.userId, actorRole: a.role, action: 'numbers.exported', subjectType: 'tenant', subjectId: t, detail: { from: report.range.start, to: report.range.end } });
+      await audit(c.env.DB, { tenantId: t, actorUserId: a.userId, actorRole: a.role, action: 'numbers.exported', subjectType: 'tenant', subjectId: t, detail: { from: report.range.start, to: report.range.end, returnDays } });
       const { range, secondVisit, funnel } = report;
       return merchantCsv(`huhperks-report-${range.start}_to_${range.end}.csv`, [
         ['Metric', 'Value'],
@@ -360,11 +377,12 @@ export const v2Routes = new Hono<AppEnv>()
         ['Reached fourth paid visit', newRegulars], ['Visits after a message', broughtBack],
         ['Estimated spend (minor units)', estimatedCents], ['Estimated spend after a message (minor units)', broughtBackCents],
         ['Estimate per visit (minor units)', settings.money.avgSpendCents], ['Currency', settings.money.currency],
+        ['Rewards unlocked in period', report.rewardsUnlocked ?? 'Not available'], ['Rewards redeemed in period', report.rewardsRedeemed],
         ['Rewards waiting now (snapshot)', report.rewardsWaiting], ['Of those waiting 14+ days', report.rewardsWaitingOld],
         ['Cards saved in period', funnel.saved], ['First paid visit', funnel.firstVisit], ['Second paid visit', funnel.secondVisit],
-        [], ['Cohort', 'Return window days', 'Eligible first visits', 'Second visit within window'],
-        ['Current', secondVisit.horizon, secondVisit.eligible, secondVisit.repeated],
-        ['Previous', secondVisit.horizon, secondVisit.priorEligible, secondVisit.priorRepeated],
+        [], ['Cohort', 'Return window days', 'First visit from', 'First visit to', 'Eligible first visits', 'Second visit within window'],
+        ['Current', secondVisit.horizon, secondVisit.start, secondVisit.end, secondVisit.eligible, secondVisit.repeated],
+        ['Previous', secondVisit.horizon, secondVisit.priorStart, secondVisit.priorEnd, secondVisit.priorEligible, secondVisit.priorRepeated],
         [], ['Interval start', 'Interval end', 'Confirmed visits', 'Previous interval'],
         ...report.buckets.map((bucket, i) => [bucket.day, report.buckets[i + 1] ? shiftDay(report.buckets[i + 1]!.day, -1) : range.end, bucket.visits, bucket.previous]),
       ]);

@@ -81,7 +81,7 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/members/{id}': { get: { tag: 'v2', summary: 'Customer detail + timeline from ledger_events', auth: 'owner|staff', errors: ['NOT_FOUND'] } },
   '/api/t/{tid}/members/{id}/messages': { get: { tag: 'v2', summary: 'Messages this card was sent (campaigns, notices, automatic messages, reward alerts), newest first; ?limit 1-50, ?cursor', auth: 'owner', errors: ['NOT_FOUND', 'VALIDATION_FAILED'] } },
   '/api/t/{tid}/members/{id}/activity': { get: { tag: 'v2', summary: 'Stamp, visit and reward history of a card, newest first; ?limit 1-50, ?cursor, ?filter=all|visits|rewards', auth: 'owner|staff', errors: ['NOT_FOUND', 'VALIDATION_FAILED'] } },
-  '/api/t/{tid}/numbers': { get: { tag: 'v2', summary: 'Numbers for ?days=7|30|90 or a shop-local ?from=YYYY-MM-DD&to=YYYY-MM-DD range up to 366 days. Add ?format=csv to download the same report', auth: 'owner', errors: ['VALIDATION_FAILED'] } },
+  '/api/t/{tid}/numbers': { get: { tag: 'v2', summary: 'Numbers for ?days=7|30|90 or a shop-local ?from=YYYY-MM-DD&to=YYYY-MM-DD range up to 366 days. Select ?returnDays=30|60 or add ?format=csv for the same report. Lightweight ?view=cards|usage supplies card or billing counts.', auth: 'owner', errors: ['VALIDATION_FAILED'] } },
   '/api/t/{tid}/campaigns': {
     get: { tag: 'v2', summary: 'Audience counts, messages (draft/scheduled/sent + delivered count), automations, quiet hours, wallet sending mode', auth: 'owner' },
     post: { tag: 'v2', summary: 'Save a message (audience, message, optional notification title, offer, sendAt, repeatRule). With send:true it is sent to Wallet now (or scheduled when sendAt is later)', auth: 'owner', errors: ['VALIDATION_FAILED', 'WALLET_UNAVAILABLE', 'CONFLICT'] },
@@ -136,6 +136,10 @@ export function openapi(origin: string) {
       const params = [...p.matchAll(/\{(\w+)\}/g)].map((x) => ({ name: x[1], in: 'path', required: true, schema: { type: 'string' } }));
       const csv = m === 'get' && (p === '/api/t/{tid}/members' || p === '/api/t/{tid}/numbers');
       if (csv) params.push({ name: 'format', in: 'query', required: false, schema: { type: 'string', enum: ['csv'] } } as never);
+      if (p === '/api/t/{tid}/numbers' && m === 'get') {
+        params.push({ name: 'returnDays', in: 'query', required: false, schema: { type: 'integer', enum: [30, 60] } } as never);
+        params.push({ name: 'view', in: 'query', required: false, schema: { type: 'string', enum: ['cards', 'usage'] } } as never);
+      }
       if (op.idempotency) params.push({ name: 'Idempotency-Key', in: 'header', required: op.idempotency === 'required', schema: { type: 'string' } } as never);
       paths[p]![m] = {
         tags: [op.tag],
