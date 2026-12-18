@@ -4,6 +4,7 @@
  * Money is integer cents, never floats. Limits mirror the card designer controls.
  */
 import { z } from 'zod';
+import { studioConfig } from './studio';
 
 export const PROGRAM_KINDS = ['stamps', 'challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'] as const;
 export type ProgramKind = (typeof PROGRAM_KINDS)[number];
@@ -53,8 +54,15 @@ export const rewardMoment = z
     message: text(200).default('{visits} visits, thank you. {reward} is ready for you.'),
     // v3.2: default 0 (was 1 but never applied); the owner opts in on "When it is full". Applied on every redeem.
     thankYouStamps: z.number().int().min(0).max(5).default(0),
-    /** v3.2: customers may swipe to redeem a ready reward on their card page (they then show the live ticket). */
-    selfRedeem: z.boolean().default(true),
+    /**
+     * v3.2: customers may swipe to redeem a ready reward on their card page (they then show the live ticket).
+     * ROADMAP-2 Phase 1 (16 Dec 2026, security High, decision E12): OFF by default for new cards, because anyone holding
+     * the card link can spend the reward without staff. Cards that existed before keep the value they had (migration
+     * 0017 writes `true` into every older stamp/spin revision that never saved it) and the owner sees a warning.
+     */
+    selfRedeem: z.boolean().default(false),
+    /** Reward Studio (16 Dec 2026): the published studio look. Optional with NO default, so cards saved before keep the legacy celebration until the owner publishes one. */
+    studio: studioConfig.optional(),
   })
   .prefault({});
 

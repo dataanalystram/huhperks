@@ -104,6 +104,10 @@ async function ownerWithShop(label) {
   const tid = shop.json.tenantId;
   const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
   assert.equal(st.status, 200, `status ${label}: ${st.status} ${st.text}`);
+  // The join page's welcome stamp (on by default since 15 Dec) is switched off, so these probes count paid stamps from 0,
+  // as the e2e seeds and integration tests do; 'the public counter QR never awards a stamp' checks the welcome stamp itself.
+  const wj = await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
+  assert.equal(wj.status, 200, `join_page ${label}: ${wj.status} ${wj.text}`);
   return { c, email, tid, locationId: shop.json.locationId, joinCode: st.json.program.joinCode };
 }
 
@@ -287,6 +291,18 @@ test('the public counter QR never awards a stamp', async () => {
   await fresh.cust.post('/api/public/card/delete', { cardToken: fresh.token });
   const after = (await A.c.post(`/api/t/${A.tid}/lookup`, { code: custA.code })).json.member.stamps;
   assert.equal(after, before);
+  // With the welcome stamp on, a NEW card gets exactly one, and joining again with the same card gives no second one.
+  assert.equal((await A.c.put(`/api/t/${A.tid}/settings/join_page`, { value: { welcomeStamp: true } })).status, 200);
+  try {
+    const w = await joinedCustomer(A.joinCode);
+    assert.equal((await w.cust.post('/api/public/card', { cardToken: w.token })).json.card.stamps, 1, 'welcome stamp');
+    const w2 = await w.cust.post(`/api/public/join/${A.joinCode}`, { cardToken: w.token });
+    assert.equal(w2.json.created, false);
+    assert.equal(w2.json.card.stamps, 1, 'second welcome stamp on re-join');
+    await w.cust.post('/api/public/card/delete', { cardToken: w.token });
+  } finally {
+    await A.c.put(`/api/t/${A.tid}/settings/join_page`, { value: { welcomeStamp: false } });
+  }
   // Turnstile: a join without a bot-check token is refused before any card exists.
   const noHuman = await new Client().post(`/api/public/join/${A.joinCode}`, { cardToken: `sec-${RUN}-nohuman-0000000000000000000000000`, turnstileToken: '' });
   assert.equal(noHuman.status, 400, `join without Turnstile token: ${noHuman.status}`);
@@ -735,6 +751,17 @@ test('replays: checkout refs, idempotency keys, redemption refs and tablet codes
   const s2 = await c1.post('/api/public/station/stamp', { code: raw, cardTokens: [f.custA2.token] });
   assert.ok([201, 409].includes(s1.status), `tablet stamp -> ${s1.status} ${s1.text}`);
   assert.ok(s2.status === 409 || (s2.status === 200 && s2.json.duplicate === true), `tablet replay -> ${s2.status} ${s2.text}`);
+  // ROADMAP-2 Phase 1: one code = one stamp on one card. A code a card already claimed is refused for any other card
+  // (relay), and the same card with the next (fresh) code is still held by the cooldown.
+  if (s1.status === 201) {
+    const relay = await new Client().post('/api/public/station/stamp', { code: raw, cardTokens: [custA.token] });
+    assert.equal(relay.status, 409, `relayed tablet code -> ${relay.status} ${relay.text}`);
+    assert.equal(relay.json?.error?.code, 'CODE_USED');
+  }
+  const next = await fetch(`${BASE}/api/station/code`, { headers: { 'x-station-token': f.stationTokenA } }).then((r) => r.json());
+  if (s1.status === 201) assert.notEqual(next.stampUrl, code.stampUrl, 'tablet did not move to a fresh code after a stamp');
+  const s3 = await c1.post('/api/public/station/stamp', { code: next.stampUrl.split('#')[1], cardTokens: [f.custA2.token] });
+  assert.ok(s3.status === 409 || (s3.status === 200 && s3.json.duplicate === true), `fresh code, same card -> ${s3.status} ${s3.text}`);
 });
 
 // ---------------------------------------------------------------- 12. Wallet save JWT

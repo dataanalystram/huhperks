@@ -70,14 +70,15 @@ export async function publish(tid: string, program: ProgramView, d: CardDraft): 
 }
 
 /**
- * "Done" on any setup step (the stepper and the stamp designer): publish the draft as it stands, so a step the owner
- * never opened keeps the default it was given when the kind was picked (kindDefaults), then leave. It is a first setup
- * when the shop's published card is another kind; that goes on to the card's next screen, a later edit back to the hub.
+ * "Done" on any setup step (the stepper, the stamp designer and the signed-out wizard): publish the draft as it
+ * stands, so a step the owner never opened keeps the default it was given when the kind was picked (kindDefaults),
+ * then go to the card hub. That holds for a first setup too: the prototype's Done opens the programme's own dashboard
+ * (#dashboard/program/<kind>), which is the hub here, never the reward moment or the join page.
  */
 export const isFirstSetup = (publishedKind: ProgramKind, kind: ProgramKind) => publishedKind !== kind;
-export function doneTarget(kind: ProgramKind, firstSetup: boolean): string {
-  if (!firstSetup) return '/app/card';
-  return isStampKind(kind) ? '/app/reward' : '/app/join-page';
+export const DONE_TARGET = '/app/card';
+export function doneTarget(_kind?: ProgramKind, _firstSetup?: boolean): string {
+  return DONE_TARGET;
 }
 
 export async function uploadLogo(tid: string, file: File): Promise<{ assetId: string; url: string }> {

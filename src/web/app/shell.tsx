@@ -205,6 +205,8 @@ const RAIL_ICON: Record<string, ReactNode> = {
   exit: <path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6m-2-8h12m-5-5 5 5-5 5" />,
 };
 const RailIcon = ({ k }: { k: string }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{RAIL_ICON[k]}</svg>;
+/** Nav links point at the page's own URL: Messages lives at /app/messages (the older /app/campaigns still opens it). */
+const canonicalHref = (href: string) => (href === '/app/campaigns' ? '/app/messages' : href);
 const RAIL_KEY: Record<string, string> = { '/app': 'today', '/app/customers': 'customers', '/app/campaigns': 'messages', '/app/card': 'card', '/app/numbers': 'numbers', '/app/shop': 'shop' };
 const RAIL_STORE = 'huhperks.sidebar.expanded';
 const RAIL_STEP = 46;
@@ -263,7 +265,7 @@ function Rail({ items, active, expanded, onToggle, onSignOut }: { items: (typeof
       <nav id="hp-rail-nav" className="hp-rail-nav" aria-label="Workspace" ref={nav} data-selected={index >= 0 || undefined}>
         <span className="hp-rail-selection" aria-hidden="true">{key && <RailIcon k={key} />}</span>
         {items.map((n) => (
-          <A key={n.href} className="hp-rail-item" href={n.href} data-hp-id={`nav.rail.${RAIL_KEY[n.href]}`} aria-label={n.label} title={expanded ? undefined : n.label} aria-current={active === n.href ? 'page' : undefined}>
+          <A key={n.href} className="hp-rail-item" href={canonicalHref(n.href)} data-hp-id={`nav.rail.${RAIL_KEY[n.href]}`} aria-label={n.label} title={expanded ? undefined : n.label} aria-current={active === n.href ? 'page' : undefined}>
             <RailIcon k={RAIL_KEY[n.href]!} /><span className="hp-rail-label">{n.label}</span>
           </A>
         ))}
@@ -313,7 +315,7 @@ function Shell({ children }: { children: ReactNode }) {
     navigate('/');
   };
   const link = (n: (typeof NAV)[number], compact = false) => (
-    <A key={n.href} href={n.href} aria-current={active === n.href ? 'page' : undefined}>
+    <A key={n.href} href={canonicalHref(n.href)} aria-current={active === n.href ? 'page' : undefined}>
       <span className="hp-deck-icon" aria-hidden="true">{n.glyph}</span><span>{compact && n.short ? n.short : n.label}</span>
     </A>
   );

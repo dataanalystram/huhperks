@@ -55,7 +55,12 @@ export class MockWalletProvider implements WalletProvider {
     return `${this.origin}/mock-wallet?object=${encodeURIComponent(this.objectId(m.tenantId, m.memberId))}`;
   }
   async expireObject(m: Pick<MemberSnapshot, 'memberId' | 'tenantId'>): Promise<ProviderResult> {
-    await this.db.prepare(`UPDATE mock_wallet_objects SET state = 'EXPIRED', updated_at = ? WHERE object_id = ?`)
+    const f = await this.fault(m.tenantId);
+    if (f) return f;
+    // Same PATCH as Google (expireBody): EXPIRED, and the fields sent as null (name, text modules, messages) are gone.
+    const cleared = Object.keys(this.shape.expireBody()).filter((k) => k !== 'state').map((k) => `'$.${k}'`).join(', ');
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant JSON paths from code are interpolated; every value is a ? binding
+    await this.db.prepare(`UPDATE mock_wallet_objects SET state = 'EXPIRED', body_json = json_set(json_remove(body_json, ${cleared}), '$.state', 'EXPIRED'), updated_at = ? WHERE object_id = ?`)
       .bind(Date.now(), this.objectId(m.tenantId, m.memberId)).run();
     return { ok: true, retryable: false, detail: 'mock expired' };
   }

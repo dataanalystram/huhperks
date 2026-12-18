@@ -326,9 +326,21 @@ export class GoogleWalletProvider implements WalletProvider {
     return `https://pay.google.com/gp/v/save/${jwt}`;
   }
 
+  /**
+   * Card deleted: expire the pass AND take the customer's personal details off it (B1, privacy). Google keeps an
+   * expired pass on the phone, so the consented first name (accountName), per-pass text modules and per-pass messages
+   * (which can greet by name) are cleared with explicit nulls in the same PATCH.
+   */
+  expireBody() {
+    return { state: 'EXPIRED', accountName: CLEAR, textModulesData: CLEAR, messages: CLEAR };
+  }
+
   async expireObject(m: Pick<MemberSnapshot, 'memberId' | 'tenantId'>): Promise<ProviderResult> {
     return this.guard(async () => {
-      const res = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(this.objectId(m.tenantId, m.memberId))}`, { state: 'EXPIRED' });
+      const path = `/loyaltyObject/${encodeURIComponent(this.objectId(m.tenantId, m.memberId))}`;
+      let res = await this.call('PATCH', path, this.expireBody());
+      // Belt and braces: if Google ever refuses a cleared list field (400), still expire and still drop the name.
+      if (res.status === 400) res = await this.call('PATCH', path, { state: 'EXPIRED', accountName: CLEAR });
       if (res.ok || res.status === 404) return { ok: true, retryable: false, detail: 'expired' };
       return classify(res.status, `object expire ${res.status}`);
     });

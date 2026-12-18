@@ -162,6 +162,11 @@ export function PrivacyPage() {
             from getting the card and is not ticked for you. Without the tick, nothing you typed is kept.
           </li>
           <li>Why: staff see your first name when they stamp your card; your birthday lets the shop add a birthday stamp or treat; your email lets the shop reach you about your card. Legal basis: your consent, which you can withdraw at any time by deleting your card or asking the shop.</li>
+          <li>
+            <strong>Only if you tick &quot;Send me offers&quot;:</strong> the time you agreed and which wording you agreed to, so the shop may send offers and messages to your card. This is a
+            second box, separate from getting the card and from keeping your details, never ticked for you. Legal basis: your consent, which you can withdraw at any time from your card page
+            (&quot;Offers and messages&quot;) without losing your card.
+          </li>
           <li>Your visits and rewards: when a staff member confirmed a paid visit, stamps or points added, and when a reward was used or undone.</li>
           <li>Taps on the shop&apos;s booking link, if the shop added one (counted, not linked to a booking).</li>
           <li>If you save the card to Google Wallet, Google receives the shop&apos;s name, the card code and your balance. Google&apos;s own privacy policy applies to Google Wallet.</li>

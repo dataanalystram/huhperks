@@ -8,6 +8,7 @@ import type { Context } from 'hono';
 import { requireHuman } from '../http/turnstile';
 import { readJson, str } from '../http/security';
 import { authProviderName } from '../auth/adapter';
+import { withD1Retry } from '../lib/d1-retry';
 
 const EMAIL_RE = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[A-Za-z]{2,24}$/;
 
@@ -23,6 +24,21 @@ export async function myShops(db: D1Database, userId: string) {
     .bind(userId)
     .all<{ tenant_id: string; role: string; location_id: string | null; name: string }>();
   return r.results.map((x) => ({ tenantId: x.tenant_id, role: x.role, locationId: x.location_id, name: x.name }));
+}
+
+/**
+ * B8 (real Wallet test): the new account row, retried on D1's transient errors. A retry after a first attempt that
+ * did commit (its answer was lost) finds its own row by id, so that is still 'created', never a false 409.
+ */
+export async function insertUser(db: D1Database, u: { id: string; email: string; passwordHash: string; displayName: string; now: number }): Promise<'created' | 'exists'> {
+  const res = await withD1Retry(() =>
+    db.prepare(`INSERT INTO users (id, email, password_hash, display_name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING`)
+      .bind(u.id, u.email, u.passwordHash, u.displayName, u.now)
+      .run(),
+  );
+  if (res.meta.changes > 0) return 'created';
+  const mine = await withD1Retry(() => db.prepare(`SELECT 1 FROM users WHERE id = ? AND email = ?`).bind(u.id, u.email).first());
+  return mine ? 'created' : 'exists';
 }
 
 export function validatePassword(p: unknown): string {
@@ -51,12 +67,7 @@ export const authRoutes = new Hono<AppEnv>()
     const password = validatePassword(b.password);
     const displayName = str(b.displayName ?? email.split('@')[0], 'displayName', { max: 60 });
     const uid = newId('usr');
-    const res = await c.env.DB.prepare(
-      `INSERT INTO users (id, email, password_hash, display_name, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING`,
-    )
-      .bind(uid, email, await hashPassword(password), displayName, Date.now())
-      .run();
-    if (res.meta.changes === 0) {
+    if ((await insertUser(c.env.DB, { id: uid, email, passwordHash: await hashPassword(password), displayName, now: Date.now() })) === 'exists') {
       // Don't reveal which emails exist beyond what sign-in already reveals; same generic message.
       throw new ApiError(409, 'CONFLICT', 'That email already has an account. Sign in instead.');
     }

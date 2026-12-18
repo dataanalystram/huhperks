@@ -114,7 +114,7 @@ test('Counter: a Challenge customer shows a "Day n / N" chip, not stamps', async
   const s = await seedShop({ kind: 'challenge', config: { days: 7, reward: 'A free coffee', countAfterMinutes: 0, restPerWeek: 1, restTotal: 2, closedWeekdays: [], reminderHour: null, layout: 'weeks' } });
   const cust = new Api();
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-  await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: 'Saoirse', consent: true } });
+  await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: 'Saoirse', consent: true, marketing: true } });
   await signIn(context, s.api);
   await page.goto('/app/stamp');
   const row = page.getByRole('button', { name: /^Saoirse,/ });

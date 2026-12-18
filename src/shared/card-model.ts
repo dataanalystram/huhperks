@@ -271,7 +271,31 @@ export function earnSummary(kind: ProgramKind, cfg: AnyKindConfig): { big: strin
   }
   return { big: '', line: '' };
 }
-export const lowerFirst = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+/** Common opening words of a reward or offer that read lower-case mid-sentence ("6 stamps, then a free lash fill"). */
+const MID_SENTENCE_LOWER = new Set(['a', 'an', 'the', 'free', 'one', 'two', 'three', 'half', 'any', 'your', 'our', 'extra', 'complimentary', 'bonus', 'buy', 'get', 'save', 'off', 'up', 'double', 'second', 'next', 'small', 'large', 'regular', 'mini', 'every', 'all']);
+
+/**
+ * A reward or offer as it reads mid-sentence: lower-cases only the first letter of the first word, and only when that
+ * word is a common one or the text is in sentence case. A proper noun or acronym at the start stays as typed
+ * ("VIP lounge pass", "McGrath's pint", "Costa Coffee voucher"), and later words are never touched.
+ */
+export function rewardMidSentence(s: string): string {
+  if (!s) return s;
+  const m = /^(\s*)(\S+)(.*)$/s.exec(s);
+  if (!m) return s;
+  const [, lead, first, rest] = m as unknown as [string, string, string, string];
+  const word = first.replace(/[^\p{L}\p{N}'’-]/gu, '');
+  if (!word || !/^\p{Lu}/u.test(word)) return s; // already lower-case, a digit or a symbol
+  const lowerWord = word.toLowerCase();
+  if (word.length > 1 && word === word.toUpperCase() && /\p{L}{2}/u.test(word)) return s; // acronym: VIP, BOGO
+  if (/\p{Lu}/u.test(word.slice(1))) return s; // inner capital: McGrath, iPhone-style names
+  const lower = () => lead + first.charAt(0).toLowerCase() + first.slice(1) + rest;
+  if (MID_SENTENCE_LOWER.has(lowerWord)) return lower();
+  // Any other capitalised word is a proper noun unless the whole text is sentence case ("Coffee on us").
+  return /\p{Lu}/u.test(rest) ? s : lower();
+}
+/** Kept for callers: every mid-sentence reward now uses the shared rule. */
+export const lowerFirst = rewardMidSentence;
 
 export function prizeLines(cfg: KindConfig['spin']): string[] {
   const ch = prizeChances(cfg.prizes);

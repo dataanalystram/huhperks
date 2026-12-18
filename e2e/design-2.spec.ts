@@ -54,7 +54,7 @@ test('P11: a Challenge check-in at the counter shows on the counter and on the c
   // one customer joins with their own private card link
   const cust = new Api();
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-  const j = await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: 'Maeve', consent: true } });
+  const j = await cust.call('POST', `/api/public/join/${s.joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: 'Maeve', consent: true, marketing: true } });
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
@@ -169,10 +169,10 @@ test('Done on a setup step publishes what is set (defaults for the rest) without
   await expect(page.locator('[data-hp-id="card.setup.back"]')).toBeVisible();
   await expect(page.locator('[data-hp-id="card.setup.next"]')).toBeVisible();
   await expect(done).toBeVisible();
-  // change one thing on step 1, then Done: a first setup of this kind goes on to the card's next screen
+  // change one thing on step 1, then Done: a first setup of this kind goes to the card hub (never the reward moment)
   await page.locator('[data-hp-id="card.setup.page"] input[type="range"]').first().fill('12');
   await done.click();
-  await expect(page).toHaveURL(/\/app\/join-page$/, { timeout: 15_000 });
+  await expect(page).toHaveURL(/\/app\/card$/, { timeout: 15_000 });
   let r = await rev();
   expect(r.kind).toBe('visit_pack');
   expect(r.config.visits).toBe(12);

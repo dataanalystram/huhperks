@@ -49,7 +49,7 @@ const programId = st.program.id;
 step('program in test mode', `walletMode=${st.program.wallet.mode}`);
 
 const cardToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-const join = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken, turnstileToken: TT, details: { firstName: 'Testy', consent: true } }, {}, false);
+const join = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken, turnstileToken: TT, details: { firstName: 'Testy', consent: true, marketing: true } }, {}, false);
 step('customer joined', `card ${join.card.memberCode.slice(0, 4)}…`);
 const save = await call('POST', '/api/public/card/save', { cardToken, turnstileToken: TT }, {}, false);
 if (!save.saveUrl.startsWith('https://pay.google.com/gp/v/save/')) throw new Error('not a Google save link');

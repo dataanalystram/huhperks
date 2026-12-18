@@ -123,6 +123,8 @@ export const v2Routes = new Hono<AppEnv>()
     if (!cfg.success) throw zodFail(cfg.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
     // D3: one birthday bonus stamp per customer per year, at most.
     if (kind === 'birthday' && cfg.data.bonusStamps > BIRTHDAY_BONUS_MAX) throw zodFail([{ field: 'config.bonusStamps', message: `A birthday adds at most ${BIRTHDAY_BONUS_MAX} bonus stamp` }]);
+    // ROADMAP-2 Phase 1: never reward a review (Google forbids incentives); the review ask carries no bonus stamps.
+    if (kind === 'review_request' && cfg.data.bonusStamps > 0) throw zodFail([{ field: 'config.bonusStamps', message: 'A review ask cannot add stamps: reviews must never be rewarded' }]);
     const t = actor(c).tenantId;
     await c.env.DB.prepare(
       `INSERT INTO automations (id, tenant_id, kind, enabled, config_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -261,7 +263,8 @@ export const v2Routes = new Hono<AppEnv>()
     const id = c.req.param('id');
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const m = await c.env.DB.prepare(
-      `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required
+      `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required,
+              cu.consent_at, cu.marketing_consent_at, cu.marketing_consent_version
        ${MEMBER_FROM} AND m.id = ?`,
     ).bind(t, id).first<Record<string, any>>();
     if (!m) throw notFound('Customer not found');
@@ -280,6 +283,12 @@ export const v2Routes = new Hono<AppEnv>()
         rewardsUsed: rewards, spendCents: m.visit_count * settings.money.avgSpendCents, wallet: wallet ? { provider: wallet.provider, saved: Boolean(wallet.saved_at) } : null,
         lastMessage: lastMsg?.message ?? null, segment: segmentOf(m.visit_count, m.last_visit_at, Date.now()),
         challenge: await challengeState(c.env.DB, t, id),
+        // ROADMAP-2 Phase 1: the two separate consents, as ISO times (null = not given / withdrawn)
+        consent: {
+          details: m.consent_at ? new Date(m.consent_at).toISOString() : null,
+          marketing: m.marketing_consent_at ? new Date(m.marketing_consent_at).toISOString() : null,
+          marketingVersion: m.marketing_consent_at ? (m.marketing_consent_version ?? null) : null,
+        },
       },
       timeline: tl.results.map((e) => ({ id: e.id, kind: e.kind, quantity: e.quantity, sourceId: e.source_id, at: e.created_at, by: e.actor, meta: JSON.parse(e.meta_json) })),
     });

@@ -31,6 +31,8 @@ export const UI = {
     challenge: { state: 'counter.challenge.state', checkin: 'counter.challenge.checkin', claim: 'counter.challenge.claim' },
   },
   card: {
+    /** the card hub (/app/card): the section and its five tiles */
+    hub: { section: 'card.hub.section', design: 'card.hub.tile.design', earn: 'card.hub.tile.earn', full: 'card.hub.tile.full', join: 'card.hub.tile.join', print: 'card.hub.tile.print' },
     preview: { scene: 'card.preview.scene', slot: 'card.preview.slot', step: 'card.preview.step' },
     designer: {
       publish: 'card.designer.publish',
@@ -87,7 +89,9 @@ export const UI = {
   previewPlatform: { hubGroup: 'card.hub.preview-platform', hubApple: 'card.hub.preview-apple', hubGoogle: 'card.hub.preview-google', counterApple: 'counter.preview.apple', counterGoogle: 'counter.preview.google' },
   /** The customer join screen (/j/<code>), ported from the prototype. */
   join: {
-    form: { firstName: 'join.form.first-name', birthdayMonth: 'join.form.birthday-month', birthdayDay: 'join.form.birthday-day', email: 'join.form.email', consent: 'join.form.consent', getCard: 'join.form.get-card', privacy: 'join.form.privacy' },
+    form: { firstName: 'join.form.first-name', birthdayMonth: 'join.form.birthday-month', birthdayDay: 'join.form.birthday-day', email: 'join.form.email', consent: 'join.form.consent', getCard: 'join.form.get-card', privacy: 'join.form.privacy',
+      /** ROADMAP-2 Phase 1: the separate, optional, unticked "send me offers" box and its label text. */
+      marketing: 'join.form.marketing', marketingText: 'join.form.marketing-text', consentText: 'join.form.consent-text' },
     card: { open: 'join.card.open', another: 'join.card.another' },
   },
   messages: {
@@ -103,6 +107,12 @@ export const UI = {
     challenge: { state: 'customer-card.challenge.state', line: 'customer-card.challenge.line' },
     /** feat/customer-detail: the prototype's card face for every kind but Stamps, in the customer's real state */
     plan: { face: 'customer-card.plan.face', phone: 'customer-card.plan.phone' },
+    /** ROADMAP-2 Phase 1: offers consent on the customer's own card (give or withdraw it any time). */
+    marketing: { panel: 'customer-card.marketing.panel', summary: 'customer-card.marketing.summary', toggle: 'customer-card.marketing.toggle', status: 'customer-card.marketing.status', note: 'customer-card.marketing.note' },
+    /** ROADMAP-2 Phase 1: the un-gated Google review ask (any rating) and the plain link for every eligible card. */
+    /** Reward Studio: reopen the reward (premium flow or legacy moment) and show the live ticket again. */
+    studio: { useReward: 'customer-card.studio.use-reward', ticketAgain: 'customer-card.studio.ticket-again' },
+    review: { ask: 'customer-card.review.ask', askLink: 'customer-card.review.ask-link', notNow: 'customer-card.review.not-now', panel: 'customer-card.review.panel', link: 'customer-card.review.link' },
   },
   /** feat/customer-detail: the owner's customer page (/app/customers/<id>), ported from the prototype's member view */
   customerDetail: {
@@ -111,9 +121,30 @@ export const UI = {
     till: { panel: 'customer-detail.till.panel', give1: 'customer-detail.till.give-1', give2: 'customer-detail.till.give-2', give3: 'customer-detail.till.give-3', delete: 'customer-detail.till.delete' },
     kpi: { visits: 'customer-detail.kpi.visits', rewards: 'customer-detail.kpi.rewards', spend: 'customer-detail.kpi.spend' },
     details: 'customer-detail.details.panel',
+    /** ROADMAP-2 Phase 1: the customer's consent status (details kept / offers) on the owner's customer page. */
+    consent: { details: 'customer-detail.details.details-consent', marketing: 'customer-detail.details.marketing-consent' },
     activity: { panel: 'customer-detail.activity.panel', filter: 'customer-detail.activity.filter', row: 'customer-detail.activity.row', older: 'customer-detail.activity.older' },
     messages: { panel: 'customer-detail.messages.panel', row: 'customer-detail.messages.row', range: 'customer-detail.messages.range', newer: 'customer-detail.messages.newer', older: 'customer-detail.messages.older', empty: 'customer-detail.messages.empty' },
   },
+  /** ROADMAP-2 Phase 1: Reviews page, Google review settings (the ask is never gated on the rating). */
+  reviews: { google: { panel: 'reviews.google.panel', rule: 'reviews.google.rule', ask: 'reviews.google.ask', afterVisits: 'reviews.google.after-visits', link: 'reviews.google.link', save: 'reviews.google.save' } },
+  /** ROADMAP-2 Phase 1: "When it is full" self-redeem switch and its security warning. */
+  reward: { selfRedeem: { toggle: 'reward.self-redeem.toggle', warning: 'reward.self-redeem.warning' } },
+  /**
+   * Reward Studio (/app/reward/studio). Repeated tiles add `-<id>`: `${UI.rewardStudio.preset}-${presetId}`,
+   * `${UI.rewardStudio.effect}-${effect}`, `${UI.rewardStudio.finish}-${finish}`, `reward-studio.preview.state-<state>`.
+   */
+  rewardStudio: {
+    page: 'reward-studio.page.root', back: 'reward-studio.header.back', saveDraft: 'reward-studio.header.save-draft', publish: 'reward-studio.header.publish', status: 'reward-studio.header.status',
+    preset: 'reward-studio.presets.preset', section: 'reward-studio.sections.tab',
+    mode: 'reward-studio.celebration.mode', effect: 'reward-studio.celebration.effect', intensity: 'reward-studio.celebration.intensity', duration: 'reward-studio.celebration.duration', haptics: 'reward-studio.celebration.haptics', sound: 'reward-studio.celebration.sound', palette: 'reward-studio.celebration.palette',
+    finish: 'reward-studio.card.finish', seal: 'reward-studio.card.seal', pattern: 'reward-studio.card.pattern',
+    events: 'reward-studio.advanced.events', classic: 'reward-studio.advanced.classic',
+    preview: { phone: 'reward-studio.preview.phone', replay: 'reward-studio.preview.replay', swipe: 'reward-studio.preview.swipe' },
+    open: 'reward.studio.open',
+  },
+  /** Reward Studio: staff check the reference on a customer's metal reward card (counter). */
+  rewardCheck: { panel: 'counter.reward-check.panel', summary: 'counter.reward-check.summary', form: 'counter.reward-check.form', input: 'counter.reward-check.input', button: 'counter.reward-check.button', result: 'counter.reward-check.result' },
   notFound: { links: { home: 'not-found.links.home', app: 'not-found.links.app' }, public: { brand: 'not-found.public.brand', home: 'not-found.public.home', app: 'not-found.public.app' } },
 } as const;
 

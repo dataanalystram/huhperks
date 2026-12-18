@@ -334,12 +334,15 @@ describe('public card tokens and replays', () => {
 
   it('ten concurrent customer redeem swipes with one ref spend at most one reward', async () => {
     const o = await ownerWithShop('Swipe Shop');
+    // self-redeem is off by default since ROADMAP-2 Phase 1: switch it on for this shop so the race is real
+    await env.DB.prepare(`UPDATE program_revisions SET config_json = json_set(config_json, '$.moment.selfRedeem', json('true')) WHERE tenant_id = ?`).bind(o.tid).run();
     const j = await joinedCustomer(o.joinCode);
     const l = await o.c.post(`/api/t/${o.tid}/lookup`, { code: j.code });
     for (let i = 0; i < 8; i++) await stamp(o.c, o.tid, l.json.member.id, `sw-${i}`);
     const rs = await Promise.all(Array.from({ length: 10 }, () => j.cust.post('/api/public/card/redeem', { cardToken: j.token, ref: 'swipe-ref-000001' })));
     const okCount = rs.filter((r) => r.status === 201).length;
     expect(okCount).toBeLessThanOrEqual(1);
+    expect(rs.some((r) => r.json?.error?.code === 'COUNTER_ONLY')).toBe(false);
     const red = await env.DB.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND status != 'reversed'`).bind(l.json.member.id).first<{ n: number }>();
     expect(red!.n).toBeLessThanOrEqual(1);
   });

@@ -5,6 +5,8 @@ import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
+import { parseStudio } from '../../shared/schemas/studio';
+import type { StudioConfig } from '../../shared/studio';
 import { heroColorOf, heroPatternOf, photoHeroPath } from '../../shared/schemas/design';
 
 export { heroPatternOf } from '../../shared/schemas/design';
@@ -456,12 +458,22 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
       )
       .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now, a.memberId, a.tenantId, now),
+    // B2: a card with a Wallet pass gets a durable pending expire, in the same batch as the delete, so the pass is
+    // expired at the wallet even if the request's own attempt fails (services/wallet-expire.ts; the cron retries).
+    db
+      .prepare(
+        `INSERT INTO wallet_expiries (member_id, tenant_id, attempts, next_attempt_at, created_at, updated_at)
+         SELECT member_id, tenant_id, 0, ?, ?, ? FROM wallet_refs WHERE member_id = ? AND tenant_id = ?
+           AND EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
+         ON CONFLICT(member_id) DO NOTHING`,
+      )
+      .bind(now, now, now, a.memberId, a.tenantId, a.memberId, a.tenantId, now),
     // Personal details given at join (first name, birthday, email, notes) go with the card, unless the same
     // customer still holds another active card at this shop.
     db
       .prepare(
         `UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL,
-           consent_at = NULL, marketing_consent_at = NULL, deleted_at = ?
+           consent_at = NULL, marketing_consent_at = NULL, marketing_consent_version = NULL, deleted_at = ?
          WHERE tenant_id = ? AND id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
            AND NOT EXISTS (SELECT 1 FROM members m2 WHERE m2.customer_id = customers.id AND m2.tenant_id = ? AND m2.status = 'active')`,
       )
@@ -483,7 +495,7 @@ export async function consentedFirstName(db: D1Database, tenantId: string, membe
 }
 
 /** v3.2: the "When it is full" settings of a program's current revision (stamp-like kinds only; others get none). */
-export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean }
+export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean; studio: StudioConfig | null }
 export async function momentFor(db: D1Database, tenantId: string, programId: string): Promise<MomentSettings | null> {
   const row = await db
     .prepare(`SELECT pr.* FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ? AND p.tenant_id = ?`)
@@ -498,6 +510,9 @@ export async function momentFor(db: D1Database, tenantId: string, programId: str
     headline: m.headline ?? '{name}, the card is full!',
     message: m.message ?? '{visits} visits, thank you. {reward} is ready for you.',
     thankYouStamps: Math.max(0, Math.min(5, m.thankYouStamps ?? 0)),
-    selfRedeem: m.selfRedeem ?? true,
+    // ROADMAP-2 Phase 1: off unless the shop turned it on (migration 0017 kept older cards' implicit `true`)
+    selfRedeem: m.selfRedeem ?? false,
+    // Reward Studio: the published look (null = never published: the card page keeps the legacy celebration)
+    studio: m.studio ? parseStudio(m.studio) : null,
   };
 }

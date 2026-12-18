@@ -195,7 +195,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } });
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
-    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true } });
+    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true, marketing: true } });
     google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
     welcomeIntercept(google);
@@ -230,7 +230,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const tid = shop.json.tenantId;
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
-    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Aoife', consent: true } });
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Aoife', consent: true, marketing: true } });
     const code = join.json.card.memberCode;
 
     let saved: any;

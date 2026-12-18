@@ -78,7 +78,8 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await page.getByLabel(/^Password/).fill('synthetic-pass-123');
   await page.getByRole('button', { name: 'Create account and continue' }).click();
   await page.getByRole('button', { name: 'Save my card' }).click();
-  await expect(page).toHaveURL(/\/app$/);
+  await expect(page).toHaveURL(/\/app\/card$/); // setup Done lands on the card hub (first setup included)
+  await page.goto('/app');
   expect(signups).toHaveLength(1); // Turnstile tokens are single-use
   // v4 Today: the greeting is the heading; the shop name is the eyebrow above it
   await expect(page.getByText(`Today at ${shopName}`)).toBeVisible();
@@ -102,7 +103,7 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await expect(cust.getByText(shopName).first()).toBeVisible();
   await cust.getByLabel('First name').fill('Maya');
   await expect(cust.getByRole('button', { name: 'Get my card' })).toBeDisabled(); // a typed name needs the consent tick
-  await cust.getByRole('checkbox').check();
+  await cust.getByRole('checkbox', { name: /may keep these details/ }).check();
   await cust.getByRole('button', { name: 'Get my card' }).click();
   await expect(cust).toHaveURL(/\/card#/);
   // a new shop's join page gives 1 welcome stamp (on by default, not a paid visit)

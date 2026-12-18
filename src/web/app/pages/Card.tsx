@@ -11,7 +11,7 @@ import { Glyph, Pass, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from 
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
 import { doneTarget, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
-import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
+import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, rewardMidSentence, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
 import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
@@ -172,7 +172,7 @@ export function CardHubPage() {
   return (
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
-        <section className="card-hub" aria-label="Your card overview" data-hub-wallet={wallet}>
+        <section className="card-hub" aria-label="Your card overview" data-hp-id={UI.card.hub.section} data-hub-wallet={wallet}>
           <div className="card-hub-preview studio-workspace">
             <div className="card-hub-toolbar">
               <div className="card-hub-intro">
@@ -193,11 +193,11 @@ export function CardHubPage() {
             </> : <HubGooglePreview>{preview}</HubGooglePreview>}
           </div>
           <div className="card-hub-actions">
-            <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="earn" href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'} · ${reward}` : earn.line}</span></div>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="full" href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="join" href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="print" href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="design" data-hp-id={UI.card.hub.design} href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="earn" data-hp-id={UI.card.hub.earn} href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'}, then ${rewardMidSentence(reward)}` : earn.line}</span></div>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="full" data-hp-id={UI.card.hub.full} href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="join" data-hp-id={UI.card.hub.join} href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="print" data-hp-id={UI.card.hub.print} href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
           </div>
         </section>
       </div></div></div></div>
@@ -258,7 +258,7 @@ export function DesignPage() {
       keepDraft(tid, null);
       setD(draftFrom(p.revision!));
     }, 'Published. Cards in Wallets update within a few minutes.');
-  // the kind the shop's card had when the designer opened: Done after switching kinds goes on to the card's next screen
+  // the kind the shop's card had when the designer opened (Done goes to the hub either way)
   const [publishedKind] = useState<ProgramKind>(rev.kind);
   /** Done (every part): publish what is set (parts never opened keep their defaults) and go back to the hub. */
   const doDone = async () => {
@@ -305,7 +305,7 @@ export function DesignPage() {
       shopName={shopLabel}
       title={title}
       reward={reward}
-      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${reward}.` : earnSummary(d.kind, d.config).line}
+      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${rewardMidSentence(reward)}.` : earnSummary(d.kind, d.config).line}
       logoUrl={d.logoUrl}
       n={shown}
       count={total ?? 1}

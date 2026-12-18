@@ -171,10 +171,10 @@ for (const [i, [kind, name]] of KINDS.entries()) {
         await next.click();
       }
       await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
-      // Done publishes what is set; this shop's card was a Coupon, so a first Stamps setup goes on to the card's next
-      // screen (When it's full) instead of back to the hub
+      // Done publishes what is set and lands on the card hub, a first Stamps setup included (this shop's card was a
+      // Coupon; the prototype's Done opens the card's own dashboard, not the reward moment)
       await page.getByRole('button', { name: /^Done/ }).click();
-      await expect(page).toHaveURL(/\/app\/reward$/, { timeout: 15_000 });
+      await expect(page).toHaveURL(/\/app\/card$/, { timeout: 15_000 });
       const prog = await s.api.call('GET', `/api/t/${s.tid}/program`);
       expect((prog.program?.revision ?? prog.revision).kind).toBe('stamps');
       await page.goto('/app/card/design');
@@ -249,8 +249,8 @@ test('Card designer: stamps parts change the live preview; colours, background, 
   await page.getByRole('button', { name: 'Publish changes' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Published.' })).toBeVisible();
   await page.goto('/app/card');
-  // the ported hub tile prints the reward as typed, like the prototype (desk.js: 'stamps, then '+reward)
-  await expect(page.getByRole('link', { name: /What they earn/ })).toContainText('stamps, then A free pastry');
+  // the hub tile reads the reward mid-sentence (shared rewardMidSentence: 'A free pastry' -> 'a free pastry')
+  await expect(page.getByRole('link', { name: /What they earn/ })).toContainText('stamps, then a free pastry');
 });
 
 test('What they earn, When it is full, Join page, Posters save and preview', async ({ page, context }) => {
@@ -335,7 +335,10 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await expect(page.getByRole('link', { name: /Shop details/ })).toContainText('12 Market Street, Ennis');
   await page.getByRole('link', { name: /Reviews/ }).click();
   await expect(page.getByText(/No reviews yet/).first()).toBeVisible();
-  await page.getByRole('switch', { name: 'Ask happy customers for a Google review' }).click();
+  // ROADMAP-2 Phase 1: every regular is asked (never only happy ones, never rewarded); the old rating-gated copy is gone
+  await expect(page.getByRole('switch', { name: /happy customers/i })).toHaveCount(0);
+  await expect(page.getByText(/whatever stars they gave/)).toBeVisible();
+  await page.getByRole('switch', { name: 'Ask regulars for a Google review' }).click();
   await page.getByPlaceholder('https://g.page/r/…').fill('https://g.page/r/example');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Saved\.$/ })).toBeVisible();
@@ -388,7 +391,7 @@ test('Public join page: shop design, first name + birthday behind consent, then 
   };
   await pick('Birthday, month', 'April');
   await pick('Birthday, day', '4');
-  await page.getByRole('checkbox').check();
+  await page.getByRole('checkbox', { name: /may keep these details/ }).check();
   await page.getByRole('button', { name: 'Get my card' }).click();
   await expect(page).toHaveURL(/\/card#/);
   const list = await s.api.call('GET', `/api/t/${s.tid}/members?q=Lena`);
@@ -396,7 +399,7 @@ test('Public join page: shop design, first name + birthday behind consent, then 
 });
 
 for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['coupon', 'Coupon']] as const) {
-  test(`Onboarding wizard: ${name} end to end, then sign up and land on Today`, async ({ page }) => {
+  test(`Onboarding wizard: ${name} end to end, then sign up, land on the card hub, then Today`, async ({ page }) => {
     await page.goto('/create');
     await expect(page.getByRole('heading', { name: /What kind of shop is it/i })).toBeVisible();
     // design-3: Ram's 11 templates, no filter chips in the first-run gallery
@@ -430,7 +433,8 @@ for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['poi
     if (await nameField.count()) await nameField.first().fill('Ana');
     await page.getByRole('button', { name: /Create account|Sign up/ }).click();
     await page.getByRole('button', { name: 'Save my card' }).click();
-    await expect(page).toHaveURL(/\/app$/);
+    await expect(page).toHaveURL(/\/app\/card$/); // setup Done lands on the card hub (first setup included)
+    await page.goto('/app');
     await expect(page.getByText(`Today at Lumen ${kind}`)).toBeVisible();
   });
 }

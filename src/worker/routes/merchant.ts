@@ -3,6 +3,7 @@
  * Every handler resolves the caller's role for :tid first (requireRole) and passes tenantId into
  * every query, so a foreign or unknown id is always a 404 and never touches another shop's rows.
  */
+import { expireWithRetry } from '../services/wallet-expire';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -23,6 +24,7 @@ import {
   type RevisionV2,
 } from '../services/programs';
 import { momentFor } from '../services/programs';
+import { TICKET_POLICY_MS, normaliseReference, redemptionReference } from '../../shared/studio';
 import { COUNTER_READY_KINDS, PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
 import { parseDesign } from '../../shared/schemas/design';
 import type { ProgramInput } from '../../shared/program';
@@ -343,6 +345,16 @@ export const tenantRoutes = new Hono<AppEnv>()
     const locationId = await resolveLocation(c, b.locationId);
     const asked = b.quantity === undefined ? 1 : b.quantity;
     if (asked !== 1 && asked !== 2 && asked !== 3) throw new ApiError(400, 'VALIDATION_FAILED', 'quantity must be 1, 2 or 3', [{ field: 'quantity', message: '1, 2 or 3' }]);
+    // B6 (real Wallet test): only stamp-taking cards (stamps, spin) take a stamp here. Any other kind would bump the
+    // hidden stamp count and the card JSON would show stamp progress the pass does not. A Challenge card has its own
+    // check-in (POST /members/{id}/checkin); the error names it so a client can route there.
+    const kind = await cardKindOf(c.env.DB, actor(c).tenantId, memberId);
+    if (kind && !STAMP_KINDS.has(kind)) {
+      throw new ApiError(409, 'CARD_KIND_NO_STAMPS', kind === 'challenge' ? 'This is a challenge card: check them in instead of stamping.' : 'This card does not collect stamps.', [
+        { field: 'kind', message: kind },
+        ...(kind === 'challenge' ? [{ field: 'checkinPath', message: `/api/t/${actor(c).tenantId}/members/${memberId}/checkin` }] : []),
+      ]);
+    }
     const rules = await earnFor(c.env.DB, actor(c).tenantId, memberId);
     // Cooldown (D2): the shop's wait between stamps (Shop details > Counter; 0 = off), else the card's own. A second
     // stamp inside it needs an explicit "Stamp again" from someone allowed to; every override is audited.
@@ -431,6 +443,25 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     return c.json({ redemption: { id: r.redemption.id, status: 'reversed' }, member: memberJson(r.member, required) });
   })
+  /**
+   * Reward Studio: staff check the reference on a customer's live metal card (src/shared/studio.ts
+   * redemptionReference). Tenant-scoped; another shop's reference is a 404. Read-only.
+   */
+  .get('/redemptions/by-ref/:ref', requireRole('owner', 'staff'), rateLimit(LIMITS.lookup), async (c) => {
+    const want = normaliseReference(c.req.param('ref'));
+    if (!want) throw notFound('No reward with that reference');
+    // references are derived (sha-256 of the id), so check this shop's rewards of the last day; tickets live 15 minutes
+    const rows = await c.env.DB.prepare(
+      `SELECT r.id, r.reward_text, r.status, r.created_at, r.source, substr(m.member_code, -4) AS card_tail
+       FROM redemptions r JOIN members m ON m.id = r.member_id AND m.tenant_id = r.tenant_id
+       WHERE r.tenant_id = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT 500`,
+    ).bind(actor(c).tenantId, Date.now() - 24 * 3600_000).all<{ id: string; reward_text: string; status: string; created_at: number; source: string | null; card_tail: string }>();
+    let r: (typeof rows.results)[number] | undefined;
+    for (const row of rows.results) if ((await redemptionReference(row.id)) === want) { r = row; break; }
+    if (!r) throw notFound('No reward with that reference');
+    const expiresAt = r.created_at + TICKET_POLICY_MS;
+    return c.json({ redemption: { reference: want, reward: r.reward_text, status: r.status, source: r.source === 'customer' ? 'customer' : 'staff', redeemedAtIso: new Date(r.created_at).toISOString(), expiresAt, live: r.status === 'redeemed' && Date.now() < expiresAt, cardTail: r.card_tail } });
+  })
   // ------------------------------------------------------------ dashboard (owner)
   .get('/activity', requireRole('owner', 'staff'), async (c) => {
     const a = actor(c);
@@ -485,8 +516,9 @@ export const tenantRoutes = new Hono<AppEnv>()
     const data = await exportTenant(c.env.DB, actor(c).tenantId);
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
     if (c.req.query('format') === 'csv') {
-      const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc']];
-      for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString()]);
+      // ROADMAP-2 Phase 1: each row says whether that card's customer currently agrees to offers (separate consent)
+      const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc', 'marketing_consent', 'marketing_consent_at_utc', 'marketing_consent_version']];
+      for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString(), v.marketing_consent_at ? 'yes' : 'no', v.marketing_consent_at ? new Date(v.marketing_consent_at).toISOString() : '', v.marketing_consent_at ? (v.marketing_consent_version ?? '') : '']);
       const csv = rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`).join(',')).join('\n');
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="huhperks-visits.csv"' } });
     }
@@ -495,7 +527,8 @@ export const tenantRoutes = new Hono<AppEnv>()
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
     await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: actor(c).role as 'owner' | 'manager', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
+    // B2: bounded retry with backoff now; a durable pending row (written with the delete) is retried by the cron.
+    if (provider) c.executionCtx.waitUntil(expireWithRetry(c.env.DB, provider, { memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {
@@ -533,6 +566,18 @@ function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
   if (typeof input.rewardText === 'string' && input.rewardText.length < 3) input.rewardText = `${input.rewardText}   `.slice(0, 3);
   if (/^#[0-9a-fA-F]{6}$/.test(v2.design.stampColor)) input.accent = v2.design.stampColor;
   if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;
+}
+
+/** Card kinds that take a stamp at POST /visits (the counter's stamp). */
+export const STAMP_KINDS: ReadonlySet<string> = new Set(['stamps', 'spin']);
+
+/** The kind of the card's program (current revision), or null when there is no such card at this shop. */
+export async function cardKindOf(db: D1Database, tenantId: string, memberId: string): Promise<string | null> {
+  const row = await db.prepare(
+    `SELECT pr.* FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id JOIN program_revisions pr ON pr.id = p.current_revision_id
+     WHERE m.id = ? AND m.tenant_id = ?`,
+  ).bind(memberId, tenantId).first();
+  return row ? revisionV2(row as never).kind : null;
 }
 
 export async function earnFor(db: D1Database, tenantId: string, memberId: string) {

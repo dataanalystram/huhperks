@@ -220,8 +220,8 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
       return { ...j, objectId: decodeURIComponent(s.json.saveUrl.split('object=')[1]) };
     };
     const cards = [];
-    for (let i = 0; i < n; i++) cards.push(await save(await joinedCustomer(o.joinCode, { firstName: `Ana${i}`, consent: true })));
-    const unsaved = await joinedCustomer(o.joinCode, { firstName: 'Una', consent: true }); // consented, never saved: cannot be reached
+    for (let i = 0; i < n; i++) cards.push(await save(await joinedCustomer(o.joinCode, { firstName: `Ana${i}`, consent: true, marketing: true })));
+    const unsaved = await joinedCustomer(o.joinCode, { firstName: 'Una', consent: true, marketing: true }); // consented, never saved: cannot be reached
     const noConsent = await save(await joinedCustomer(o.joinCode)); // saved the pass, never ticked consent: must get nothing
     return { o, cards, unsaved, noConsent };
   }
@@ -272,7 +272,7 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     await env.DB.prepare(`UPDATE campaigns SET status = 'sending' WHERE id = ?`).bind(d.json.id).run();
     for (const [i, m] of [m0!, m1!].entries())
       await env.DB.prepare(`INSERT INTO campaign_deliveries (id, tenant_id, campaign_id, customer_id, member_id, channel, status, queued_at) VALUES (?, ?, ?, ?, ?, 'wallet', 'queued', ?)`).bind(`dlv_t${i}_${d.json.id}`, o.tid, d.json.id, m.customer_id, m.id, Date.now()).run();
-    await env.DB.prepare(`UPDATE customers SET consent_at = NULL WHERE id = ?`).bind(m0!.customer_id).run();
+    await env.DB.prepare(`UPDATE customers SET marketing_consent_at = NULL WHERE id = ?`).bind(m0!.customer_id).run();
     const { runMaintenance } = await import('../../src/worker/index');
     await runMaintenance(env as never, Date.now()); // the cron sends queued deliveries
     expect((await objMsgs(cards[0]!.objectId)).filter((x) => x.id === d.json.id)).toHaveLength(0);

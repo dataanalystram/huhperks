@@ -17,7 +17,7 @@ import { AuthPanel } from '../components/AuthPanel';
 import { Glyph, Pass, Seal } from './pass';
 import { Icon, Options } from './ui';
 import { KindPicker, PartEditor } from './pages/Card';
-import { kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
+import { DONE_TARGET, kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
 import { UI } from '../../shared/ui-ids';
 import { KIND_META, PARTS, PART_LABEL, PLACES, SEGMENTS, placeById, type PartId } from '../../shared/card-model';
 import { PRESETS, inkOn, parseDesign, type CardDesign } from '../../shared/schemas/design';
@@ -399,7 +399,8 @@ function SaveGate({ d, setD, headingRef, markSaved }: { d: WDraft; setD: (fn: (x
       markSaved();
       localStorage.removeItem(KEY);
       await refresh();
-      navigate('/app');
+      // Done and Save both land on the card hub, the same place Done on the signed-in setup steps goes
+      navigate(DONE_TARGET);
     } catch (e) {
       setErr((e as Error).message);
     } finally {

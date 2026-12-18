@@ -4,6 +4,7 @@
  */
 import { isCurrency, isTimeZone } from '../tz';
 import { z } from 'zod';
+import { rewardStudioSection } from './studio';
 import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
 import { counterSection } from './v5';
 
@@ -67,9 +68,14 @@ export const messagingSection = z
 export const friendsSection = z
   .object({ on: z.boolean().default(true), extraStamps: z.number().int().min(1).max(5).default(1), maxRewards: z.union([z.literal(3), z.literal(5), z.literal(10), z.literal(20), z.literal(50), z.literal(100)]).default(10) })
   .prefault({});
+/**
+ * ROADMAP-2 Phase 1 (16 Dec 2026): the Google review ask is NOT gated on the rating. Google's Business Profile rules
+ * forbid asking only happy customers ("selectively soliciting positive reviews") and any reward for a review. So every
+ * card holder with at least `afterVisits` visits is asked once, whatever stars they gave privately, and nothing is
+ * ever given for it. The old `happyFrom` key is dropped (zod strips it from saved settings and old clients).
+ */
 export const reviewsSection = z
-  // happyFrom: the fewest stars that count as happy (only those customers are asked, once, for a Google review)
-  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), happyFrom: z.number().int().min(1).max(5).default(4), googleLink: optHttps })
+  .object({ askGoogle: z.boolean().default(false), afterVisits: z.number().int().min(1).max(50).default(3), googleLink: optHttps })
   .prefault({});
 
 /** Design pass 1 (P6): the poster studio's saved choices. Empty text means the default headline / line. */
@@ -93,6 +99,8 @@ export const SETTINGS_SECTIONS = {
   reviews: reviewsSection,
   counter: counterSection,
   poster: posterSection,
+  /** Reward Studio draft (src/shared/schemas/studio.ts) */
+  reward_studio: rewardStudioSection,
 } as const;
 export type SettingsSection = keyof typeof SETTINGS_SECTIONS;
 export type Settings = { [K in SettingsSection]: z.infer<(typeof SETTINGS_SECTIONS)[K]> };
@@ -220,6 +228,8 @@ export const joinDetails = z
     birthdayDay: z.number().int().min(1).max(31).nullable().default(null),
     email: z.union([z.string().trim().toLowerCase().email().max(120), z.literal('')]).default(''),
     consent: z.boolean().default(false),
+    /** ROADMAP-2 Phase 1: the separate, optional marketing tick (offers, campaigns, automatic messages). Never needed to join. */
+    marketing: z.boolean().default(false),
   })
   .refine((d) => (d.birthdayMonth === null) === (d.birthdayDay === null), { message: 'Pick both month and day, or neither', path: ['birthdayDay'] })
   .refine((d) => d.birthdayMonth === null || d.birthdayDay! <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][d.birthdayMonth - 1]!, { message: 'That day does not exist in that month', path: ['birthdayDay'] })

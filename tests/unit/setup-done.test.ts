@@ -5,11 +5,11 @@ import { PROGRAM_KINDS, kindConfigSchemas, type ProgramKind } from '../../src/sh
 import { PLACES } from '../../src/shared/card-model';
 
 describe('setup Done', () => {
-  it('a later edit goes back to the hub; a first setup of a kind goes on to that card\'s next screen', () => {
-    for (const k of PROGRAM_KINDS) expect(doneTarget(k, false)).toBe('/app/card');
-    expect(doneTarget('stamps', true)).toBe('/app/reward');
-    expect(doneTarget('spin', true)).toBe('/app/reward');
-    for (const k of PROGRAM_KINDS.filter((x) => x !== 'stamps' && x !== 'spin')) expect(doneTarget(k, true)).toBe('/app/join-page');
+  it('Done always goes to the card hub: after an edit and after a first setup, for every kind (never the reward moment)', () => {
+    for (const k of PROGRAM_KINDS) {
+      expect(doneTarget(k, false)).toBe('/app/card');
+      expect(doneTarget(k, true)).toBe('/app/card');
+    }
   });
 
   it('it is a first setup only when the published card is another kind', () => {

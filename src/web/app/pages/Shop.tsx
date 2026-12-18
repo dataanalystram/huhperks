@@ -17,6 +17,7 @@ import '../desk/studio.css';
 import type { Settings } from '../../../shared/schemas/settings';
 import { CloseShopPanel, CounterCooldownPanel, PhotosPanel, RecoveryAndDeletePanels } from './ShopV5';
 import { useLocation as useLoc5 } from '../../lib/router';
+import { UI } from '../../../shared/ui-ids';
 
 // ================================================================== hub
 export function ShopHubPage() {
@@ -189,7 +190,7 @@ export function FeedbackPage() {
   const avg = reviews.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : '–';
   return (
     <section>
-      <Hero title="Reviews" sub="Customers rate their visit from their card. Only you see it, so you can put things right before a public review." back={['/app/shop', 'Shop']} navy />
+      <Hero title="Reviews" sub="Customers rate their visit from their card. Only you see it, and it is never passed to Google." back={['/app/shop', 'Shop']} navy />
       <div className="k-bento">
         <article className="k-tile k-tile--lime k-span-3 k-kpi"><h2 className="k-tile-label">Out of five</h2><span className="k-num">{avg}</span><span className="k-tile-sub">{reviews.length ? `From ${plural(reviews.length, 'review')}` : 'No reviews yet'}</span></article>
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">To answer</h2><span className="k-num">{toAnswer.length}</span><span className="k-tile-sub">{toAnswer.length ? 'Waiting for you' : 'Nothing waiting'}</span></article>
@@ -209,15 +210,14 @@ export function FeedbackPage() {
             </article>
           ))}
         </article>
-        <article className="k-tile k-span-5">
+        <article className="k-tile k-span-5" data-hp-id={UI.reviews.google.panel}>
           <h2 className="k-tile-label">Google reviews</h2>
-          <p className="k-help">Happy customers are asked once for a Google review.</p>
-          <Switch label="Ask happy customers for a Google review" checked={rv.askGoogle} onChange={(v) => setRv({ ...rv, askGoogle: v })} />
-          <Field label="Happy means" help="Only customers who give this many stars or more are asked."><Stepper label="Stars that count as happy" value={rv.happyFrom} min={1} max={5} unit={(n) => `${n}★+`} onChange={(v) => setRv({ ...rv, happyFrom: v })} /></Field>
-          <Field label="After how many visits" help="Regulars review best."><Stepper label="After how many visits" value={rv.afterVisits} min={1} max={50} onChange={(v) => setRv({ ...rv, afterVisits: v })} /></Field>
-          <Field label="Review link" help="In Google Business Profile, choose Ask for reviews and copy the link."><input className="k-input" placeholder="https://g.page/r/…" value={rv.googleLink} onChange={(e) => setRv({ ...rv, googleLink: e.target.value.trim() })} /></Field>
+          <p className="k-help" data-hp-id={UI.reviews.google.rule}>Every regular is asked once for a Google review after they rate a visit, whatever stars they gave. Google does not allow asking only happy customers, or giving anything for a review, so there is no reward. Their rating here stays private to you.</p>
+          <Switch label="Ask regulars for a Google review" checked={rv.askGoogle} onChange={(v) => setRv({ ...rv, askGoogle: v })} hpId={UI.reviews.google.ask} />
+          <Field label="After how many visits" help="Everyone with this many visits is asked once."><Stepper label="After how many visits" value={rv.afterVisits} min={1} max={50} onChange={(v) => setRv({ ...rv, afterVisits: v })} hpId={UI.reviews.google.afterVisits} /></Field>
+          <Field label="Review link" help="In Google Business Profile, choose Ask for reviews and copy the link."><input className="k-input" placeholder="https://g.page/r/…" value={rv.googleLink} onChange={(e) => setRv({ ...rv, googleLink: e.target.value.trim() })} data-hp-id={UI.reviews.google.link} /></Field>
           <span className="k-actions">
-            <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} onClick={() => saver.run(async () => { const r = await api<{ value: Settings['reviews'] }>('PUT', `/api/t/${tid}/settings/reviews`, { value: rv }); setSettings({ ...settings!, reviews: r.value }); }, 'Saved.')}>Save</button>
+            <button type="button" className="k-btn k-btn--lime" disabled={!dirty || saver.busy} data-hp-id={UI.reviews.google.save} onClick={() => saver.run(async () => { const r = await api<{ value: Settings['reviews'] }>('PUT', `/api/t/${tid}/settings/reviews`, { value: rv }); setSettings({ ...settings!, reviews: r.value }); }, 'Saved.')}>Save</button>
             <Status text={saver.status?.text ?? null} error={saver.status?.error} />
           </span>
         </article>
@@ -461,9 +461,11 @@ export function LocationsPage() {
   const view = (l: Loc) => edits[l.id] ?? { name: l.name, address: l.address ?? '', mapPoint: l.lat != null ? `${l.lat}, ${l.lng}` : '', lockMessage: l.lock_message ?? '' };
   const edit = (l: Loc, k: string, v: string) => setEdits((e) => ({ ...e, [l.id]: { ...view(l), [k]: v } }));
   const dirty = Object.keys(edits).length > 0;
+  // the first location opens once when the list arrives; Close then closes it (it used to reopen at once)
+  const autoOpened = useRef(false);
   useEffect(() => {
-    if (data && !open && data.locations[0]) setOpen(data.locations[0].id);
-  }, [data, open]);
+    if (data && !autoOpened.current && data.locations[0]) { autoOpened.current = true; setOpen(data.locations[0].id); }
+  }, [data]);
   const preview = data?.locations[0] ? view(data.locations[0]).lockMessage || `Passing ${shopName}? Your card is ready.` : '';
   return (
     <section>

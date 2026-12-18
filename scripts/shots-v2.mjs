@@ -35,7 +35,7 @@ const tokens = [];
 for (const [i, n] of names.entries()) {
   const saved = cookie; cookie = '';
   const ct = tok(); tokens.push(ct);
-  const j = await call('POST', `/api/public/join/${joinCode}`, { cardToken: ct, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: n ? { firstName: n, consent: true, birthdayMonth: 4, birthdayDay: 4 } : {} }, { noCookie: true });
+  const j = await call('POST', `/api/public/join/${joinCode}`, { cardToken: ct, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: n ? { firstName: n, consent: true, marketing: true, birthdayMonth: 4, birthdayDay: 4 } : {} }, { noCookie: true });
   cookie = saved;
   const m = await call('POST', `/api/t/${tid}/lookup`, { code: j.card.memberCode });
   members.push(m.member);

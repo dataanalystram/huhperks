@@ -18,10 +18,14 @@ import { useTurnstile } from '../lib/turnstile';
 import '../app/theme.css';
 import { Pass, Seal } from '../app/pass';
 import { cardDesign, inkOn, photoUrl } from '../../shared/schemas/design';
-import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, type Effect } from '../components/celebrate';
+import { LiveTicket, RewardMoment, TICKET_LIFETIME_MS, fillMoment, type Effect } from '../components/celebrate';
 import { LottieMoment } from '../components/LottieMoment';
+import { PremiumReward } from '../premium/PremiumReward';
+import { CelebrationLayer } from '../premium/CelebrationLayer';
+import type { MetalTicket } from '../premium/MetalCard';
+import { TICKET_POLICY_MS, paletteFor, resolveCelebration, stampEvent, visitMilestone, type Resolved, type StudioConfig } from '../../shared/studio';
 import { lottieFor } from '../lib/lottie-manifest';
-import { joinConsentText } from '../../shared/messaging-policy';
+import { joinConsentText, marketingConsentText } from '../../shared/messaging-policy';
 import { JOIN_MONTHS, WELCOME_BADGE, daysIn, joinSettingsFrom, joinWelcomeLine, merchantBranding, type JoinCard } from '../app/desk/protoJoin';
 import type { CardDesign } from '../../shared/schemas/design';
 import '../app/desk/proto-join.css';
@@ -105,7 +109,8 @@ export function JoinPage({ code }: { code: string }) {
   const [data, setData] = useState<{ accepting: boolean; mode: string; program: PublicProgram; wallet: { mode: string; label: string }; turnstileSiteKey?: string | null } | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [busy, setBusy] = useState(false);
-  const [details, setDetails] = useState({ firstName: '', email: '', birthdayMonth: null as number | null, birthdayDay: null as number | null, consent: false });
+  // ROADMAP-2 Phase 1: `marketing` is the separate, optional, never pre-ticked "Send me offers" box.
+  const [details, setDetails] = useState({ firstName: '', email: '', birthdayMonth: null as number | null, birthdayDay: null as number | null, consent: false, marketing: false });
   const existing = cards()[code];
   useEffect(() => startSelectControls(), []);
   const human = useTurnstile(data && data.accepting && !existing ? data.turnstileSiteKey : null, 'join');
@@ -132,7 +137,7 @@ export function JoinPage({ code }: { code: string }) {
     localStorage.setItem(PENDING_KEY, JSON.stringify({ ...pending, [code]: t }));
     try {
       const turnstileToken = await human.getToken();
-      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : {}, ...origin });
+      await api('POST', `/api/public/join/${encodeURIComponent(code)}`, { cardToken: t, turnstileToken, details: details.consent ? details : { marketing: details.marketing }, ...origin });
       remember(code, t);
       delete pending[code];
       localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
@@ -147,7 +152,7 @@ export function JoinPage({ code }: { code: string }) {
 
   if (!data && !error) {
     return (
-      <main className="hp-customer" aria-busy="true">
+      <main id="main" tabIndex={-1} className="hp-customer" aria-busy="true">
         <Skeleton width={64} height={64} radius="rounded" />
         <Skeleton width="70%" height={28} />
         <Skeleton width="100%" height={180} />
@@ -156,7 +161,7 @@ export function JoinPage({ code }: { code: string }) {
   }
   if (!data) {
     return (
-      <main className="hp-customer">
+      <main id="main" tabIndex={-1} className="hp-customer">
         <Banner status="error" title={error?.status === 404 ? 'This QR code is not active' : 'We could not load this card'} description={error?.message} />
         {error?.retryable && <Button label="Try again" onClick={() => void load()} />}
         <PoweredBy />
@@ -175,7 +180,7 @@ export function JoinPage({ code }: { code: string }) {
   const days = daysIn(details.birthdayMonth);
   const test = data.mode !== 'live';
   return (
-    <main className="hp-desk hp-join-public">
+    <main id="main" tabIndex={-1} className="hp-desk hp-join-public">
       <section className="join-preview-page hp-customer-join" aria-labelledby="join-heading"><div className="join-preview-stack">
         <header className="join-hero">
           {/* nosemgrep: react-dangerouslysetinnerhtml -- reviewed: merchantBranding() escapes the logo URL (esc) and draws constant symbol paths */}
@@ -211,12 +216,13 @@ export function JoinPage({ code }: { code: string }) {
                 </div></fieldset>
               )}
               {js.email && <div className="join-field"><label htmlFor="join-email">Email <small>Optional</small></label><input id="join-email" name="customerEmail" type="email" placeholder="you@example.com" autoComplete="email" maxLength={120} data-hp-id={UI.join.form.email} value={details.email} onChange={(e) => setDetails({ ...details, email: e.target.value })} /></div>}
-              <label className="join-consent"><input type="checkbox" name="consent" id="join-consent" data-hp-id={UI.join.form.consent} checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} /><span>{joinConsentText(p.shopName)}</span></label>
+              <label className="join-consent"><input type="checkbox" name="consent" id="join-consent" data-hp-id={UI.join.form.consent} checked={details.consent} onChange={(e) => setDetails({ ...details, consent: e.target.checked })} /><span data-hp-id={UI.join.form.consentText}>{joinConsentText(p.shopName)}</span></label>
+              <label className="join-consent"><input type="checkbox" name="marketing" id="join-marketing" data-hp-id={UI.join.form.marketing} checked={details.marketing} onChange={(e) => setDetails({ ...details, marketing: e.target.checked })} /><span data-hp-id={UI.join.form.marketingText}>{marketingConsentText(p.shopName)}</span></label>
               <div ref={human.ref} className="hp-humancheck" />
               <button className="join-primary" type="submit" id="join-preview-save" data-hp-id={UI.join.form.getCard} disabled={busy || (needsConsent && !details.consent)}>Get my card</button>
               {needsConsent && !details.consent && <p className="join-wallet-note">Tick the box to keep your name or birthday, or leave them empty.</p>}
               <p className="join-wallet-note">No extra app needed. Add it to your phone’s Wallet.</p>
-              <details className="join-privacy"><summary data-hp-id={UI.join.form.privacy}>Privacy</summary><p>Your details are kept only with the tick above. You can delete your card any time. <A href="/privacy">Privacy notice</A></p></details>
+              <details className="join-privacy"><summary data-hp-id={UI.join.form.privacy}>Privacy</summary><p>Your details are kept only with the first tick. Offers and messages come only with the second, which you can turn off on your card page. You can delete your card any time. <A href="/privacy">Privacy notice</A></p></details>
             </form>
           )}
           {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
@@ -266,14 +272,18 @@ export function challengeCopy(ch: CustomerChallenge): { title: string; line: str
   }
 }
 
-interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number }
+interface Ticket { reward: string; redeemedAt: number; thankYouStamps: number; /** Reward Studio (server ticketJson) */ reference?: string; redeemedAtIso?: string; expiresAt?: number }
 interface CardResp {
   card: {
     memberCode: string; stamps: number; view: CardView; wallet: { mode: string; label: string; prepared: boolean; syncPending: boolean; testMode?: boolean };
     // v3.2 extras (older servers omit them)
     firstName?: string | null; visits?: number; level?: { name: string; perk: string } | null; rewardCycle?: number;
-    moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean } | null;
+    moment?: { effect: Effect; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean; /** Reward Studio: present only once the shop published one */ studio?: StudioConfig } | null;
     ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
+    /** ROADMAP-2 Phase 1: the shop's Google review link for every eligible card (never rating-gated, never rewarded). */
+    googleReview?: { url: string } | null;
+    /** ROADMAP-2 Phase 1: the customer's own offers consent (separate from keeping their details). */
+    marketing?: { on: boolean; at: string | null };
     invite?: { url: string; extraStamps: number } | null;
     gift?: { text: string; atStamp: number } | null;
     offers?: { title: string; expiresAt: number | null }[];
@@ -300,6 +310,11 @@ function redeemRef(code: string, cycle: number) {
   }
 }
 
+/** Server ticket -> metal card data (older servers without the Studio fields fall back to the existing 15-minute policy). */
+function metalOf(t: Ticket): MetalTicket {
+  return { reference: t.reference ?? '—', redeemedAt: t.redeemedAt, expiresAt: t.expiresAt ?? t.redeemedAt + TICKET_POLICY_MS, thankYouStamps: t.thankYouStamps };
+}
+
 export function CardPage({ t }: { t: string }) {
   useTitle('My card');
   const [data, setData] = useState<CardResp | null>(null);
@@ -315,6 +330,9 @@ export function CardPage({ t }: { t: string }) {
   const [redeeming, setRedeeming] = useState(false);
   const [redeemErr, setRedeemErr] = useState<string | null>(null);
   const [bump, setBump] = useState(0);
+  // Reward Studio (shops that published one): the premium flow and the per-event celebrations
+  const [premium, setPremium] = useState<'celebrate' | 'swipe' | 'ticket' | null>(null);
+  const [eventFx, setEventFx] = useState<{ key: number; fx: Resolved; colours: string[] } | null>(null);
   const prev = useRef<CardResp | null>(null);
 
   const react = useCallback((next: CardResp) => {
@@ -327,11 +345,26 @@ export function CardPage({ t }: { t: string }) {
       setToast({ id: Date.now(), text: left === 1 ? 'Stamp added. One more and it is yours.' : `Stamp added. ${left} to go.` });
       setBump((n) => n + 1);
     }
+    const studio = c.moment?.studio;
+    if (studio && before) {
+      // progressive per-event celebrations, only for events the server already tells the card page about
+      const day = new Date().toLocaleDateString('en-CA');
+      const ev = stampEvent(before.card.view.filled, c.view.filled, c.view.required);
+      const mile = visitMilestone(before.card.visits ?? 0, c.visits ?? 0);
+      const upgraded = !!c.level && c.level.name !== before.card.level?.name;
+      const which = upgraded ? 'level_up' : mile ? 'visit_milestone' : ev && ev !== 'unlocked' ? ev : null;
+      if (which && c.view.rewardsReady === 0) {
+        const fx = resolveCelebration(studio, which, day);
+        const design = (next.program as PublicProgram & PublicV2).design;
+        if (fx.effect) setEventFx({ key: Date.now(), fx, colours: paletteFor(studio.palette.mode, design?.cardColor ?? '#111111', design?.stampColor ?? next.program.accent, studio.palette.custom, design?.cardColor ?? '#111111') });
+      }
+    }
     if (c.view.rewardsReady > 0 && c.moment) {
       const k = momentKey(c.memberCode, cycle);
       if (!seen(k)) {
         markSeen(k);
-        setMoment({ celebrate: true });
+        if (studio) setPremium('celebrate');
+        else setMoment({ celebrate: true });
       }
     }
   }, []);
@@ -362,7 +395,7 @@ export function CardPage({ t }: { t: string }) {
 
   if (deleted || !data) {
     return (
-      <main className="k-public">
+      <main id="main" tabIndex={-1} className="k-public">
         <section className="k-public-in" aria-busy={!deleted && !error}>
           {deleted ? (
             <>
@@ -418,11 +451,23 @@ export function CardPage({ t }: { t: string }) {
       setRedeeming(false);
     }
   };
+  /** Reward Studio: the same EXISTING redeem call and idempotency ref; resolves with the server's ticket or throws. */
+  const redeemPremium = async (): Promise<MetalTicket> => {
+    try {
+      const r = await api<CardResp & { ticket: Ticket }>('POST', '/api/public/card/redeem', { cardToken: t, ref: redeemRef(card.memberCode, card.rewardCycle ?? 0) });
+      prev.current = r;
+      setData(r);
+      return metalOf(r.ticket);
+    } catch (e) {
+      throw new Error((e as ApiFailure).message);
+    }
+  };
+  const studio = card.moment?.studio ?? null;
   const challenge = p.kind === 'challenge' ? card.challenge ?? null : null;
   const chCopy = challenge ? challengeCopy(challenge) : null;
   const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
   return (
-    <main className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
+    <main id="main" tabIndex={-1} className="k-public" data-photo={design.background === 'photo' || undefined} style={{ ['--shop-bg' as string]: design.cardColor, ['--shop-ink' as string]: ink, ...(design.background === 'photo' ? { ['--shop-photo' as string]: `url(${photoUrl(String(design.photo))})` } : {}) }}>
       <section className="k-public-in" aria-labelledby="card-h">
         <span className="k-actions" style={{ ['--pass-stamp' as string]: design.stampColor, ['--pass-stamp-ink' as string]: inkOn(design.stampColor) } as React.CSSProperties}>
           <Seal design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} size={48} />
@@ -450,10 +495,10 @@ export function CardPage({ t }: { t: string }) {
           <span className="hp-level" data-testid="level-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2l2.7 6.7L22 9l-5.7 4.5L18 21l-6-4-6 4 1.7-7.5L2 9l7.3-.3L12 2Z" /></svg>{card.level.name} member · {card.level.perk}</span>
         )}
         {stampKind && card.view.rewardsReady > 0 && card.moment && (
-          <button type="button" className="k-btn k-btn--lime k-btn--block" onClick={() => setMoment({ celebrate: false })}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
+          <button type="button" className="k-btn k-btn--lime k-btn--block" data-hp-id={UI.customerCard.studio.useReward} onClick={() => (studio ? setPremium('swipe') : setMoment({ celebrate: false }))}>{card.moment.selfRedeem ? 'Use my reward' : 'See my reward'}</button>
         )}
-        {liveTicket && !ticket && (
-          <button type="button" className="k-btn k-btn--block" onClick={() => setTicket(liveTicket)}>Show my reward ticket again</button>
+        {liveTicket && !ticket && !premium && (
+          <button type="button" className="k-btn k-btn--block" data-hp-id={UI.customerCard.studio.ticketAgain} onClick={() => (studio ? setPremium('ticket') : setTicket(liveTicket))}>Show my reward ticket again</button>
         )}
         {card.wallet.syncPending && (
           <p className="k-banner" role="status">Your latest stamp is recorded. Your Wallet pass will catch up shortly.</p>
@@ -504,7 +549,14 @@ export function CardPage({ t }: { t: string }) {
             <p style={{ margin: 0 }}>{card.shopNote.text}</p>
           </section>
         )}
+        {card.googleReview && /^https:\/\//.test(card.googleReview.url) && (
+          <section className="k-form" aria-labelledby="g-review-h" data-hp-id={UI.customerCard.review.panel}>
+            <span id="g-review-h" className="hp-note-from">Public reviews</span>
+            <a className="k-btn k-btn--block" href={card.googleReview.url} target="_blank" rel="noopener noreferrer" data-hp-id={UI.customerCard.review.link}>Review {p.shopName} on Google</a>
+          </section>
+        )}
         <span className="k-form k-public-more">
+          {card.marketing && <OffersConsent t={t} shopName={p.shopName} marketing={card.marketing} onChange={(m) => setData((d) => (d ? { ...d, card: { ...d.card, marketing: m } } : d))} />}
           <details>
             <summary>If you lose this link</summary>
             <p>We don&apos;t ask who you are to find a card, so we can&apos;t look it up by name or email. Your card stays on this phone and in your Wallet pass if you saved it. If you clear this browser and don&apos;t have the pass, we can&apos;t recover the card on another device.</p>
@@ -566,6 +618,27 @@ export function CardPage({ t }: { t: string }) {
           onClose={() => { setMoment(null); setRedeemErr(null); }}
         />
       )}
+      {premium && studio && card.moment && (premium === 'ticket' ? liveTicket : true) && (
+        <PremiumReward
+          open={premium}
+          studio={studio}
+          shopName={p.shopName}
+          logoUrl={p.logoUrl}
+          reward={p.rewardText}
+          firstName={card.firstName ?? null}
+          headline={fillMoment(card.moment.headline, { name: card.firstName ?? null, visits: card.visits ?? card.view.required, reward: p.rewardText })}
+          message={fillMoment(card.moment.message, { name: card.firstName ?? null, visits: card.visits ?? card.view.required, reward: p.rewardText })}
+          selfRedeem={card.moment.selfRedeem}
+          thankYouStamps={card.moment.thankYouStamps}
+          stampCount={card.view.required}
+          colours={{ bg: design.cardColor, accent: design.stampColor }}
+          patternSeed={p.shopName}
+          ticket={premium === 'ticket' && liveTicket ? metalOf(liveTicket) : null}
+          redeem={redeemPremium}
+          onClose={() => setPremium(null)}
+        />
+      )}
+      {eventFx && <CelebrationLayer fixed effect={eventFx.fx.effect} playKey={eventFx.key} intensity={eventFx.fx.intensity} duration={eventFx.fx.duration} haptic={eventFx.fx.haptics} colours={eventFx.colours} zIndex={55} hpId="customer-card.studio.event" onDone={() => setEventFx(null)} />}
       {ticket && <LiveTicket shopName={p.shopName} name={card.firstName ?? null} reward={ticket.reward} redeemedAt={ticket.redeemedAt} thankYouStamps={ticket.thankYouStamps} onDone={() => setTicket(null)} cardColor={design.cardColor} stampColor={design.stampColor} />}
       {/* celebration-lottie: the stamp press plays above the toast when a stamp lands (none for Quiet or reduced motion) */}
       <LottieMoment names={lottieFor('stamp', card.moment?.effect)} play={bump} hpId="customer-card.lottie.stamp" className="hp-lottie--stamp" prefetch style={{ ['--hp-lottie-accent' as string]: design.stampColor }} />
@@ -575,19 +648,53 @@ export function CardPage({ t }: { t: string }) {
 }
 
 /** "How was your visit?" — 1 to 5 stars and an optional line; goes only to the shop (Reviews page). */
+/**
+ * ROADMAP-2 Phase 1: the customer's own offers consent, separate from the card itself. Turning it off is as easy as
+ * turning it on (one tap, no sign-in) and keeps the card and its stamps.
+ */
+function OffersConsent({ t, shopName, marketing, onChange }: { t: string; shopName: string; marketing: { on: boolean; at: string | null }; onChange: (m: { on: boolean; at: string | null }) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const set = async (on: boolean) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await api<{ marketing: { on: boolean; at: string | null } }>('POST', '/api/public/card/marketing', { cardToken: t, on });
+      onChange(r.marketing);
+    } catch (x) {
+      setErr((x as ApiFailure).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details data-hp-id={UI.customerCard.marketing.panel}>
+      <summary data-hp-id={UI.customerCard.marketing.summary}>Offers and messages: {marketing.on ? 'on' : 'off'}</summary>
+      <label className="k-switchrow" style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+        <input type="checkbox" checked={marketing.on} disabled={busy} onChange={(e) => void set(e.target.checked)} data-hp-id={UI.customerCard.marketing.toggle} />
+        <span>{marketingConsentText(shopName)}</span>
+      </label>
+      <p role="status" data-hp-id={UI.customerCard.marketing.status}>{marketing.on ? `On since ${marketing.at?.slice(0, 10) ?? 'now'}.` : 'Off. You get no offers or messages from the shop; your card and stamps stay as they are.'}</p>
+      <p data-hp-id={UI.customerCard.marketing.note}>Notes about your own card (your reward is ready) and rare service notices from the shop still reach your card.</p>
+      {err && <p className="k-banner k-banner--err" role="alert">{err}</p>}
+    </details>
+  );
+}
+
 function RateVisit({ t, shopName }: { t: string; shopName: string }) {
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState('');
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle');
   const [err, setErr] = useState<string | null>(null);
   const [google, setGoogle] = useState<string | null>(null);
+  // ROADMAP-2 Phase 1: asked whatever the stars (never only happy customers), once, and never for a reward.
   if (state === 'sent' && google)
     return (
-      <section className="k-form" role="status" aria-labelledby="g-ask-h">
-        <h2 id="g-ask-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>Glad it went well!</h2>
-        <small className="k-help">Would you say it on Google too? It helps {shopName} more than anything. We only ask once.</small>
-        <a className="k-btn k-btn--lime k-btn--block" href={google} target="_blank" rel="noopener noreferrer">Write a Google review</a>
-        <button type="button" className="k-link" onClick={() => setGoogle(null)}>Not now</button>
+      <section className="k-form" role="status" aria-labelledby="g-ask-h" data-hp-id={UI.customerCard.review.ask}>
+        <h2 id="g-ask-h" style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900 }}>Thanks for telling {shopName}</h2>
+        <small className="k-help">Your stars stay private to {shopName}. If you like, you can also leave a public review on Google, whatever you thought. We only ask once.</small>
+        <a className="k-btn k-btn--lime k-btn--block" href={google} target="_blank" rel="noopener noreferrer" data-hp-id={UI.customerCard.review.askLink}>Write a Google review</a>
+        <button type="button" className="k-link" onClick={() => setGoogle(null)} data-hp-id={UI.customerCard.review.notNow}>Not now</button>
       </section>
     );
   if (state === 'sent') return <p className="k-form" role="status">Thank you. Only {shopName} sees your rating.</p>;
@@ -638,7 +745,7 @@ export function MockWalletPage({ objectId }: { objectId: string }) {
     void load();
   }, [load]);
   return (
-    <main className="hp-customer">
+    <main id="main" tabIndex={-1} className="hp-customer">
       <Banner status="warning" title="Simulated wallet — test only" description="This is NOT Google Wallet. It shows exactly what HuhPerks would send to Google for this pass." />
       {err && <Banner status="error" title="No simulated pass" description={err} />}
       {d && (

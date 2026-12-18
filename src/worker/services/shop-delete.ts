@@ -41,7 +41,7 @@ export async function purgeClosedShops(db: D1Database, now = Date.now(), limit =
   for (const { id: t } of due.results) {
     await db.batch([
       db.prepare(`UPDATE members SET status = 'deleted', deleted_at = COALESCE(deleted_at, ?), member_code = 'purged-' || id, link_token_hash = 'purged-' || id WHERE tenant_id = ?`).bind(now, t),
-      db.prepare(`UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL, consent_at = NULL, marketing_consent_at = NULL, deleted_at = COALESCE(deleted_at, ?) WHERE tenant_id = ?`).bind(now, t),
+      db.prepare(`UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL, consent_at = NULL, marketing_consent_at = NULL, marketing_consent_version = NULL, deleted_at = COALESCE(deleted_at, ?) WHERE tenant_id = ?`).bind(now, t),
       db.prepare(`DELETE FROM media_chunks WHERE tenant_id = ?`).bind(t),
       db.prepare(`UPDATE media SET deleted_at = COALESCE(deleted_at, ?) WHERE tenant_id = ?`).bind(now, t),
       db.prepare(`DELETE FROM apple_registrations WHERE tenant_id = ?`).bind(t),
