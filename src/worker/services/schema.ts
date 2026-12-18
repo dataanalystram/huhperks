@@ -3,7 +3,7 @@
  * A database behind the code (migrations not applied) makes tenant routes answer 503 SCHEMA_OUTDATED instead of
  * failing half-way; /healthz reports both numbers. Cached per isolate for a minute.
  */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 20;
 let cache: { at: number; v: number } | null = null;
 
 export async function dbSchemaVersion(db: D1Database, now = Date.now()): Promise<number> {

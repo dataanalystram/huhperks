@@ -1,0 +1,9 @@
+.hp-review-inbox > .k-chips, .hp-review-inbox > nav { flex-wrap: wrap; }
+.hp-review-entry { min-width: 0; border: 1px solid var(--k-line); overflow-wrap: anywhere; }
+.hp-review-entry-head { justify-content: space-between; flex-wrap: wrap; }
+.hp-review-edit { align-self: flex-start; }
+.hp-review-composer { display: grid; gap: .55rem; min-width: 0; }
+.hp-review-composer label { font-weight: 720; }
+.hp-review-composer textarea { min-width: 0; width: 100%; }
+.hp-review-composer .k-actions { flex-wrap: wrap; }
+.hp-review-inbox button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }

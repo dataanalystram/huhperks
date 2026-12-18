@@ -153,6 +153,7 @@ export const campaignDraft = z.object({
   kind: z.enum(['marketing', 'service']).default('marketing'),
   audience: z.enum(AUDIENCES).default('everyone'),
   message: clean(WALLET_LIMITS.notifyExpanded - 1, 1),
+  title: clean(WALLET_LIMITS.notifyTitle, 1).nullable().default(null),
   offer: campaignOffer.nullable().default(null),
   sendAt: z.number().int().positive().nullable().default(null),
   /** v4: the message leaves the pass after this many days (the offer's last day ends it sooner). */

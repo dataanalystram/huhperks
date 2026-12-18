@@ -216,7 +216,10 @@ export function TodayPage() {
             <h1 tabIndex={-1}>{greeting(tz)}</h1>
             <p>Here’s what’s happening at your counter.</p>
           </div>
-          <A className="desk-btn" href="/app/stamp">Stamp a card</A>
+          <div className="desk-actions">
+            <A className="desk-btn desk-btn-alt" href="/app/stamp/rehearsal">Rehearse a visit</A>
+            <A className="desk-btn" href="/app/stamp">Stamp a card</A>
+          </div>
         </div>
 
         {data && totals.members === 0 && (

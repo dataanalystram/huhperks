@@ -31,6 +31,7 @@ export const PAGE_ROUTES: PageRoute[] = [
   // signed-in app
   { key: 'today', pattern: /^\/app\/?$/, example: '/app', auth: 'signed-in' },
   { key: 'counter', pattern: /^\/app\/stamp$/, example: '/app/stamp', auth: 'signed-in' },
+  { key: 'counter-rehearsal', pattern: /^\/app\/stamp\/rehearsal$/, example: '/app/stamp/rehearsal', auth: 'signed-in' },
   { key: 'customers', pattern: /^\/app\/customers$/, example: '/app/customers', auth: 'signed-in' },
   { key: 'customer', pattern: /^\/app\/customers\/[A-Za-z0-9_-]+$/, example: '/app/customers/<id>', auth: 'signed-in' },
   { key: 'messages', pattern: /^\/app\/(campaigns|messages)$/, example: '/app/messages', auth: 'signed-in' },

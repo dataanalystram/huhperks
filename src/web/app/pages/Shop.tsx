@@ -8,16 +8,19 @@ import { A, navigate } from '../../lib/router';
 import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { currencySymbol, useShop } from '../shell';
+import { zoneParts } from '../../../shared/tz';
 import { AUTO_SEND_FROM_HOUR } from '../../../shared/schemas/settings';
 import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money as fmtMoney, plural, useApi, useConfirm, useSaver } from '../ui';
 import { MiniQr, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import '../desk/proto.css';
 import '../desk/studio.css';
+import './billing.css';
 import type { Settings } from '../../../shared/schemas/settings';
 import { CloseShopPanel, CounterCooldownPanel, PhotosPanel, RecoveryAndDeletePanels } from './ShopV5';
 import { useLocation as useLoc5 } from '../../lib/router';
 import { UI } from '../../../shared/ui-ids';
+import { ReviewInbox, reviewNeedsAnswer, type ReviewRow } from './ReviewInbox';
 
 // ================================================================== hub
 export function ShopHubPage() {
@@ -78,7 +81,7 @@ export function ShopHubPage() {
               <span className="hp-shop-big">{locs.data?.locations.length ?? 0}<small>{locs.data?.locations[0]?.name ?? 'No locations added'}</small></span>
             </A>
             <A className="hp-shop-utility" data-shop-tile="account" data-tone="paper" href="/app/account"><strong>Your account</strong><small>{me?.user?.displayName ?? 'Your profile'}</small></A>
-            <A className="hp-shop-utility" data-shop-tile="billing" data-tone="paper" href="/app/billing"><strong>Plan</strong><small>Free pilot · No card needed</small></A>
+            <A className="hp-shop-utility" data-shop-tile="billing" data-tone="paper" href="/app/billing"><strong>Plan &amp; billing</strong><small>Free pilot · No card needed</small></A>
           </nav>
           {hideInstall ? (
             <button type="button" className="hp-shop-text-button" onClick={() => { localStorage.removeItem('hp.hideInstall'); setHideInstall(false); }}>Show phone setup</button>
@@ -179,14 +182,12 @@ export function SettingsPage() {
 // ================================================================== Reviews
 export function FeedbackPage() {
   const { tid, settings, setSettings } = useShop();
-  const { data } = useApi<{ reviews: { id: string; rating: number; comment: string | null; reply_text: string | null; created_at: number; first_name: string | null }[]; askedGoogleThisMonth: number; avgReplyMs: number | null }>(`/api/t/${tid}/feedback`);
-  const [filter, setFilter] = useState<'answer' | 'all'>('all');
+  const { data, error, loading, reload, setData } = useApi<{ reviews: ReviewRow[]; askedGoogleThisMonth: number; avgReplyMs: number | null }>(`/api/t/${tid}/feedback`);
   const [rv, setRv] = useState<Settings['reviews']>(() => ({ ...settings!.reviews }));
   const dirty = JSON.stringify(rv) !== JSON.stringify(settings!.reviews);
   const saver = useSaver();
   const reviews = data?.reviews ?? [];
-  const toAnswer = reviews.filter((r) => !r.reply_text && (r.rating <= 3 || r.comment));
-  const shown = filter === 'answer' ? toAnswer : reviews;
+  const toAnswer = reviews.filter(reviewNeedsAnswer);
   const avg = reviews.length ? (reviews.reduce((a, r) => a + r.rating, 0) / reviews.length).toFixed(1) : '–';
   return (
     <section>
@@ -196,20 +197,10 @@ export function FeedbackPage() {
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">To answer</h2><span className="k-num">{toAnswer.length}</span><span className="k-tile-sub">{toAnswer.length ? 'Waiting for you' : 'Nothing waiting'}</span></article>
         <article className="k-tile k-tile--mint k-span-3 k-kpi"><h2 className="k-tile-label">Asked for Google</h2><span className="k-num">{data?.askedGoogleThisMonth ?? 0}</span><span className="k-tile-sub">This month</span></article>
         <article className="k-tile k-span-3 k-kpi"><h2 className="k-tile-label">You answer in</h2><span className="k-num" style={{ fontSize: '2rem' }}>{data?.avgReplyMs != null ? replyTime(data.avgReplyMs) : 'None yet'}</span><span className="k-tile-sub">{data?.avgReplyMs != null ? 'On average' : 'Once you answer one'}</span></article>
-        <article className="k-tile k-span-7">
-          <span className="k-chips" role="group" aria-label="Which reviews to show">
-            <button type="button" className="k-chip" aria-pressed={filter === 'answer'} onClick={() => setFilter('answer')}>To answer<b>{toAnswer.length}</b></button>
-            <button type="button" className="k-chip" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All<b>{reviews.length}</b></button>
-          </span>
-          {shown.length === 0 && <p className="k-empty">{filter === 'answer' ? 'Nothing to answer. Three stars or less, and anything with a comment, lands here.' : 'No reviews yet. Customers will rate a visit from their card when card reviews switch on.'}</p>}
-          {shown.map((r) => (
-            <article key={r.id} className="k-subtile" style={{ border: '1px solid var(--k-line)' }}>
-              <span className="k-actions" style={{ justifyContent: 'space-between' }}><strong aria-label={`${r.rating} out of 5 stars`}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</strong><span className="k-help">{ago(r.created_at)}</span></span>
-              <p>{r.comment || 'No words, just the stars.'}</p>
-              {r.reply_text && <p className="k-banner k-banner--info">You answered: {r.reply_text}</p>}
-            </article>
-          ))}
-        </article>
+        <ReviewInbox key={tid} tid={tid} reviews={reviews} error={error} loading={loading} onSaved={(id, text) => {
+          setData(previous => previous && { ...previous, reviews: previous.reviews.map(review => review.id === id ? { ...review, reply_text: text } : review) });
+          void reload();
+        }} />
         <article className="k-tile k-span-5" data-hp-id={UI.reviews.google.panel}>
           <h2 className="k-tile-label">Google reviews</h2>
           <p className="k-help" data-hp-id={UI.reviews.google.rule}>Every regular is asked once for a Google review after they rate a visit, whatever stars they gave. Google does not allow asking only happy customers, or giving anything for a review, so there is no reward. Their rating here stays private to you.</p>
@@ -558,19 +549,77 @@ export function AccountPage() {
   );
 }
 
-// ================================================================== Plan
+// These are proposed prices, not active plans or billable entitlements.
+const PREVIEW_PLANS = { includedVisits: 50, monthly: 16, yearly: 168 } as const;
+
 export function BillingPage() {
-  const { program } = useShop();
+  const { tid, settings, program } = useShop();
+  const tz = settings?.money.timezone;
+  const day = tz ? zoneParts(tz, Date.now()) : null;
+  const month = day ? `${day.year}-${String(day.month).padStart(2, '0')}` : null;
+  const from = month ? `${month}-01` : null;
+  const to = day ? `${month}-${String(day.day).padStart(2, '0')}` : null;
+  const { data } = useApi<{ report: { visits: number; range: { start: string; end: string } } }>(
+    from && to ? `/api/t/${tid}/numbers?from=${from}&to=${to}` : null,
+  );
+  const report = data?.report;
+  const visits = report && report.range.start === from && report.range.end === to ? report.visits : null;
+  const { includedVisits, monthly, yearly } = PREVIEW_PLANS;
+  const savings = monthly * 12 - yearly;
+  const count = (n: number) => new Intl.NumberFormat('en-IE').format(n);
   return (
-    <section>
-      <Hero title="Plan" sub="HuhPerks is free during the pilot. There is nothing to pay and no card to add." back={['/app/shop', 'Shop']} navy />
-      <div className="k-bento">
-        <article className="k-tile k-tile--mint k-span-12"><h2 className="k-num" style={{ fontSize: 'clamp(2rem,5vw,3.4rem)' }}>Free pilot</h2><p>Unlimited stamps and customers while the pilot runs. We will tell you well before anything changes.</p></article>
-        <article className="k-tile k-tile--navy k-span-12">
-          <h2 className="k-tile-label">What is in the pilot</h2>
-          <ul className="k-bullets k-two-col">
-            <li>{program?.wallet.mode === 'google' ? 'Real Google Wallet passes' : program?.wallet.mode === 'mock' ? 'Google Wallet card (this server runs a simulated wallet)' : 'Google Wallet card'}</li><li>All eight card kinds to design; stamps and spin at the counter</li><li>Your colours, logo and background</li><li>Customers, stamps and locations</li><li>Staff sign-ins and who stamped what</li><li>Posters, table tent and a story image</li><li>Wallet messages, plus automatic welcome, reward-ready, birthday and win-back messages</li><li>Numbers on visits and who came back</li>
-          </ul>
+    <section className="hp-billing" aria-labelledby="hp-billing-title">
+      <header className="hp-billing-heading">
+        <A href="/app/shop" className="hp-billing-back">‹ Shop</A>
+        <h1 id="hp-billing-title" tabIndex={-1}>Plan &amp; billing</h1>
+      </header>
+      <aside className="hp-billing-pilot" aria-label="Your current plan">
+        <span className="hp-billing-dot" aria-hidden="true" />
+        <div><h2>Free pilot is active</h2><p>No visit limit during the pilot. €0 due, no payment method, and no automatic upgrade.</p></div>
+      </aside>
+
+      <section className="hp-billing-plans" aria-label="Proposed plans">
+        <article className="hp-billing-tile hp-billing-starter" aria-labelledby="hp-billing-starter">
+          <span className="hp-billing-badge">Proposed free plan</span>
+          <h2 id="hp-billing-starter">Starter</h2>
+          <p className="hp-billing-price"><strong>€0</strong><span> per month</span></p>
+          <p>One location, one branded stamp card and a QR code for your counter.</p>
+          <div className="hp-billing-usage">
+            <h3>Proposed monthly allowance</h3>
+            <p><strong>{includedVisits} confirmed paid visits</strong> per calendar month.</p>
+            {visits !== null && <>
+              <progress max={includedVisits} value={Math.min(visits, includedVisits)} aria-label="This month’s confirmed paid visits compared with the proposed Starter allowance" />
+              <p>{count(visits)} recorded this month. {visits >= includedVisits ? 'Pilot visits can still be recorded.' : 'The pilot has no cap.'}</p>
+            </>}
+          </div>
+          <A className="hp-billing-counter" href="/app/stamp">Open the counter <span aria-hidden="true">→</span></A>
+        </article>
+
+        <article className="hp-billing-tile hp-billing-unlimited" aria-labelledby="hp-billing-unlimited">
+          <span className="hp-billing-badge">Proposed paid plan</span>
+          <h2 id="hp-billing-unlimited">Unlimited visits</h2>
+          <p>No per-visit fees. See how many first-time customers come back.</p>
+          <div className="hp-billing-price-grid">
+            <div className="hp-billing-rate"><h3>Monthly</h3><p className="hp-billing-price"><strong>€{monthly}</strong><span> / month</span></p><p>Billed monthly per location.</p></div>
+            <div className="hp-billing-rate hp-billing-rate-year"><h3>Yearly <span className="hp-billing-badge">Save €{savings}</span></h3><p className="hp-billing-price"><strong>€{yearly}</strong><span> / year</span></p><p>Paid upfront per location. Equivalent to €{yearly / 12}/month.</p></div>
+          </div>
+          <p className="hp-billing-note">Before VAT, if applicable. These prices cannot be purchased here.</p>
+        </article>
+      </section>
+
+      <div className="hp-billing-extras">
+        <article className="hp-billing-tile hp-billing-next"><h2>Next payment</h2><p className="hp-billing-price"><strong>€0 due</strong></p><p>No subscription or upcoming charge during the pilot.</p></article>
+        <article className="hp-billing-tile">
+          <h2>How customers save the card</h2>
+          <dl className="hp-billing-wallets">
+            <div><dt>Google Wallet</dt><dd>{program?.wallet.mode === 'google' ? 'Live Google Wallet passes.' : program?.wallet.mode === 'mock' ? 'Simulated on this server.' : 'Not enabled for this shop.'}</dd></div>
+            <div><dt>Apple Wallet</dt><dd>Design preview only.</dd></div>
+          </dl>
+        </article>
+        <article className="hp-billing-tile">
+          <h2>Plan details</h2>
+          <details><summary>What counts as one visit?</summary><p>One confirmed paid checkout counts once, even if it awards multiple stamps. Joins, bonus stamps and undone visits don’t count.</p></details>
+          <details><summary>What happens after {includedVisits} visits?</summary><p>Nothing changes during the pilot. The Starter allowance is proposed, not enforced.</p></details>
         </article>
       </div>
     </section>

@@ -77,14 +77,14 @@ export const OPS: Record<string, Record<string, Op>> = {
   '/api/t/{tid}/settings/{section}': { put: { tag: 'v2', summary: 'Save one settings section ({value}); validated by src/shared/schemas/settings.ts', auth: 'owner', errors: ['VALIDATION_FAILED', 'NOT_FOUND'] } },
   '/api/t/{tid}/automations/{kind}': { put: { tag: 'v2', summary: 'Turn an automation on/off and set its message + bonus stamps', auth: 'owner', errors: ['VALIDATION_FAILED', 'NOT_FOUND'] } },
   '/api/t/{tid}/today': { get: { tag: 'v2', summary: 'Today: who is in today, last 7 days of visits, latest event', auth: 'owner|staff' } },
-  '/api/t/{tid}/members': { get: { tag: 'v2', summary: 'Customers list: ?q= name or card code, ?status= quick group, ?visitStatus=all|ready|today|repeat|vip, ?sort=recent|name|stamps, ?page= 25 rows and total', auth: 'owner|staff', errors: ['VALIDATION_FAILED'] } },
+  '/api/t/{tid}/members': { get: { tag: 'v2', summary: 'Customers list: ?q= name or card code, ?status= quick group, ?visitStatus=all|ready|today|repeat|vip, ?sort=recent|name|stamps, ?page=25 rows and total. Owner-only filtered CSV via ?format=csv', auth: 'owner|staff', errors: ['VALIDATION_FAILED', 'FORBIDDEN'] } },
   '/api/t/{tid}/members/{id}': { get: { tag: 'v2', summary: 'Customer detail + timeline from ledger_events', auth: 'owner|staff', errors: ['NOT_FOUND'] } },
   '/api/t/{tid}/members/{id}/messages': { get: { tag: 'v2', summary: 'Messages this card was sent (campaigns, notices, automatic messages, reward alerts), newest first; ?limit 1-50, ?cursor', auth: 'owner', errors: ['NOT_FOUND', 'VALIDATION_FAILED'] } },
   '/api/t/{tid}/members/{id}/activity': { get: { tag: 'v2', summary: 'Stamp, visit and reward history of a card, newest first; ?limit 1-50, ?cursor, ?filter=all|visits|rewards', auth: 'owner|staff', errors: ['NOT_FOUND', 'VALIDATION_FAILED'] } },
-  '/api/t/{tid}/numbers': { get: { tag: 'v2', summary: 'Numbers for ?days=7|30|90: new regulars, come again, people, weekly visits, segments, estimates', auth: 'owner', errors: ['VALIDATION_FAILED'] } },
+  '/api/t/{tid}/numbers': { get: { tag: 'v2', summary: 'Numbers for ?days=7|30|90 or a shop-local ?from=YYYY-MM-DD&to=YYYY-MM-DD range up to 366 days. Add ?format=csv to download the same report', auth: 'owner', errors: ['VALIDATION_FAILED'] } },
   '/api/t/{tid}/campaigns': {
     get: { tag: 'v2', summary: 'Audience counts, messages (draft/scheduled/sent + delivered count), automations, quiet hours, wallet sending mode', auth: 'owner' },
-    post: { tag: 'v2', summary: 'Save a message (audience, message, offer, sendAt, repeatRule). With send:true it is sent to Wallet now (or scheduled when sendAt is later)', auth: 'owner', errors: ['VALIDATION_FAILED', 'WALLET_UNAVAILABLE', 'CONFLICT'] },
+    post: { tag: 'v2', summary: 'Save a message (audience, message, optional notification title, offer, sendAt, repeatRule). With send:true it is sent to Wallet now (or scheduled when sendAt is later)', auth: 'owner', errors: ['VALIDATION_FAILED', 'WALLET_UNAVAILABLE', 'CONFLICT'] },
   },
   '/api/t/{tid}/dev/wallet/{memberId}': { get: { tag: 'dev', summary: 'Non-production: read a pass and its class back from the wallet provider (Google GET)', auth: 'owner', errors: ['NOT_FOUND', 'WALLET_UNAVAILABLE'] } },
   '/api/t/{tid}/campaigns/{id}/send': { post: { tag: 'v2', summary: 'Send a saved message to Wallet: one addMessage per saved pass of a customer who gave the separate marketing consent (a service notice reaches every saved pass), for every audience (batched, cron finishes; no class-wide campaign messages). TEXT_AND_NOTIFY unless quiet hours or 3 alerts/pass/24h reached', auth: 'owner', errors: ['NOT_FOUND', 'CONFLICT', 'WALLET_UNAVAILABLE'] } },
@@ -134,6 +134,8 @@ export function openapi(origin: string) {
     paths[p] = {};
     for (const [m, op] of Object.entries(methods)) {
       const params = [...p.matchAll(/\{(\w+)\}/g)].map((x) => ({ name: x[1], in: 'path', required: true, schema: { type: 'string' } }));
+      const csv = m === 'get' && (p === '/api/t/{tid}/members' || p === '/api/t/{tid}/numbers');
+      if (csv) params.push({ name: 'format', in: 'query', required: false, schema: { type: 'string', enum: ['csv'] } } as never);
       if (op.idempotency) params.push({ name: 'Idempotency-Key', in: 'header', required: op.idempotency === 'required', schema: { type: 'string' } } as never);
       paths[p]![m] = {
         tags: [op.tag],
@@ -155,7 +157,10 @@ export function openapi(origin: string) {
           '200': (() => {
             const ct = CONTRACTS[`${m.toUpperCase()} ${p}`];
             const sch = ct ? jsonSchemaOf(ct.response) : null;
-            return sch ? { description: 'OK', content: { 'application/json': { schema: sch } } } : { description: 'OK' };
+            return csv || sch ? { description: 'OK', content: {
+              'application/json': { schema: sch ?? { type: 'object' } },
+              ...(csv ? { 'text/csv': { schema: { type: 'string' } } } : {}),
+            } } : { description: 'OK' };
           })(),
           default: { description: `Error. Possible codes: ${(op.errors ?? ['BAD_REQUEST']).join(', ')}`, content: { 'application/json': { schema: ref('Error') } } },
         },

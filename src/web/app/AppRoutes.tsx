@@ -13,9 +13,10 @@ import { AppNotFound } from './NotFoundApp';
 const RewardStudioPage = lazy(() => import('./pages/RewardStudio'));
 // design-2: the setup stepper is its own chunk (only owners who change the kind of card load it)
 const ProgramSetupPage = lazy(() => import('./pages/ProgramSetup'));
+const CounterPracticePage = lazy(() => import('./pages/CounterPractice'));
 import { ShopHubPage, SettingsPage, FeedbackPage, StationPage, FriendsPage, TeamPage, LocationsPage, AccountPage, BillingPage } from './pages/Shop';
 
-const TITLES: Record<string, string> = { '': 'Today', stamp: 'Stamp a card', customers: 'Customers', campaigns: 'Messages', messages: 'Messages', 'messages/history': 'Message history', card: 'Your card', 'card/design': 'Change your card', 'card/setup': 'Set up your card', programs: 'What they earn', reward: 'Reward moment', 'reward/studio': 'Reward Studio', 'join-page': 'Join page', poster: 'Posters and stories', numbers: 'Your numbers', shop: 'Your shop', settings: 'Shop details', feedback: 'Reviews', station: 'Counter tablet', friends: 'Bring a friend', team: 'Team', locations: 'Locations', account: 'Your account', billing: 'Plan' };
+const TITLES: Record<string, string> = { '': 'Today', stamp: 'Stamp a card', 'stamp/rehearsal': 'Rehearse a visit', customers: 'Customers', campaigns: 'Messages', messages: 'Messages', 'messages/history': 'Message history', card: 'Your card', 'card/design': 'Change your card', 'card/setup': 'Set up your card', programs: 'What they earn', reward: 'Reward moment', 'reward/studio': 'Reward Studio', 'join-page': 'Join page', poster: 'Posters and stories', numbers: 'Your numbers', shop: 'Your shop', settings: 'Shop details', feedback: 'Reviews', station: 'Counter tablet', friends: 'Bring a friend', team: 'Team', locations: 'Locations', account: 'Your account', billing: 'Plan' };
 
 export default function AppRoutes({ path }: { path: string }) {
   const sub = path.replace(/^\/app\/?/, '').replace(/\/$/, '');
@@ -26,6 +27,9 @@ export default function AppRoutes({ path }: { path: string }) {
       break;
     case sub === 'stamp':
       page = <StampPage />;
+      break;
+    case sub === 'stamp/rehearsal':
+      page = <Suspense fallback={<p aria-busy="true">Loading…</p>}><CounterPracticePage /></Suspense>;
       break;
     case sub === 'customers':
       page = <CustomersPage />;

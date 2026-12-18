@@ -5,12 +5,13 @@
  */
 import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
-import { customRange, lastDays } from '../../shared/report';
-import { dayKeyIn, periodReport } from '../services/report';
+import { customRange, lastDays, MAX_REPORT_DAYS, shiftDay } from '../../shared/report';
+import { dayKeyIn, dayStartMs, periodReport } from '../services/report';
+import { merchantCsv } from '../services/report-csv';
 import { challengeDays, challengeState } from '../services/challenge';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
-import { ApiError, notFound } from '../lib/errors';
+import { ApiError, forbidden, notFound } from '../lib/errors';
 import { id as newId } from '../lib/crypto';
 import { requireRole } from '../http/session';
 import { readJson, str } from '../http/security';
@@ -182,6 +183,9 @@ export const v2Routes = new Hono<AppEnv>()
     const sort = c.req.query('sort') ?? 'recent';
     const visitStatus = c.req.query('visitStatus') ?? 'all';
     const requestedPage = c.req.query('page');
+    const exportCsv = c.req.query('format') === 'csv';
+    if (exportCsv && actor(c).role === 'staff') throw forbidden();
+    const maxExportRows = 10_000;
     if (!['recent', 'name', 'stamps'].includes(sort) || !['all', 'ready', 'today', 'repeat', 'vip'].includes(visitStatus) || (requestedPage !== undefined && (!/^\d+$/.test(requestedPage) || !Number.isSafeInteger(Number(requestedPage)) || Number(requestedPage) < 1))) {
       throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid customer sort, visit or reward status, or page');
     }
@@ -228,7 +232,7 @@ export const v2Routes = new Hono<AppEnv>()
       return result ?? { ready: 0, today: 0, repeat: 0, vip: 0 };
     };
     const [settings, total, statusCounts] = await Promise.all([
-      loadSettings(c.env.DB, t), count(where, ...binds), requestedPage === undefined ? null : visitCounts(),
+      loadSettings(c.env.DB, t), exportCsv ? 0 : count(where, ...binds), exportCsv || requestedPage === undefined ? null : visitCounts(),
     ]);
     const page = Math.min(Number(requestedPage ?? 1), Math.max(1, Math.ceil(total / pageSize)));
     const recent = 'COALESCE(m.last_visit_at, m.created_at) DESC, m.id ASC';
@@ -238,7 +242,18 @@ export const v2Routes = new Hono<AppEnv>()
     const rows = await c.env.DB.prepare(
       `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, cu.first_name, pr.stamps_required ${MEMBER_FROM} AND ${where}
        ORDER BY ${order} LIMIT ? OFFSET ?`,
-    ).bind(t, ...binds, pageSize, (page - 1) * pageSize).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
+    ).bind(t, ...binds, exportCsv ? maxExportRows + 1 : pageSize, exportCsv ? 0 : (page - 1) * pageSize).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
+    if (exportCsv) {
+      if (rows.results.length > maxExportRows) throw new ApiError(400, 'VALIDATION_FAILED', 'Too many customers to export at once. Choose a narrower group, filter or search.');
+      const a = actor(c);
+      await audit(c.env.DB, { tenantId: t, actorUserId: a.userId, actorRole: a.role, action: 'customers.exported', subjectType: 'tenant', subjectId: t });
+      return merchantCsv('huhperks-customers.csv', [
+        ['Customer', 'Card ending', 'Paid visits', 'Last visit (UTC)', 'Estimated spend (minor units)', 'Currency', 'Stamps', 'Reward target', 'Rewards ready'],
+        ...rows.results.map(r => [r.first_name?.trim() || `Card ${r.member_code.slice(-4)}`, r.member_code.slice(-6), r.visit_count,
+          r.last_visit_at === null ? '' : new Date(r.last_visit_at).toISOString(), r.visit_count * settings.money.avgSpendCents, settings.money.currency,
+          Math.min(r.stamps, r.stamps_required), r.stamps_required, r.stamps_required ? Math.floor(r.stamps / r.stamps_required) : 0]),
+      ]);
+    }
     const challenge = await challengeDays(c.env.DB, t, rows.results.map((r) => r.id), now);
     return c.json({
       counts: {
@@ -308,48 +323,62 @@ export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ Numbers
   .get('/numbers', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
-    const tz = await shopZone(c.env.DB, t);
+    const settings = await loadSettings(c.env.DB, t);
+    const tz = settings.money.timezone;
     const now = Date.now();
     const todayKey = dayKeyIn(tz, now);
-    // design-3: 7/30/90 days, or a custom inclusive range (?from=&to=, shop-local days; Ram's hpOpsRange rules)
+    // 7/30/90 days, or a bounded custom inclusive range of shop-local days.
     const custom = c.req.query('from') !== undefined || c.req.query('to') !== undefined;
     const range = custom ? customRange(c.req.query('from'), c.req.query('to'), todayKey) : null;
     if (custom && !range) throw new ApiError(400, 'VALIDATION_FAILED', 'from and to must be days (YYYY-MM-DD), from on or before to, and to not after today');
+    if (range && range.days > MAX_REPORT_DAYS) throw new ApiError(400, 'VALIDATION_FAILED', `Choose a range of ${MAX_REPORT_DAYS} days or fewer.`);
     const days = custom ? range!.days : Number(c.req.query('days') ?? '30');
     if (!custom && ![7, 30, 90].includes(days)) throw new ApiError(400, 'VALIDATION_FAILED', 'days must be 7, 30 or 90');
     const report = await periodReport(c.env.DB, t, tz, range ?? lastDays(days, todayKey), todayKey, now);
-    const since = now - days * DAY;
-    const prev = since - days * DAY;
+    const since = dayStartMs(tz, report.range.start);
+    const end = Math.min(now + 1, dayStartMs(tz, shiftDay(report.range.end, 1)));
     const one = async (sql: string, ...b: unknown[]) => (await c.env.DB.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
-    const settings = await loadSettings(c.env.DB, t);
-    const people = await one(`SELECT COUNT(DISTINCT member_id) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ?`, t, since);
-    const peoplePrev = await one(`SELECT COUNT(DISTINCT member_id) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ? AND created_at < ?`, t, prev, since);
-    const returning = await one(`SELECT COUNT(*) AS n FROM (SELECT member_id FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ? GROUP BY member_id HAVING COUNT(*) >= 2)`, t, since);
-    // New regulars: their 4th visit happened inside the period.
+    // New regulars: their fourth recorded visit was inside the exact selected interval.
     const newRegulars = await one(
-      `SELECT COUNT(*) AS n FROM (SELECT v.member_id, v.created_at, ROW_NUMBER() OVER (PARTITION BY v.member_id ORDER BY v.created_at) AS k FROM visits v WHERE v.tenant_id = ? AND v.status = 'recorded') x WHERE x.k = ${REGULAR_AFTER} AND x.created_at >= ?`,
-      t, since,
+      `SELECT COUNT(*) AS n FROM (SELECT v.member_id, v.created_at, ROW_NUMBER() OVER (PARTITION BY v.member_id ORDER BY v.created_at, v.id) AS k FROM visits v WHERE v.tenant_id = ? AND v.status = 'recorded' AND v.created_at < ?) x WHERE x.k = ? AND x.created_at >= ?`,
+      t, end, REGULAR_AFTER, since,
     );
-    const broughtBack = await one(`SELECT COUNT(*) AS n FROM campaign_deliveries WHERE tenant_id = ? AND came_back_at >= ?`, t, since);
-    const weeks: { weekStart: number; visits: number; afterMessage: number }[] = [];
-    const nWeeks = Math.ceil(days / 7);
-    const today = dayStartIn(await shopZone(c.env.DB, t), now);
-    for (let i = nWeeks - 1; i >= 0; i--) {
-      const from = today - (i * 7 + 6) * DAY;
-      const v = await one(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded' AND created_at >= ? AND created_at < ?`, t, from, from + 7 * DAY);
-      weeks.push({ weekStart: from, visits: v, afterMessage: 0 });
+    const broughtBack = await one(`SELECT COUNT(*) AS n FROM campaign_deliveries WHERE tenant_id = ? AND came_back_at >= ? AND came_back_at < ?`, t, since, end);
+    const people = report.active;
+    const visitsInPeriod = report.visits;
+    const estimatedCents = visitsInPeriod * settings.money.avgSpendCents;
+    const broughtBackCents = broughtBack * settings.money.avgSpendCents;
+    if (c.req.query('format') === 'csv') {
+      const a = actor(c);
+      await audit(c.env.DB, { tenantId: t, actorUserId: a.userId, actorRole: a.role, action: 'numbers.exported', subjectType: 'tenant', subjectId: t, detail: { from: report.range.start, to: report.range.end } });
+      const { range, secondVisit, funnel } = report;
+      return merchantCsv(`huhperks-report-${range.start}_to_${range.end}.csv`, [
+        ['Metric', 'Value'],
+        ['Start date', range.start], ['End date', range.end], ['Comparison start', range.prev], ['Comparison end', range.prevEnd],
+        ['Shop time zone', tz], ['Includes partial day', range.partial ? 'Yes' : 'No'],
+        ['Confirmed visits', visitsInPeriod], ['Previous confirmed visits', report.previousVisits], ['Unique customers', people],
+        ['Reached fourth paid visit', newRegulars], ['Visits after a message', broughtBack],
+        ['Estimated spend (minor units)', estimatedCents], ['Estimated spend after a message (minor units)', broughtBackCents],
+        ['Estimate per visit (minor units)', settings.money.avgSpendCents], ['Currency', settings.money.currency],
+        ['Rewards waiting now (snapshot)', report.rewardsWaiting], ['Of those waiting 14+ days', report.rewardsWaitingOld],
+        ['Cards saved in period', funnel.saved], ['First paid visit', funnel.firstVisit], ['Second paid visit', funnel.secondVisit],
+        [], ['Cohort', 'Return window days', 'Eligible first visits', 'Second visit within window'],
+        ['Current', secondVisit.horizon, secondVisit.eligible, secondVisit.repeated],
+        ['Previous', secondVisit.horizon, secondVisit.priorEligible, secondVisit.priorRepeated],
+        [], ['Interval start', 'Interval end', 'Confirmed visits', 'Previous interval'],
+        ...report.buckets.map((bucket, i) => [bucket.day, report.buckets[i + 1] ? shiftDay(report.buckets[i + 1]!.day, -1) : range.end, bucket.visits, bucket.previous]),
+      ]);
     }
     const all = await c.env.DB.prepare(`SELECT visit_count, last_visit_at FROM members WHERE tenant_id = ? AND status = 'active'`).bind(t).all<{ visit_count: number; last_visit_at: number | null }>();
     const segments = { regular: 0, coming_back: 0, new: 0, slipping: 0, quiet: 0 };
     for (const r of all.results) segments[segmentOf(r.visit_count, r.last_visit_at, now)]++;
     const inWallet = await one(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active' AND w.saved_at IS NOT NULL`, t);
-    const visitsInPeriod = weeks.reduce((a, w) => a + w.visits, 0);
     return c.json({
       report,
-      days, newRegulars, broughtBack, broughtBackCents: broughtBack * settings.money.avgSpendCents,
-      comeAgainPct: people ? Math.round((returning / people) * 100) : 0, people, peopleDelta: people - peoplePrev,
-      weeks, visitsInPeriod, segments, cards: all.results.length, inWalletPct: all.results.length ? Math.round((inWallet / all.results.length) * 100) : 0,
-      avgSpendCents: settings.money.avgSpendCents, estimatedCents: visitsInPeriod * settings.money.avgSpendCents,
+      days, newRegulars, broughtBack, broughtBackCents,
+      comeAgainPct: people ? Math.round((report.returningInPeriod / people) * 100) : 0, people, peopleDelta: people - report.previousActive,
+      weeks: report.weeks, visitsInPeriod, segments, cards: all.results.length, inWalletPct: all.results.length ? Math.round((inWallet / all.results.length) * 100) : 0,
+      avgSpendCents: settings.money.avgSpendCents, estimatedCents,
       note: 'Estimates use your average spend per visit. Staff-confirmed visits, not till data.',
     });
   })
@@ -361,7 +390,7 @@ export const v2Routes = new Hono<AppEnv>()
     const page = Math.min(1000, Math.max(1, Number.parseInt(c.req.query('page') ?? '1', 10) || 1));
     const total = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM campaigns WHERE tenant_id = ?`).bind(t).first<{ n: number }>())?.n ?? 0;
     const rows = await c.env.DB.prepare(
-      `SELECT c.id, c.status, c.kind, c.audience, c.message, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at, c.withdrawn_at,
+      `SELECT c.id, c.status, c.kind, c.audience, c.message, c.notification_title, c.offer_json, c.send_at, c.keep_days, c.repeat_rule, c.created_at, c.updated_at, c.sent_at, c.withdrawn_at,
               (SELECT COUNT(*) FROM campaign_deliveries d WHERE d.campaign_id = c.id AND d.status = 'sent') AS delivered,
               (SELECT COUNT(*) FROM customer_rewards r WHERE r.tenant_id = c.tenant_id AND r.source_type = 'campaign' AND r.source_id = c.id AND r.status = 'redeemed') AS offers_used
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
@@ -371,7 +400,7 @@ export const v2Routes = new Hono<AppEnv>()
     const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
-      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, kind: r.kind ?? 'marketing', audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),
+      campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, kind: r.kind ?? 'marketing', audience: r.audience, message: r.message, title: r.notification_title, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),
       history: { page, pageSize: PAGE, total, pages: Math.max(1, Math.ceil(total / PAGE)) },
       automations: await loadAutomations(c.env.DB, t),
       messaging: (await loadSettings(c.env.DB, t)).messaging,
@@ -398,8 +427,8 @@ export const v2Routes = new Hono<AppEnv>()
     const id = newId('cmp');
     const now = Date.now();
     await c.env.DB.prepare(
-      `INSERT INTO campaigns (id, tenant_id, status, kind, audience, message, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, t, p.data.kind, p.data.audience, p.data.message, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
+      `INSERT INTO campaigns (id, tenant_id, status, kind, audience, message, notification_title, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, t, p.data.kind, p.data.audience, p.data.message, p.data.title, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
     await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'campaign.draft_saved', subjectType: 'campaign', subjectId: id });
     if (!sendNow) return c.json({ id, status: 'draft' }, 201);
     const report = await sendNowOrSchedule(c, id);

@@ -73,7 +73,7 @@ const TEMPLATES: [string, string][] = [
 type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
 interface Data {
   audiences: Record<Audience, number>;
-  campaigns: { id: string; status: string; kind?: 'marketing' | 'service'; audience: Audience; message: string; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; withdrawnAt?: number | null; delivered: number; offersUsed?: number }[];
+  campaigns: { id: string; status: string; kind?: 'marketing' | 'service'; audience: Audience; message: string; title?: string | null; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; withdrawnAt?: number | null; delivered: number; offersUsed?: number }[];
   history?: { page: number; pageSize: number; total: number; pages: number };
   serviceNotice?: { allowed: boolean; nextAllowedAt: number | null; everyDays: number };
   automations: Record<string, { enabled: boolean; config: { message: string; bonusStamps?: number; afterDays?: number } }>;
@@ -115,6 +115,9 @@ export function MessagesPage() {
   const [aud, setAud] = useState<Audience>('everyone');
   const [more, setMore] = useState(false);
   const [msg, setMsg] = useState('');
+  const [title, setTitle] = useState('');
+  const [titleOpen, setTitleOpen] = useState(false);
+  const displayTitle = notificationTitle(title.trim().replace(/\s+/g, ' ') || shopName);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [later, setLater] = useState<string | null>(null);
   const [keep, setKeep] = useState(7);
@@ -127,8 +130,8 @@ export function MessagesPage() {
   const body = notificationBody(msg, offer, currencyCode);
   const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
   const preview = body || 'Your message appears here.';
-  const reset = () => { setMsg(''); setOffer(null); setLater(null); };
-  const payload = () => (service ? { kind: 'service', audience: 'everyone', message: msg, offer: null, keepDays: keep, sendAt: later ? new Date(later).getTime() : null } : { audience: aud, message: msg, offer, keepDays: keep, sendAt: later ? new Date(later).getTime() : null });
+  const reset = () => { setMsg(''); setTitle(''); setTitleOpen(false); setOffer(null); setLater(null); };
+  const payload = () => ({ title: title.trim() || null, ...(service ? { kind: 'service', audience: 'everyone', message: msg, offer: null, keepDays: keep, sendAt: later ? new Date(later).getTime() : null } : { audience: aud, message: msg, offer, keepDays: keep, sendAt: later ? new Date(later).getTime() : null }) });
   const save = () =>
     saver.run(async () => {
       await api('POST', `/api/t/${tid}/campaigns`, payload());
@@ -202,7 +205,12 @@ export function MessagesPage() {
                   <span id="hp-compose-length" aria-hidden="true">{body.length} / {WALLET_LIMITS.notifyExpanded - 1}</span>
                 </div>
                 <NotifyCounter id="msg-count" text={body} />
-                <div className="hp-compose-tools"><div className="hp-campaign-buttons hp-campaign-presets" aria-label="Message templates">{TEMPLATES.map(([l, t]) => <button key={l} type="button" onClick={() => setMsg(t)}>{l}</button>)}</div></div>
+                <div className="hp-compose-tools"><div className="hp-campaign-buttons hp-campaign-presets" aria-label="Message templates">{TEMPLATES.map(([l, t]) => <button key={l} type="button" onClick={() => setMsg(t)}>{l}</button>)}</div>
+                  <button type="button" className="hp-remove-offer" aria-expanded={titleOpen} aria-controls="hp-message-title-options" onClick={() => setTitleOpen(!titleOpen)}>{titleOpen ? 'Done' : title ? 'Edit title' : 'Add title'}</button>
+                </div>
+                <div id="hp-message-title-options" hidden={!titleOpen}>
+                  {titleOpen && <label>Notification title <input className="k-input" name="title" autoFocus maxLength={WALLET_LIMITS.notifyTitle} placeholder={notificationTitle(shopName)} value={title} onChange={(e) => setTitle(e.target.value)} /></label>}
+                </div>
                 <div className="hp-compose-extras">
                   {offer && (
                     <div id="hp-campaign-offer">
@@ -258,7 +266,7 @@ export function MessagesPage() {
                 <PreviewClock />
                 <section className="hp-device-notification" aria-label="Sample Wallet notification" style={{ ['--pass-mini' as string]: rev.design.cardColor, ['--pass-icon' as string]: rev.design.stampColor, ['--pass-icon-ink' as string]: inkOn(rev.design.stampColor) }}>
                   <span className="hp-device-pass-icon" aria-hidden="true">{rev.logoUrl ? <img src={rev.logoUrl} alt="" /> : <ToolIcon>{SYMBOLS[rev.design.symbol]}</ToolIcon>}</span>
-                  <div className="hp-device-notification-copy"><b className="hp-device-pass-name">{notificationTitle(shopName)}</b><p id="hp-campaign-text">{preview}</p></div>
+                  <div className="hp-device-notification-copy"><b className="hp-device-pass-name">{displayTitle}</b><p id="hp-campaign-text">{preview}</p></div>
                   <span className="hp-device-mini-pass" aria-hidden="true"><i /><span>{shopName}</span><b>● ● ○</b><em /></span>
                 </section>
                 <div className="hp-device-shortcuts" aria-hidden="true"><span><ToolIcon d="M9 3h6m-7 3h8l-1 5-1 2v7a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-7l-1-2zm4 7v2" /></span><span><ToolIcon d="M4 7h4l2-2h4l2 2h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"><circle cx="12" cy="13" r="3" /></ToolIcon></span></div>
@@ -284,6 +292,7 @@ export function MessagesPage() {
                     <span className="hp-archive-glyph" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m4 7 8 6 8-6" /></svg></span>
                     <div className="hp-archive-copy">
                       <strong>{c.kind === 'service' ? 'Service notice · everyone with the card' : AUD_LABEL[c.audience]}</strong>
+                      {c.title && <p><b>{c.title}</b></p>}
                       <p>{c.message}</p>
                       {c.offer && <p className="hp-practice-offer-line">{offerLine(c.offer, cash)} · <span data-testid="offers-used">{c.offersUsed ?? 0} used the offer</span></p>}
                       <span>{c.delivered} got it</span>

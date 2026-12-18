@@ -60,6 +60,9 @@ export function CustomersPage() {
   const query = new URLSearchParams({ status, sort, visitStatus, page: String(page) });
   if (debounced.trim()) query.set('q', debounced.trim());
   const path = `/api/t/${tid}/members?${query}`;
+  const csvQuery = new URLSearchParams(query);
+  csvQuery.delete('page');
+  csvQuery.set('format', 'csv');
   const [result, setResult] = useState<{ path: string; data?: ListData; error?: string }>();
   useEffect(() => {
     const request = new AbortController();
@@ -94,7 +97,7 @@ export function CustomersPage() {
               <h1 id="cust-title" tabIndex={-1}>Customers</h1>
               <p><strong>{data ? plural(total, 'customer') : 'Loading…'}</strong><span> · Your shop</span></p>
             </div>
-            {role !== 'staff' && <div className="hp-ops-directory-header-actions"><a className="hp-ops-download" href={`/api/t/${tid}/export?format=csv`} download>Download the list</a></div>}
+            {role !== 'staff' && <div className="hp-ops-directory-header-actions"><a className="hp-ops-download" href={`/api/t/${tid}/members?${csvQuery}`} download>Download the list</a></div>}
           </header>
           <section className="hp-ops-directory-panel" aria-label="Customer list">
             <div className="hp-ops-directory-tools">

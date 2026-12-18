@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCash, useShop } from '../shell';
 import { plural, useApi } from '../ui';
-import { niceVisitScale, rangeLabel, ratio, rateDifference, shiftDay, type ReportRange } from '../../../shared/report';
+import { dayDiff, MAX_REPORT_DAYS, niceVisitScale, rangeLabel, ratio, rateDifference, shiftDay, type ReportRange } from '../../../shared/report';
 import '../desk/proto.css';
 import '../desk/studio.css';
 
@@ -101,6 +101,7 @@ export function NumbersPage() {
     const f = new FormData(e.currentTarget);
     const from = String(f.get('start') ?? ''), to = String(f.get('end') ?? '');
     if (!from || !to || from > to) { setDateError('Choose a start date on or before the end date.'); return; }
+    if (dayDiff(from, to) + 1 > MAX_REPORT_DAYS) { setDateError(`Choose a range of ${MAX_REPORT_DAYS} days or fewer.`); return; }
     if (today && to > today) { setDateError('The end date can’t be after today.'); return; }
     setDateError('');
     dialog.current?.close();
@@ -146,12 +147,12 @@ export function NumbersPage() {
                   {[7, 30, 90].map((d) => <button key={d} type="button" data-hp-ops-days={d} aria-pressed={!custom && q === `days=${d}`} onClick={() => navigate(`/app/numbers?days=${d}`, { replace: true })}>{d} days</button>)}
                   <button type="button" data-hp-num-date aria-pressed={custom} aria-haspopup="dialog" aria-controls="hp-num-date-dialog" onClick={() => { setDateError(''); dialog.current?.showModal(); }}>Custom</button>
                 </div>
-                <a className="hp-ops-download" href={`/api/t/${tid}/export?format=csv`} download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" /></svg>Export CSV</a>
+                <a className="hp-ops-download" href={`/api/t/${tid}/numbers?${q}&format=csv`} download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" /></svg>Export CSV</a>
               </div>
               <dialog className="hp-ops-dialog hp-num-date-dialog" id="hp-num-date-dialog" aria-labelledby="hp-num-date-title" ref={dialog}>
                 <form id="hp-num-date-form" onSubmit={applyDates} key={q}>
                   <h2 id="hp-num-date-title">Custom date range</h2>
-                  <p>Choose the first and last day to include.</p>
+                  <p>Choose the first and last day to include, up to {MAX_REPORT_DAYS} days.</p>
                   <div className="hp-num-date-fields">
                     <label>Start date<input type="date" name="start" defaultValue={r?.range.start} min="1900-01-01" max={today || undefined} required /></label>
                     <label>End date<input type="date" name="end" defaultValue={r?.range.end} min="1900-01-01" max={today || undefined} required /></label>

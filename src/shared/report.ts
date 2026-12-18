@@ -5,6 +5,7 @@
  * Pure functions on calendar days (YYYY-MM-DD in the shop's time zone), shared by the Worker and the page.
  */
 const DAY = 86_400_000;
+export const MAX_REPORT_DAYS = 366;
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A calendar day moved by n days (UTC arithmetic on the date only, so DST never shifts it). */
