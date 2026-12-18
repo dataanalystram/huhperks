@@ -95,7 +95,7 @@ it('uses the exact historical shop-local reporting period across daylight saving
   expect(csv.text).toContain('"Confirmed visits","3"');
   expect(csv.text).toContain('"Previous confirmed visits","1"');
   expect(csv.text).toContain('"Estimated spend (minor units)","1500"');
-  expect(csv.text).toContain('"Visits after a message","1"');
+  expect(csv.text).toContain('"Visits attributed to a message","Not tracked"');
   expect(csv.text).toContain('"2025-03-30","2025-03-30","3","1"');
   expect(csv.text).not.toMatch(/Person One|Person Two|checkout_ref/);
   expect((await shop.c.get(`${base}/numbers?from=2024-01-01&to=2025-03-30&format=csv`)).status).toBe(400);

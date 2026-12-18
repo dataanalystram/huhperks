@@ -22,7 +22,7 @@ import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
 import { loadAutomations } from '../services/wallet-auto';
 import { memberActivity, memberMessages, pageLimit, parseCursor } from '../services/member-history';
-import { AUDIENCES, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
+import { AUDIENCES, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, campaignOfferTimingIssue, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 const actor = (c: Context<AppEnv>) => c.get('actor');
@@ -35,6 +35,16 @@ async function sendNowOrSchedule(c: Context<AppEnv>, campaignId: string) {
   return report;
 }
 const zodFail = (errors: { field: string; message: string }[]) => new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', errors);
+
+async function validateCampaignTiming(db: D1Database, tid: string, value: { offer: { lastDay: string } | null; sendAt: number | null }, now: number) {
+  if (value.sendAt !== null && (!Number.isFinite(new Date(value.sendAt).getTime()) || value.sendAt <= now + 60_000)) {
+    throw zodFail([{ field: 'sendAt', message: 'Choose a scheduled time more than one minute from now.' }]);
+  }
+  if (value.offer) {
+    const issue = campaignOfferTimingIssue(value.offer, await shopZone(db, tid), now, value.sendAt);
+    if (issue) throw zodFail([{ field: 'offer.lastDay', message: issue }]);
+  }
+}
 
 /** The shop's own time zone and currency (tenants row), used when Shop details leaves them on "the shop's own". */
 export async function shopLocale(db: D1Database, tenantId: string): Promise<{ timezone: string; currency: string }> {
@@ -88,14 +98,30 @@ export const v2Routes = new Hono<AppEnv>()
   .get('/settings', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const loc = await c.env.DB.prepare(`SELECT id, name, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1`).bind(t).first();
-    return c.json({ settings: await loadSettings(c.env.DB, t), automations: actor(c).role !== 'staff' ? await loadAutomations(c.env.DB, t) : null, location: loc ?? null });
+    const settings = await loadSettings(c.env.DB, t);
+    if (actor(c).role === 'staff') settings.reward_studio = { draft: null, savedAt: null };
+    return c.json({ settings, automations: actor(c).role !== 'staff' ? await loadAutomations(c.env.DB, t) : null, location: loc ?? null });
   })
   .put('/settings/:section', requireRole('owner'), async (c) => {
     const section = c.req.param('section');
     if (!(section in SETTINGS_SECTIONS)) throw notFound('Unknown settings section');
-    const p = parseSection(section as SettingsSection, (await readJson(c.req.raw)).value);
+    const body = await readJson(c.req.raw);
+    const p = parseSection(section as SettingsSection, body.value);
     if (!p.ok) throw zodFail(p.errors);
     const t = actor(c).tenantId;
+    if (section === 'reward_studio' && Object.hasOwn(body, 'ifSavedAt')) {
+      const expected = body.ifSavedAt;
+      if ((p.value as Settings['reward_studio']).draft !== null || (expected !== null && typeof expected !== 'string')) {
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Only use ifSavedAt when clearing the reward draft');
+      }
+      const clear = await c.env.DB.prepare(
+        `UPDATE tenant_settings SET json = ?, updated_by = ?, updated_at = ?, version = version + 1
+         WHERE tenant_id = ? AND section = 'reward_studio' AND json_extract(json, '$.savedAt') IS ?`,
+      ).bind(JSON.stringify(p.value), actor(c).userId, Date.now(), t, expected).run();
+      if (!clear.meta.changes) throw new ApiError(409, 'CONFLICT', 'The reward draft changed. Reload to see it.');
+      await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'settings.saved', subjectType: 'settings', subjectId: section });
+      return c.json({ section, value: p.value });
+    }
     await c.env.DB.prepare(
       `INSERT INTO tenant_settings (tenant_id, section, json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(tenant_id, section) DO UPDATE SET json = excluded.json, version = version + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
@@ -374,11 +400,11 @@ export const v2Routes = new Hono<AppEnv>()
         ['Start date', range.start], ['End date', range.end], ['Comparison start', range.prev], ['Comparison end', range.prevEnd],
         ['Shop time zone', tz], ['Includes partial day', range.partial ? 'Yes' : 'No'],
         ['Confirmed visits', visitsInPeriod], ['Previous confirmed visits', report.previousVisits], ['Unique customers', people],
-        ['Reached fourth paid visit', newRegulars], ['Visits after a message', broughtBack],
-        ['Estimated spend (minor units)', estimatedCents], ['Estimated spend after a message (minor units)', broughtBackCents],
+        ['Reached fourth paid visit', newRegulars], ['Visits attributed to a message', 'Not tracked'],
+        ['Estimated spend (minor units)', estimatedCents],
         ['Estimate per visit (minor units)', settings.money.avgSpendCents], ['Currency', settings.money.currency],
         ['Rewards unlocked in period', report.rewardsUnlocked ?? 'Not available'], ['Rewards redeemed in period', report.rewardsRedeemed],
-        ['Rewards waiting now (snapshot)', report.rewardsWaiting], ['Of those waiting 14+ days', report.rewardsWaitingOld],
+        ['Rewards waiting now (snapshot)', report.rewardsWaiting], ['Of those, last paid visit 14+ days ago', report.rewardsWaitingOld],
         ['Cards saved in period', funnel.saved], ['First paid visit', funnel.firstVisit], ['Second paid visit', funnel.secondVisit],
         [], ['Cohort', 'Return window days', 'First visit from', 'First visit to', 'Eligible first visits', 'Second visit within window'],
         ['Current', secondVisit.horizon, secondVisit.start, secondVisit.end, secondVisit.eligible, secondVisit.repeated],
@@ -444,6 +470,7 @@ export const v2Routes = new Hono<AppEnv>()
     const t = actor(c).tenantId;
     const id = newId('cmp');
     const now = Date.now();
+    await validateCampaignTiming(c.env.DB, t, p.data, now);
     await c.env.DB.prepare(
       `INSERT INTO campaigns (id, tenant_id, status, kind, audience, message, notification_title, offer_json, send_at, keep_days, repeat_rule, created_by, created_at, updated_at) VALUES (?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, t, p.data.kind, p.data.audience, p.data.message, p.data.title, p.data.offer ? JSON.stringify(p.data.offer) : null, p.data.sendAt, p.data.keepDays, p.data.repeatRule, actor(c).userId, now, now).run();
@@ -453,6 +480,14 @@ export const v2Routes = new Hono<AppEnv>()
     return c.json({ id, ...report }, 201);
   })
   .post('/campaigns/:id/send', requireRole('owner'), async (c) => {
+    const t = actor(c).tenantId;
+    const draft = await c.env.DB.prepare(
+      `SELECT offer_json, send_at FROM campaigns WHERE id = ? AND tenant_id = ? AND status = 'draft'`,
+    ).bind(c.req.param('id'), t).first<{ offer_json: string | null; send_at: number | null }>();
+    if (draft) await validateCampaignTiming(c.env.DB, t, {
+      offer: draft.offer_json ? JSON.parse(draft.offer_json) as { lastDay: string } : null,
+      sendAt: draft.send_at,
+    }, Date.now());
     const report = await sendNowOrSchedule(c, c.req.param('id'));
     return c.json({ id: c.req.param('id'), ...report });
   })

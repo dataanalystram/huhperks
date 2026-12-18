@@ -22,18 +22,16 @@ import { deleteMember, joinProgram, loadProgramSnapshot, memberByToken, type Car
 import { walletProvider, walletModeOf } from '../wallet';
 import { prepareSave } from '../services/wallet-save';
 import { getProgramForTenant, getRevision, revisionV2 } from '../services/programs';
-import { joinDetails } from '../../shared/schemas/settings';
+import { joinDetails, joinPageSection } from '../../shared/schemas/settings';
 import { loadSettings } from './v2';
 import { countJoinView, inviteCode, linkReferral, sourceOf } from '../services/referrals';
 import { openGift } from '../services/gifts';
-import { openOffers } from '../services/offers';
 import { resolveJoinCode } from '../services/join-links';
 import { consentedFirstName, momentFor } from '../services/programs';
 import { CUSTOMER_ACTOR, audit, redeemReward } from '../services/ledger';
 import { MARKETING_CONSENT_VERSION } from '../../shared/messaging-policy';
 import { feedbackInput } from '../../shared/schemas/settings';
 import { googleAskDue } from '../../shared/review-policy';
-import { loadAutomations } from '../services/wallet-auto';
 import { processOutbox } from '../services/outbox';
 import { grantWelcomeStamp } from '../services/auto-run';
 import type { Context } from 'hono';
@@ -86,27 +84,55 @@ async function publicV2(db: D1Database, tenantId: string) {
   return { kind, config: v?.config ?? null, design: v?.design ?? null, joinPage, visit: { hours: s.details.hours, address: s.details.address, instagram: s.details.instagram } };
 }
 
+/** Notes shown on the web card must have reached this exact recipient and still be current. */
+async function cardCampaignNote(db: D1Database, m: CardRow, now: number) {
+  return db.prepare(
+    `SELECT c.message AS text, d.sent_at AS at, c.kind
+     FROM campaign_deliveries d
+     JOIN campaigns c ON c.id = d.campaign_id AND c.tenant_id = d.tenant_id
+     JOIN members member ON member.id = d.member_id AND member.tenant_id = d.tenant_id AND member.customer_id = d.customer_id
+     JOIN customers cu ON cu.id = d.customer_id AND cu.tenant_id = d.tenant_id AND cu.deleted_at IS NULL
+     WHERE d.tenant_id = ? AND d.member_id = ? AND d.status = 'sent' AND d.channel = 'wallet'
+       AND c.status IN ('sending', 'sent') AND c.withdrawn_at IS NULL
+       AND d.sent_at <= ? AND d.sent_at + c.keep_days * 86400000 > ?
+       AND (c.kind = 'service' OR cu.marketing_consent_at <= d.sent_at)
+       AND (c.offer_json IS NULL OR EXISTS (
+         SELECT 1 FROM customer_rewards o
+         WHERE o.tenant_id = d.tenant_id AND o.member_id = d.member_id AND o.customer_id = d.customer_id
+           AND o.source_type = 'campaign' AND o.source_id = c.id AND o.expires_at > ?
+           AND strftime('%s', json_extract(c.offer_json, '$.lastDay') || 'T23:59:59Z') * 1000 > ?
+       ))
+     ORDER BY d.sent_at DESC, d.id DESC LIMIT 1`,
+  ).bind(m.tenant_id, m.id, now, now, now, now).first<{ text: string; at: number; kind: 'service' | 'marketing' }>();
+}
+
 /** v3.2 card-page extras: name (with consent), visits, level, the reward moment, the shop's latest note, the live ticket. */
 async function cardExtras(db: D1Database, origin: string, m: CardRow, program: { stampsRequired: number; rewardText: string; config?: unknown; kind?: string }) {
-  const [firstName, row, cycle, moment, last, note, rated] = await Promise.all([
+  const now = Date.now();
+  const [firstName, row, cycle, moment, last, note, rated, mkt] = await Promise.all([
     consentedFirstName(db, m.tenant_id, m.id),
     db.prepare(`SELECT visit_count FROM members WHERE id = ? AND tenant_id = ?`).bind(m.id, m.tenant_id).first<{ visit_count: number }>(),
     db.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed'`).bind(m.id, m.tenant_id).first<{ n: number }>(),
     momentFor(db, m.tenant_id, m.program_id),
     db.prepare(`SELECT id, reward_text, created_at, bonus_stamps FROM redemptions WHERE member_id = ? AND tenant_id = ? AND status = 'redeemed' AND source = 'customer' AND created_at > ? ORDER BY created_at DESC LIMIT 1`)
       .bind(m.id, m.tenant_id, Date.now() - TICKET_MS).first<{ id: string; reward_text: string; created_at: number; bonus_stamps: number }>(),
-    db.prepare(`SELECT message, sent_at FROM campaigns WHERE tenant_id = ? AND status = 'sent' AND audience = 'everyone' ORDER BY sent_at DESC LIMIT 1`).bind(m.tenant_id).first<{ message: string; sent_at: number }>(),
-    db.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, Date.now() - 12 * 3600_000).first(),
+    cardCampaignNote(db, m, now),
+    db.prepare(`SELECT 1 FROM feedback WHERE member_id = ? AND tenant_id = ? AND created_at > ? LIMIT 1`).bind(m.id, m.tenant_id, now - 12 * 3600_000).first(),
+    marketingOf(db, m),
   ]);
-  const mkt = await marketingOf(db, m);
   const visits = row?.visit_count ?? 0;
   const vip = (program.config as { earn?: { vip?: { on: boolean; silverAfter: number; silverPerk: string; goldAfter: number; goldPerk: string } } } | null)?.earn?.vip;
   const level = vip?.on ? (visits >= vip.goldAfter ? { name: 'Gold', perk: vip.goldPerk } : visits >= vip.silverAfter ? { name: 'Silver', perk: vip.silverPerk } : null) : null;
-  let shopNote: { text: string; at: number } | null = note ? { text: note.message, at: note.sent_at } : null;
-  if (!shopNote) {
-    const autos = await loadAutomations(db, m.tenant_id);
-    if (autos.welcome?.enabled && typeof autos.welcome.config.message === 'string' && autos.welcome.config.message) shopNote = { text: autos.welcome.config.message, at: m.created_at };
-  }
+  // The explicitly permitted welcome/reward notices still go out via Wallet. Do not copy
+  // a mutable automation draft onto the web card as if it were a delivered notice.
+  const shopNote = note ? { text: note.text, at: note.at, marketing: note.kind === 'marketing' } : null;
+  const offers = mkt === null ? [] : (await db.prepare(
+    `SELECT o.title, o.expires_at AS expiresAt FROM customer_rewards o
+     JOIN campaigns c ON c.id = o.source_id AND c.tenant_id = o.tenant_id
+     WHERE o.tenant_id = ? AND o.member_id = ? AND o.status = 'issued' AND o.source_type = 'campaign'
+       AND c.withdrawn_at IS NULL AND (o.expires_at IS NULL OR o.expires_at >= ?) AND o.issued_at >= ?
+     ORDER BY o.issued_at DESC LIMIT 10`,
+  ).bind(m.tenant_id, m.id, now, mkt).all<{ title: string; expiresAt: number | null }>()).results;
   // v3.2 Bring a friend: the customer's own invite link, only while the shop has it on
   let invite: { url: string; extraStamps: number } | null = null;
   const settings = await loadSettings(db, m.tenant_id);
@@ -120,7 +146,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     level,
     invite,
     gift: await openGift(db, m.tenant_id, m.id).then((g) => (g ? { text: g.text, atStamp: g.atStamp } : null)),
-    offers: (await openOffers(db, m.tenant_id, m.id)).map((o) => ({ title: o.title, expiresAt: o.expiresAt })),
+    offers,
     rewardCycle: cycle?.n ?? 0,
     moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem, ...(moment.studio ? { studio: moment.studio } : {}) } : null,
     ticket: last ? await ticketJson(last.id, last.reward_text, last.created_at, last.bonus_stamps) : null,
@@ -219,7 +245,26 @@ export const publicRoutes = new Hono<AppEnv>()
     if (!code) throw notFound('This join link is not valid.');
     const b = await readJson(c.req.raw);
     await requireHuman(c, b, 'join');
-    const d = joinDetails.safeParse(b.details ?? {});
+    let submitted = b.details ?? {};
+    if (typeof submitted === 'object' && !Array.isArray(submitted) && submitted !== null) {
+      const fields = submitted as Record<string, unknown>;
+      if ('email' in fields || 'birthdayMonth' in fields || 'birthdayDay' in fields) {
+        // A stale join page may still submit prompts the shop has since turned off.
+        // Derive visibility from the actual shop behind the link, never from the browser.
+        const row = await c.env.DB.prepare(
+          `SELECT s.json FROM programs p JOIN tenants t ON t.id = p.tenant_id
+           LEFT JOIN tenant_settings s ON s.tenant_id = p.tenant_id AND s.section = 'join_page'
+           WHERE p.join_code = ? AND t.deleted_at IS NULL`,
+        ).bind(code).first<{ json: string | null }>();
+        if (!row) throw notFound('This join link is not valid.');
+        const parsed = joinPageSection.safeParse(row.json === null ? {} : JSON.parse(row.json));
+        // If a settings row isn't readable as settings, collect neither optional field.
+        const askBirthday = parsed.success && parsed.data.askBirthday;
+        const askEmail = parsed.success && parsed.data.askEmail;
+        submitted = { ...fields, ...(!askBirthday && { birthdayMonth: null, birthdayDay: null }), ...(!askEmail && { email: '' }) };
+      }
+    }
+    const d = joinDetails.safeParse(submitted);
     if (!d.success) throw new ApiError(400, 'VALIDATION_FAILED', 'Some details need fixing', d.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
     const r = await joinProgram(c.env.DB, { joinCode: code, cardToken: typeof b.cardToken === 'string' ? b.cardToken : '' });
     if (r.created && d.data.consent) {

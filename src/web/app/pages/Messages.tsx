@@ -5,9 +5,8 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { OfferExpiry } from './OfferExpiry';
-import { previewClockParts, shiftDay } from '../../../shared/report';
+import { isDay, previewClockParts, shiftDay } from '../../../shared/report';
 import { SYMBOLS } from '../pass';
-import { zoneParts } from '../../../shared/tz';
 import { inkOn } from '../../../shared/schemas/design';
 import { api } from '../../lib/api';
 import { navigate, useLocation } from '../../lib/router';
@@ -16,7 +15,7 @@ import { useCash, useCurrency, useShop, useShopZone } from '../shell';
 import { ago, plural, useApi, useConfirm, useSaver } from '../ui';
 import '../desk/proto.css';
 import '../desk/studio.css';
-import type { Audience, Settings } from '../../../shared/schemas/settings';
+import { CAMPAIGN_OFFER_VALUE_MAX, campaignOffer, campaignOfferFirstDay, campaignOfferTimingIssue, type Audience, type CampaignOffer, type Settings } from '../../../shared/schemas/settings';
 import { WALLET_LIMITS, notificationBody, notificationTitle } from '../../../shared/wallet-rules';
 
 /**
@@ -72,7 +71,7 @@ const TEMPLATES: [string, string][] = [
   ['Something new', 'Something new is on the counter.'],
   ['We miss you', 'It has been a while! Drop in this week.'],
 ];
-type Offer = { kind: 'percent_off' | 'amount_off' | 'free_item' | 'bonus_stamps'; value: number; onWhat: string; lastDay: string };
+type Offer = CampaignOffer;
 interface Data {
   audiences: Record<Audience, number>;
   campaigns: { id: string; status: string; kind?: 'marketing' | 'service'; audience: Audience; message: string; title?: string | null; offer: Offer | null; sendAt: number | null; keepDays?: number; updatedAt: number; sentAt: number | null; withdrawnAt?: number | null; delivered: number; offersUsed?: number }[];
@@ -104,8 +103,6 @@ function inQuiet(m: Settings['messaging'], tz: string, d = new Date()): boolean 
 export function MessagesPage() {
   const { tid, shopName, program } = useShop();
   const tz = useShopZone();
-  const { year, month, day } = zoneParts(tz, Date.now());
-  const localToday = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const cash = useCash();
   const { code: currencyCode } = useCurrency();
   const rev = program!.revision!;
@@ -130,25 +127,35 @@ export function MessagesPage() {
   const confirm = useConfirm();
   const n = service ? data?.sending.savedPasses ?? 0 : data?.audiences[aud] ?? 0;
   const notice = data?.serviceNotice;
-  const body = notificationBody(msg, offer, currencyCode);
+  const now = Date.now();
+  const when = later === null ? null : new Date(later).getTime();
+  const offerMinDay = campaignOfferFirstDay(tz, now, when);
+  const offerParsed = offer ? campaignOffer.safeParse(offer) : null;
+  const offerError = offer && (offerParsed?.success === false
+    ? offerParsed.error.issues[0]?.message
+    : campaignOfferTimingIssue(offer, tz, now, when));
+  const scheduleError = later !== null && (when === null || !Number.isFinite(when) || when <= now + 60_000)
+    ? 'Choose a send time more than one minute from now.' : null;
+  const body = notificationBody(msg, offerParsed?.success ? offerParsed.data : null, currencyCode);
   const tooLong = body.length >= WALLET_LIMITS.notifyExpanded;
   const preview = body || 'Your message appears here.';
   const reset = () => { setMsg(''); setTitle(''); setTitleOpen(false); setOffer(null); setLater(null); };
-  const payload = () => ({ title: title.trim() || null, ...(service ? { kind: 'service', audience: 'everyone', message: msg, offer: null, keepDays: keep, sendAt: later ? new Date(later).getTime() : null } : { audience: aud, message: msg, offer, keepDays: keep, sendAt: later ? new Date(later).getTime() : null }) });
-  const save = () =>
-    saver.run(async () => {
+  const payload = () => ({ title: title.trim() || null, kind: service ? 'service' : 'marketing', audience: service ? 'everyone' : aud, message: msg, offer: !service && offerParsed?.success ? offerParsed.data : null, keepDays: keep, sendAt: when });
+  const save = () => {
+    if (offerError || scheduleError || tooLong || !msg.trim() || saver.busy) return;
+    return saver.run(async () => {
       await api('POST', `/api/t/${tid}/campaigns`, payload());
       reset();
       setPage(1);
       await reload();
     }, 'Saved. Find it in your message history.');
+  };
   const sendReport = (r: SendResult) =>
     r.status === 'scheduled'
       ? 'Scheduled. It goes out at the time you picked.'
       : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.skippedNoConsent ? ` ${plural(r.skippedNoConsent, 'person', 'people')} have not ticked "Send me offers", so they were left out.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
   const send = async () => {
-    if (!msg.trim()) return;
-    const when = later ? new Date(later).getTime() : null;
+    if (!msg.trim() || offerError || scheduleError || tooLong || saver.busy || !data?.sending.live) return;
     const ok = await confirm.ask(
       when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
       data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : service ? 'Service notice: it goes to everyone who saved your card, without the marketing consent tick. Use it only for real service news (terms, closures, opening hours), never for offers. You can send one every 30 days.' : 'It goes only to customers who ticked "Send me offers" (when they joined or later, on their card page), and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
@@ -168,8 +175,8 @@ export function MessagesPage() {
     d.setHours(10, 0, 0, 0);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   };
-  const hideOn = new Date((later ? new Date(later).getTime() : Date.now()) + keep * 86400000);
-  const offerEnd = offer ? new Date(`${offer.lastDay}T23:59:59`) : null;
+  const hideOn = new Date((when !== null && Number.isFinite(when) ? when : now) + keep * 86400000);
+  const offerEnd = offer && isDay(offer.lastDay) ? new Date(`${offer.lastDay}T23:59:59`) : null;
   const ends = offerEnd && offerEnd < hideOn ? offerEnd : hideOn;
   const fmt = (d: Date) => d.toLocaleString('en-IE', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   /** Phones: Preview jumps to the lock screen and Back to message returns to the text box (prototype data-hp-compose-jump). */
@@ -192,7 +199,7 @@ export function MessagesPage() {
               <div className="hp-campaign-title"><h1 id="msg-title">New message</h1><div className="hp-compose-title-side"><button type="button" className="hp-compose-jump" aria-controls="hp-campaign-phone" onClick={() => jumpTo('preview')}>Preview</button></div></div>
               <div className="hp-campaign-composer">
                 <label className="hp-service-toggle" data-hp-section="service-notice">
-                  <input type="checkbox" data-hp-id={UI.messages.composer.serviceNotice} checked={service} disabled={!service && notice?.allowed === false} onChange={(e) => { setService(e.target.checked); if (e.target.checked) { setAud('everyone'); setOffer(null); } }} />
+                  <input type="checkbox" data-hp-id={UI.messages.composer.serviceNotice} checked={service} disabled={!service && notice?.allowed === false} onChange={(e) => { setService(e.target.checked); if (e.target.checked) { setAud('everyone'); setMore(false); setOffer(null); } }} />
                   <span><strong>Service notice</strong> — terms change, closure or opening hours. Goes to everyone with the card, no offer, one every 30 days.{notice?.allowed === false && notice.nextAllowedAt ? ` Next one from ${new Date(notice.nextAllowedAt).toLocaleDateString('en-IE', { day: 'numeric', month: 'short' })}.` : ''}</span>
                 </label>
                 <div className="hp-compose-audience-top"><span>Audience</span><span id="hp-compose-recipients">{plural(n, 'recipient')}</span></div>
@@ -201,7 +208,7 @@ export function MessagesPage() {
                     {FIRST.map(audienceBtn)}
                     <button type="button" data-hp-more aria-expanded={more} aria-controls="hp-more-audiences" onClick={() => setMore((x) => !x)}>More<span className="hp-more-caret" aria-hidden="true">⌄</span></button>
                   </div>
-                  <div className="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden={!more}>{rest.map(audienceBtn)}</div>
+                  <div className="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden={service || !more}>{rest.map(audienceBtn)}</div>
                 </div>
                 <div className="hp-compose-writing">
                   <label><span className="hp-compose-sr">Your message</span><textarea name="text" aria-label="Your message" maxLength={WALLET_LIMITS.notifyExpanded - 1} rows={3} placeholder="Write something worth coming back for" aria-describedby="msg-count" value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
@@ -226,12 +233,14 @@ export function MessagesPage() {
                       </fieldset>
                       <div className="hp-offer-detail-grid">
                         {offer.kind !== 'free_item' && (
-                          <label><span>{offer.kind === 'percent_off' ? 'Discount (%)' : offer.kind === 'amount_off' ? 'Amount off' : 'Number of bonus stamps'}</span><input type="number" inputMode="numeric" min={1} max={offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100} value={offer.value} onChange={(e) => setOffer({ ...offer, value: Math.max(1, Math.min(offer.kind === 'percent_off' ? 100 : offer.kind === 'bonus_stamps' ? 5 : 100, Number(e.target.value) || 1)) })} /></label>
+                          <label><span>{offer.kind === 'percent_off' ? 'Discount (%)' : offer.kind === 'amount_off' ? 'Amount off' : 'Number of bonus stamps'}</span><input type="number" inputMode="numeric" min={1} max={CAMPAIGN_OFFER_VALUE_MAX[offer.kind]} step={1} required value={offer.value || ''} onChange={(e) => setOffer({ ...offer, value: Number(e.target.value) })} /></label>
                         )}
-                        {offer.kind !== 'bonus_stamps' && <label><span>{offer.kind === 'free_item' ? 'What is free?' : 'Applies to (optional)'}</span><input maxLength={40} placeholder="e.g. any pastry" value={offer.onWhat} onChange={(e) => setOffer({ ...offer, onWhat: e.target.value })} /></label>}
-                        <OfferExpiry value={offer.lastDay} min={localToday} onChange={(lastDay) => setOffer({ ...offer, lastDay })} />
+                        {offer.kind !== 'bonus_stamps' && <label><span>{offer.kind === 'free_item' ? 'What is free?' : 'Applies to (optional)'}</span><input maxLength={40} placeholder="e.g. any pastry" value={offer.onWhat} required={offer.kind === 'free_item'} onChange={(e) => setOffer({ ...offer, onWhat: e.target.value })} /></label>}
+                        <OfferExpiry value={offer.lastDay} min={offerMinDay} onChange={(lastDay) => setOffer({ ...offer, lastDay })} />
                       </div>
-                      <p id="hp-offer-summary">It goes on their card, for one use: {offerLine(offer, cash)}.</p>
+                      {offerError
+                        ? <p id="hp-offer-summary" className="is-error" role="status">{offerError}</p>
+                        : <p id="hp-offer-summary">It goes on their card, for one use: {offerLine(offer, cash)}.</p>}
                     </div>
                   )}
                   {later !== null && (
@@ -251,11 +260,12 @@ export function MessagesPage() {
                     </div>
                   </details>
                 </div>
+                {scheduleError && <p className="is-error" role="status">{scheduleError}</p>}
                 <div className="hp-campaign-buttons hp-campaign-actions">
-                  <button type="submit" className="desk-btn" data-hp-id={UI.messages.composer.send} disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
-                  {!offer && !service && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: shiftDay(localToday, 14) })}>Add an offer</button>}
+                  <button type="submit" className="desk-btn" data-hp-id={UI.messages.composer.send} disabled={!data?.sending.live || !msg.trim() || tooLong || Boolean(offerError || scheduleError) || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
+                  {!offer && !service && <button type="button" className="hp-compose-inline" onClick={() => setOffer({ kind: 'percent_off', value: 20, onWhat: '', lastDay: shiftDay(offerMinDay, 14) })}>Add an offer</button>}
                   <button type="button" className="hp-compose-inline" onClick={() => setLater(later === null ? tomorrow10() : null)}>{later === null ? 'Schedule' : 'Send now instead'}</button>
-                  <button type="button" className="desk-btn desk-btn-alt" disabled={!msg.trim() || tooLong || saver.busy} onClick={save}>Save draft</button>
+                  <button type="button" className="desk-btn desk-btn-alt" disabled={!msg.trim() || tooLong || Boolean(offerError || scheduleError) || saver.busy} onClick={save}>Save draft</button>
                 </div>
                 <p id="hp-compose-preflight">{data?.sending.note ?? 'Loading…'}{data?.sending.live && later === null && inQuiet(data.messaging, tz) ? ' It is quiet hours now, so it goes on their card without a lock-screen alert.' : ''}</p>
                 <p id="hp-campaign-feedback" role="status" className={saver.status?.error ? 'is-error' : undefined}>{saver.status?.text ?? ''}</p>

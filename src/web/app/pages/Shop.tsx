@@ -9,7 +9,8 @@ import { api } from '../../lib/api';
 import { useSession } from '../../lib/session';
 import { currencySymbol, useShop } from '../shell';
 import { zoneParts } from '../../../shared/tz';
-import { AUTO_SEND_FROM_HOUR } from '../../../shared/schemas/settings';
+import { httpsLink } from '../../../shared/https-link';
+import { AUTO_SEND_FROM_HOUR, SHOP_WEBSITE_MAX_LENGTH } from '../../../shared/schemas/settings';
 import { Coin, Field, Hero, Icon, Seg, Status, Stepper, Switch, ago, initials, money as fmtMoney, plural, useApi, useConfirm, useSaver } from '../ui';
 import { MiniQr, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
@@ -122,12 +123,30 @@ export function SettingsPage() {
   const [det, setDet] = useState<Settings['details']>(() => ({ ...settings!.details }));
   const [money, setMoney] = useState<Settings['money']>(() => ({ ...settings!.money }));
   const saver = useSaver();
-  const save = () =>
-    saver.run(async () => {
-      const a = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: det });
+  const websiteInput = useRef<HTMLInputElement>(null);
+  const [websiteError, setWebsiteError] = useState('');
+  const websiteChanged = det.website !== settings!.details.website;
+  const legacyWebsite = !websiteChanged && Boolean(det.website.trim()) && !httpsLink(det.website);
+
+  const save = () => {
+    const raw = det.website.trim();
+    const website = websiteChanged && raw ? httpsLink(raw) : raw;
+    if (websiteChanged && (website === null || website.length > SHOP_WEBSITE_MAX_LENGTH)) {
+      setWebsiteError(website === null
+        ? 'Enter an HTTPS website or a domain such as yourshop.ie.'
+        : `Use a website under ${SHOP_WEBSITE_MAX_LENGTH + 1} characters including https://.`);
+      saver.setStatus(null);
+      websiteInput.current?.focus();
+      return;
+    }
+    const next = { ...det, website: websiteChanged ? (website ?? '') : settings!.details.website };
+    return saver.run(async () => {
+      const a = await api<{ value: Settings['details'] }>('PUT', `/api/t/${tid}/settings/details`, { value: next });
+      setDet(a.value);
       const b = await api<{ value: Settings['money'] }>('PUT', `/api/t/${tid}/settings/money`, { value: money });
       setSettings({ ...settings!, details: a.value, money: b.value });
     }, 'Saved.');
+  };
   return (
     <section aria-labelledby="set-title">
       <Hero title="Shop details" sub="Your shop's details, shown on the back of every card." back={['/app/shop', 'Shop']} navy />
@@ -139,7 +158,9 @@ export function SettingsPage() {
             <Field label="Address"><input className="k-input" placeholder="12 Market St" maxLength={160} value={det.address} onChange={(e) => setDet({ ...det, address: e.target.value })} /></Field>
             <Field label="Opening hours"><input className="k-input" placeholder="Tue to Sat, 8 to 6" maxLength={80} value={det.hours} onChange={(e) => setDet({ ...det, hours: e.target.value })} /></Field>
             <Field label="Instagram"><input className="k-input" placeholder="@yourshop" maxLength={31} value={det.instagram} onChange={(e) => setDet({ ...det, instagram: e.target.value })} /></Field>
-            <Field label="Website"><input className="k-input" placeholder="yourshop.ie" maxLength={120} value={det.website} onChange={(e) => setDet({ ...det, website: e.target.value })} /></Field>
+            <Field label="Website" error={websiteError || null} help={legacyWebsite ? 'This saved value is not a valid HTTPS link and isn’t shown in Wallet. Update or clear it whenever you’re ready.' : 'Enter an HTTPS link or a domain such as yourshop.ie.'}>
+              <input ref={websiteInput} className="k-input" type="text" inputMode="url" aria-label="Website" aria-invalid={Boolean(websiteError)} placeholder="yourshop.ie" maxLength={SHOP_WEBSITE_MAX_LENGTH} value={det.website} onChange={(e) => { setDet({ ...det, website: e.target.value }); setWebsiteError(''); }} />
+            </Field>
           </span>
         </article>
         <article className="k-tile" id="money">
@@ -460,7 +481,7 @@ export function LocationsPage() {
   const preview = data?.locations[0] ? view(data.locations[0]).lockMessage || `Passing ${shopName}? Your card is ready.` : '';
   return (
     <section>
-      <Hero title="Locations" sub="One card works in all your shops. Phones can show it when a customer walks by." back={['/app/shop', 'Shop']} navy />
+      <Hero title="Locations" sub="One card works in all your shops. Map points can be shared with supported Wallets." back={['/app/shop', 'Shop']} navy />
       <div className="k-sidegrid">
         <div className="k-stack-col">
           {data?.locations.map((l, i) => {
@@ -470,7 +491,7 @@ export function LocationsPage() {
                 <span className="k-actions" style={{ flexWrap: 'nowrap' }}>
                   <span className="k-avatar">{i + 1}</span>
                   <span className="k-grow" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}><strong>{v.name}</strong><span className="k-help">{v.address || 'No address yet'}</span></span>
-                  <span className={`k-badge ${l.lat != null ? 'k-badge--lime' : 'k-badge--warn'}`}>{l.lat != null ? 'Lock screen on' : 'No map point'}</span>
+                  <span className={`k-badge ${l.lat != null ? 'k-badge--lime' : 'k-badge--warn'}`}>{l.lat != null ? 'Map point set' : 'No map point'}</span>
                   <button type="button" className="k-link" onClick={() => setOpen(open === l.id ? null : l.id)}>{open === l.id ? 'Close' : 'Open'}</button>
                 </span>
                 {open === l.id && (
@@ -493,7 +514,7 @@ export function LocationsPage() {
                       <small className="k-help">Stand in the shop and tap I am here, or paste it from Google Maps.</small>
                       {geoErr && <small className="k-err">{geoErr}</small>}
                     </span>
-                    <Field label="Lock screen message" help="Shown near this shop when Wallet supports it. Leave it empty for an automatic one."><input className="k-input" maxLength={60} placeholder="Time for a coffee? We are right here." value={v.lockMessage} onChange={(e) => edit(l, 'lockMessage', e.target.value)} /></Field>
+                    <Field label="Lock screen message (preview only)" help="Saved for the preview in this page. HuhPerks doesn’t send this text to Wallet."><input className="k-input" maxLength={60} placeholder="Time for a coffee? We are right here." value={v.lockMessage} onChange={(e) => edit(l, 'lockMessage', e.target.value)} /></Field>
                   </>
                 )}
               </article>
@@ -505,12 +526,12 @@ export function LocationsPage() {
               for (const [id, v] of Object.entries(edits)) await api('PUT', `/api/t/${tid}/locations/${id}`, v);
               setEdits({});
               await reload();
-            }, 'Saved. Wallet cards pick up the new places in a minute.')}>Save locations</button>
+            }, 'Locations saved.')}>Save locations</button>
             <Status text={saver.status?.text ?? null} error={saver.status?.error} />
           </span>
         </div>
         <aside className="k-stack-col k-sticky">
-          <article className="k-tile"><h2 className="k-tile-label">On the lock screen</h2><p className="k-help">What a phone can show nearby.</p></article>
+          <article className="k-tile"><h2 className="k-tile-label">Lock screen preview</h2><p className="k-help">A mock-up only. This doesn’t confirm a nearby notification.</p></article>
           <span className="k-phone"><span className="k-phone-screen k-lock" style={{ minHeight: 420 }}><span className="k-lock-time">9:41</span><span className="k-notif"><span className="k-seal" style={{ background: program!.revision!.design.stampColor }} /><span><b>{shopName}</b><p>{preview}</p></span></span></span></span>
         </aside>
       </div>

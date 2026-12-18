@@ -183,7 +183,7 @@ export function NumbersPage() {
           <div className="hp-ops-number-grid hp-num-key-metrics">
             {metric(`${returnDays}-day second visit`, rate === null ? '—' : `${rate}%`, sv && sv.eligible ? `${sv.repeated} of ${sv.eligible} eligible first-time loyalty customers` : `No first visits with a full ${returnDays}-day follow-up`, 'lime', 'hp-num-retention', 'View return details', rate)}
             {metric('Paid visits', r ? num(r.visits) : '—', r ? `${num(r.active)} unique ${r.active === 1 ? 'customer' : 'customers'} · ${num(r.previousVisits)} ${r.previousVisits === 1 ? 'visit' : 'visits'} in the previous period` : '\u00a0', 'ink', 'hp-num-visit-trend', 'View visit trend')}
-            {metric('Rewards waiting now', r ? num(r.rewardsWaiting) : '—', r && r.rewardsWaitingOld ? `${r.rewardsWaitingOld} waiting for 14 days or more` : 'Snapshot of every card now', 'lavender', 'hp-num-rewards', 'View rewards')}
+            {metric('Rewards waiting now', r ? num(r.rewardsWaiting) : '—', r && r.rewardsWaitingOld ? `${r.rewardsWaitingOld} last visited 14+ days ago` : 'Snapshot of every card now', 'lavender', 'hp-num-rewards', 'View rewards')}
           </div>
 
           <div className="hp-num-insights">
@@ -259,7 +259,7 @@ export function NumbersPage() {
                 <div><dt>Unlocked in period</dt><dd>{r?.rewardsUnlocked == null ? '—' : num(r.rewardsUnlocked)}</dd></div>
                 <div><dt>Redeemed in period</dt><dd>{r ? num(r.rewardsRedeemed) : '—'}</dd></div>
                 <div><dt>Waiting now</dt><dd>{r ? num(r.rewardsWaiting) : '—'}</dd></div>
-                <div><dt>Of those, waiting 14+ days</dt><dd>{r ? num(r.rewardsWaitingOld) : '—'}</dd></div>
+                <div><dt>Of those, last paid visit 14+ days ago</dt><dd>{r ? num(r.rewardsWaitingOld) : '—'}</dd></div>
               </dl>
               {r?.rewardsUnlocked === null && <p className="hp-ops-caption">The ledger could not verify all unlocks in this period. Try a shorter range.</p>}
               <A className="hp-num-waiting-open" href="/app/customers?visitStatus=ready">See customers with rewards waiting<Arrow /></A>
@@ -268,7 +268,7 @@ export function NumbersPage() {
               <h2>What brings money in</h2>
               <dl className="hp-num-ops">
                 <div><dt>Visits with your card</dt><dd>{data ? cash(data.estimatedCents) : '—'}</dd></div>
-                <div><dt>After a message</dt><dd>{data ? cash(data.broughtBackCents) : '—'}</dd></div>
+                <div><dt>After a message</dt><dd>Not tracked</dd></div>
                 <div><dt>Each visit counts as</dt><dd>{data ? cash(data.avgSpendCents) : '—'}</dd></div>
               </dl>
               <p className="hp-ops-caption">Staff-confirmed visits, not till data. <A href="/app/settings">Change the visit value</A>.</p>

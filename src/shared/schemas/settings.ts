@@ -2,7 +2,8 @@
  * tenant_settings sections, automations, campaigns, venue-page modules, menus, links, feedback, customers.
  * Every JSON column in migration 0002 has a schema here. The Worker validates before writing.
  */
-import { isCurrency, isTimeZone } from '../tz';
+import { isCurrency, isTimeZone, zoneParts } from '../tz';
+import { isDay } from '../report';
 import { z } from 'zod';
 import { rewardStudioSection } from './studio';
 import { WALLET_LIMITS, notificationBody } from '../wallet-rules';
@@ -28,6 +29,7 @@ const https = z
 const optHttps = z.union([https, z.literal('')]).default('');
 
 // ------------------------------------------------------------------ tenant_settings sections
+export const SHOP_WEBSITE_MAX_LENGTH = 120;
 export const detailsSection = z
   .object({
     address: clean(160).default(''),
@@ -38,7 +40,8 @@ export const detailsSection = z
       .max(31)
       .regex(/^(@?[A-Za-z0-9._]{0,30})$/, 'Use your handle, like @yourshop')
       .default(''),
-    website: clean(120).default(''),
+    // Stored values remain tolerant of legacy text. Settings validates edits; Wallet omits non-HTTPS values.
+    website: clean(SHOP_WEBSITE_MAX_LENGTH).default(''),
   })
   .prefault({});
 export const moneySection = z
@@ -141,12 +144,45 @@ export const AUDIENCES = [
   'no_visit_14', 'no_visit_30', 'no_visit_60', 'no_visit_90', 'birthday_month',
 ] as const;
 export type Audience = (typeof AUDIENCES)[number];
+/** The existing merchant UI's whole-number limits; amount_off stays in whole shop-currency units. */
+export const CAMPAIGN_OFFER_VALUE_MAX = { percent_off: 100, amount_off: 100, free_item: 1, bonus_stamps: 5 } as const;
+const OFFER_VALUE_ERROR = {
+  percent_off: 'Choose a whole discount from 1% to 100%.',
+  amount_off: 'Choose a whole discount from 1 to 100 in your shop currency.',
+  free_item: 'Choose one free item.',
+  bonus_stamps: 'Choose 1 to 5 bonus stamps.',
+} as const;
 export const campaignOffer = z.object({
   kind: z.enum(['percent_off', 'amount_off', 'free_item', 'bonus_stamps']),
-  value: z.number().int().min(1).max(100_000),
+  value: z.number(),
   onWhat: clean(40).default(''),
-  lastDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date'),
+  lastDay: z.string().refine(isDay, 'Choose a valid last day for the offer.'),
+}).superRefine((offer, ctx) => {
+  if (!Number.isInteger(offer.value) || offer.value < 1 || offer.value > CAMPAIGN_OFFER_VALUE_MAX[offer.kind]) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['value'], message: OFFER_VALUE_ERROR[offer.kind] });
+  }
+  if (offer.kind === 'free_item' && !offer.onWhat) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['onWhat'], message: 'Enter the item or service that is free.' });
+  }
 });
+export type CampaignOffer = z.infer<typeof campaignOffer>;
+
+function offerDayIn(timeZone: string, at: number): string {
+  const { year, month, day } = zoneParts(timeZone, at);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+/** The earliest usable expiry day is the planned send date or today, whichever is later, in the shop's time zone. */
+export function campaignOfferFirstDay(timeZone: string, now: number, sendAt?: number | null): string {
+  // Ignore out-of-range timestamps so an invalid schedule cannot crash offer validation with an Intl RangeError.
+  const scheduled = typeof sendAt === 'number' && Number.isFinite(new Date(sendAt).getTime()) ? sendAt : now;
+  return offerDayIn(timeZone, Math.max(now, scheduled));
+}
+export function campaignOfferTimingIssue(offer: Pick<CampaignOffer, 'lastDay'>, timeZone: string, now: number, sendAt?: number | null): string | null {
+  if (!isDay(offer.lastDay)) return 'Choose a valid last day for the offer.';
+  return offer.lastDay < campaignOfferFirstDay(timeZone, now, sendAt)
+    ? sendAt && sendAt > now ? 'The offer must still be valid on the scheduled send day.' : 'The offer’s last day cannot be before today.'
+    : null;
+}
 export const campaignDraft = z.object({
   /** D7 (14 Dec 2026): 'service' = a service notice (terms change, closure, opening hours) to every saved pass, no
    *  consent tick needed, never an offer, at most one per 30 days per shop. Everything else is 'marketing'. */

@@ -365,14 +365,14 @@ test('Shop hub and every sub-page: details save, reviews, station, friends, team
   await expect(page.getByText('Aoife', { exact: true })).toHaveCount(0);
   await page.goto('/app/locations');
   await page.getByLabel('Map point').fill('53.35, -6.26');
-  await page.getByLabel('Lock screen message').fill('Coffee time? We are right here.');
+  await page.getByLabel('Lock screen message (preview only)').fill('Coffee time? We are right here.');
   await page.getByRole('button', { name: 'Save locations' }).click();
-  await expect(page.getByText('Saved. Wallet cards pick up the new places in a minute.')).toBeVisible();
-  await expect(page.getByText('Lock screen on')).toBeVisible();
+  await expect(page.getByText('Locations saved.')).toBeVisible();
+  await expect(page.getByText('Map point set')).toBeVisible();
   await page.goto('/app/account');
   await expect(page.getByRole('button', { name: 'Change password' })).toBeDisabled();
   await page.goto('/app/billing');
-  await expect(page.getByRole('heading', { name: 'Free pilot' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Free pilot is active' })).toBeVisible();
 });
 
 test('Public join page: shop design, first name + birthday behind consent, then the card', async ({ page, context }) => {
@@ -389,9 +389,12 @@ test('Public join page: shop design, first name + birthday behind consent, then 
     await page.getByRole('listbox', { name: `${label} options` }).getByRole('option', { name: option, exact: true }).click();
     await expect(page.getByRole('button', { name: `${label}: ${option}` })).toBeVisible();
   };
-  await pick('Birthday, month', 'April');
-  await pick('Birthday, day', '4');
+  await expect(page.getByRole('button', { name: /^Birthday, day:/ })).toBeDisabled();
   await page.getByRole('checkbox', { name: /may keep these details/ }).check();
+  await pick('Birthday, month', 'April');
+  await expect(page.getByRole('button', { name: 'Get my card' })).toBeDisabled();
+  await expect(page.getByText('Choose a birthday day, or clear the month to leave it blank.')).toBeVisible();
+  await pick('Birthday, day', '4');
   await page.getByRole('button', { name: 'Get my card' }).click();
   await expect(page).toHaveURL(/\/card#/);
   const list = await s.api.call('GET', `/api/t/${s.tid}/members?q=Lena`);
