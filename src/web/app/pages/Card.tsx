@@ -728,7 +728,11 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
           </Field>
         </>
       );
-    case 'colours':
+    case 'colours': {
+      const bg = BACKGROUNDS;
+      const isPattern = d.design.background === 'pattern';
+      const isFixed = isPattern && Boolean(patternById(d.design.pattern).fixed);
+      const hasLines = isPattern && !isFixed && d.design.pattern !== 'plain';
       return (
         <>
           <H sub="Your dashboard picks them up too.">Which colours?</H>
@@ -765,8 +769,33 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
           </span>
           <SwatchRow label="Card" value={d.design.cardColor} options={CARD_SWATCHES} onChange={(v) => des((x) => (x.cardColor = v))} />
           <SwatchRow label="Stamps" value={d.design.stampColor} options={STAMP_SWATCHES} onChange={(v) => des((x) => (x.stampColor = v))} />
+          <div className="k-art-colours" role="group" aria-labelledby="art-colours-h">
+            <h2 id="art-colours-h">Lines and watermark</h2>
+            {hasLines ? (
+              <>
+                <Switch label={bg.line.matchLabel} checked={d.design.lineSame} onChange={(v) => des((x) => { x.lineSame = v; if (!x.lineColor) x.lineColor = x.stampColor; })} />
+                {!d.design.lineSame && (
+                  <Field label={bg.line.colourLabel}>
+                    <input type="color" className="k-colorwell" value={(d.design.lineColor ?? d.design.stampColor).toLowerCase()} onChange={(e) => des((x) => (x.lineColor = e.target.value.toUpperCase()))} />
+                  </Field>
+                )}
+                <div className="k-field">
+                  <span>{bg.line.intensityLabel}</span>
+                  <Slider label={bg.line.intensityLabel} min={bg.line.min} max={bg.line.max} value={d.design.lineOpacity} valueText={d.design.lineOpacity + '%'} onChange={(n) => des((x) => (x.lineOpacity = n))} />
+                </div>
+              </>
+            ) : (
+              <p className="k-help">{isFixed
+                ? 'Original artwork keeps its own card and line colours. Choose another pattern in Background to customise its lines.'
+                : isPattern
+                  ? 'Solid ink has no lines. Pick a line pattern in Background to change their colour or intensity.'
+                  : 'Photos use tint and crop instead. Adjust them in Background, or choose a pattern to use lines and a watermark.'}</p>
+            )}
+            {isPattern && <Switch label={bg.watermark.label} sub={bg.watermark.help} checked={d.design.watermark} onChange={(v) => des((x) => (x.watermark = v))} />}
+          </div>
         </>
       );
+    }
     case 'background': {
       const bg = BACKGROUNDS;
       const groups = [...new Set(bg.photos.map((p) => p.group))];
@@ -785,24 +814,7 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
                 ))}
               </span>
               {artwork}
-              {patternById(d.design.pattern).fixed ? (
-                <p className="k-help">The original artwork keeps its own card and line colours. Choose another pattern or a photo to use yours.</p>
-              ) : d.design.pattern !== 'plain' && (
-                <>
-                  <label className="k-check-row">
-                    <input type="checkbox" checked={d.design.lineSame} onChange={(e) => des((x) => { x.lineSame = e.target.checked; if (!x.lineColor) x.lineColor = x.stampColor; })} />
-                    <span><strong>{bg.line.matchLabel}</strong></span>
-                  </label>
-                  {!d.design.lineSame && (
-                    <label className="k-field"><span>{bg.line.colourLabel}</span><input type="color" className="k-colorwell" value={(d.design.lineColor ?? d.design.stampColor).toLowerCase()} onChange={(e) => des((x) => (x.lineColor = e.target.value.toUpperCase()))} /></label>
-                  )}
-                  <Slider label={bg.line.intensityLabel} min={bg.line.min} max={bg.line.max} value={d.design.lineOpacity} onChange={(n) => des((x) => (x.lineOpacity = n))} />
-                </>
-              )}
-              <label className="k-check-row">
-                <input type="checkbox" checked={d.design.watermark} onChange={(e) => des((x) => (x.watermark = e.target.checked))} />
-                <span><strong>{bg.watermark.label}</strong><span className="k-help">{bg.watermark.help}</span></span>
-              </label>
+              <p className="k-help">Set line colour, intensity and watermark in Colours.</p>
             </>
           ) : (
             <>

@@ -1,0 +1,78 @@
+import { expect, test } from '@playwright/test';
+import { PROGRAM_KINDS } from '../src/shared/schemas/programs';
+import { seedShop, signIn } from './v2-seed';
+
+test('Colours owns line styling and watermark for all nine card kinds', async ({ context, page }, info) => {
+  test.setTimeout(120_000);
+  if (info.project.name === 'iphone') await page.setViewportSize({ width: 320, height: 700 });
+  const shop = await seedShop({ design: { background: 'pattern', pattern: 'rings', lineSame: true } });
+  await signIn(context, shop.api);
+  const line = page.getByLabel('Line colour', { exact: true });
+  const intensity = page.getByRole('slider', { name: 'Line intensity' });
+  const watermark = page.getByRole('switch', { name: 'Watermark' });
+  const match = page.getByRole('switch', { name: 'Match line colour to stamp colour' });
+
+  for (const kind of PROGRAM_KINDS) await test.step(kind, async () => {
+    await page.goto('/app/card/setup/' + kind + '/background');
+    await expect(page.getByRole('radio', { name: 'Arcade Rings', exact: true })).toBeVisible();
+    await expect(match).toHaveCount(0);
+    await expect(intensity).toHaveCount(0);
+    await expect(watermark).toHaveCount(0);
+    await page.goto('/app/card/setup/' + kind + '/colours');
+    await expect(match).toBeVisible();
+    await expect(intensity).toBeVisible();
+    await expect(watermark).toBeVisible();
+    expect(await intensity.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.left >= -1 && box.right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+    })).toBe(true);
+  });
+
+  await page.goto('/app/card/design/colours');
+  await expect(match).toHaveAttribute('aria-checked', 'true');
+  await expect(line).toHaveCount(0);
+  await match.click();
+  await line.fill('#41658a');
+  await intensity.press('End');
+  await expect(intensity).toHaveValue('85');
+  await watermark.click();
+  await expect(watermark).toHaveAttribute('aria-checked', 'true');
+  await page.getByRole('button', { name: 'Done: publish these settings and finish' }).click();
+  await expect(page).toHaveURL(/\/app\/card\/design$/);
+  const { program } = await shop.api.call('GET', '/api/t/' + shop.tid + '/program');
+  expect(program.revision.design).toMatchObject({
+    background: 'pattern', pattern: 'rings', lineSame: false, lineColor: '#41658A', lineOpacity: 85, watermark: true,
+  });
+  await page.goto('/app/card/design/colours');
+  await expect(line).toHaveValue('#41658a');
+  await expect(intensity).toHaveValue('85');
+  await expect(watermark).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Background still owns photo tint and crop; Colours only shows relevant artwork controls', async ({ context, page }) => {
+  const shop = await seedShop({ design: { background: 'pattern', pattern: 'rings' } });
+  await signIn(context, shop.api);
+  const base = '/app/card/setup/stamps/';
+  const intensity = page.getByRole('slider', { name: 'Line intensity' });
+  const watermark = page.getByRole('switch', { name: 'Watermark' });
+
+  await page.goto(base + 'background');
+  await page.getByRole('button', { name: 'Photo or gallery' }).click();
+  await expect(page.getByRole('slider', { name: 'Tint strength' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Crop focus' })).toBeVisible();
+  await page.goto(base + 'colours');
+  await expect(intensity).toHaveCount(0);
+  await expect(watermark).toHaveCount(0);
+  await expect(page.getByText('Photos use tint and crop instead.', { exact: false })).toBeVisible();
+  await page.goto(base + 'background');
+  await page.getByRole('button', { name: 'Pattern', exact: true }).click();
+  await page.getByRole('radio', { name: 'Solid ink', exact: true }).click();
+  await page.goto(base + 'colours');
+  await expect(intensity).toHaveCount(0);
+  await expect(watermark).toBeVisible();
+  await page.goto(base + 'background');
+  await page.getByRole('radio', { name: 'Original artwork', exact: true }).click();
+  await page.goto(base + 'colours');
+  await expect(intensity).toHaveCount(0);
+  await expect(page.getByText('Original artwork keeps its own card and line colours.', { exact: false })).toBeVisible();
+});

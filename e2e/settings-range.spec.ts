@@ -70,7 +70,9 @@ test('all merchant settings ranges share the Site track, fit the panel and keep 
   await page.goto(routes + 'stamps/background');
   await form.getByRole('button', { name: 'Pattern', exact: true }).click();
   await form.getByRole('radio', { name: 'Arcade Rings', exact: true }).click();
+  await page.goto(routes + 'stamps/colours');
   await check(form.getByRole('slider', { name: 'Line intensity' }));
+  await page.goto(routes + 'stamps/background');
   await form.getByRole('button', { name: 'Photo or gallery', exact: true }).click();
   await check(form.getByRole('slider', { name: 'Tint strength' }));
   const saved = await shop.api.call('GET', '/api/t/' + shop.tid + '/program');

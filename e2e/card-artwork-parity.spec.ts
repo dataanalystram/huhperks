@@ -39,8 +39,11 @@ test('background artwork matches the selected Wallet in Challenge, Spin and Stam
   expect(await strip.locator('[data-day]').count()).toBe(30);
   const prior = await match('svg.challenge-art');
   await page.getByRole('radio', { name: 'Arcade Rings', exact: true }).click();
+  await page.goto('/app/card/setup/challenge/colours');
   const intensity = page.getByRole('slider', { name: 'Line intensity' });
   await intensity.press('End');
+  await page.goto('/app/card/setup/challenge/background');
+  await left.getByRole('button', { name: 'Apple Wallet' }).click();
   expect(await match('svg.challenge-art')).not.toBe(prior);
   await left.getByRole('button', { name: 'Google Wallet' }).click();
   await match('svg.challenge-art');
