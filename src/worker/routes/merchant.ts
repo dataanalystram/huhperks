@@ -314,9 +314,10 @@ export const tenantRoutes = new Hono<AppEnv>()
     const id = c.req.param('id');
     const b = await readJson(c.req.raw);
     const giftId = str(b.giftId, 'giftId', { max: 64, pattern: /^gft_[A-Za-z0-9_-]{10,40}$/ });
+    if (actor(c).role === 'staff' && !(await staffPerms(c)).redeem) throw new ApiError(403, 'FORBIDDEN', 'You cannot give gifts. Ask the owner or a manager.');
     if (!(await useGift(c.env.DB, actor(c).tenantId, id, giftId, actor(c).userId))) throw notFound('No gift waiting on this card');
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'gift.given', subjectType: 'member', subjectId: id, detail: { gift: giftId } });
-    return c.json({ ok: true });
+    return c.json({ ok: true, gift: await openGift(c.env.DB, actor(c).tenantId, id) });
   })
   // ------------------------------------------------------------ design-2: Challenge cards at the counter
   .post('/members/:id/checkin', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), async (c) => {
@@ -408,7 +409,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const r = await reverseVisit(c.env.DB, { tenantId: a.tenantId, id: c.req.param('id'), actorUserId: a.userId, actorRole: a.role, reason, locationScope: a.role === 'staff' ? a.locationId : null });
     kickOutbox(c, r.member.id);
     const required = await requiredFor(c.env.DB, a.tenantId, r.member.program_id);
-    return c.json({ visit: { id: r.visit.id, status: 'reversed' }, member: memberJson(r.member, required) });
+    return c.json({ gift: await openGift(c.env.DB, a.tenantId, r.member.id), visit: { id: r.visit.id, status: 'reversed' }, member: memberJson(r.member, required) });
   })
   .post('/redemptions', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);

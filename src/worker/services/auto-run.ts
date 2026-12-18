@@ -24,6 +24,7 @@
  *  - review_request is sent too: once per customer, `afterDays` after a visit (consent, quiet hours and the weekly
  *    cap apply as for the others).
  */
+import { settleGift } from './gifts';
 import { id as newId } from '../lib/crypto';
 import { parseSection } from '../../shared/schemas/settings';
 import { notificationTitle } from '../../shared/wallet-rules';
@@ -88,7 +89,9 @@ export async function grantBonus(db: D1Database, a: { tenantId: string; memberId
        SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`,
     ).bind(newId('obx'), a.now, a.now, a.now, a.memberId, lid),
   ]);
-  return (res[0]?.meta.changes ?? 0) > 0;
+  const awarded = (res[0]?.meta.changes ?? 0) > 0;
+  if (awarded) await settleGift(db, a.tenantId, a.memberId, a.now).catch(() => null);
+  return awarded;
 }
 
 interface Candidate { member_id: string; customer_id: string | null; tenant_id: string; program_id: string; object_id: string; class_id: string; last_visit_at: number | null; shop: string }
@@ -126,7 +129,9 @@ export async function grantBirthdayBonus(db: D1Database, a: { tenantId: string; 
        SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`,
     ).bind(newId('obx'), a.now, a.now, a.now, a.memberId, lid),
   ]);
-  return (res[0]?.meta.changes ?? 0) > 0;
+  const awarded = (res[0]?.meta.changes ?? 0) > 0;
+  if (awarded) await settleGift(db, a.tenantId, a.memberId, a.now).catch(() => null);
+  return awarded;
 }
 
 export async function runAutomations(db: D1Database, provider: WalletProvider, now = Date.now()): Promise<AutoRunReport> {

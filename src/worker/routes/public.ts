@@ -23,7 +23,7 @@ import { getProgramForTenant, getRevision, revisionV2 } from '../services/progra
 import { joinDetails } from '../../shared/schemas/settings';
 import { loadSettings } from './v2';
 import { countJoinView, inviteCode, linkReferral, sourceOf } from '../services/referrals';
-import { openGift } from '../services/gifts';
+import { collectedGift, openGift } from '../services/gifts';
 import { openOffers } from '../services/offers';
 import { resolveJoinCode } from '../services/join-links';
 import { consentedFirstName, momentFor } from '../services/programs';
@@ -107,6 +107,7 @@ async function cardExtras(db: D1Database, origin: string, m: CardRow, program: {
     level,
     invite,
     gift: await openGift(db, m.tenant_id, m.id).then((g) => (g ? { text: g.text, atStamp: g.atStamp } : null)),
+    giftClaimed: await collectedGift(db, m.tenant_id, m.id, cycle?.n ?? 0),
     offers: (await openOffers(db, m.tenant_id, m.id)).map((o) => ({ title: o.title, expiresAt: o.expiresAt })),
     rewardCycle: cycle?.n ?? 0,
     moment: moment ? { effect: moment.effect, headline: moment.headline, message: moment.message, thankYouStamps: moment.thankYouStamps, selfRedeem: moment.selfRedeem } : null,

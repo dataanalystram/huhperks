@@ -7,6 +7,7 @@
  * fails (duplicate checkout, no reward, already reversed) leaves the whole batch a no-op.
  * Unique constraints turn concurrent duplicates into a constraint error that rolls the batch back.
  */
+import { settleGift } from './gifts';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId } from '../lib/crypto';
 import { ODDS_WEIGHT, parseKindConfig } from '../../shared/schemas/programs';
@@ -330,6 +331,7 @@ export async function redeemReward(
     return { redemption: existing, duplicate: true, member: (await getMember(db, r.tenantId, r.memberId))! };
   }
   const redemption = (await db.prepare(`SELECT * FROM redemptions WHERE id = ?`).bind(rid).first<RedemptionRow>())!;
+  if ((redemption.bonus_stamps ?? 0) > 0) await settleGift(db, r.tenantId, r.memberId, now).catch(() => null);
   return { redemption, duplicate: false, member: (await getMember(db, r.tenantId, r.memberId))! };
 }
 

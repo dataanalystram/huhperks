@@ -62,3 +62,4 @@
 :is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-pass-head p { font-size: clamp(1rem, 3vw, 1.28rem); }
 :is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-scan .studio-scan-paper { width: min(49%, 130px); }
 :is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-balance { margin-block: 7px 10px; }
+.hp-desk .hp-halfway-pass-note { margin: 0 15px 6px; padding: 7px 9px; font-size: .73rem; line-height: 1.35; border: 1px solid currentColor; border-radius: 8px; color: var(--wallet-text, #fff); overflow-wrap: anywhere; }

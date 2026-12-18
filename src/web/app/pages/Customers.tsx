@@ -151,7 +151,7 @@ export function CustomersPage() {
 }
 
 interface Detail {
-  customer: { id: string; name: string | null; code: string; fullCode: string; visits: number; lastVisitAt: number | null; joinedAt: number; birthday: { month: number; day: number } | null; stamps: number; required: number; rewardsUsed: number; spendCents: number; wallet: { provider: string; saved: boolean } | null; lastMessage: string | null; segment: string };
+  customer: { id: string; name: string | null; code: string; fullCode: string; visits: number; lastVisitAt: number | null; joinedAt: number; birthday: { month: number; day: number } | null; stamps: number; required: number; rewardsUsed: number; spendCents: number; wallet: { provider: string; saved: boolean } | null; lastMessage: string | null; segment: string; gift?: { id: string; text: string; atStamp: number } | null };
   timeline: { id: string; kind: string; quantity: number; at: number; by: string | null; meta: Record<string, unknown> }[];
 }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -316,6 +316,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const ready = Math.floor(c.stamps / c.required);
   const shown = ready > 0 ? c.required : c.stamps % c.required;
   const stampKind = rev.kind === 'stamps';
+  const giftMark = c.gift ? { at: c.gift.atStamp, text: c.gift.text, status: 'reached' as const } : undefined;
   const give = async (qty: 1 | 2 | 3) => {
     setBusy(true);
     setMsg(null);
@@ -327,6 +328,20 @@ export function CustomerDetailPage({ id }: { id: string }) {
       const f = e as ApiFailure;
       setMsg(f.code === 'COOLDOWN' ? `${name} was stamped recently. Use Stamp a card to stamp again.` : f.message);
     } finally {
+      setBusy(false);
+    }
+  };
+  const giveGift = async () => {
+    if (!c.gift || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api('POST', `/api/t/${tid}/members/${c.id}/gift/use`, { giftId: c.gift.id });
+      setMsg(`${c.gift.text} given to ${name}. Stamps unchanged.`);
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      await reload();
       setBusy(false);
     }
   };
@@ -374,9 +389,9 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   </div>
                   {stampKind ? (
                     // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: renderStampArt (shared/proto-card.ts bandSvg) escapes the shop name and logo URL and takes only checked colours; proven by tests/unit/proto-markup-xss.test.ts
-                    <span className="profile-stamp-art" dangerouslySetInnerHTML={{ __html: renderStampArt({ design: rev.design, n: shown, count: c.required, shopName: rev.shopName, logoUrl: rev.logoUrl }) }} />
+                    <span className="profile-stamp-art" dangerouslySetInnerHTML={{ __html: renderStampArt({ design: rev.design, n: shown, count: c.required, shopName: rev.shopName, logoUrl: rev.logoUrl, previewGift: giftMark }) }} />
                   ) : isProgrammeKind(rev.kind) ? (
-                    <CustomerProgrammeCard kind={rev.kind} config={rev.config} design={rev.design} shopName={rev.shopName} logoUrl={rev.logoUrl} member={c.name || name} code={c.fullCode} progress={{ visits: c.visits, filled: Math.min(c.stamps, c.required), challenge: (c as { challenge?: CustomerCardProgress['challenge'] }).challenge ?? null }} />
+                    <CustomerProgrammeCard kind={rev.kind} config={rev.config} design={rev.design} shopName={rev.shopName} logoUrl={rev.logoUrl} member={c.name || name} code={c.fullCode} progress={{ visits: c.visits, filled: Math.min(c.stamps, c.required), gift: giftMark, challenge: (c as { challenge?: CustomerCardProgress['challenge'] }).challenge ?? null }} />
                   ) : null}
                   <div className="profile-card-progress"><strong>{stampKind || rev.kind === 'spin' ? `${shown} of ${c.required} stamps` : plural(c.visits, 'visit')}</strong><span>{ready > 0 && stampKind ? `${ready} reward ready` : rev.rewardText}</span></div>
                 </div>
@@ -394,6 +409,12 @@ export function CustomerDetailPage({ id }: { id: string }) {
                   <button type="button" className="desk-btn desk-btn-alt" aria-label="Give 2 stamps" disabled={busy} onClick={() => void give(2)} data-hp-id={UI.customerDetail.till.give2}>+2</button>
                   <button type="button" className="desk-btn desk-btn-alt" aria-label="Give 3 stamps" disabled={busy} onClick={() => void give(3)} data-hp-id={UI.customerDetail.till.give3}>+3</button>
                 </div>
+                {c.gift && (
+                  <div className="k-banner k-banner--ok" role="status" data-testid="profile-gift">
+                    <span className="k-grow">Gift ready: {c.gift.text}</span>
+                    <button className="desk-btn" type="button" disabled={busy} onClick={() => void giveGift()}>Give the gift</button>
+                  </div>
+                )}
                 <div className="profile-till-hint"><p>{ready > 0 && stampKind ? 'Reward ready. Redeem it at Stamp a card.' : 'Give stamps after payment.'}</p></div>
                 {msg && <p className="k-banner k-banner--warn" role="status">{msg}</p>}
                 {role !== 'staff' && <button className="profile-delete" type="button" onClick={() => void del()} data-hp-id={UI.customerDetail.till.delete}>Delete card</button>}

@@ -82,13 +82,14 @@ export function studioFrameParts(p: StudioFrameProps): { cls: string; device: 'a
   const member = esc(p.member), remaining = p.redeemed ? 'Redeemed' : ready ? 'Reward ready' : `${remain} to go`;
   const reward = `<div class="studio-reward" data-ready="${ready}"><span>Reward</span><strong>${esc(p.reward)}</strong></div>`;
   const data = (title: string, value: string) => `<div><dt>${title}</dt><dd>${value}</dd></div>`;
-  const details = `<dl class="wallet-google-fields">${data('Member name', member)}${data('Member ID', code)}<div><dt>Reward</dt><dd>${reward.replace('<span>Reward</span>', '')}</dd></div>${data('To go', remaining)}</dl>`;
+  const giftInfo = p.previewGift ? data('Halfway gift', `${esc(p.previewGift.text)} · Stamp ${p.previewGift.at}`) : '';
+  const details = `<dl class="wallet-google-fields">${data('Member name', member)}${data('Member ID', code)}<div><dt>Reward</dt><dd>${reward.replace('<span>Reward</span>', '')}</dd></div>${data('To go', remaining)}${giftInfo}</dl>`;
   const custom = pd.mode !== 'legacy';
   const style: Record<string, string> = { '--merchant-ink': pd.fill, ...(custom ? { '--wallet-base': pd.base, '--wallet-text': cardTextInk(pd.base) } : {}) };
   const notices = p.updates?.length ? `<div class="hp-pass-updates" aria-label="Current updates">${p.updates.map((u) => `<article><small>${esc(u.kicker)}</small><strong>${esc(u.title)}</strong><p>${esc(u.text)}</p></article>`).join('')}</div>` : '';
   const title = `<strong>${esc(p.shopName)}</strong>`;
   const label = `${esc(p.shopName)} loyalty card`;
-  if (apple) return { cls: 'studio-phone studio-wallet-preview wallet-apple', device: 'apple', style, inner: `<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}${score}</div>${art}<div class="wallet-apple-fields">${reward}<div><span>To go</span><b>${remaining}</b></div><div><span>Member</span><b>${member}</b></div></div>${qr}${notices}</article>` };
+  if (apple) return { cls: 'studio-phone studio-wallet-preview wallet-apple', device: 'apple', style, inner: `<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}${score}</div>${art}<div class="wallet-apple-fields">${reward}<div><span>To go</span><b>${remaining}</b></div><div><span>Member</span><b>${member}</b></div></div>${p.previewGift ? `<p class="hp-halfway-pass-note">Halfway gift · ${esc(p.previewGift.text)} · stamp ${p.previewGift.at}</p>` : ''}${qr}${notices}</article>` };
   const inStudio = !!p.inStudio;
   const displayQr = inStudio ? `<div class="studio-scan wallet-google-code" aria-label="${qrLabel}"><div class="studio-scan-paper">${studioSampleQR}</div><span>${code}</span></div>` : qr;
   const info = inStudio ? `<details class="wallet-google-how"><summary data-hp-id="card.preview.how">How it works</summary><p>${esc(p.rule)}</p></details>` : '';

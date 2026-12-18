@@ -199,6 +199,7 @@ export interface ProgrammeWalletInput {
   state?: ProgrammeState | null;
   /** Only sample merchant cards show the configured gift; customer cards do not issue this reward. */
   previewPerks?: boolean;
+  earnedGift?: PreviewStampGift;
   /** programmeWallet `editor`: the studio's Google face (logo badge, card title, scrolling viewport). */
   editor?: boolean;
   member: string;
@@ -222,13 +223,14 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const pointsValue = kind === 'points' ? Number(view[0]) || 0 : 0;
   const goal = kind === 'points' ? (config.tiers.find((t) => t.cost > pointsValue) ?? config.tiers.at(-1)!).cost : 1;
   const pointsStrip = `<div class="programme-points-meter"><div class="programme-pass-motif hp-points-stamp" aria-hidden="true">${face}</div><small>POINTS</small><strong>${esc(view[0])}</strong><span style="--points-progress:${Math.min(100, Math.round((pointsValue / goal) * 100))}%"></span></div>`;
+  const gift = wheel ? (p.previewPerks ? config.gift : p.earnedGift) : undefined;
   const challenge = kind === 'challenge';
   const progress = challenge ? Number(String(view[0]).split('/')[0]) || 0 : 0;
   const closed = challenge ? config.closed.map((_, i) => config.closed[(i + (sample?.issueDay || 0)) % 7]!) : [];
   const strip = challenge
     ? challengeProgress(config.layout, config.length, progress, { base: art.base, accent: art.accent, pattern: art.pattern, design: art.design, name: art.name, mark: art.symbol, branding: art.logo, previewTiming: art.previewTiming ?? null }, closed)
     : wheel
-      ? `<div class="programme-strip programme-art-strip programme-stamp-band" data-pattern="${esc(art.pattern)}">${renderStampArt({ design: p.stampDesign, n: filled, count: target, shopName: art.name, logoUrl: art.logo, endMark: 'wheel', previewGift: p.previewPerks ? config.gift : undefined })}</div>`
+      ? `<div class="programme-strip programme-art-strip programme-stamp-band" data-pattern="${esc(art.pattern)}">${renderStampArt({ design: p.stampDesign, n: filled, count: target, shopName: art.name, logoUrl: art.logo, endMark: 'wheel', previewGift: gift })}</div>`
       : `<div class="programme-strip programme-art-strip" data-pattern="${esc(art.pattern)}"><svg class="programme-art-underlay" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${cardBackdropMarkup({ ...art.design, base: art.base }, art.accent, art.name, art.symbol, art.logo)}</svg>${kind === 'points' ? pointsStrip : motif}</div>`;
   // a real card never shows the sample QR: an SVG that fails the check is drawn as an empty square, the code stays
   const real = p.qr ? { code: p.qr.code, svg: /^<svg[\s>]/.test(p.qr.svg) && !/<script|<foreignobject|\son\w+\s*=|javascript:/i.test(p.qr.svg) ? p.qr.svg : '<svg viewBox="0 0 29 29" aria-hidden="true"></svg>' } : null;
@@ -251,11 +253,12 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
     spin: [['Prizes', config.tagline || config.prizes.map((x) => x.name).join(' · ')], ['To go', filled === target ? 'Ready to spin' : `${target - filled} to go`]],
   };
   const list = challenge && apple ? details.challenge.slice(0, 2) : details[kind];
-  const fields = `<dl class="${apple ? 'programme-apple-fields wallet-apple-fields' : 'wallet-google-fields'}" id="programme-card-note">${list.map(([l, v]) => field(l, v)).join('')}${field('Member', p.member)}</dl>`;
+  const fields = `<dl class="${apple ? 'programme-apple-fields wallet-apple-fields' : 'wallet-google-fields'}" id="programme-card-note">${list.map(([l, v]) => field(l, v)).join('')}${field('Member', p.member)}${gift && !apple ? field('Halfway gift', `${gift.text} · Stamp ${gift.at}`) : ''}</dl>`;
   const challengeRewardLine = challenge && apple ? `<p class="challenge-preview-reward"><span aria-hidden="true">◇</span> Day ${config.length}: ${esc(config.challengeReward)}</p>` : '';
+  const appleGift = apple && p.previewPerks && gift ? `<p class="hp-halfway-pass-note">Halfway gift · ${esc(gift.text)} · stamp ${gift.at}</p>` : '';
   const header = `<div class="studio-pass-head"><span class="${editor && !apple ? 'studio-logo' : 'programme-pass-icon'}">${logo || svgMark(art.symbol)}</span><strong>${esc(art.name)}</strong>${apple ? score : editor ? `<p>${esc(`${art.name} ${d.name.toLowerCase()} card`)}</p>` : ''}</div>`;
   const style = { '--wallet-base': art.base, '--wallet-text': cardTextInk(art.base), '--merchant-ink': art.accent };
-  const content = `<article class="studio-pass" aria-label="${esc(real ? `${art.name} ${d.name.toLowerCase()} card` : `${d.name} sample Wallet pass`)}">${header}${apple ? strip + challengeRewardLine + fields + qr : qr + score + strip + fields}</article>`;
+  const content = `<article class="studio-pass" aria-label="${esc(real ? `${art.name} ${d.name.toLowerCase()} card` : `${d.name} sample Wallet pass`)}">${header}${apple ? strip + challengeRewardLine + fields + appleGift + qr : qr + score + strip + fields}</article>`;
   if (!apple && editor) return { cls: 'studio-phone studio-wallet-preview wallet-google wallet-google-editor', device: 'android', style, artwork: strip, inner: `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="${UI.card.programme.viewport}">${STATUS}${content}</div>` };
   return { cls: `studio-phone studio-wallet-preview ${apple ? 'wallet-apple' : 'wallet-google'}`, device: apple ? 'apple' : 'android', style, artwork: strip, inner: content };
 }
@@ -307,6 +310,7 @@ export interface CustomerCardProgress {
   visits: number;
   /** stamps on the card (Spin) */
   filled: number;
+  gift?: PreviewStampGift;
   /** a Challenge card's days (null for other kinds) */
   challenge?: { status: 'none' | 'active' | 'pending' | 'ready' | 'broken' | 'redeemed' | 'closed'; done: number; days: number; todayDone: boolean; countsAtText: string | null; startWeekday: number | null } | null;
 }
@@ -343,5 +347,5 @@ export function customerProgrammePhone(p: { kind: ProgrammeKind; config: unknown
   const c = programmeConfig(p.kind, p.config);
   const art = programmeArt(p.design, p.shopName, p.logoUrl);
   const { state, view } = customerProgrammeState(p.kind, c, p.progress);
-  return programmeWallet({ kind: p.kind, platform: 'apple', art, stampDesign: p.design, view, config: c, state, editor: false, member: p.member, qr: p.qr });
+  return programmeWallet({ kind: p.kind, platform: 'apple', art, stampDesign: p.design, view, config: c, state, earnedGift: p.progress.gift, editor: false, member: p.member, qr: p.qr });
 }

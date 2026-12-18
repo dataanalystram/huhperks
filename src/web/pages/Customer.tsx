@@ -1,4 +1,5 @@
 // Customer pages: join (from the counter QR), my card, simulated wallet. No accounts, no PII.
+import { previewStampGift, type PreviewStampGift } from '../../shared/proto-card';
 import { UI } from '../../shared/ui-ids';
 import { humanDay } from '../../shared/report';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -276,6 +277,7 @@ interface CardResp {
     ticket?: Ticket | null; shopNote?: { text: string; at: number } | null; ratedRecently?: boolean;
     invite?: { url: string; extraStamps: number } | null;
     gift?: { text: string; atStamp: number } | null;
+    giftClaimed?: { text: string; atStamp: number } | null;
     offers?: { title: string; expiresAt: number | null }[];
     /** design-2: a Challenge card's days (null for other kinds) */
     challenge?: CustomerChallenge | null;
@@ -418,6 +420,12 @@ export function CardPage({ t }: { t: string }) {
       setRedeeming(false);
     }
   };
+  const futureGift = stampKind && p.config
+    ? previewStampGift((p.config as { gift?: Parameters<typeof previewStampGift>[0] }).gift, card.view.required)
+    : undefined;
+  const giftMark: PreviewStampGift | undefined = card.gift ? { at: card.gift.atStamp, text: card.gift.text, status: 'reached' }
+    : card.giftClaimed ? { at: card.giftClaimed.atStamp, text: card.giftClaimed.text, status: 'collected' }
+    : futureGift && card.view.filled < futureGift.at ? { ...futureGift, status: 'upcoming' } : undefined;
   const challenge = p.kind === 'challenge' ? card.challenge ?? null : null;
   const chCopy = challenge ? challengeCopy(challenge) : null;
   const liveTicket = card.ticket && Date.now() - card.ticket.redeemedAt < TICKET_LIFETIME_MS ? card.ticket : null;
@@ -434,14 +442,24 @@ export function CardPage({ t }: { t: string }) {
           <p data-hp-id={UI.customerCard.challenge.line} data-status={challenge.status}>{chCopy.line}</p>
         )}
         {stampKind && <p>{card.view.rewardsReady > 0 ? 'Show this card at the counter to use it.' : `${card.view.filled} of ${card.view.required} stamps. ${p.rewardText} when it is full.`}</p>}
+        {card.gift ? (
+          <section className="k-banner k-banner--ok hp-customer-gift" role="status" data-testid="card-gift">
+            <strong>Gift ready: {card.gift.text}</strong>
+            <span>Show this card’s QR at the counter. Staff will hand you the gift and mark it collected.</span>
+          </section>
+        ) : card.giftClaimed ? (
+          <p className="k-banner hp-customer-gift" role="status" data-testid="card-gift-collected"><strong>Gift collected: {card.giftClaimed.text}</strong><span>Your stamps are still on the card.</span></p>
+        ) : giftMark?.status === 'upcoming' && (
+          <p className="k-banner hp-customer-gift" data-testid="card-gift-upcoming"><strong>Halfway gift at stamp {giftMark.at}</strong><span>{giftMark.text}</span></p>
+        )}
         <span style={{ display: 'grid', placeItems: 'center', width: '100%', minWidth: 0 }} key={bump} className={bump ? 'hp-card-pass-bump' : undefined} {...(challenge ? { 'data-hp-id': UI.customerCard.challenge.state, 'data-status': challenge.status } : {})}>
           {p.kind && p.kind !== 'stamps' && isProgrammeKind(p.kind) && Boolean(p.config) ? (
             // feat/customer-detail: every kind but Stamps draws the PROTOTYPE's card face (program-studio.js programmeWallet,
             // ported in desk/protoProgramme.ts) in the customer's REAL state, not a sample customer's progress.
             <CustomerProgrammeCard kind={p.kind} config={p.config} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode}
-              progress={{ visits: card.visits ?? 0, filled: card.view.filled, challenge }} />
+              progress={{ visits: card.visits ?? 0, filled: card.view.filled, challenge, gift: giftMark }} />
           ) : p.kind && Boolean(p.config) ? (
-            <Pass webStampCard={p.kind === 'stamps'} kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : challenge ? challenge.done : undefined} startWeekday={challenge?.startWeekday ?? undefined} />
+            <Pass webStampCard={p.kind === 'stamps'} stampGift={giftMark} kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : challenge ? challenge.done : undefined} startWeekday={challenge?.startWeekday ?? undefined} />
           ) : (
             <WebStampCard program={{ ...p, bookingUrl: null }} stamps={card.stamps} logoUrl={p.logoUrl} memberCode={card.memberCode} />
           )}
@@ -490,9 +508,6 @@ export function CardPage({ t }: { t: string }) {
           )}
         </section>
         {error && <p className="k-banner k-banner--err" role="alert">{error.message}</p>}
-        {card.gift && (
-          <p className="k-banner" role="status" data-testid="card-gift"><strong>A gift for you: {card.gift.text}.</strong> Show this card at the counter to get it.</p>
-        )}
         {card.offers?.map((o, i) => (
           <p key={i} className="k-banner" role="status" data-testid="card-offer"><strong>Your offer: {o.title}.</strong> Show this card at the counter to use it, once.</p>
         ))}

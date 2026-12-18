@@ -569,7 +569,7 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
                 <strong aria-live="polite">{at} of {c.stamps}{at === Math.round(c.stamps / 2) ? ', the middle' : ''}</strong>
                 <Slider label="The stamp that earns the gift" min={2} max={c.stamps - 1} value={at} onChange={(n) => cfg((x) => (x.gift.atStamp = n))} />
               </span>
-              <p className="k-help">Preview only. This midway gift is not issued automatically at the counter.</p>
+              <p className="k-help">The gift unlocks at this stamp. To claim it, the customer shows their card and staff tap Give the gift. Previewing it does not add stamps or award anything.</p>
             </>
           )}
         </>

@@ -832,3 +832,6 @@ img, svg, video, canvas { max-width: 100%; }
 .k-pass--web-stamps .k-pass-fields { padding-block: 13px 15px; }
 .k-pass--web-stamps .k-pass-code { padding-block: 6px 19px; }
 .k-pass--web-stamps .k-pass-code .k-qrbox { opacity: 1; padding: 10px; }
+.k-public .hp-customer-gift { display: grid; gap: 5px; padding: 13px 15px; }
+.k-public .hp-customer-gift strong { line-height: 1.2; }
+.k-public .hp-customer-gift span { font-size: .9rem; }

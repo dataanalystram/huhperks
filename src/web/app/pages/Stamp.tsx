@@ -24,6 +24,7 @@ import { usePreviewPlatform } from '../previewPlatform';
 const ChallengeCounter = lazy(() => import('./ChallengeCounter'));
 
 interface MemberRow { id: string; name: string | null; code: string; visits: number; lastVisitAt: number | null; stamps: number; required: number; rewardsReady: number; challenge?: { done: number; days: number; status: string } }
+interface CounterGift { id: string; text: string; atStamp: number }
 interface Chosen { id: string; name: string | null; code: string; stamps: number; required: number; visits: number; lastVisitAt: number | null }
 interface TodayData { counter: { visits: number; newCards: number; rewards: number }; feed: { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }[] }
 
@@ -44,19 +45,29 @@ export function StampPage() {
   const list = useApi<{ members: MemberRow[] }>(`/api/t/${tid}/members${q ? `?q=${encodeURIComponent(q)}` : ''}`, [q]);
   const today = useApi<TodayData>(`/api/t/${tid}/today`);
   const [chosen, setChosen] = useState<Chosen | null>(null);
-  // v3.2 A gift on the way: the gift waiting on the open card
-  const [gift, setGift] = useState<{ id: string; text: string } | null>(null);
+  const [giftResult, setGiftResult] = useState<{ memberId: string; gift: CounterGift | null } | null>(null);
+  const gift = giftResult && giftResult.memberId === chosen?.id ? giftResult.gift : null;
+  const giftSeq = useRef(0);
+  const selectedMember = useRef<string | null>(null);
+  const giftInFlight = useRef(false);
+  const [givingGift, setGivingGift] = useState(false);
   const [offers, setOffers] = useState<{ id: string; title: string }[]>([]);
   const chosenId = chosen?.id ?? null;
+  const loadGift = useCallback(async (id: string) => {
+    const seq = ++giftSeq.current;
+    try {
+      const r = await api<{ gift: CounterGift | null }>('GET', `/api/t/${tid}/members/${id}/gift`);
+      if (giftSeq.current === seq && selectedMember.current === id) setGiftResult({ memberId: id, gift: r.gift });
+    } catch { /* a failed read must never show a gift on a different card */ }
+  }, [tid]);
   useEffect(() => {
-    setGift(null);
     setOffers([]);
     if (!chosenId) return;
     let live = true;
-    api<{ gift: { id: string; text: string } | null }>('GET', `/api/t/${tid}/members/${chosenId}/gift`).then((r) => live && setGift(r.gift)).catch(() => undefined);
+    void loadGift(chosenId);
     api<{ offers: { id: string; title: string }[] }>('GET', `/api/t/${tid}/members/${chosenId}/offers`).then((r) => live && setOffers(r.offers)).catch(() => undefined);
     return () => { live = false; };
-  }, [chosenId, tid]);
+  }, [chosenId, tid, loadGift]);
   const useOfferNow = async (o: { id: string; title: string }) => {
     if (!chosen) return;
     try {
@@ -68,13 +79,24 @@ export function StampPage() {
     }
   };
   const giveGift = async () => {
-    if (!chosen || !gift) return;
+    if (!chosen || !gift || giftInFlight.current || selectedMember.current !== chosen.id) return;
+    const { id, name, code } = chosen;
+    const open = gift;
+    giftInFlight.current = true;
+    setGivingGift(true);
+    giftSeq.current++;
     try {
-      await api('POST', `/api/t/${tid}/members/${chosen.id}/gift/use`, { giftId: gift.id });
-      setBanner({ tone: 'ok', text: `${gift.text} given to ${customerName(chosen.name, chosen.code)}.` });
-      setGift(null);
+      const r = await api<{ gift?: CounterGift | null }>('POST', `/api/t/${tid}/members/${id}/gift/use`, { giftId: open.id });
+      if (selectedMember.current !== id) return;
+      setGiftResult({ memberId: id, gift: r.gift ?? null });
+      setBanner({ tone: 'ok', text: `${open.text} given to ${customerName(name, code)}. Stamps unchanged.` });
     } catch (e) {
+      if (selectedMember.current !== id) return;
       setBanner({ tone: 'err', text: (e as Error).message });
+      await loadGift(id);
+    } finally {
+      giftInFlight.current = false;
+      setGivingGift(false);
     }
   };
   const [banner, setBanner] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string; again?: number } | null>(null);
@@ -105,6 +127,8 @@ export function StampPage() {
     setFullFx(0);
     setNewSlots(null);
     pendingRef.current = null;
+    if (selectedMember.current !== m.id) { giftSeq.current++; setGiftResult(null); }
+    selectedMember.current = m.id;
     setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
     // phones stack the columns: bring the selected customer up after a pick or a scan
     requestAnimationFrame(() => { if (matchMedia('(max-width: 900px)').matches) chosenRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
@@ -121,20 +145,21 @@ export function StampPage() {
   }, [tid, choose]);
 
   const give = async (qty: 1 | 2 | 3, stampAgain = false) => {
-    if (!chosen || busy) return;
+    if (!chosen || busy || giftInFlight.current) return;
     setBusy(true);
     // Reuse the same checkout id when retrying the same press (network retry, "Stamp again").
     const prev = pendingRef.current;
     const p = prev && prev.qty === qty && prev.memberId === chosen.id ? prev : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty, memberId: chosen.id };
     pendingRef.current = p;
     try {
-      const r = await api<{ gift?: { id: string; text: string } | null; visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
+      const r = await api<{ gift?: CounterGift | null; visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
         'POST', `/api/t/${tid}/visits`, { memberId: chosen.id, checkoutRef: p.ref, quantity: qty, stampAgain }, { idempotencyKey: stampAgain ? newKey('visit') : p.key },
       );
       pendingRef.current = null;
       const visits = chosen.visits + 1;
       const who = customerName(chosen.name, chosen.code);
-      if (r.gift !== undefined) setGift(r.gift ?? null);
+      if (selectedMember.current !== chosen.id) { refreshLists(); return; }
+      if (r.gift !== undefined) { giftSeq.current++; setGiftResult({ memberId: chosen.id, gift: r.gift }); }
       setChosen({ ...chosen, stamps: r.member.stamps, required: r.member.view.required, visits, lastVisitAt: r.visit.createdAt });
       setLastVisit({ id: r.visit.id, at: r.visit.createdAt });
       const ready = r.member.view.rewardsReady > 0;
@@ -169,10 +194,13 @@ export function StampPage() {
   };
 
   const undo = async () => {
-    if (!lastVisit || !chosen) return;
+    if (!lastVisit || !chosen || giftInFlight.current) return;
     if (!(await confirm.ask('Undo this stamp?', 'The stamp comes off the card and the visit is marked as undone.', 'Undo stamp'))) return;
     try {
-      const r = await api<{ member: { stamps: number } }>('POST', `/api/t/${tid}/visits/${lastVisit.id}/reverse`, { reason: 'Undone at the counter' });
+      const r = await api<{ gift?: CounterGift | null; member: { stamps: number } }>('POST', `/api/t/${tid}/visits/${lastVisit.id}/reverse`, { reason: 'Undone at the counter' });
+      if (selectedMember.current !== chosen.id) { refreshLists(); return; }
+      giftSeq.current++;
+      setGiftResult({ memberId: chosen.id, gift: r.gift ?? null });
       setChosen({ ...chosen, stamps: r.member.stamps, visits: Math.max(0, chosen.visits - 1) });
       setLastVisit(null);
       setBanner({ tone: 'ok', text: 'Stamp undone.' });
@@ -183,7 +211,7 @@ export function StampPage() {
   };
 
   const redeem = async () => {
-    if (!chosen || redeemBusy.current) return;
+    if (!chosen || redeemBusy.current || giftInFlight.current) return;
     redeemBusy.current = true;
     setBusy(true);
     const previous = pendingRedemption.current;
@@ -294,7 +322,7 @@ export function StampPage() {
                   </span>
                 </span>
                 <A className="k-roundbtn" style={{ background: 'var(--k-bg)' }} href={`/app/customers/${chosen.id}`} aria-label={`Open ${customerName(chosen.name, chosen.code)}'s page`}><Icon name="next" /></A>
-                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" onClick={() => { setChosen(null); setBanner(null); pendingRef.current = null; }}><Icon name="close" /></button>
+                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" onClick={() => { selectedMember.current = null; giftSeq.current++; setGiftResult(null); setChosen(null); setBanner(null); pendingRef.current = null; }}><Icon name="close" /></button>
               </header>
               {kind === 'challenge' ? (
                 <Suspense fallback={<p className="k-help" aria-busy="true">Loading…</p>}>
@@ -339,8 +367,8 @@ export function StampPage() {
               ))}
               {gift && (
                 <p className="k-banner k-banner--ok" role="status" data-testid="gift-ready">
-                  <span className="k-grow">Gift on the way: {gift.text} is ready to hand over.</span>
-                  <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy} onClick={() => void giveGift()}>Give the gift</button>
+                  <span className="k-grow">Gift ready: {gift.text}. Hand it over, then mark it collected.</span>
+                  <button type="button" className="k-btn k-btn--dark k-btn--sm" disabled={busy || givingGift} onClick={() => void giveGift()}>{givingGift ? 'Marking collected…' : 'Give the gift'}</button>
                 </p>
               )}
               {ready > 0 && (
@@ -365,7 +393,7 @@ export function StampPage() {
                   </span>
                 </span>
                 <span className="hp-counter-phone">
-                  <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
+                  <Pass scene stampGift={gift ? { at: gift.atStamp, text: gift.text, status: 'reached' } : undefined} kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} member={customerName(chosen.name, chosen.code)} code={chosen.code || undefined} filled={shown} wallet={walletTab} />
                 </span>
                 <small className="k-help">{walletTab === 'apple' ? 'Apple Wallet is not switched on yet; this shows how the same card would look.' : 'This card with your saved design. Looking here changes no pass.'}</small>
               </section>

@@ -3,6 +3,7 @@
  * sections, automations, campaign drafts, locations, feedback, team permissions.
  * Same rules as merchant.ts: requireRole first, tenant_id in every statement, foreign ids are 404.
  */
+import { openGift } from '../services/gifts';
 import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
 import { customRange, lastDays } from '../../shared/report';
@@ -280,6 +281,7 @@ export const v2Routes = new Hono<AppEnv>()
         rewardsUsed: rewards, spendCents: m.visit_count * settings.money.avgSpendCents, wallet: wallet ? { provider: wallet.provider, saved: Boolean(wallet.saved_at) } : null,
         lastMessage: lastMsg?.message ?? null, segment: segmentOf(m.visit_count, m.last_visit_at, Date.now()),
         challenge: await challengeState(c.env.DB, t, id),
+        gift: await openGift(c.env.DB, t, id),
       },
       timeline: tl.results.map((e) => ({ id: e.id, kind: e.kind, quantity: e.quantity, sourceId: e.source_id, at: e.created_at, by: e.actor, meta: JSON.parse(e.meta_json) })),
     });
