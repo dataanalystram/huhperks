@@ -10,6 +10,7 @@ import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
 import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schemas/design';
 import { patternSvg } from '../../shared/patterns';
 import { passModel } from '../../shared/card-model';
+import { renderStampArt } from '../../shared/proto-card';
 import { useQr } from '../components/cards';
 import { CardScene } from '../components/CardScene';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
@@ -127,6 +128,8 @@ export function MiniQr({ value, size = 92 }: { value: string; size?: number }) {
 }
 
 export interface PassProps {
+  /** Customer web card: use the same stamp strip as the merchant's preview, not the native Wallet hero. */
+  webStampCard?: boolean;
   kind: ProgramKind;
   config: AnyKindConfig;
   design: CardDesign;
@@ -272,11 +275,16 @@ export function Pass(p: PassProps) {
   const code = p.code ?? 'Q7K2ZD';
   const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled, startWeekday: p.startWeekday });
   const style = { ['--pass-bg' as string]: p.design.cardColor, ['--pass-ink' as string]: inkOn(p.design.cardColor), ['--pass-stamp' as string]: p.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(p.design.stampColor) };
+  const webStampCard = p.webStampCard && p.kind === 'stamps' && p.wallet !== 'google';
   const body = (
     <>
       {m.slots && (
         <span className="k-pass-strip">
-          {p.scene ? (
+          {webStampCard ? (
+            <span className="k-web-stamp-strip"
+              // nosemgrep: react-dangerouslysetinnerhtml -- Shared stamp artwork escapes all shop names and sanitizes logo URLs.
+              dangerouslySetInnerHTML={{ __html: renderStampArt({ design: p.design, n: m.slots.filled, count: m.slots.total, shopName: p.shopName, logoUrl: p.logoUrl }) }} />
+          ) : p.scene ? (
             <CardScene className="k-pass-scene" kind={p.kind} design={p.design} total={m.slots.total} filled={m.slots.filled} shopName={p.shopName} logoUrl={p.logoUrl} />
           ) : (
             <Slots m={m.slots} design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
@@ -304,8 +312,8 @@ export function Pass(p: PassProps) {
   );
   if (p.wallet === 'google') return <GoogleWalletPass {...p} m={m} code={code} />;
   return (
-    <figure className={`k-pass${m.fields.length > 3 ? ' k-pass--four' : ''}`} style={{ ...style, margin: 0 }} aria-label={`${m.passName} in Apple Wallet, ${m.headLabel}: ${m.headValue}`}>
-      <CardArt design={p.design} tall />
+    <figure className={`k-pass${m.fields.length > 3 ? ' k-pass--four' : ''}${webStampCard ? ' k-pass--web-stamps' : ''}`} style={{ ...style, margin: 0 }} aria-label={`${m.passName}${webStampCard ? '' : ' in Apple Wallet'}, ${m.headLabel}: ${m.headValue}`}>
+      {!webStampCard && <CardArt design={p.design} tall />}
       <span className="k-pass-head">
         <Seal design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
         <strong>{p.shopName}</strong>
@@ -325,7 +333,7 @@ export function Pass(p: PassProps) {
       </span>
       {!p.hideCode && (
         <span className="k-pass-code">
-          <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} />
+          <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} size={webStampCard ? 132 : undefined} />
           <span>{code}</span>
         </span>
       )}

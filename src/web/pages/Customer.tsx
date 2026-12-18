@@ -441,7 +441,7 @@ export function CardPage({ t }: { t: string }) {
             <CustomerProgrammeCard kind={p.kind} config={p.config} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode}
               progress={{ visits: card.visits ?? 0, filled: card.view.filled, challenge }} />
           ) : p.kind && Boolean(p.config) ? (
-            <Pass kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : challenge ? challenge.done : undefined} startWeekday={challenge?.startWeekday ?? undefined} />
+            <Pass webStampCard={p.kind === 'stamps'} kind={p.kind} config={p.config as never} design={design as never} shopName={p.shopName} logoUrl={p.logoUrl} member={card.firstName || 'You'} code={card.memberCode} qrValue={card.memberCode} filled={stampKind ? card.view.filled : challenge ? challenge.done : undefined} startWeekday={challenge?.startWeekday ?? undefined} />
           ) : (
             <WebStampCard program={{ ...p, bookingUrl: null }} stamps={card.stamps} logoUrl={p.logoUrl} memberCode={card.memberCode} />
           )}

@@ -6,7 +6,7 @@
 import type { CSSProperties } from 'react';
 import type { CardDesign } from '../../../shared/schemas/design';
 import { UI } from '../../../shared/ui-ids';
-import { renderStampArt } from '../../../shared/proto-card';
+import { previewStampGift, renderStampArt } from '../../../shared/proto-card';
 import type { ProgramKind } from '../../../shared/schemas/programs';
 import { customerProgrammePhone, programmePhone, type CustomerCardProgress, type ProgrammeKind } from './protoProgramme';
 import { ProgrammeScope } from './ProgrammeScope';
@@ -48,7 +48,7 @@ export function ProgrammeFrame(p: ProgrammeFrameProps) {
 /** Render the Wallet card’s own artwork at editor scale, without the device, QR or controls. */
 export function LiveCardArtwork(p: Omit<ProgrammeFrameProps, 'kind' | 'member'> & { kind: ProgramKind; stampCount: number; stampBalance: number }) {
   const f = p.kind === 'stamps' ? null : programmePhone({ ...p, kind: p.kind, member: '' });
-  const html = f?.artwork ?? renderStampArt({ design: p.design, n: p.stampBalance, count: p.stampCount, shopName: p.shopName, logoUrl: p.logoUrl });
+  const html = f?.artwork ?? renderStampArt({ design: p.design, n: p.stampBalance, count: p.stampCount, shopName: p.shopName, logoUrl: p.logoUrl, previewGift: previewStampGift((p.config as { gift?: Parameters<typeof previewStampGift>[0] } | null)?.gift, p.stampCount) });
   return (
     <div className="k-field hp-live-artwork" data-testid="live-strip">
       <span>{p.kind === 'challenge' ? 'Live challenge artwork' : p.kind === 'stamps' || p.kind === 'spin' ? 'Live stamp strip' : 'Live card artwork'}</span>

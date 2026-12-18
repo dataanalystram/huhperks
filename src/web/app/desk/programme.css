@@ -50,3 +50,15 @@
 .hp-desk .programme-points-meter .hp-points-stamp { position: absolute; inset-block-start: 0; inset-inline-end: 0; width: clamp(26px, 12%, 42px); min-width: 0; height: auto; aspect-ratio: 1; margin: 0; }
 
 .hp-desk .hp-points-stamp .programme-seal-initials { font-size: .77rem; letter-spacing: normal; }
+
+/* Spin uses the same fixed-ratio artwork as Stamps; the gift pin stays anchored on either Wallet face. */
+.hp-desk .programme-art-strip.programme-stamp-band { display: block; min-height: 0; padding: 0; }
+.hp-desk .programme-stamp-band .stamp-panel { display: block; width: 100%; height: auto; }
+
+/* On the Gift step, the Google preview gives both stamp rows room before secondary pass details. */
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .wallet-google-nav { margin-block: 6px 0; }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-pass-head { gap: 4px; padding-block: 4px 8px; }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-logo { width: 40px; height: 40px; margin-block-end: 2px; }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-pass-head p { font-size: clamp(1rem, 3vw, 1.28rem); }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-scan .studio-scan-paper { width: min(49%, 130px); }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-balance { margin-block: 7px 10px; }

@@ -23,7 +23,7 @@ import { ProgrammeScope } from '../desk/ProgrammeScope';
 import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
-import { protoPassTitle } from '../../../shared/proto-card';
+import { previewStampGift, protoPassTitle } from '../../../shared/proto-card';
 import { UI } from '../../../shared/ui-ids';
 import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
@@ -160,6 +160,7 @@ export function CardHubPage() {
               logoUrl={rev.logoUrl}
               n={n}
               count={total}
+              previewGift={previewStampGift(cfg.gift, total)}
               member={who.name}
               code={who.code}
             />
@@ -247,9 +248,11 @@ export function DesignPage() {
   };
   const cfg = d.config as any;
   const stampKind = d.kind === 'stamps' || d.kind === 'spin';
-  const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
+  const gift = stampKind ? previewStampGift(cfg.gift, cfg.stamps) : undefined;
+  const giftBalance = part === 'gift' ? gift?.at : undefined;
+  const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : undefined;
   // Preview at a chosen balance: empty, halfway or full (the reward-ready state); "auto" follows the part being edited.
-  const partSample = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled;
+  const partSample = giftBalance ?? (stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled);
 
   const doPublish = () =>
     saver.run(async () => {
@@ -292,7 +295,7 @@ export function DesignPage() {
   const frame = d.kind !== 'stamps' && isProgrammeKind(d.kind) ? (
     // every other kind: the ported programme dashboard face (program-studio.js programmeWallet), in its start state
     <ProgrammeScope kind={d.kind} variant="dashboard">
-      <ProgrammeFrame kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="start" editor />
+      <ProgrammeFrame kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="start" editor practice={giftBalance} />
     </ProgrammeScope>
   ) : (
     <StudioFrame
@@ -306,6 +309,7 @@ export function DesignPage() {
       logoUrl={d.logoUrl}
       n={shown}
       count={total ?? 1}
+      previewGift={gift}
       member={who.name}
       code={who.code}
       inStudio
@@ -317,7 +321,7 @@ export function DesignPage() {
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
         <div className="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">
-          <article id="card-editor-live-preview" className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
+          <article id="card-editor-live-preview" data-gift-focus={part === 'gift' || undefined} className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
             <div className="studio-preview-header studio-preview-toolbar">
               <A className="studio-preview-back" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back to Your card'}>
                 <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -565,6 +569,7 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
                 <strong aria-live="polite">{at} of {c.stamps}{at === Math.round(c.stamps / 2) ? ', the middle' : ''}</strong>
                 <Slider label="The stamp that earns the gift" min={2} max={c.stamps - 1} value={at} onChange={(n) => cfg((x) => (x.gift.atStamp = n))} />
               </span>
+              <p className="k-help">Preview only. This midway gift is not issued automatically at the counter.</p>
             </>
           )}
         </>

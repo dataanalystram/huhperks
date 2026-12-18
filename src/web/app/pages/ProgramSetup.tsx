@@ -15,7 +15,7 @@ import { Slider, useSaver, plural } from '../ui';
 import { PartEditor, sampleName, useSampleMember } from './Card';
 import { SetupPrizeWheel } from './SetupPrizeWheel';
 import { StudioFrame } from '../desk/studio';
-import { protoPassTitle } from '../../../shared/proto-card';
+import { previewStampGift, protoPassTitle } from '../../../shared/proto-card';
 import { LiveCardArtwork, ProgrammeFrame } from '../desk/ProgrammeFrame';
 import { ProgrammeScope } from '../desk/ProgrammeScope';
 import '../desk/proto.css';
@@ -140,6 +140,8 @@ export default function ProgramSetupPage() {
   };
 
   const c = d.config as any;
+  const gift = kind === 'stamps' || kind === 'spin' ? previewStampGift(c.gift, c.stamps) : undefined;
+  const previewBalance = step === 'gift' && gift ? gift.at : practice;
   const isCh = d.kind === 'challenge';
   const ch = d.config as ChCfg;
   const done = isCh ? practice ?? sampleDone(ch.days) : undefined;
@@ -170,11 +172,11 @@ export default function ProgramSetupPage() {
               <StudioFrame platform={wallet} kind="stamps" design={d.design} shopName={shop}
                 title={protoPassTitle(shop, 'stamps', d.design.cardName)} inStudio reward={c.reward}
                 rule={`One stamp per paid visit. Collect ${c.stamps} stamps for ${c.reward}.`} logoUrl={d.logoUrl}
-                n={Math.min(c.stamps, practice ?? Math.min(3, c.stamps - 1))} count={c.stamps}
+                n={Math.min(c.stamps, previewBalance ?? Math.min(3, c.stamps - 1))} count={c.stamps} previewGift={gift}
                 member={who.name} code={who.code} onSlot={(n) => setPractice(n)} />
             </div>
           </div> : <ProgrammeScope kind={kind} variant="setup">
-            <ProgrammeFrame kind={kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" editor practice={practice} />
+            <ProgrammeFrame kind={kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoUrl} member={sampleName(who)} platform={wallet} mode="setup" editor practice={previewBalance} />
           </ProgrammeScope>}
         </div>
         <p className="hp-setup-note">{showWheel ? 'Chances update as you edit. This is a sample, not a spin.' : isCh ? `Sample customer · day ${done} of ${ch.days}` : 'Sample customer · QR is not scannable.'}</p>

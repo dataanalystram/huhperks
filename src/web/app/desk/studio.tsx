@@ -10,7 +10,7 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { photoUrl, type CardDesign, type StampSymbol, STAMP_SYMBOLS, PHOTO_LABELS, PATTERN_LABELS } from '../../../shared/schemas/design';
 import { SYMBOLS, SYMBOL_LABEL } from '../pass';
-import { ORIGINAL_ART, PROTO_SYMBOLS, cardPatternPaths, cardTextInk as protoInk, esc, protoDesign, renderStampArt, safeImageUrl, studioSampleQR } from '../../../shared/proto-card';
+import { ORIGINAL_ART, PROTO_SYMBOLS, cardPatternPaths, cardTextInk as protoInk, esc, protoDesign, renderStampArt, safeImageUrl, studioSampleQR, type PreviewStampGift } from '../../../shared/proto-card';
 import type { ProgramKind } from '../../../shared/schemas/programs';
 
 /** Prototype cardTextInk (WCAG luminance pick), lower-case like the prototype. */
@@ -53,6 +53,7 @@ export interface StudioFrameProps {
   inStudio?: boolean;
   /** fullTicketCard: the final slot shows the stamp once it is filled. */
   finishWithStamp?: boolean;
+  previewGift?: PreviewStampGift;
   /**
    * Prototype studioFrame `notices` (merchant-messaging.js huhWalletUpdates -> walletCurrent): the Wallet messages on the
    * pass, as .hp-pass-updates articles after the Google details (after the QR on Apple). Plain text; escaped here.
@@ -69,7 +70,7 @@ export function studioFrameParts(p: StudioFrameProps): { cls: string; device: 'a
   const apple = p.platform === 'apple', n = Math.max(0, Math.min(p.count, p.n));
   const remain = p.count - n, ready = remain === 0 && !p.redeemed;
   const pd = protoDesign(p.design);
-  const art = renderStampArt({ design: p.design, n, count: p.count, shopName: p.shopName, logoUrl: p.logoUrl, redeemed: p.redeemed, finishWithStamp: p.finishWithStamp }, { interactive: !!p.onSlot });
+  const art = renderStampArt({ design: p.design, n, count: p.count, shopName: p.shopName, logoUrl: p.logoUrl, redeemed: p.redeemed, finishWithStamp: p.finishWithStamp, previewGift: p.previewGift }, { interactive: !!p.onSlot });
   const logo = safeImageUrl(p.logoUrl);
   const logoHTML = logo ? `<img alt="" src="${esc(logo)}">` : `<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom}</svg></span>`;
   const nLabel = `${n} of ${p.count} stamps`;

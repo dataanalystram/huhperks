@@ -823,3 +823,12 @@ img, svg, video, canvas { max-width: 100%; }
 .hp-counter-phone { display: grid; place-items: center; padding: 22px 12px; border-radius: 20px; background: #e9eee5; border: 1px solid var(--k-line); }
 .hp-counter-phone .k-pass { width: min(100%, 320px); }
 @media (max-width: 900px) { .hp-counter .k-stamp-right { display: contents; } .hp-counter-selected { order: 1; } .hp-counter .k-stamp-find { order: 2; } .hp-counter-tablet { order: 4; } }
+
+/* Customer Stamps: contain the chosen artwork in one band; leave the shop labels and QR on clean ink. */
+.k-pass.k-pass--web-stamps { width: min(100%, 366px); border: 1px solid color-mix(in srgb, var(--pass-ink) 16%, transparent); }
+.k-pass--web-stamps .k-pass-head { padding-block: 15px 13px; }
+.k-pass--web-stamps .k-pass-strip { padding: 0; }
+.k-web-stamp-strip, .k-web-stamp-strip svg.stamp-panel { display: block; width: 100%; height: auto; }
+.k-pass--web-stamps .k-pass-fields { padding-block: 13px 15px; }
+.k-pass--web-stamps .k-pass-code { padding-block: 6px 19px; }
+.k-pass--web-stamps .k-pass-code .k-qrbox { opacity: 1; padding: 10px; }

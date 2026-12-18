@@ -16,7 +16,7 @@
  * only, or a same-site path); the rest is numbers and constants from this file.
  */
 import type { CardDesign, StampSymbol } from './schemas/design';
-import { BACKGROUNDS, photoTone, photoUrl } from './schemas/design';
+import { BACKGROUNDS, mixHex, photoTone, photoUrl } from './schemas/design';
 
 export const esc = (x: unknown) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -177,6 +177,15 @@ export function wavePoints(i: number, steps = 40): [number, number][] {
   return pts;
 }
 
+export interface PreviewStampGift { at: number; text: string }
+
+/** Gift artwork is a merchant preview. It does not award or redeem a gift. */
+export function previewStampGift(gift: { on?: boolean; atStamp?: number | null; text?: string } | null | undefined, total: number): PreviewStampGift | undefined {
+  if (gift?.on !== true || !Number.isInteger(total) || total < 4 || total > 12) return;
+  const at = Number.isInteger(gift.atStamp) ? gift.atStamp! : Math.round(total / 2);
+  return { at: Math.max(2, Math.min(total - 1, at)), text: typeof gift.text === 'string' ? gift.text.trim().slice(0, 40) || 'A small treat' : 'A small treat' };
+}
+
 export type BandIcon =
   | { t: 'glyph'; name: string; color: string }
   | { t: 'num'; text: string; color: string }
@@ -185,8 +194,8 @@ export type BandIcon =
 export interface BandSlot {
   n: number; x: number; y: number; r: number; state: 'filled' | 'reward' | 'empty';
   fill: string; fillOpacity: number; stroke: string; strokeWidth: number; dashed: boolean; opacity: number;
-  inner: { r: number; color: string; opacity: number } | null;
   icon: BandIcon;
+  gift?: PreviewStampGift;
 }
 export interface BandModel {
   bg: string; ink: string; brand: string; label: string; n: number; count: number; redeemed: boolean;
@@ -205,9 +214,11 @@ export interface BandInput {
   redeemed?: boolean;
   /** fullTicketCard: the final slot shows the stamp itself once it is filled. */
   finishWithStamp?: boolean;
+  endMark?: 'gift' | 'wheel';
+  previewGift?: PreviewStampGift;
 }
 
-/** Prototype renderStampArt, as a model (geometry and colours exactly as the prototype computes them). */
+/** Shared stamp positions and state for the web card, designer and reward preview. */
 export function bandModel(p: BandInput): BandModel {
   const d = protoDesign(p.design);
   const count = Math.max(1, Math.min(12, Math.round(p.count)));
@@ -218,45 +229,54 @@ export function bandModel(p: BandInput): BandModel {
   const bg = photoBackdrop ? '#111116' : layered ? d.base : ORIGINAL_ART.bg;
   const brand = d.fill;
   const fillInk = cardTextInk(brand);
+  const rewardTint = mixHex(bg, brand, .18);
   const cols = Math.ceil(count / 2), gap = Math.min(122, Math.floor(432 / cols)), radius = Math.min(28, Math.round(gap * 0.34));
   const label = p.shopName;
   const symbol = p.design.symbol;
   const slots: BandSlot[] = Array.from({ length: count }, (_, i) => {
     const row = i < cols ? 0 : 1, j = row ? i - cols : i, rowCount = row ? count - cols : cols;
     const x = 240 + (j - (rowCount - 1) / 2) * gap, y = row ? 127 : 57, last = i === count - 1, on = i < n;
-    const stroke = on ? brand : last ? brand : ink, opacity = on || last || photoBackdrop ? 1 : 0.52;
+    const stroke = on ? mixHex(brand, '#000000', .32) : last ? brand : ink;
+    const opacity = on || last ? 1 : .48;
     let icon: BandIcon;
     if (on && !last && d.badge !== 'symbol') icon = d.badge === 'logo' && safeImageUrl(p.logoUrl) ? { t: 'logo' } : { t: 'initials', text: cardInitials(label), color: fillInk };
-    else if (on || last) icon = { t: 'glyph', name: last && !(on && p.finishWithStamp) ? 'gift' : symbol, color: on ? fillInk : ink };
+    else if (on || last) icon = { t: 'glyph', name: last && !(on && p.finishWithStamp) ? (p.endMark ?? 'gift') : symbol, color: on ? fillInk : last ? cardTextInk(rewardTint) : ink };
     else icon = { t: 'num', text: String(i + 1), color: ink };
     return {
       n: i + 1, x, y, r: radius, state: on ? 'filled' : last ? 'reward' : 'empty',
-      fill: on ? brand : bg, fillOpacity: on ? 1 : photoBackdrop ? 0.78 : 0.38, stroke, strokeWidth: on ? 2 : 1.75, dashed: !on, opacity,
-      inner: on ? { r: radius - 5, color: fillInk, opacity: 0.46 } : null,
-      icon,
+      fill: on ? brand : last ? rewardTint : bg, fillOpacity: on || last ? 1 : photoBackdrop ? .82 : .48, stroke, strokeWidth: on ? 1.6 : 1.5, dashed: !on && !last, opacity,
+      icon, ...(p.previewGift?.at === i + 1 && !last ? { gift: p.previewGift } : {}),
     };
   });
   return { bg, ink, brand, label, n, count, redeemed: !!p.redeemed, mark: symbol, art: layered ? { t: 'layered', design: d, brand } : { t: 'original', color: brand, design: d }, slots };
 }
 
-/** The band's SVG, byte-for-byte the prototype's renderStampArt markup (plus data-hp-id on interactive slots). */
+/** Render pressed medallions, quiet numbered wells and a distinct reward slot. No ID-based gradients, so several
+ * bands on one page can be compared without one SVG picking up another card's palette. */
 export function bandSvg(m: BandModel, opts: { interactive?: boolean; logoUrl?: string | null; idPrefix?: string } = {}): string {
   const { interactive, logoUrl } = opts;
+  const gift = m.slots.find((s) => s.gift)?.gift;
   const slot = (s: BandSlot) => {
-    const shape = `<circle cx="0" cy="0" r="${s.r}" fill="${s.fill}" fill-opacity="${s.fillOpacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" ${s.dashed ? 'stroke-dasharray="4 4"' : ''} opacity="${s.opacity}"/>` +
-      (s.inner ? `<circle cx="0" cy="0" r="${s.inner.r}" fill="none" stroke="${s.inner.color}" stroke-opacity="${s.inner.opacity}"/>` : '');
+    const { r } = s;
+    const earned = s.state === 'filled';
+    const reward = s.state === 'reward';
+    const shape = `<circle r="${r}" fill="${s.fill}" fill-opacity="${s.fillOpacity}" stroke="${s.stroke}" stroke-width="${s.strokeWidth}" ${s.dashed ? 'stroke-dasharray="3 4"' : ''} stroke-opacity="${s.opacity}"/>`;
+    const seal = earned
+      ? `<g data-stamp-bevel="" fill="none" pointer-events="none"><circle r="${r - 3.2}" stroke="${cardTextInk(m.brand)}" stroke-opacity=".33" stroke-width="1.85" stroke-dasharray="1 3.4"/><circle r="${r - 6.6}" stroke="${cardTextInk(m.brand)}" stroke-opacity=".55" stroke-width="1"/><path d="M${-r + 4} -5 A${r - 4} ${r - 4} 0 0 1 ${r - 9} ${-r + 9}" stroke="#fff" stroke-opacity=".64" stroke-width="1.25" stroke-linecap="round"/><path d="M${r - 7} 11 A${r - 3} ${r - 3} 0 0 1 ${-r + 7} 11" stroke="#000" stroke-opacity=".31" stroke-width="1.4" stroke-linecap="round"/></g>`
+      : reward ? `<circle r="${r - 4.5}" fill="none" stroke="${m.brand}" stroke-opacity=".47" stroke-width="1" stroke-dasharray="2 3"/>` : '';
     const ic = s.icon;
-    const icon = ic.t === 'logo' ? `<image x="-12" y="-12" width="24" height="24" href="${esc(safeImageUrl(logoUrl))}"/>`
+    const glyph = ic.t === 'logo' ? `<image x="-12" y="-12" width="24" height="24" href="${esc(safeImageUrl(logoUrl))}"/>`
       : ic.t === 'initials' ? `<text x="0" y="5" text-anchor="middle" fill="${ic.color}" font-size="13" font-weight="850">${esc(ic.text)}</text>`
-      : ic.t === 'glyph' ? `<svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="${ic.color}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS[ic.name as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>`
-      : `<text x="0" y="6" text-anchor="middle" fill="${ic.color}" fill-opacity=".72" font-size="17" font-weight="700">${ic.text}</text>`;
-    const act = interactive ? `role="button" tabindex="0" aria-label="Preview ${s.n} of ${m.count} stamps" data-studio-slot="${s.n}" data-hp-id="${esc(opts.idPrefix ?? 'card.preview.slot')}-${s.n}" ` : '';
-    return `<g data-slot="${s.n}" data-state="${s.state}" ${act}transform="translate(${s.x} ${s.y})">${shape}${icon}${interactive ? `<circle r="${s.r + 8}" fill="transparent"/>` : ''}</g>`;
+      : ic.t === 'glyph' ? `<svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="${ic.color}" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">${ic.name === 'wheel' ? '<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>' : PROTO_SYMBOLS[ic.name as StampSymbol] ?? PROTO_SYMBOLS.custom}</svg>`
+      : `<text x="0" y="6" text-anchor="middle" fill="${ic.color}" fill-opacity=".85" font-size="17" font-weight="760">${ic.text}</text>`;
+    const badge = s.gift ? `<g data-preview-gift-stamp="${s.n}" data-gift-state="${earned ? 'reached' : 'upcoming'}" transform="translate(${r * .73} ${-r * .73})"><title>Gift at stamp ${s.n}: ${esc(s.gift.text)}</title><circle r="9.5" fill="${m.brand}" stroke="${m.bg}" stroke-width="2"/><svg x="-5.5" y="-5.5" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="${cardTextInk(m.brand)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${PROTO_SYMBOLS.gift}</svg></g>` : '';
+    const act = interactive ? `role="button" tabindex="0" aria-label="Preview ${s.n} of ${m.count} stamps${s.gift ? ` · Gift: ${esc(s.gift.text)}` : ''}" data-studio-slot="${s.n}" data-hp-id="${esc(opts.idPrefix ?? 'card.preview.slot')}-${s.n}" ` : '';
+    return `<g data-slot="${s.n}" data-state="${s.state}" ${act}transform="translate(${s.x} ${s.y})">${shape}${seal}${glyph}${badge}${interactive ? `<circle r="${s.r + 8}" fill="transparent"/>` : ''}</g>`;
   };
   const art = m.art.t === 'layered'
     ? cardBackdropMarkup(m.art.design, m.art.brand, m.label, m.mark, logoUrl)
     : `<g fill="none" stroke="${m.art.color}" opacity="${ORIGINAL_ART.opacity}" stroke-width="${ORIGINAL_ART.width}">${Array.from({ length: 13 }, (_, i) => `<path d="${wavePath(i)}"/>`).join('')}</g>` + stampWatermark({ ...m.art.design, base: m.bg }, m.label, m.mark, logoUrl);
-  return `<svg class="stamp-panel" viewBox="0 0 480 185" role="${interactive ? 'group' : 'img'}" aria-label="${m.n} of ${m.count} stamps${m.redeemed ? ', reward redeemed' : ''}"><rect width="480" height="185" fill="${m.bg}"/>${art}<line x1="20" y1="167" x2="460" y2="167" stroke="${m.ink}" opacity=".22"/>${m.slots.map(slot).join('')}</svg>`;
+  return `<svg class="stamp-panel" data-band-finish="pressed" viewBox="0 0 480 185" role="${interactive ? 'group' : 'img'}" aria-label="${m.n} of ${m.count} stamps${m.redeemed ? ', reward redeemed' : ''}${gift ? `, gift at stamp ${gift.at}: ${esc(gift.text)}` : ''}"><rect width="480" height="185" fill="${m.bg}"/>${art}<path d="M0 .5H480M0 184.5H480" stroke="${m.ink}" opacity=".19" aria-hidden="true"/>${m.slots.map(slot).join('')}</svg>`;
 }
 
 /** Convenience: renderStampArt(design, balance) as markup. */

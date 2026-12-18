@@ -16,7 +16,7 @@
 import type { CardDesign } from '../../../shared/schemas/design';
 import type { KindConfig, ProgramKind } from '../../../shared/schemas/programs';
 import { UI } from '../../../shared/ui-ids';
-import { PROTO_SYMBOLS, cardInitials, cardBackdropMarkup, cardTextInk, challengeProgress, esc, protoDesign, safeImageUrl, studioSampleQR, type ProtoDesign } from '../../../shared/proto-card';
+import { PROTO_SYMBOLS, cardInitials, cardBackdropMarkup, cardTextInk, challengeProgress, esc, protoDesign, previewStampGift, renderStampArt, safeImageUrl, studioSampleQR, type PreviewStampGift, type ProtoDesign } from '../../../shared/proto-card';
 
 /** Our kinds that draw the programme phone (every kind but Stamps). */
 export type ProgrammeKind = Exclude<ProgramKind, 'stamps'>;
@@ -62,7 +62,7 @@ export interface ProtoProgrammeConfig {
   // levels (ours: 2–5 levels; level 0 is where everyone starts)
   levels: { name: string; after: number; perk: string }[];
   // wheel
-  target: number; joiningStamp: 'on' | 'off'; tagline: string; prizes: { name: string; frequency: string }[];
+  target: number; gift?: PreviewStampGift; joiningStamp: 'on' | 'off'; tagline: string; prizes: { name: string; frequency: string }[];
 }
 
 /** Prototype defaults (ProgramRules.defaults) for the settings our API has no field for. */
@@ -116,7 +116,8 @@ export function programmeConfig(kind: ProgrammeKind, raw: unknown): ProtoProgram
     case 'spin': {
       const freq: Record<string, string> = { very_often: 'very', often: 'often', sometimes: 'sometimes', rarely: 'rarely' };
       const prizes = (Array.isArray(c.prizes) ? c.prizes : []).map((p: any) => ({ name: str(p?.title, ''), frequency: freq[p?.odds] ?? 'often' }));
-      return { ...base, target: Math.max(1, Math.min(12, int(c.stamps, 6))), joiningStamp: c.firstStampFree ? 'on' : 'off', tagline: str(c.line, ''), prizes: prizes.length ? prizes : base.prizes };
+      const target = Math.max(1, Math.min(12, int(c.stamps, 6)));
+      return { ...base, target, gift: previewStampGift(c.gift, target), joiningStamp: c.firstStampFree ? 'on' : 'off', tagline: str(c.line, ''), prizes: prizes.length ? prizes : base.prizes };
     }
   }
 }
@@ -193,9 +194,11 @@ export function programmeArt(design: CardDesign, shopName: string, logoUrl?: str
 
 export interface ProgrammePhoneParts { cls: string; device: 'apple' | 'android'; style: Record<string, string>; inner: string; artwork: string }
 export interface ProgrammeWalletInput {
-  kind: ProgrammeKind; platform: 'apple' | 'google'; art: ProgrammeArt; view: [string, string]; config: ProtoProgrammeConfig;
+  kind: ProgrammeKind; platform: 'apple' | 'google'; art: ProgrammeArt; stampDesign: CardDesign; view: [string, string]; config: ProtoProgrammeConfig;
   /** The sample run's state (the stepper's practice run and the spin rehearsal); none = the start state. */
   state?: ProgrammeState | null;
+  /** Only sample merchant cards show the configured gift; customer cards do not issue this reward. */
+  previewPerks?: boolean;
   /** programmeWallet `editor`: the studio's Google face (logo badge, card title, scrolling viewport). */
   editor?: boolean;
   member: string;
@@ -214,11 +217,8 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const face = art.design.badge === 'symbol' ? svgMark(art.symbol) : art.design.badge === 'logo' && logo ? logo : `<strong class="programme-seal-initials">${esc(cardInitials(art.name))}</strong>`;
   const score = `<div class="studio-balance"><span>${esc(wheel ? 'Stamps' : kind === 'challenge' ? 'DAY' : d.stat)}</span><b id="programme-balance" role="status">${esc(view[0])}</b></div>`;
   const target = config.target;
-  const previewCount = wheel ? Math.min(target - 1, 3) : 0;
-  const filled = wheel ? (sample || config.joiningStamp === 'on' ? Number(String(view[0]).split('/')[0]!.replace(/[^0-9]/g, '')) || 0 : previewCount) : 0;
-  const pips = wheel
-    ? `<div class="programme-pips" aria-label="${filled} filled stamps out of ${target}">${Array.from({ length: target }, (_, i) => `<span class="${i < filled ? 'is-filled' : ''}">${i < filled ? face : i === target - 1 ? '✦' : i + 1}</span>`).join('')}</div>`
-    : `<div class="programme-pass-motif" aria-hidden="true">${face}</div>`;
+  const filled = wheel ? Math.min(target, Math.max(0, Number(String(view[0]).split('/')[0]!.trim()) || 0)) : 0;
+  const motif = `<div class="programme-pass-motif" aria-hidden="true">${face}</div>`;
   const pointsValue = kind === 'points' ? Number(view[0]) || 0 : 0;
   const goal = kind === 'points' ? (config.tiers.find((t) => t.cost > pointsValue) ?? config.tiers.at(-1)!).cost : 1;
   const pointsStrip = `<div class="programme-points-meter"><div class="programme-pass-motif hp-points-stamp" aria-hidden="true">${face}</div><small>POINTS</small><strong>${esc(view[0])}</strong><span style="--points-progress:${Math.min(100, Math.round((pointsValue / goal) * 100))}%"></span></div>`;
@@ -227,7 +227,9 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
   const closed = challenge ? config.closed.map((_, i) => config.closed[(i + (sample?.issueDay || 0)) % 7]!) : [];
   const strip = challenge
     ? challengeProgress(config.layout, config.length, progress, { base: art.base, accent: art.accent, pattern: art.pattern, design: art.design, name: art.name, mark: art.symbol, branding: art.logo, previewTiming: art.previewTiming ?? null }, closed)
-    : `<div class="programme-strip programme-art-strip" data-pattern="${esc(art.pattern)}"><svg class="programme-art-underlay" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${cardBackdropMarkup({ ...art.design, base: art.base }, art.accent, art.name, art.symbol, art.logo)}</svg>${kind === 'points' ? pointsStrip : pips}</div>`;
+    : wheel
+      ? `<div class="programme-strip programme-art-strip programme-stamp-band" data-pattern="${esc(art.pattern)}">${renderStampArt({ design: p.stampDesign, n: filled, count: target, shopName: art.name, logoUrl: art.logo, endMark: 'wheel', previewGift: p.previewPerks ? config.gift : undefined })}</div>`
+      : `<div class="programme-strip programme-art-strip" data-pattern="${esc(art.pattern)}"><svg class="programme-art-underlay" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${cardBackdropMarkup({ ...art.design, base: art.base }, art.accent, art.name, art.symbol, art.logo)}</svg>${kind === 'points' ? pointsStrip : motif}</div>`;
   // a real card never shows the sample QR: an SVG that fails the check is drawn as an empty square, the code stays
   const real = p.qr ? { code: p.qr.code, svg: /^<svg[\s>]/.test(p.qr.svg) && !/<script|<foreignobject|\son\w+\s*=|javascript:/i.test(p.qr.svg) ? p.qr.svg : '<svg viewBox="0 0 29 29" aria-hidden="true"></svg>' } : null;
   const qr = real
@@ -282,10 +284,10 @@ export function programmePhone(p: ProgrammePhoneInput): ProgrammePhoneParts {
       v[1] = c.delay === '0' ? 'Counts at the scan' : `Counts at ${time}`;
       art.previewTiming = { time, atScan: c.delay === '0' };
     }
-  } else if (p.kind === 'spin') {
+  } else if (p.kind === 'spin' && p.practice == null) {
     v = [`${Math.min(c.target - 1, 3)} / ${c.target}`, programmeView(p.kind, s, c)[1]];
   } else v = programmeView(p.kind, s, c);
-  return programmeWallet({ kind: p.kind, platform: p.platform, art, view: v, config: c, state: run || p.practice != null ? s : null, editor: p.editor ?? true, member: p.member });
+  return programmeWallet({ kind: p.kind, platform: p.platform, art, stampDesign: p.design, view: v, config: c, previewPerks: true, state: run || p.practice != null ? s : null, editor: p.editor ?? true, member: p.member });
 }
 /** The stepper's practice count, as the prototype's sample state. */
 function practiceState(kind: ProgrammeKind, c: ProtoProgrammeConfig, s: ProgrammeState, n: number): ProgrammeState {
@@ -341,5 +343,5 @@ export function customerProgrammePhone(p: { kind: ProgrammeKind; config: unknown
   const c = programmeConfig(p.kind, p.config);
   const art = programmeArt(p.design, p.shopName, p.logoUrl);
   const { state, view } = customerProgrammeState(p.kind, c, p.progress);
-  return programmeWallet({ kind: p.kind, platform: 'apple', art, view, config: c, state, editor: false, member: p.member, qr: p.qr });
+  return programmeWallet({ kind: p.kind, platform: 'apple', art, stampDesign: p.design, view, config: c, state, editor: false, member: p.member, qr: p.qr });
 }
