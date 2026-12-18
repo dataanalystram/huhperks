@@ -221,7 +221,7 @@ export function programmeWallet(p: ProgrammeWalletInput): ProgrammePhoneParts {
     : `<div class="programme-pass-motif" aria-hidden="true">${face}</div>`;
   const pointsValue = kind === 'points' ? Number(view[0]) || 0 : 0;
   const goal = kind === 'points' ? (config.tiers.find((t) => t.cost > pointsValue) ?? config.tiers.at(-1)!).cost : 1;
-  const pointsStrip = `<div class="programme-points-meter"><small>POINTS</small><strong>${esc(view[0])}</strong><span style="--points-progress:${Math.min(100, Math.round((pointsValue / goal) * 100))}%"></span></div>`;
+  const pointsStrip = `<div class="programme-points-meter"><div class="programme-pass-motif hp-points-stamp" aria-hidden="true">${face}</div><small>POINTS</small><strong>${esc(view[0])}</strong><span style="--points-progress:${Math.min(100, Math.round((pointsValue / goal) * 100))}%"></span></div>`;
   const challenge = kind === 'challenge';
   const progress = challenge ? Number(String(view[0]).split('/')[0]) || 0 : 0;
   const closed = challenge ? config.closed.map((_, i) => config.closed[(i + (sample?.issueDay || 0)) % 7]!) : [];

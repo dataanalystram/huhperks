@@ -1,9 +1,17 @@
 /** design-2: the setup stepper takes a step name or its number in the URL, on the Worker route table and in the page. */
 import { describe, expect, it } from 'vitest';
 import { setupStepFromUrl, setupSteps } from '../../src/shared/card-model';
+import { PROGRAM_KINDS } from '../../src/shared/schemas/programs';
 import { isKnownPage, pageFor } from '../../src/shared/routes';
 
 describe('setup stepper URLs', () => {
+  it('offers the same ordered appearance steps on every card type', () => {
+    for (const kind of PROGRAM_KINDS) {
+      expect(setupSteps(kind).slice(-5)).toEqual(['colours', 'background', 'stamp', 'name', 'review']);
+      expect(setupStepFromUrl(kind, 'stamp')).toBe('stamp');
+      expect(pageFor('/app/card/setup/' + kind + '/stamp')?.key).toBe('card-setup');
+    }
+  });
   it('a number names the step at that position; /1 is the first named step', () => {
     for (const kind of ['challenge', 'membership'] as const) {
       const steps = setupSteps(kind);

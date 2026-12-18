@@ -85,7 +85,7 @@ test('all nine cards: choose, edit every screen, review, publish once, reload fr
         case 'print': await form.getByRole('textbox').fill('One offer per test member.'); config.smallPrint = 'One offer per test member.'; break;
         case 'colours': await form.getByRole('radiogroup', {name:'Colour pairs'}).getByRole('radio').nth(1).click(); break;
         case 'background': await form.getByRole('radiogroup', {name:'Background style'}).getByRole('radio').nth(1).click(); break;
-        case 'stamp': await form.getByRole('radiogroup', {name:'Your stamp',exact:true}).getByRole('radio').filter({visible:true}).and(form.locator('button:not(:disabled)')).first().click(); break;
+        case 'stamp': await form.getByRole('radio', { name: 'Name seal', exact: true }).click(); break;
         case 'name':
           await form.getByRole('textbox', {name:/Name on the card/}).fill('Test ' + kind);
           if (kind === 'stamps') {
@@ -118,7 +118,7 @@ test('all nine cards: choose, edit every screen, review, publish once, reload fr
     expect((await saved).ok()).toBe(true);
     await expect(publish).toHaveText(COUNTER_READY_KINDS.includes(kind) ? 'Published' : 'Saved');
     const after = await read();
-    expect(after.revision).toMatchObject({kind,shopName:'Test ' + kind,config,design:{cardName:'Test ' + kind}});
+    expect(after.revision).toMatchObject({kind,shopName:'Test ' + kind,config,design:{cardName:'Test ' + kind,stampStyle:'seal'}});
     expect(after.revision.id).not.toBe(before.revision.id);
     expect(after.status).toBe('test');
     if (kind === 'stamps') expect(after.revision.logoAssetId).toBeTruthy();
@@ -127,6 +127,14 @@ test('all nine cards: choose, edit every screen, review, publish once, reload fr
     await expect(publish).toBeDisabled();
     await page.goto('/app/card/design');
     await expect(page.locator('[data-part="kind"]')).toContainText(KIND_META[kind].name);
+    await page.locator('[data-part="stamp"]').click();
+    await expect(page.getByRole('heading', { name: 'What is your stamp?' })).toBeVisible();
+    if (kind === 'stamps') {
+      await expect(page.getByRole('button', { name: 'Name initials', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    } else {
+      await expect(page).toHaveURL(new RegExp('/app/card/setup/' + kind + '/stamp$'));
+      await expect(page.getByRole('radio', { name: 'Name seal', exact: true })).toHaveAttribute('aria-checked', 'true');
+    }
   });
 });
 
@@ -142,7 +150,7 @@ test('Spin rejects an unfinished prize; welcome stamp grants once and only when 
   expect((await shop.api.call('GET','/api/t/'+shop.tid+'/program')).program.revision.kind).toBe('stamps');
   await page.locator('.hp-setup-form').getByLabel('Prize 4',{exact:true}).fill('Sample tea');
   await page.locator(id('done')).click();
-  await expect(page).toHaveURL(/\/app\/reward$/);
+  await expect(page).toHaveURL(/\/app\/card\/design$/);
   for (const [mode, balance] of [['on',1],['off',0]] as const) {
     if (mode === 'off') await shop.api.call('PUT','/api/t/'+shop.tid+'/settings/join_page',{value:{welcomeStamp:false}});
     const guest = new Api(), token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');

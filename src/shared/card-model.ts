@@ -68,16 +68,18 @@ export type PartId =
   | 'visits' | 'price' | 'pack' | 'offer' | 'days' | 'print' | 'colours' | 'background' | 'stamp' | 'name'
   // design-2: Challenge steps
   | 'length' | 'link' | 'timer' | 'rest' | 'closed' | 'reminder' | 'layout';
+// Appearance is shared by the designer tiles and the setup steps for every card kind.
+const APPEARANCE_PARTS = ['colours', 'background', 'stamp', 'name'] as const;
 export const PARTS: Record<ProgramKind, PartId[]> = {
-  stamps: ['kind', 'stamps', 'reward', 'gift', 'colours', 'background', 'stamp', 'name'],
-  challenge: ['kind', 'length', 'reward', 'link', 'timer', 'rest', 'closed', 'reminder', 'layout', 'colours', 'background', 'name'],
-  spin: ['kind', 'stamps', 'prizes', 'gift', 'colours', 'background', 'stamp', 'name'],
-  points: ['kind', 'earn', 'rewards', 'colours', 'background', 'name'],
-  levels: ['kind', 'levels', 'colours', 'background', 'name'],
-  prepaid: ['kind', 'topups', 'bonus', 'colours', 'background', 'name'],
-  membership: ['kind', 'visits', 'price', 'colours', 'background', 'name'],
-  visit_pack: ['kind', 'pack', 'price', 'colours', 'background', 'stamp', 'name'],
-  coupon: ['kind', 'offer', 'days', 'print', 'colours', 'background', 'name'],
+  stamps: ['kind', 'stamps', 'reward', 'gift', ...APPEARANCE_PARTS],
+  challenge: ['kind', 'length', 'reward', 'link', 'timer', 'rest', 'closed', 'reminder', 'layout', ...APPEARANCE_PARTS],
+  spin: ['kind', 'stamps', 'prizes', 'gift', ...APPEARANCE_PARTS],
+  points: ['kind', 'earn', 'rewards', ...APPEARANCE_PARTS],
+  levels: ['kind', 'levels', ...APPEARANCE_PARTS],
+  prepaid: ['kind', 'topups', 'bonus', ...APPEARANCE_PARTS],
+  membership: ['kind', 'visits', 'price', ...APPEARANCE_PARTS],
+  visit_pack: ['kind', 'pack', 'price', ...APPEARANCE_PARTS],
+  coupon: ['kind', 'offer', 'days', 'print', ...APPEARANCE_PARTS],
 };
 export const PART_LABEL: Record<PartId, string> = {
   kind: 'Kind of card', stamps: 'Stamps', reward: 'Reward', prizes: 'Prizes', gift: 'Gift on the way', earn: 'How they earn', rewards: 'Rewards',

@@ -23,7 +23,7 @@ import { ProgrammeScope } from '../desk/ProgrammeScope';
 import { isProgrammeKind } from '../desk/protoProgramme';
 import { sampleFilled } from '../../../shared/card-scene';
 import { FitBox } from '../fit';
-import { protoPassTitle } from '../../../shared/proto-card';
+import { cardInitials, protoPassTitle } from '../../../shared/proto-card';
 import { UI } from '../../../shared/ui-ids';
 import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
@@ -831,20 +831,20 @@ export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = fal
     case 'stamp':
       return (
         <>
-          <H>What is your stamp?</H>
+          <H sub={d.kind === 'challenge' ? 'This design appears on the day markers when you use the Stamps layout.' : d.kind !== 'stamps' && d.kind !== 'spin' ? 'Choose the mark shown in the card artwork. This does not change how customers earn.' : undefined}>What is your stamp?</H>
           <span className="k-thumbs k-thumbs--3" role="radiogroup" aria-label="Your stamp">
             {(['logo', 'seal', 'symbol'] as const).map((s) => (
               <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" disabled={s === 'logo' && !d.logoUrl} title={s === 'logo' && !d.logoUrl ? 'Add your logo under Name and logo first' : undefined} onClick={() => des((x) => (x.stampStyle = s))}>
-                <span className="k-thumb-art k-thumb-art--seal">
-                  <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: '#111', border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
-                    {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{(d.shopName.trim()[0] ?? 'H').toUpperCase()}</strong> : <Glyph s={d.design.symbol} />}
+                <span className="k-thumb-art k-thumb-art--seal" aria-hidden="true">
+                  <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: inkOn(d.design.stampColor), border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
+                    {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{cardInitials(d.shopName)}</strong> : <Glyph s={d.design.symbol} />}
                   </span>
                 </span>
                 {s === 'logo' ? 'Your logo' : s === 'seal' ? 'Name seal' : 'Symbol'}
               </button>
             ))}
           </span>
-          <p className="k-help">{d.design.stampStyle === 'logo' ? (d.logoUrl ? 'Your logo goes on every stamp.' : 'Add your logo under Name and logo first.') : d.design.stampStyle === 'seal' ? 'The first letter of your name, in a seal.' : 'Pick the symbol your stamps carry.'}</p>
+          <p className="k-help">{d.design.stampStyle === 'logo' ? (d.logoUrl ? 'Your logo goes on every stamp.' : 'Add your logo under Name and logo first.') : d.design.stampStyle === 'seal' ? 'Your shop initials in a seal.' : 'Pick the symbol your stamps carry.'}</p>
           {d.design.stampStyle === 'symbol' && (
             <span className="k-symbols" role="radiogroup" aria-label="Stamp symbol">
               {STAMP_SYMBOLS.map((s) => (
