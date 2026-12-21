@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 export const FIT_QUERY = '(min-width: 900px) and (min-height: 700px)';
 
 /** Routes that fit the screen: the setup stepper and posters. The card hub, designer, kind picker and reward page scroll like Ram's prototype (cards pass). */
-export const FIT_ROUTES = [/^\/app\/card\/setup(?:\/.*)?$/, /^\/app\/poster$/, /^\/app\/reward\/studio$/];
+export const FIT_ROUTES = [/^\/app\/card\/setup(?:\/.*)?$/, /^\/app\/reward\/studio$/];
 export const fitsScreen = (path: string) => FIT_ROUTES.some((r) => r.test(path.replace(/\/$/, '')));
 
 export function useFitMode(): boolean {

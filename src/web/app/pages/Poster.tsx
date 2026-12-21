@@ -5,7 +5,6 @@
  * tent that shows and prints both faces with a fold line, choices saved per shop (settings.poster), and a 1080x1920
  * story image with rings, a logo circle and auto-fitted type. Scan sources stay server-side (/growth).
  */
-import { FitBox } from '../fit';
 import { useEffect, useRef, useState } from 'react';
 import { A } from '../../lib/router';
 import { api } from '../../lib/api';
@@ -54,16 +53,19 @@ function useShopPoster() {
   const rev = program!.revision!;
   const cfg = rev.config as { stamps?: number; reward?: string };
   const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
+  const summary = earnSummary(rev.kind, rev.config);
+  const challenge = rev.kind === 'challenge';
+  const defaultHeadline = challenge ? 'Join the challenge' : DEFAULT_HEADLINE;
   const defaultLine = stampKind
     ? `Scan with your camera. ${cfg.reward ?? rev.rewardText} after ${cfg.stamps ?? rev.stampsRequired} ${(cfg.stamps ?? rev.stampsRequired) === 1 ? 'stamp' : 'stamps'}.`
-    : `Scan with your camera. ${earnSummary(rev.kind, rev.config).line}`;
-  return { rev, shopName, defaultLine, joinUrl: program!.joinUrl, art: brandKind(rev.design.symbol, rev.placeType) };
+    : `Scan with your camera. ${challenge ? summary.big + ' ' : ''}${summary.line}.`;
+  return { rev, shopName, defaultLine, defaultHeadline, joinUrl: program!.joinUrl, art: brandKind(rev.design.symbol, rev.placeType) };
 }
 
 function PosterFace({ cfg, back }: { cfg: PosterCfg; back?: boolean }) {
-  const { rev, shopName, defaultLine, joinUrl, art } = useShopPoster();
+  const { rev, shopName, defaultLine, defaultHeadline, joinUrl, art } = useShopPoster();
   const theme = posterTheme(cfg.style, rev.design);
-  const headline = cfg.headline.trim() || DEFAULT_HEADLINE;
+  const headline = cfg.headline.trim() || defaultHeadline;
   const line = cfg.line.trim() || defaultLine;
   const qr = useQr(`${joinUrl}?src=poster`, 216);
   const style = { ['--poster-base' as string]: theme.base, ['--poster-ink' as string]: theme.ink, ['--poster-accent' as string]: theme.accent };
@@ -94,10 +96,10 @@ function PosterFace({ cfg, back }: { cfg: PosterCfg; back?: boolean }) {
 
 export function PosterPage() {
   const { tid, settings, setSettings, shopName } = useShop();
-  const { rev, defaultLine, joinUrl, art } = useShopPoster();
-  const { data: growth } = useApi<Growth>(`/api/t/${tid}/growth`);
+  const { rev, defaultLine, defaultHeadline, joinUrl, art } = useShopPoster();
+  const { data: growth, error: growthError, reload: reloadGrowth } = useApi<Growth>(`/api/t/${tid}/growth`);
   const saved = settings?.poster ?? { format: 'a5', style: 'arcade', headline: '', line: '' };
-  const [cfg, setCfg] = useState<PosterCfg>(() => ({ ...saved, headline: saved.headline || DEFAULT_HEADLINE, line: saved.line || defaultLine }));
+  const [cfg, setCfg] = useState<PosterCfg>(() => ({ ...saved, headline: saved.headline || defaultHeadline, line: saved.line || defaultLine }));
   const [feedback, setFeedback] = useState('');
   const [storyMsg, setStoryMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,13 +107,35 @@ export function PosterPage() {
   const first = useRef(true);
   const storyUrl = `${joinUrl}?src=story`;
   const heading = useRef<HTMLHeadingElement>(null);
+  const [storyPreview, setStoryPreview] = useState('');
+  const storyObject = useRef('');
+  const storyLink = useRef<HTMLInputElement>(null);
+  const host = joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+  useEffect(() => {
+    let stop = false;
+    const timeout = setTimeout(() => {
+      void storyPng({ cfg, design: rev.design, shopName, logoUrl: rev.logoUrl, art, defaultLine, defaultHeadline, url: storyUrl, host }).then((blob) => {
+        if (stop) return;
+        const next = URL.createObjectURL(blob);
+        if (storyObject.current) URL.revokeObjectURL(storyObject.current);
+        storyObject.current = next;
+        setStoryPreview(next);
+      }).catch(() => { if (!stop) setStoryPreview(''); });
+    }, 220);
+    return () => { stop = true; clearTimeout(timeout); };
+  }, [cfg, rev.design, rev.logoUrl, shopName, art, defaultLine, defaultHeadline, storyUrl, host]);
+
+  useEffect(() => () => {
+    if (storyObject.current) URL.revokeObjectURL(storyObject.current);
+  }, []);
 
   // Save choices per shop, a moment after the last change (headline/line equal to the defaults are stored empty).
   useEffect(() => {
     if (first.current) { first.current = false; return; }
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(async () => {
-      const value: PosterCfg = { ...cfg, headline: cfg.headline.trim() === DEFAULT_HEADLINE ? '' : cfg.headline, line: cfg.line.trim() === defaultLine ? '' : cfg.line };
+      const value: PosterCfg = { ...cfg, headline: cfg.headline.trim() === defaultHeadline ? '' : cfg.headline, line: cfg.line.trim() === defaultLine ? '' : cfg.line };
       try {
         const r = await api<{ value: PosterCfg }>('PUT', `/api/t/${tid}/settings/poster`, { value });
         if (settings) setSettings({ ...settings, poster: r.value });
@@ -130,7 +154,7 @@ export function PosterPage() {
     setBusy(true);
     setStoryMsg('');
     try {
-      const blob = await storyPng({ cfg, design: rev.design, shopName, logoUrl: rev.logoUrl, art, defaultLine, url: storyUrl, host: joinUrl.replace(/^https?:\/\//, '').replace(/\/$/, '') });
+      const blob = await storyPng({ cfg, design: rev.design, shopName, logoUrl: rev.logoUrl, art, defaultLine, defaultHeadline, url: storyUrl, host });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -151,9 +175,8 @@ export function PosterPage() {
       await navigator.clipboard.writeText(storyUrl);
       setStoryMsg('Story link copied.');
     } catch {
-      const input = document.querySelector<HTMLInputElement>('.hp-poster-story-link input');
-      input?.focus();
-      input?.select();
+      storyLink.current?.focus();
+      storyLink.current?.select();
       setStoryMsg('Link selected. Copy it from the field.');
     }
   };
@@ -163,9 +186,10 @@ export function PosterPage() {
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="poster"><div className="desk-content">
         <section className="join-manager join-manager-refined hp-poster-studio" aria-labelledby="hp-poster-title">
           <MerchantBanner title="Posters and stories" id="hp-poster-title" headingRef={heading}
-            sub="Make a sign for your counter or a story for your followers. Customers scan it to get your card." />
+            sub="Print a sign for your counter, share a story, and see how people find your card." />
           <div className="hp-poster-workbench">
-            <section className="join-manager-panel hp-poster-tools" aria-label="Poster settings">
+            <section className="join-manager-panel hp-poster-tools" aria-labelledby="hp-print-heading">
+              <header className="hp-poster-section-head"><span className="hp-poster-kicker">At the counter</span><h2 id="hp-print-heading">Print a sign</h2><p>Choose a format, then make it yours.</p></header>
               <div>
                 <strong>Format</strong>
                 <div className="hp-poster-choices" role="group" aria-label="Format">
@@ -181,42 +205,53 @@ export function PosterPage() {
                 <small data-poster-style-note>{STYLE_NOTE[cfg.style]}</small>
               </div>
               <label>Headline<input data-poster-field="headline" data-hp-id={UI.poster.field.headline} maxLength={65} value={cfg.headline} onChange={(e) => set('headline', e.target.value.slice(0, 65))} /></label>
-              <label>Line under it<input data-poster-field="line" data-hp-id={UI.poster.field.line} maxLength={135} value={cfg.line} onChange={(e) => set('line', e.target.value.slice(0, 135))} /></label>
+              <label>Line under it<textarea rows={2} data-poster-field="line" data-hp-id={UI.poster.field.line} maxLength={135} value={cfg.line} onChange={(e) => set('line', e.target.value.slice(0, 135))} /></label>
               <button type="button" className="desk-btn" data-hp-id={UI.poster.print} onClick={() => window.print()}>Print or save as PDF</button>
-              <small>Print at 100% (actual size). Turn off printer headers and footers.</small>
+              <small>Use actual size (100%) and turn off browser headers and footers.</small>
               <p data-poster-feedback role="status">{feedback}</p>
             </section>
             <div className="hp-poster-stage">
-              <FitBox fill>
+              <div className="hp-poster-stage-head"><strong>Print preview</strong><span>{FORMAT_LABEL[cfg.format]} · {STYLE_LABEL[cfg.style]}</span></div>
               <figure className={`hp-poster-print-area k-poster--${cfg.format}`} data-size={cfg.format} aria-label="Poster preview">
                 {cfg.format === 'tent' && <PosterFace cfg={cfg} back />}
                 <PosterFace cfg={cfg} />
               </figure>
-              </FitBox>
               {cfg.format === 'tent' && <small className="hp-poster-fold-note">Fold along the dashed line. The top face prints upside down so both sides read the right way up.</small>}
             </div>
           </div>
           <div className="hp-poster-extras">
-            <section className="join-manager-panel">
-              <h2>Instagram story</h2>
-              <p>Download a 1080 × 1920 image. Post it with a link sticker so followers can join in one tap.</p>
-              <div className="hp-poster-story-actions">
-                <button type="button" className="desk-btn" data-poster-story data-hp-id={UI.poster.story.download} disabled={busy} onClick={downloadStory}>Download story image</button>
-                <button type="button" className="desk-btn desk-btn-alt" data-poster-copy data-hp-id={UI.poster.story.copy} onClick={copy}>Copy story link</button>
+            <section className="join-manager-panel hp-poster-story" aria-labelledby="hp-story-heading">
+              <div className="hp-poster-story-layout">
+                <div className="hp-poster-story-art">
+                  {storyPreview ? <img src={storyPreview} width={1080} height={1920} alt="Instagram story preview" /> : <span aria-hidden="true">9:16 story</span>}
+                </div>
+                <div className="hp-poster-story-body">
+                  <header className="hp-poster-section-head"><span className="hp-poster-kicker">On social</span><h2 id="hp-story-heading">Instagram story</h2>
+                    <p>Download the 1080 × 1920 image and add your join link as a sticker.</p>
+                  </header>
+                  <div className="hp-poster-story-actions">
+                    <button type="button" className="desk-btn" data-poster-story data-hp-id={UI.poster.story.download} disabled={busy} onClick={downloadStory}>{busy ? 'Making your story…' : 'Download story image'}</button>
+                    <button type="button" className="desk-btn desk-btn-alt" data-poster-copy data-hp-id={UI.poster.story.copy} onClick={copy}>Copy story link</button>
+                  </div>
+                  <label className="hp-poster-story-link"><span>Story link</span><input ref={storyLink} readOnly data-hp-id={UI.poster.story.link} value={storyUrl} onFocus={(e) => e.target.select()} /></label>
+                  <p data-poster-story-feedback role="status">{storyMsg}</p>
+                  {settings?.details.instagram && <small className="hp-poster-instagram">Instagram: {settings.details.instagram}</small>}
+                </div>
               </div>
-              <label className="hp-poster-story-link"><span className="k-sr">Story link</span><input readOnly data-hp-id={UI.poster.story.link} value={storyUrl} onFocus={(e) => e.target.select()} /></label>
-              <p data-poster-story-feedback role="status">{storyMsg}</p>
             </section>
-            <section className="join-manager-panel">
-              <h2>Where customers come from</h2>
-              <p>Scans of each code and link, and how many joined{growth ? ` (last ${growth.days} days)` : ''}.</p>
+            <section className="join-manager-panel hp-poster-sources" aria-labelledby="hp-sources-heading">
+              <header className="hp-poster-section-head"><span className="hp-poster-kicker">{growth ? `Last ${growth.days} days` : 'Join activity'}</span><h2 id="hp-sources-heading">Where customers come from</h2>
+                <p>See which codes and links people opened and how many joined.</p>
+              </header>
               {growth && growth.sources.length > 0 ? (
                 <table className="hp-poster-attribution" data-testid="sources-table">
-                  <thead><tr><th scope="col">From</th><th scope="col">Scans</th><th scope="col">Joined</th><th scope="col">Rate</th></tr></thead>
+                  <thead><tr><th scope="col">Source</th><th scope="col">Scans</th><th scope="col">Joined</th><th scope="col">Rate</th></tr></thead>
                   <tbody>{growth.sources.map((r) => <tr key={r.source}><th scope="row">{r.label}</th><td>{r.scans}</td><td>{r.joined}</td><td>{r.scans ? `${Math.round((100 * Math.min(r.joined, r.scans)) / r.scans)}%` : '–'}</td></tr>)}</tbody>
                 </table>
-              ) : <p>{growth ? 'No scans yet. Put a poster up and they show here.' : 'Loading…'}</p>}
-              <p>{settings?.details.instagram ? `Instagram: ${settings.details.instagram}` : 'Add your Instagram in Shop details to share the story link from your bio.'}</p>
+              ) : <div className="hp-poster-no-sources">
+                <strong>{growth ? 'No scans yet' : growthError ? 'Join activity couldn’t load' : 'Loading join activity…'}</strong>
+                {growth ? <p>Put up a sign or share the story link. Activity will show here.</p> : growthError && <button type="button" className="desk-btn desk-btn-alt" onClick={() => void reloadGrowth()}>Try again</button>}
+              </div>}
             </section>
           </div>
         </section>
@@ -262,9 +297,9 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   return img;
 }
 
-async function storyPng(o: { cfg: PosterCfg; design: CardDesign; shopName: string; logoUrl: string | null; art: string; defaultLine: string; url: string; host: string }): Promise<Blob> {
+async function storyPng(o: { cfg: PosterCfg; design: CardDesign; shopName: string; logoUrl: string | null; art: string; defaultLine: string; defaultHeadline: string; url: string; host: string }): Promise<Blob> {
   const theme = posterTheme(o.cfg.style, o.design);
-  const headline = o.cfg.headline.trim() || DEFAULT_HEADLINE, line = o.cfg.line.trim() || o.defaultLine;
+  const headline = o.cfg.headline.trim() || o.defaultHeadline, line = o.cfg.line.trim() || o.defaultLine;
   const c = document.createElement('canvas');
   c.width = 1080;
   c.height = 1920;
