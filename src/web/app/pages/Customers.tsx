@@ -314,6 +314,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const [filter, setFilter] = useState<Filter>('all');
   const activity = useHistory<ActivityRow>(`/api/t/${tid}/members/${id}/activity?filter=${filter}`, ACTIVITY_PAGE);
   const [busy, setBusy] = useState(false);
+  const pendingVisit = useRef<{ memberId: string; qty: number; key: string; ref: string; at: number } | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState('');
   const confirm = useConfirm();
@@ -333,13 +334,20 @@ export function CustomerDetailPage({ id }: { id: string }) {
   const give = async (qty: 1 | 2 | 3) => {
     setBusy(true);
     setMsg(null);
+    // QA 21 Dec 2026: a press that got no clear answer (network, 5xx) is retried as the same checkout, so a 503 that
+    // arrived after the stamp committed can never stamp twice (server dedupes by checkoutRef and Idempotency-Key).
+    const prev = pendingVisit.current;
+    const p = prev && prev.memberId === c.id && prev.qty === qty && Date.now() - prev.at < 2 * 60_000 ? prev : { memberId: c.id, qty, key: newKey('visit'), ref: newKey('chk').slice(0, 40), at: Date.now() };
+    pendingVisit.current = p;
     try {
-      await api('POST', `/api/t/${tid}/visits`, { memberId: c.id, checkoutRef: newKey('chk').slice(0, 40), quantity: qty }, { idempotencyKey: newKey('visit') });
+      await api('POST', `/api/t/${tid}/visits`, { memberId: c.id, checkoutRef: p.ref, quantity: qty }, { idempotencyKey: p.key });
+      pendingVisit.current = null;
       await reload();
       await activity.reload();
     } catch (e) {
       const f = e as ApiFailure;
-      setMsg(f.code === 'COOLDOWN' ? `${name} was stamped recently. Use Stamp a card to stamp again.` : f.message);
+      if (!f.retryable) pendingVisit.current = null;
+      setMsg(f.code === 'COOLDOWN' ? `${name} was stamped recently. Use Stamp a card to stamp again.` : f.retryable ? `${f.message} Press again: it retries the same stamp and never adds a second one.` : f.message);
     } finally {
       setBusy(false);
     }

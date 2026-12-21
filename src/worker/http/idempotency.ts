@@ -6,6 +6,13 @@
  *  - same key while the first is still running -> 409 IDEMPOTENCY_IN_PROGRESS (retryable);
  *  - 5xx responses are not stored, so the client can retry the same key.
  * Keys are scoped per signed-in user (or per public scope) and pruned after 24 h.
+ *
+ * QA 21 Dec 2026 (stuck key): when the isolate is killed mid-request (Cloudflare 1102 answers a bare 503), neither the
+ * stored outcome nor the 5xx cleanup runs, and the placeholder used to answer 409 "still running" for 24 h. A
+ * placeholder older than IN_FLIGHT_MS is now treated as abandoned: with `rerunAbandoned` (routes whose handler dedupes
+ * by its own client ref: POST /visits by checkoutRef, POST /redemptions by redemptionRef) the retry takes the key over
+ * and runs again, so a write that had committed resolves to its stored result (`duplicate: true`) and one that had not
+ * commits once. Without it the key is released and the client is told to reload, so it never repeats a write blindly.
  */
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from './types';
@@ -14,8 +21,10 @@ import { sha256Hex } from '../lib/crypto';
 
 const KEY_RE = /^[A-Za-z0-9_.:-]{8,100}$/;
 export const IDEMPOTENCY_TTL_MS = 24 * 3600_000;
+/** A placeholder older than this belongs to a request that died (Workers requests finish in seconds). */
+export const IN_FLIGHT_MS = 30_000;
 
-export function idempotent(opts: { required: boolean } = { required: true }): MiddlewareHandler<AppEnv> {
+export function idempotent(opts: { required: boolean; rerunAbandoned?: boolean } = { required: true }): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const key = c.req.header('idempotency-key');
     if (!key) {
@@ -45,13 +54,27 @@ export function idempotent(opts: { required: boolean } = { required: true }): Mi
       if (!prev || prev.request_hash !== hash) {
         return sendError(c, new ApiError(422, 'IDEMPOTENCY_KEY_REUSED', 'This Idempotency-Key was used for a different request'));
       }
-      if (prev.status_code == null) {
-        return sendError(c, new ApiError(409, 'IDEMPOTENCY_IN_PROGRESS', 'The first request with this key is still running', undefined, true));
+      if (prev.status_code != null) {
+        return new Response(prev.response_body, {
+          status: prev.status_code,
+          headers: { 'content-type': 'application/json; charset=utf-8', 'idempotent-replayed': 'true' },
+        });
       }
-      return new Response(prev.response_body, {
-        status: prev.status_code,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'idempotent-replayed': 'true' },
-      });
+      if (prev.created_at > now - IN_FLIGHT_MS) {
+        return sendError(c, new ApiError(409, 'IDEMPOTENCY_IN_PROGRESS', 'The first request with this key is still running. Try again in a few seconds.', undefined, true));
+      }
+      if (!opts.rerunAbandoned) {
+        await db.prepare(`DELETE FROM idempotency_keys WHERE scope = ? AND idem_key = ? AND status_code IS NULL AND created_at = ?`).bind(scope, key, prev.created_at).run();
+        return sendError(c, new ApiError(409, 'IDEMPOTENCY_ABANDONED', 'The earlier request did not finish and may have been saved. Reload to check before trying again.'));
+      }
+      // Abandoned: take the key over (only one retry can win the compare-and-set) and run the handler again.
+      const take = await db
+        .prepare(`UPDATE idempotency_keys SET created_at = ? WHERE scope = ? AND idem_key = ? AND status_code IS NULL AND created_at = ?`)
+        .bind(now, scope, key, prev.created_at)
+        .run();
+      if (take.meta.changes === 0) {
+        return sendError(c, new ApiError(409, 'IDEMPOTENCY_IN_PROGRESS', 'The first request with this key is still running. Try again in a few seconds.', undefined, true));
+      }
     }
     try {
       await next();
