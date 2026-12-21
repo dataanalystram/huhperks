@@ -474,6 +474,9 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-chosen-head { display: flex; align-items: flex-start; gap: 8px; }
 .k-chosen-head .k-grow { flex: 1; min-width: 0; }
 .k-minicard { border-radius: var(--k-radius-md); background: var(--pass-bg); color: var(--pass-ink); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+/* Counter only: keep the dashboard artwork's compact aspect ratio. Do not resize a Wallet preview. */
+.hp-challenge-mini > .hp-counter-challenge-art { display: block; min-width: 0; overflow: hidden; border-radius: 9px; }
+.hp-challenge-mini > .hp-counter-challenge-art > svg { display: block; width: 100%; height: auto; }
 .k-minicard-top, .k-minicard-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .k-minicard small { display: block; font-size: 0.66rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; font-weight: 800; }
 .k-minicard b { font-size: 1.2rem; font-weight: 800; }

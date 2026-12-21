@@ -1,6 +1,6 @@
 /**
- * design-2 (P11): a Challenge card at the counter. Shows the customer's day (the shared card scene, the same picture
- * as their Wallet hero), today's state (counts at…, closed, rest days left, streak ended) and the two actions:
+ * A Challenge card at the counter. Shows the customer's actual day in the compact artwork used by the designer,
+ * today's state (counts at…, closed, rest days left, streak ended), and the two actions:
  * check in for today, and give the reward once the last day counts. Lazy-loaded from the counter page.
  */
 import { humanDay } from '../../../shared/report';
@@ -9,7 +9,7 @@ import { api, ApiFailure } from '../../lib/api';
 import { useShop } from '../shell';
 import { Icon, plural } from '../ui';
 import { Pass } from '../pass';
-import { CardScene } from '../../components/CardScene';
+import { challengeProgress, protoDesign } from '../../../shared/proto-card';
 import type { KindConfig } from '../../../shared/schemas/programs';
 import { UI } from '../../../shared/ui-ids';
 
@@ -106,8 +106,17 @@ export default function ChallengeCounter({ memberId, who, code, wallet, onDone, 
   if (!s && notChallenge) return <p className="k-banner k-banner--warn" role="status">Your card is no longer a challenge. Reloading the counter with the current card…</p>;
   if (!s && msg) return <p className={`k-banner k-banner--${msg.tone}`} role="alert">{msg.text}</p>;
   if (!s) return <p className="k-help" aria-busy="true">Loading their challenge…</p>;
-  const scene = { layout: s.layout, startWeekday: s.startWeekday ?? 0, closedWeekdays: s.closedWeekdays };
   const badge = s.status === 'ready' ? 'Reward ready' : s.status === 'pending' ? `Counts at ${s.countsAtText}` : s.status === 'broken' ? 'Streak ended' : s.status === 'closed' ? 'Closed today' : s.todayDone ? 'In today' : `${s.toGo} to go`;
+  const design = protoDesign(rev.design);
+  const start = s.startWeekday ?? 0;
+  // The shared illustration expects closed days in run order, not shop-week order.
+  const closed = Array.from({ length: 7 }, (_, i) => s.closedWeekdays.includes((start + i) % 7));
+  const artwork = challengeProgress(s.layout, s.days, s.done, {
+    base: design.base, accent: design.fill, design, startWeekday: start,
+    name: rev.design.cardName || shopName, mark: rev.design.symbol, branding: rev.logoUrl,
+    stampEdge: rev.design.stampEdge, pendingCheckIn: s.status === 'pending',
+    statusLine: s.layout === 'weeks' && !badge.endsWith(' to go') ? badge : undefined,
+  }, closed);
   return (
     <>
       <section className="k-minicard hp-challenge-mini" role="group" aria-label="Their challenge" data-hp-id={UI.counter.challenge.state} data-status={s.status}>
@@ -115,7 +124,7 @@ export default function ChallengeCounter({ memberId, who, code, wallet, onDone, 
           <span><small>Day</small><b>{s.status === 'none' ? `0/${s.days}` : `${s.done}/${s.days}`}</b></span>
           <span className="k-badge k-badge--lime">{badge}</span>
         </span>
-        <CardScene kind="challenge" design={rev.design} total={s.days} filled={s.status === 'none' || s.status === 'broken' || s.status === 'redeemed' ? 0 : s.done} shopName={(rev as { cardName?: string }).cardName ?? shopName} logoUrl={rev.logoUrl} challenge={scene} className="hp-challenge-scene" />
+        <span className="hp-counter-challenge-art" dangerouslySetInnerHTML={{ __html: artwork }} />
         <span className="k-minicard-foot"><small>Reward</small><b>{s.reward}</b></span>
       </section>
       <p className="k-help" role="status">{challengeLine(s)}{s.lastDay && (s.status === 'active' || s.status === 'pending') ? ` Last day: ${humanDay(s.lastDay)}.` : ''}</p>
