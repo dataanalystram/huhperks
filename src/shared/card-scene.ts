@@ -56,8 +56,9 @@ export interface GenSpec {
   closed?: number;
   /** v5 (roadmap3): the hero IS the editor preview band (proto-card.ts bandModel) scaled into the hero. `art` is the
    *  backdrop ('o' = Original artwork waves, 'p' = the photo, else a line pattern generator), plus the stamp edge and the
-   *  halfway gift stamp (0 = none). */
-  band?: { art: string; edge: StampEdge; gift: number; photo?: { id: string; crop: number; shade: number } };
+   *  halfway gift stamp (0 = none). `wheel`: a Spin to win card, whose last stamp shows the prize wheel (the preview's
+   *  endMark 'wheel') instead of the gift. Edge, gift and wheel are stamp-band only (mode 's'). */
+  band?: { art: string; edge: StampEdge; gift: number; wheel?: boolean; photo?: { id: string; crop: number; shade: number } };
 }
 
 /** What the v5 hero needs from a design beyond colours and pattern (heroBandOf builds it from the saved design). */
@@ -175,11 +176,15 @@ function bandSpec(base: GenSpec, design: HeroInput, b: HeroBand, f: { face: Face
   const art = photo ? 'p' : b.original ? 'o' : gen;
   const lined = art !== 'p' && art !== 'o' && art !== 'none';
   const gift = spec.mode === 's' && b.gift ? Math.max(2, Math.min(spec.total - 1, Math.round(b.gift.at))) : 0;
+  // roadmap3 gaps: a Spin card's last stamp is the wheel, as its preview and customer card draw it; the Challenge days
+  // and the one-badge hero draw no stamp edge, so their file name never varies with it (round)
+  const wheel = spec.mode === 's' && design.kind === 'spin';
+  const edge: StampEdge = spec.mode === 's' ? b.edge : 'round';
   return {
     ...spec, card,
     ...(lined ? { pattern: art, line: hex6(design.lineColor ?? design.stampColor) ?? spec.stamp, op: Math.min(OP_MAX, Math.max(OP_MIN, Math.round(design.lineOpacity ?? BACKGROUNDS.line.default))) } : {}),
     face: f.face, ...(f.mark ? { mark: f.mark } : {}), wm: !!design.watermark && !photo,
-    band: { art, edge: b.edge, gift, ...(photo ? { photo: { id: photo.id, crop: photo.crop, shade: photo.shade } } : {}) },
+    band: { art, edge, gift, ...(wheel ? { wheel } : {}), ...(photo ? { photo: { id: photo.id, crop: photo.crop, shade: photo.shade } } : {}) },
   };
 }
 
@@ -196,7 +201,7 @@ const faceCode = (s: GenSpec) => (s.face === 'seal' ? 'i' : s.face === 'logo' ? 
 export function genFile(s: GenSpec): string {
   if (isV5(s)) {
     const b = s.band!;
-    return `${s.mode}-${s.card}-${s.stamp}-${s.symbol}-${s.total}-${s.filled}-${artCode(b)}-${s.line ?? '000000'}-${s.op ?? 0}-${faceCode(s)}-${s.wm ? 1 : 0}-${EDGE_CODE[b.edge]}-${b.gift}-${s.layout ?? 'x'}-${s.wd ?? 0}-${s.closed ?? 0}-${s.mark ?? 'x'}.png`;
+    return `${s.mode}-${s.card}-${s.stamp}-${s.symbol}-${s.total}-${s.filled}-${artCode(b)}-${s.line ?? '000000'}-${s.op ?? 0}-${faceCode(s)}-${s.wm ? 1 : 0}-${EDGE_CODE[b.edge]}-${b.gift}-${s.layout ?? 'x'}-${s.wd ?? 0}-${s.closed ?? 0}-${s.mark ?? 'x'}${b.wheel ? '-w' : ''}.png`;
   }
   if (isV4(s)) return `c-${s.card}-${s.stamp}-${s.symbol}-${s.layout}-${s.total}-${s.filled}-${s.wd ?? 0}-${s.closed ?? 0}-${s.pattern ?? 'v1'}-${s.line ?? '000000'}-${s.op ?? 0}-${faceCode(s)}-${s.wm ? 1 : 0}-${s.mark ?? 'x'}.png`;
   const head = `${s.mode}-${s.card}-${s.stamp}-${s.symbol}-${s.total}-${s.filled}`;
@@ -231,18 +236,18 @@ function parseV4(file: string): GenSpec | null {
   return genFile(spec) === file ? spec : null;
 }
 
-const SPEC_V5_RE = /^([sbc])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})-(o|[a-z]+|p\.[a-z0-9-]+\.(?:0|50|100)\.\d{1,2})-([0-9a-f]{6})-(\d{1,2})-([sil])-([01])-([rso])-(\d{1,2})-(x|[a-z]+)-([0-6])-(\d{1,3})-(x|[A-Z0-9]{1,2}|ast_[A-Za-z0-9_-]{22})\.png$/;
+const SPEC_V5_RE = /^([sbc])-([0-9a-f]{6})-([0-9a-f]{6})-([a-z]+)-(\d{1,2})-(\d{1,2})-(o|[a-z]+|p\.[a-z0-9-]+\.(?:0|50|100)\.\d{1,2})-([0-9a-f]{6})-(\d{1,2})-([sil])-([01])-([rso])-(\d{1,2})-(x|[a-z]+)-([0-6])-(\d{1,3})-(x|[A-Z0-9]{1,2}|ast_[A-Za-z0-9_-]{22})(-w)?\.png$/;
 function parseV5(file: string): GenSpec | null {
   const m = SPEC_V5_RE.exec(file);
   if (!m) return null;
-  const [, mode, card, stamp, symbol, t, f, art, line, opS, faceC, wmS, edgeC, giftS, layout, wd, closed, mark] = m;
+  const [, mode, card, stamp, symbol, t, f, art, line, opS, faceC, wmS, edgeC, giftS, layout, wd, closed, mark, wheelS] = m;
   const total = Number(t), filled = Number(f), gift = Number(giftS), mask = Number(closed), op = Number(opS);
   if (!(SYMBOLS as readonly string[]).includes(symbol!)) return null;
   if (mode === 's' && (total < 4 || total > 12 || filled > total || (gift !== 0 && (gift < 2 || gift > total - 1)))) return null;
   if (mode === 'b' && (total !== 1 || filled !== 0)) return null;
   if (mode === 'c' && (total < 7 || total > 42 || filled > total || mask >= 0x7f || !(CHALLENGE_LAYOUTS as readonly string[]).includes(layout!))) return null;
   if (mode !== 'c' && (layout !== 'x' || wd !== '0' || mask !== 0)) return null;
-  if (mode !== 's' && gift !== 0) return null;
+  if (mode !== 's' && (gift !== 0 || edgeC !== 'r' || wheelS)) return null; // edge, gift and wheel are stamp-band only
   let spec: GenSpec = { mode: mode as GenSpec['mode'], card: card!, stamp: stamp!, symbol: symbol!, total, filled };
   if (mode === 'c') spec = { ...spec, layout: layout as DayLayout, wd: Number(wd), closed: mask };
   let photo: { id: string; crop: number; shade: number } | undefined;
@@ -264,7 +269,7 @@ function parseV5(file: string): GenSpec | null {
   if (face === 'logo' && !LOGO_RE.test(mark!)) return null;
   if (code === 'p' && wmS === '1') return null; // the preview draws no watermark over a photo
   const edge: StampEdge = edgeC === 's' ? 'scalloped' : edgeC === 'o' ? 'rosette' : 'round';
-  spec = { ...spec, face, ...(mark !== 'x' ? { mark } : {}), wm: wmS === '1', band: { art: code, edge, gift, ...(photo ? { photo } : {}) } };
+  spec = { ...spec, face, ...(mark !== 'x' ? { mark } : {}), wm: wmS === '1', band: { art: code, edge, gift, ...(wheelS ? { wheel: true } : {}), ...(photo ? { photo } : {}) } };
   return genFile(spec) === file ? spec : null;
 }
 
@@ -697,7 +702,7 @@ function bandFace(sl: BandSlot, s: GenSpec, x: number, y: number, r: number): Fa
   if (ic.t === 'num') return undefined; // the numbered wells stay text-free on the hero (Google: no text on the hero image)
   if (ic.t === 'logo') return { face: { type: 'logo', asset: s.mark!, fallback: `p.${s.symbol}` }, cx: x, cy: y, size: Math.round(24 * BAND_SCALE), color: hexRgb('#ffffff'), alpha: 1 };
   if (ic.t === 'initials') return { face: { type: 'initials', text: s.mark ?? ic.text }, cx: x, cy: y, size: Math.round(20 * BAND_SCALE), color: hexRgb(ic.color), alpha: 1 };
-  return { face: { type: 'glyph', name: `p.${ic.name === 'wheel' ? 'gift' : ic.name}` }, cx: x, cy: y, size: Math.round(28 * BAND_SCALE), color: hexRgb(ic.color), alpha: 1 };
+  return { face: { type: 'glyph', name: ic.name === 'wheel' ? 'wheel' : `p.${ic.name}` }, cx: x, cy: y, size: Math.round(28 * BAND_SCALE), color: hexRgb(ic.color), alpha: 1 };
 }
 
 /**
@@ -744,7 +749,7 @@ function bandScene(s: GenSpec): Scene {
     scene.badge = { cx: L.cx, cy: L.cy, discs: [{ r0: 0, r1: 150, color: mix(bg, stamp, 0.22), alpha: 1 }, { r0: 0, r1: 118, color: stamp, alpha: 1 }], face: { face: { type: 'glyph', name: `p.${s.symbol}` }, cx: L.cx, cy: L.cy, size: 150, color: stampInk, alpha: 1 } };
     return scene;
   }
-  const m = bandModel({ design, n: s.filled, count: s.total, shopName: '', logoUrl: s.face === 'logo' && s.mark ? `/media/${s.mark}` : null, ...(b.gift ? { previewGift: { at: b.gift, text: '' } } : {}) });
+  const m = bandModel({ design, n: s.filled, count: s.total, shopName: '', logoUrl: s.face === 'logo' && s.mark ? `/media/${s.mark}` : null, ...(b.gift ? { previewGift: { at: b.gift, text: '' } } : {}), endMark: b.wheel ? 'wheel' : 'gift' });
   scene.bg = b.art === 'p' ? hexRgb('#111116') : hexRgb(m.bg);
   const ink = hexRgb(m.ink), brand = hexRgb(m.brand), brandInk = hexRgb(cardTextInk(m.brand));
   // the band's top and bottom hairlines (bandSvg: M0 .5H480M0 184.5H480, ink at .19)

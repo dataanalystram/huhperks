@@ -286,8 +286,9 @@ function workerScene(path: string): Scene {
   return cardScene(spec!);
 }
 /** What the stamp designer draws (Card.tsx -> StudioFrame -> renderStampArt): the editor preview model. */
-function editorModel(d: CardDesign, cfg: Cfg, filled: number, shopName = 'Parity Barbers', logoUrl: string | null = null): BandModel {
-  return bandModel({ design: d, n: filled, count: cfg.stamps, shopName, logoUrl, previewGift: previewStampGift(cfg.gift, cfg.stamps) });
+function editorModel(d: CardDesign, cfg: Cfg, filled: number, shopName = 'Parity Barbers', logoUrl: string | null = null, kind: ProgramKind = 'stamps'): BandModel {
+  // a Spin card's last stamp is the prize wheel (pass.tsx StudioFrame: endMark 'wheel'), as on the customer card
+  return bandModel({ design: d, n: filled, count: cfg.stamps, shopName, logoUrl, previewGift: previewStampGift(cfg.gift, cfg.stamps), endMark: kind === 'spin' ? 'wheel' : 'gift' });
 }
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
@@ -313,7 +314,7 @@ function expectSceneIsBand(sc: Scene, m: BandModel, d: CardDesign, why: string) 
     // what sits on the stamp: numbered wells stay text-free on the hero (Google: no text on hero images)
     const ic = ms.icon, f = ss.face?.face;
     if (ic.t === 'num') expect(f, `${at} empty well`).toBeUndefined();
-    else if (ic.t === 'glyph') expect(f, `${at} glyph`).toEqual({ type: 'glyph', name: `p.${ic.name === 'wheel' ? 'gift' : ic.name}` });
+    else if (ic.t === 'glyph') expect(f, `${at} glyph`).toEqual({ type: 'glyph', name: ic.name === 'wheel' ? 'wheel' : `p.${ic.name}` });
     else if (ic.t === 'initials') expect(f, `${at} initials`).toEqual({ type: 'initials', text: ic.text });
     else expect(f?.type, `${at} logo`).toBe('logo');
     if (ic.t !== 'num' && ic.t !== 'logo') expect(ss.face!.color, `${at} glyph ink`).toEqual(hexRgb(ic.color));
@@ -369,7 +370,9 @@ describe('roadmap3: editor preview band === Worker hero scene (v5)', () => {
         expect(w.path, why).toMatch(/^\/brand\/wallet\/gen\/v5\/s-/);
         // the designer's own Wallet route (pass.tsx heroRoute with the stamps config's gift) names the same file
         expect(walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl, gift: cfg.gift ?? null })?.png, why).toBe(w.path);
-        expectSceneIsBand(workerScene(w.path!), editorModel(d, cfg, filled, 'Parity Barbers', logoUrl), d, why);
+        expectSceneIsBand(workerScene(w.path!), editorModel(d, cfg, filled, 'Parity Barbers', logoUrl, kind), d, why);
+        // the spin wheel is in the file name (and only there), so a spin and a stamp hero never share a cached file
+        expect(w.path!.endsWith('-w.png'), `${why} wheel file`).toBe(kind === 'spin');
         compared++;
       }
     }
@@ -417,6 +420,19 @@ describe('roadmap3: editor preview band === Worker hero scene (v5)', () => {
         expect(colOf(b.x + b.w / 2), `start ${startWeekday} day ${day}`).toBe(col);
       }
     }
+  });
+
+  it('Challenge days draw no stamp edge, so the edge never varies their file; edge / gift / wheel are stamp-band only', () => {
+    const cfg = { ...defaultKindConfig('challenge'), days: 14, layout: 'weeks' as const, closedWeekdays: [] };
+    const files = STAMP_EDGES.map((stampEdge) => challengeWalletHero(cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#B8F000', pattern: 'grid', symbol: 'cup', stampEdge }), cfg, 3, 1)!);
+    expect(new Set(files).size).toBe(1);
+    expect(files[0]!.split('/').pop()!.split('-')[11]).toBe('r');
+    // a hand-made challenge / badge name with an edge, a gift or the wheel is not a file the Worker serves
+    const ok = files[0]!.split('/').pop()!;
+    expect(parseAny(ok, 'v5')).not.toBeNull();
+    const bits = ok.replace('.png', '').split('-');
+    expect(parseAny([...bits.slice(0, 11), 's', ...bits.slice(12)].join('-') + '.png', 'v5')).toBeNull();
+    expect(parseAny(ok.replace('.png', '-w.png'), 'v5')).toBeNull();
   });
 
   it('the plates the photo heroes read exist, are the plate size and have at most 40 colours (PLTE)', async () => {
