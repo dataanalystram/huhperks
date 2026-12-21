@@ -90,6 +90,17 @@ test('poster, story and acquisition panels flow without nested scrolling; the re
     const row = sources.getByRole('row').filter({ has: page.getByRole('rowheader', { name: label, exact: true }) });
     await expect(row.getByRole('cell')).toHaveText(['1', '1', '100%']);
   }
+  if (info.project.name !== 'desktop') {
+    for (const column of ['Scans', 'Joined', 'Rate']) {
+      const cell = sources.getByRole('columnheader', { name: column });
+      if (info.project.name === 'iphone') await expect(cell).toHaveCSS('white-space', 'nowrap');
+      expect(await cell.evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getClientRects().length;
+      })).toBe(1);
+    }
+  }
   await story.getByRole('img', { name: 'Instagram story preview' }).evaluate((img: HTMLImageElement) => img.decode());
   await page.screenshot({ path: info.outputPath('poster-redesign.png'), fullPage: true });
 });

@@ -138,6 +138,11 @@
   .hp-desk.hp-poster-page :is(.hp-poster-workbench,.hp-poster-extras) { grid-template-columns: minmax(0, 1fr); }
 }
 @media screen and (max-width: 390px) {
+  .hp-desk.hp-poster-page .hp-poster-attribution { font-size: .75rem; }
+  .hp-desk.hp-poster-page .hp-poster-attribution :is(th,td):first-child { width: 40%; }
+  .hp-desk.hp-poster-page .hp-poster-attribution :is(th,td):not(:first-child) {
+    padding-inline: 3px; white-space: nowrap; overflow-wrap: normal;
+  }
   .hp-desk.hp-poster-page .hp-poster-story-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
 @media print {
