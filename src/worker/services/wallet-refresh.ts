@@ -35,7 +35,8 @@ export function objectSignature(p: ProgramSnapshot | null): string {
   const w = p.wallet;
   return JSON.stringify([
     p.stampsRequired, p.logoUrl, p.shopName, p.accent,
-    w ? [w.kind, w.cardName, w.cardColor, w.stampColor, w.heroColor ?? null, w.heroPattern ?? null, w.heroFace ?? null, w.symbol ?? null, w.heroImageUrl, w.challenge ?? null] : null,
+    // roadmap3: heroBand = stamp edge, halfway gift, Original artwork, photo crop/tint: all drawn into the v5 hero
+    w ? [w.kind, w.cardName, w.cardColor, w.stampColor, w.heroColor ?? null, w.heroPattern ?? null, w.heroFace ?? null, w.symbol ?? null, w.heroImageUrl, w.challenge ?? null, w.heroBand ?? null] : null,
   ]);
 }
 

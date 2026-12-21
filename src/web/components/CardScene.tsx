@@ -9,6 +9,9 @@ import type { CardDesign } from '../../shared/schemas/design';
 import type { ChallengeLayout, ProgramKind } from '../../shared/schemas/programs';
 import { cardScene, hexOf, initialsStrokes, sampleFilled, type FaceDraw, type Scene, type SceneSlot, type Shape } from '../../shared/card-scene';
 import { patternSvg } from '../../shared/patterns';
+import { PROTO_SYMBOLS, wavePath } from '../../shared/proto-card';
+import { photoUrl, type StampSymbol } from '../../shared/schemas/design';
+import { stampEdgePath } from '../../shared/stamp-edge';
 import { UI } from '../../shared/ui-ids';
 import { SYMBOLS, heroRoute } from '../app/pass';
 import './card-scene.css';
@@ -26,12 +29,14 @@ export interface CardSceneProps {
   className?: string;
   /** design-2: Challenge cards draw days: layout, weekday of day 1 (Monday = 0) and closed weekdays. */
   challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] };
+  /** roadmap3: the stamps config's halfway gift, drawn on its stamp like the pass. */
+  gift?: { on?: boolean; atStamp?: number | null; text?: string } | null;
 }
 
 /** Everything a preview needs to draw: the route the pass takes and, for generated heroes, the scene itself. */
-export function previewModel(p: Pick<CardSceneProps, 'kind' | 'design' | 'total' | 'filled' | 'shopName' | 'logoUrl' | 'challenge'>) {
+export function previewModel(p: Pick<CardSceneProps, 'kind' | 'design' | 'total' | 'filled' | 'shopName' | 'logoUrl' | 'challenge' | 'gift'>) {
   const filled = p.filled ?? sampleFilled(p.total);
-  const route = heroRoute(p.kind, p.design, p.total, filled, { shopName: p.shopName, logoUrl: p.logoUrl, ...(p.challenge ? { challenge: p.challenge } : {}) });
+  const route = heroRoute(p.kind, p.design, p.total, filled, { shopName: p.shopName, logoUrl: p.logoUrl, ...(p.challenge ? { challenge: p.challenge } : {}), ...(p.gift ? { gift: p.gift } : {}) });
   return { filled, route, scene: route?.spec ? cardScene(route.spec, true) : null };
 }
 
@@ -106,10 +111,34 @@ function Face({ f, logoUrl, clip }: { f: FaceDraw; logoUrl?: string | null; clip
     );
   }
   const name = (face.type === 'logo' ? face.fallback : face.name) as keyof typeof SYMBOLS;
+  if (name.startsWith('p.')) {
+    // v5: the preview band's own icons (proto-card PROTO_SYMBOLS, stroke 1.65), the same glyphs the hero blits
+    return (
+      <svg x={f.cx - f.size / 2} y={f.cy - f.size / 2} width={f.size} height={f.size} viewBox="0 0 24 24" fill="none" stroke={hexOf(f.color)} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" opacity={f.alpha} overflow="visible"
+        // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: PROTO_SYMBOLS are constant icon paths in src/shared/proto-card.ts (no user input)
+        dangerouslySetInnerHTML={{ __html: PROTO_SYMBOLS[name.slice(2) as StampSymbol] ?? PROTO_SYMBOLS.custom }} />
+    );
+  }
   return (
     <svg x={f.cx - f.size / 2} y={f.cy - f.size / 2} width={f.size} height={f.size} viewBox="0 0 24 24" fill="none" stroke={hexOf(f.color)} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" opacity={f.alpha} overflow="visible">
       {SYMBOLS[name] ?? SYMBOLS.star}
     </svg>
+  );
+}
+
+/** v5: the photo as the preview band slices it, mirrored above and below the band, tinted by the card colour. */
+function PhotoBand({ p, uid, h }: { p: NonNullable<Scene['photo']>; uid: string; h: number }) {
+  const href = photoUrl(p.id), bh = p.bottom - p.top;
+  return (
+    <g data-artwork-photo={p.id}>
+      <clipPath id={`p${uid}`}><rect x={0} y={0} width={10000} height={h} /></clipPath>
+      <g clipPath={`url(#p${uid})`}>
+        <image href={href} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" />
+        <image href={href} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" transform={`translate(0 ${2 * p.top}) scale(1 -1)`} />
+        <image href={href} x={p.x} y={p.y} width={p.w} height={p.h} preserveAspectRatio="none" transform={`translate(0 ${2 * p.bottom}) scale(1 -1)`} />
+      </g>
+      <rect width="100%" height={h} fill={hexOf(p.base)} opacity={p.shade} />
+    </g>
   );
 }
 
@@ -157,15 +186,22 @@ export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Sce
           {sc.rings.radii.map(([rx, ry], i) => <ellipse key={i} cx={sc.rings!.cx} cy={sc.rings!.cy} rx={rx} ry={ry} />)}
         </g>
       )}
+      {sc.photo && <PhotoBand p={sc.photo} uid={uid} h={sc.h} />}
       {sc.pattern && (
         <g opacity={sc.pattern.alpha} fill="none" stroke={hexOf(sc.pattern.line)} color={hexOf(sc.pattern.line)}>
-          {sc.pattern.offsets.map((oy) => (
-            <g
-              key={oy} transform={`translate(0 ${oy}) scale(${sc.pattern!.scale})`} strokeWidth={sc.pattern!.stroke / sc.pattern!.scale}
-              // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: patternSvg() builds markup only from constants in src/shared/patterns.ts (no user input)
-              dangerouslySetInnerHTML={{ __html: patternSvg(sc.pattern!.gen) }}
-            />
-          ))}
+          {sc.pattern.offsets.map((oy, i) => {
+            const art = sc.pattern!.gen === 'waves' ? Array.from({ length: 13 }, (_, k) => `<path d="${wavePath(k)}"/>`).join('') : patternSvg(sc.pattern!.gen);
+            return (
+              <g key={oy} clipPath={sc.pattern!.clip ? `url(#t${uid}${i})` : undefined}>
+                {sc.pattern!.clip && <clipPath id={`t${uid}${i}`}><rect x={0} y={oy} width={sc.w} height={185 * sc.pattern!.scale} /></clipPath>}
+                <g
+                  transform={`translate(0 ${oy}) scale(${sc.pattern!.scale})`} strokeWidth={sc.pattern!.stroke / sc.pattern!.scale}
+                  // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: patternSvg()/wavePath() build markup only from constants in src/shared (no user input)
+                  dangerouslySetInnerHTML={{ __html: art }}
+                />
+              </g>
+            );
+          })}
         </g>
       )}
       {sc.watermark && <Face f={sc.watermark} logoUrl={logoUrl} clip={`w${uid}`} />}
@@ -191,7 +227,15 @@ export function SceneSvg({ scene: sc, logoUrl, onSlot, className }: { scene: Sce
             {...(interactive ? { role: 'button', tabIndex: 0, 'aria-label': `Preview ${n} of ${total} stamps`, 'data-studio-slot': n, 'data-hp-id': `${UI.card.preview.slot}-${n}`, onClick: () => onSlot!(n), onKeyDown: (e: KeyboardEvent) => key(e, n), style: { cursor: 'pointer' } } : {})}
           >
             {sl.discs.map((d, j) => <Disc key={j} x={sl.x} y={sl.y} d={d} />)}
+            {sl.edge && <path data-stamp-edge={sl.edge.kind} d={stampEdgePath(sl.edge.kind, sl.r)} transform={`translate(${sl.x} ${sl.y})`} fill={hexOf(sl.edge.fill)} stroke={hexOf(sl.edge.stroke)} strokeWidth={sl.edge.sw} strokeLinejoin="round" />}
+            {(sl.after ?? []).map((d, j) => <Disc key={`a${j}`} x={sl.x} y={sl.y} d={d} />)}
             {sl.face && <Face f={sl.face} logoUrl={logoUrl} clip={`s${uid}${i}`} />}
+            {sl.gift && (
+              <g data-preview-gift-stamp={sl.gift.at}>
+                <circle cx={sl.gift.x} cy={sl.gift.y} r={sl.gift.r} fill={hexOf(sl.gift.fill)} stroke={hexOf(sl.gift.ring)} strokeWidth={sl.gift.rw} />
+                <Face f={sl.gift.face} logoUrl={logoUrl} clip={`g${uid}${i}`} />
+              </g>
+            )}
             {interactive && <circle cx={sl.x} cy={sl.y} r={sl.r + 14} fill="transparent" />}
           </g>
         );
