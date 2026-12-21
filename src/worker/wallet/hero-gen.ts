@@ -15,13 +15,14 @@
 import { MASKS, MASK_SIZE } from './hero-masks.generated';
 import { decodePng } from './png-decode';
 import {
-  GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, GEN_ROOT_V4, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes,
-  cardScene, initialsStrokes, mix, type GenSpec, type RGB, type Scene, type FaceDraw, type Disc, type Shape,
+  GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, GEN_ROOT_V4, GEN_ROOT_V5, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes,
+  cardScene, initialsStrokes, mix, bandArtShapes, type GenSpec, type RGB, type Scene, type FaceDraw, type Disc, type Shape, type SceneSlot,
 } from '../../shared/card-scene';
+import { stampEdgePoints } from '../../shared/stamp-edge';
 
 // The spec, file names, layout and the whole scene live in src/shared/card-scene.ts (one model for the Wallet hero and
 // every web preview). This file only rasterises a scene and encodes the PNG.
-export { GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, GEN_ROOT_V4, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes, cardScene };
+export { GEN_W, GEN_H, GEN_ROOT, GEN_ROOT_V2, GEN_ROOT_V3, GEN_ROOT_V4, GEN_ROOT_V5, HERO_PATTERNS, STAMP_LIKE, genSpecFor, genFile, genUrl, genVersion, parseGenFile, genLayout, patternShapes, cardScene };
 export type { GenSpec };
 export const GEN_VERSION = 'v1';
 
@@ -44,8 +45,10 @@ class Canvas {
   px = new Uint8Array(GEN_W * GEN_H);
   pal: RGB[] = [];
   private idx = new Map<number, number>();
-  constructor(bg: RGB) {
+  constructor(bg: RGB, reserve: RGB[] = []) {
     this.color(bg);
+    // v5: the solid colours of the stamps first, so a photo's many colours can never push them out of the palette
+    for (const c of reserve) this.color(c);
   }
   color(c: RGB): number {
     const k = (c[0] << 16) | (c[1] << 8) | c[2];
@@ -161,6 +164,50 @@ class Canvas {
       if (a > 0) this.blend(px, py, c, a * alpha);
     }
   }
+  /**
+   * v5: a star-shaped outline around (cx, cy) given as its boundary radius per angle (rim[i] for angle i/rim.length·2π,
+   * clockwise from +x): filled with `fill`, then a stroke of width sw centred on the rim. One sqrt + atan2 per pixel.
+   */
+  rim(cx: number, cy: number, rim: Float32Array, fill: RGB, stroke: RGB, sw: number) {
+    let rmax = 0;
+    for (const v of rim) rmax = Math.max(rmax, v);
+    const n = rim.length, R = rmax + sw;
+    const x0 = Math.max(0, Math.floor(cx - R - 1)), x1 = Math.min(GEN_W - 1, Math.ceil(cx + R + 1));
+    const y0 = Math.max(0, Math.floor(cy - R - 1)), y1 = Math.min(GEN_H - 1, Math.ceil(cy + R + 1));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d > R + 1) continue;
+      const t = ((Math.atan2(dy, dx) / (2 * Math.PI) + 1) % 1) * n, i = Math.floor(t) % n, f = t - Math.floor(t);
+      const b = rim[i]! * (1 - f) + rim[(i + 1) % n]! * f;
+      const a = Math.min(1, Math.max(0, b - d + 0.5));
+      if (a > 0) this.blend(x, y, fill, a);
+      const sa = Math.min(1, Math.max(0, sw / 2 - Math.abs(d - b) + 0.5));
+      if (sa > 0) this.blend(x, y, stroke, sa);
+    }
+  }
+  /**
+   * v5: the photo plate (RGBA, PLATE_W x PLATE_H) at (px, py), tinted towards `base` by `shade`. Rows above `top` and
+   * below `bottom` mirror the band, like a reflection, so the full hero has no empty bands. The plate's colours are few
+   * (40-colour PNG), so the tint is worked out once per colour.
+   */
+  plate(b: LogoBitmap, px: number, py: number, top: number, bottom: number, base: RGB, shade: number) {
+    const memo = new Map<number, number>();
+    const h = bottom - top;
+    for (let y = 0; y < GEN_H; y++) {
+      let v = y + 0.5;
+      while (v < top || v >= bottom) v = v < top ? 2 * top - v : 2 * bottom - v; // mirror at the band edges
+      if (h <= 0) break;
+      const sy = Math.min(b.h - 1, Math.max(0, Math.floor(v - py)));
+      for (let x = 0; x < GEN_W; x++) {
+        const sx = Math.min(b.w - 1, Math.max(0, Math.floor(x + 0.5 - px)));
+        const i = (sy * b.w + sx) * 4;
+        const key = (b.rgba[i]! << 16) | (b.rgba[i + 1]! << 8) | b.rgba[i + 2]!;
+        let idx = memo.get(key);
+        if (idx === undefined) { idx = this.color(mix([b.rgba[i]!, b.rgba[i + 1]!, b.rgba[i + 2]!], base, shade)); memo.set(key, idx); }
+        this.px[y * GEN_W + x] = idx;
+      }
+    }
+  }
   line(x0: number, y0: number, x1: number, y1: number, w: number, c: RGB, alpha = 1) {
     const minX = Math.floor(Math.min(x0, x1) - w), maxX = Math.ceil(Math.max(x0, x1) + w);
     const minY = Math.floor(Math.min(y0, y1) - w), maxY = Math.ceil(Math.max(y0, y1) + w);
@@ -201,29 +248,79 @@ function drawShape(cv: Canvas, sh: Shape) {
   if (sh.stroke) cv.box(sh.x, sh.y, sh.w, sh.h, sh.r, sh.stroke, sh.alpha, sh.sw ?? 2);
 }
 
-/** Rasterise a scene (src/shared/card-scene.ts). Same order as the web SVG: base, linework, watermark, badge, halo, rays, slots. */
-export function drawScene(sc: Scene, logos?: Map<string, LogoBitmap>): { pal: RGB[]; px: Uint8Array } {
-  const cv = new Canvas(sc.bg);
+/** v5: the rim of a scalloped / rosette stamp as a radius per angle (720 steps), from stamp-edge.ts's own outline. */
+const rimCache = new Map<string, Float32Array>();
+export function edgeRim(kind: 'scalloped' | 'rosette', r: number): Float32Array {
+  const key = `${kind}:${r.toFixed(2)}`;
+  const hit = rimCache.get(key);
+  if (hit) return hit;
+  const pts = stampEdgePoints(kind, r, 16);
+  const dense: [number, number][] = [];
+  pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]!; for (let k = 0; k < 8; k++) dense.push([p[0] + ((q[0] - p[0]) * k) / 8, p[1] + ((q[1] - p[1]) * k) / 8]); });
+  const N = 720, rim = new Float32Array(N), seen = new Uint8Array(N);
+  const polar = dense.map(([x, y]) => [((Math.atan2(y, x) / (2 * Math.PI) + 1) % 1) * N, Math.hypot(x, y)] as const).sort((a, b) => a[0] - b[0]);
+  for (let i = 0; i < polar.length; i++) {
+    const [t0, r0] = polar[i]!, [t1raw, r1] = polar[(i + 1) % polar.length]!;
+    const t1 = t1raw < t0 ? t1raw + N : t1raw;
+    for (let t = Math.ceil(t0); t <= t1; t++) { const f = t1 === t0 ? 0 : (t - t0) / (t1 - t0); rim[t % N] = r0 + (r1 - r0) * f; seen[t % N] = 1; }
+  }
+  for (let i = 0; i < N; i++) if (!seen[i]) rim[i] = rim[(i + N - 1) % N]!;
+  rimCache.set(key, rim);
+  return rim;
+}
+
+function drawSlot(cv: Canvas, sl: SceneSlot, logos?: Map<string, LogoBitmap>) {
+  for (const d of sl.discs) drawDisc(cv, sl.x, sl.y, d);
+  if (sl.edge) cv.rim(sl.x, sl.y, edgeRim(sl.edge.kind, sl.r), sl.edge.fill, sl.edge.stroke, sl.edge.sw);
+  for (const d of sl.after ?? []) drawDisc(cv, sl.x, sl.y, d);
+  if (sl.face) drawFace(cv, sl.face, logos);
+  if (sl.gift) {
+    const g = sl.gift;
+    cv.ring(g.x, g.y, 0, g.r + g.rw / 2, g.ring, 1);
+    cv.ring(g.x, g.y, 0, g.r - g.rw / 2, g.fill, 1);
+    drawFace(cv, g.face, logos);
+  }
+}
+
+/** Rasterise a scene (src/shared/card-scene.ts). Same order as the web SVG: base, photo, linework, watermark, badge,
+ *  weekday header, shapes, halo, rays, slots. `plates` holds the v5 photo plates by photo id. */
+export function drawScene(sc: Scene, logos?: Map<string, LogoBitmap>, plates?: Map<string, LogoBitmap>): { pal: RGB[]; px: Uint8Array } {
+  const reserve: RGB[] = [];
+  if (sc.photo) for (const sl of sc.slots) {
+    for (const d of [...sl.discs, ...(sl.after ?? [])]) if (d.alpha >= 0.97) reserve.push(d.color);
+    if (sl.edge) reserve.push(sl.edge.fill, sl.edge.stroke);
+    if (sl.face) reserve.push(sl.face.color);
+    if (sl.gift) reserve.push(sl.gift.fill, sl.gift.ring, sl.gift.face.color);
+  }
+  const cv = new Canvas(sc.bg, reserve);
+  if (sc.photo) {
+    const plate = plates?.get(sc.photo.id);
+    // no plate (asset missing): the band's tint colour, like the preview before its image loads
+    if (plate) cv.plate(plate, sc.photo.x, sc.photo.y, sc.photo.top, sc.photo.bottom, sc.photo.base, sc.photo.shade);
+    else cv.box(0, 0, GEN_W, GEN_H, 0, mix(sc.bg, sc.photo.base, Math.max(sc.photo.shade, 0.5)), 1);
+  }
   if (sc.rings) for (const [rx, ry] of sc.rings.radii) cv.ellipse(sc.rings.cx, sc.rings.cy, rx, ry, sc.rings.color);
-  if (sc.pattern) drawPattern(cv, sc.pattern.gen, sc.pattern.line, sc.pattern.alpha, sc.pattern.offsets);
+  if (sc.pattern) drawPattern(cv, sc.pattern.gen, sc.pattern.line, sc.pattern.alpha, sc.pattern.offsets, sc.pattern.clip ? { stroke: sc.pattern.stroke / sc.pattern.scale } : undefined);
   if (sc.watermark) drawFace(cv, sc.watermark, logos);
   if (sc.badge) {
     for (const d of sc.badge.discs) drawDisc(cv, sc.badge.cx, sc.badge.cy, d);
     drawFace(cv, sc.badge.face, logos);
   }
+  for (const h of sc.weekHeader ?? []) {
+    // the web draws the weekday's first letter as text; the raster draws the same letter in the stroke font
+    const { lines, width } = initialsStrokes(h.day[0]!, h.x, h.y - h.size * 0.36, h.size * 1.25);
+    for (const pl of lines) for (let i = 1; i < pl.length; i++) cv.line(pl[i - 1]![0], pl[i - 1]![1], pl[i]![0], pl[i]![1], width, h.ink, 0.85);
+  }
   for (const sh of sc.shapes ?? []) drawShape(cv, sh);
   if (sc.halo) cv.halo(sc.halo.x, sc.halo.y, sc.halo.r, sc.halo.color, sc.halo.alpha);
   for (const r of sc.rays ?? []) cv.line(r.x0, r.y0, r.x1, r.y1, r.w, r.color, r.alpha);
-  for (const sl of sc.slots) {
-    for (const d of sl.discs) drawDisc(cv, sl.x, sl.y, d);
-    if (sl.face) drawFace(cv, sl.face, logos);
-  }
+  for (const sl of sc.slots) drawSlot(cv, sl, logos);
   return { pal: cv.pal, px: cv.px };
 }
 
 /** Draw the hero; returns palette + indexed pixels (PNG encoding is separate so tests can inspect pixels). */
-export function drawHero(s: GenSpec, logos?: Map<string, LogoBitmap>): { pal: RGB[]; px: Uint8Array } {
-  return drawScene(cardScene(s), logos);
+export function drawHero(s: GenSpec, logos?: Map<string, LogoBitmap>, plates?: Map<string, LogoBitmap>): { pal: RGB[]; px: Uint8Array } {
+  return drawScene(cardScene(s), logos, plates);
 }
 
 // ------------------------------------------------------------------------------------------------ line patterns (v2)
@@ -235,13 +332,16 @@ export function drawHero(s: GenSpec, logos?: Map<string, LogoBitmap>): { pal: RG
  */
 const PS = GEN_W / 480; // pattern units -> hero px
 const STROKE = 1.25;
-function drawPattern(cv: Canvas, gen: string, line: RGB, alpha: number, offsets: number[]) {
-  const { lines, dots } = patternShapes(gen);
+function drawPattern(cv: Canvas, gen: string, line: RGB, alpha: number, offsets: number[], band?: { stroke: number }) {
+  // v5 (band): each repeat is clipped to its own 185-unit tile, waves/rings come from bandArtShapes, stroke per scene
+  const lines = band ? bandArtShapes(gen) : patternShapes(gen).lines;
+  const dots = patternShapes(gen).dots;
   if (!lines.length && !dots.length) return;
   const cov = new Uint8Array(GEN_W * GEN_H);
+  let clipTop = 0, clipBottom = GEN_H;
   const dab = (cx: number, cy: number, r: number) => {
     const x0 = Math.max(0, Math.floor(cx - r - 1)), x1 = Math.min(GEN_W - 1, Math.ceil(cx + r + 1));
-    const y0 = Math.max(0, Math.floor(cy - r - 1)), y1 = Math.min(GEN_H - 1, Math.ceil(cy + r + 1));
+    const y0 = Math.max(0, Math.floor(cy - r - 1), Math.ceil(clipTop - 0.5)), y1 = Math.min(GEN_H - 1, Math.ceil(cy + r + 1), Math.ceil(clipBottom - 0.5) - 1);
     const lim = (r + 0.5) * (r + 0.5);
     for (let y = y0; y <= y1; y++) {
       const dy = y + 0.5 - cy, row = y * GEN_W;
@@ -254,8 +354,9 @@ function drawPattern(cv: Canvas, gen: string, line: RGB, alpha: number, offsets:
       }
     }
   };
-  const r = (STROKE * PS) / 2;
+  const r = ((band?.stroke ?? STROKE) * PS) / 2;
   for (const oy of offsets) {
+    if (band) { clipTop = oy; clipBottom = oy + 185 * PS; }
     for (const pl of lines) for (let i = 1; i < pl.length; i++) {
       const [ax, ay] = pl[i - 1]!, [bx, by] = pl[i]!;
       const x0 = ax * PS, y0 = ay * PS + oy, x1 = bx * PS, y1 = by * PS + oy;
@@ -328,8 +429,8 @@ export async function encodePng(pal: RGB[], px: Uint8Array, w = GEN_W, h = GEN_H
   return out;
 }
 
-export async function renderHeroPng(s: GenSpec, logos?: Map<string, LogoBitmap>): Promise<Uint8Array> {
-  const { pal, px } = drawHero(s, logos);
+export async function renderHeroPng(s: GenSpec, logos?: Map<string, LogoBitmap>, plates?: Map<string, LogoBitmap>): Promise<Uint8Array> {
+  const { pal, px } = drawHero(s, logos, plates);
   return encodePng(pal, px);
 }
 
@@ -337,10 +438,10 @@ export async function renderHeroPng(s: GenSpec, logos?: Map<string, LogoBitmap>)
  * Worker route body for GET /brand/wallet/gen/<v1|v2|v3>/<file>; null = 404. A v3 "Your logo" face names the logo's
  * asset id; `loadLogo` reads those bytes (the same public file /media/<id> serves) and only PNGs are drawn.
  */
-export async function genHeroResponse(pathname: string, loadLogo?: (assetId: string) => Promise<Uint8Array | null>): Promise<Response | null> {
-  const version = pathname.startsWith(GEN_ROOT_V4) ? 'v4' : pathname.startsWith(GEN_ROOT_V3) ? 'v3' : pathname.startsWith(GEN_ROOT_V2) ? 'v2' : pathname.startsWith(GEN_ROOT) ? 'v1' : null;
+export async function genHeroResponse(pathname: string, loadLogo?: (assetId: string) => Promise<Uint8Array | null>, loadPlate?: (photoId: string) => Promise<Uint8Array | null>): Promise<Response | null> {
+  const version = pathname.startsWith(GEN_ROOT_V5) ? 'v5' : pathname.startsWith(GEN_ROOT_V4) ? 'v4' : pathname.startsWith(GEN_ROOT_V3) ? 'v3' : pathname.startsWith(GEN_ROOT_V2) ? 'v2' : pathname.startsWith(GEN_ROOT) ? 'v1' : null;
   if (!version) return null;
-  const root = version === 'v4' ? GEN_ROOT_V4 : version === 'v3' ? GEN_ROOT_V3 : version === 'v2' ? GEN_ROOT_V2 : GEN_ROOT;
+  const root = version === 'v5' ? GEN_ROOT_V5 : version === 'v4' ? GEN_ROOT_V4 : version === 'v3' ? GEN_ROOT_V3 : version === 'v2' ? GEN_ROOT_V2 : GEN_ROOT;
   const spec = parseGenFile(pathname.slice(root.length), version);
   if (!spec) return null;
   const logos = new Map<string, LogoBitmap>();
@@ -349,7 +450,14 @@ export async function genHeroResponse(pathname: string, loadLogo?: (assetId: str
     const bmp = bytes ? await decodePng(bytes).catch(() => null) : null;
     if (bmp) logos.set(spec.mark, bmp);
   }
-  const png = await renderHeroPng(spec, logos);
+  const plates = new Map<string, LogoBitmap>();
+  const photo = spec.band?.photo;
+  if (photo && loadPlate) {
+    const bytes = await loadPlate(photo.id).catch(() => null);
+    const bmp = bytes ? await decodePng(bytes).catch(() => null) : null;
+    if (bmp) plates.set(photo.id, bmp);
+  }
+  const png = await renderHeroPng(spec, logos, plates);
   return new Response(png as Uint8Array<ArrayBuffer>, {
     headers: {
       'content-type': 'image/png',

@@ -48,13 +48,14 @@ test('no route overflows sideways at 360/390/412', async ({ page, context }) => 
   expect(bad, bad.join('\n')).toEqual([]);
 });
 
-test('long slider scales stay compact (Background > line intensity)', async ({ page, context }) => {
+// The line intensity slider moved from Background to Colours > Lines and watermark (Card.tsx, colours part).
+test('long slider scales stay compact (Colours > line intensity)', async ({ page, context }) => {
   await stubTurnstile(context);
   const s = await seedShop({ design: { pattern: 'rings', background: 'pattern' } });
   await signIn(context, s.api);
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/app/card/design?part=background');
-  const ticks = page.locator('.k-ticks').first();
+  await page.goto('/app/card/design?part=colours');
+  const ticks = page.getByRole('group', { name: 'Lines and watermark' }).locator('.k-ticks').first();
   await expect(ticks).toBeVisible();
   expect(await ticks.locator('span').count()).toBeLessThanOrEqual(11);
   const m = await rightEdge(page);

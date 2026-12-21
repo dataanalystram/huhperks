@@ -12,7 +12,7 @@
  */
 import { heroColorOf, heroPatternOf, inkOn, mixHex, type CardDesign } from '../../../shared/schemas/design';
 import { lowerFirst } from '../../../shared/card-model';
-import { genSpecFor, genUrl, logoAssetOf, type DayLayout } from '../../../shared/card-scene';
+import { genSpecFor, genUrl, heroBandOf, logoAssetOf, type DayLayout } from '../../../shared/card-scene';
 import type { Settings } from '../../../shared/schemas/settings';
 import { PROTO_SYMBOLS, esc, safeImageUrl, safeLinkUrl } from '../../../shared/proto-card';
 import { studioFrameParts } from './studio';
@@ -238,7 +238,7 @@ export function joinWidgetProgress(kind: string, config: unknown, count: number,
 export function joinHeroUrl(joinUrl: string, p: { kind: string; config: unknown; count: number; design: CardDesign; shopName: string; logoUrl?: string | null }): string {
   let origin: string;
   try { origin = new URL(joinUrl).origin; } catch { return ''; }
-  const c = (p.config ?? {}) as { days?: number; layout?: string; closedWeekdays?: number[] };
+  const c = (p.config ?? {}) as { days?: number; layout?: string; closedWeekdays?: number[]; gift?: { on?: boolean; atStamp?: number | null; text?: string } };
   const d = p.design;
   const photo = d.background === 'photo';
   const hp = photo ? null : heroPatternOf(d);
@@ -250,6 +250,8 @@ export function joinHeroUrl(joinUrl: string, p: { kind: string; config: unknown;
     ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}),
     stampStyle: d.stampStyle, watermark: d.watermark, shopName: p.shopName, logoAsset: logoAssetOf(p.logoUrl),
     ...(challenge ? { challenge } : {}),
+    // roadmap3: the same band the pass carries (edge, halfway gift, Original artwork, photo)
+    band: heroBandOf(d, p.kind === 'stamps' || p.kind === 'spin' ? c.gift ?? null : null, total),
   }, total, filled);
   return spec ? genUrl(origin, spec) : '';
 }

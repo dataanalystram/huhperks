@@ -80,3 +80,31 @@ returns the app shell with 200 for a known page (`src/shared/routes.ts`) and 404
 key (real Google Wallet, allow-listed test accounts only).
 
 After every staging deploy run `node scripts/check-theme-urls.mjs`: every Wallet artwork URL ever published must still answer 200 image/png (saved passes keep their old URL). Never delete a theme id from `scripts/wallet-themes.mjs` while passes may use it.
+
+## 8. Wallet hero v5 (roadmap3): a deploy never re-draws passes already saved
+From roadmap3 every stamp-like card (stamps, spin) gets the v5 hero, the editor preview band drawn by the Worker
+(`google.ts heroTheme()` returns no theme art for them). Passes already in customers' wallets keep the picture they
+have until something re-pushes their object. **Deploying re-pushes nothing:**
+
+- A Worker deploy runs no code against saved passes (there is no deploy hook) and `BODY_VERSION` stays at 4, so no
+  class is forced to re-push.
+- The 5-minute cron (`runMaintenance`) only advances refreshes a publish already started (`tenant_settings` section
+  `wallet_refresh`) and pushes outbox jobs that are already queued. Automatic messages and campaigns use `addMessage`
+  and never touch the hero.
+
+A saved pass moves to the v5 hero only when, for that pass:
+
+1. a stamp lands (counter, bonus or welcome stamp, Challenge check-in): its normal `wallet_sync` job carries the new hero;
+2. the owner publishes a change to something the pass draws (`objectSignature` differs: colours, pattern, photo, stamp
+   edge, halfway gift, face, stamp count...), which starts the bounded per-shop refresh. A publish that changes nothing
+   the pass draws (terms only, or Done with no change) does not refresh passes;
+3. the customer taps "Add to Google Wallet" again (`prepareSave` upserts the object with the current state);
+4. the owner switches the card kind (card-switch carries balances and queues a sync).
+
+The Wallet class body also changes shape (v5 hero URL at stamp 0; the Original artwork header `#151515`; the halfway
+gift on the Reward line). Its stored hash no longer matches, so the class is re-PATCHed lazily, on the next of the
+events above or a Shop details edit, never on deploy. The object's own hero overrides the class hero, so the class
+re-push alone does not change the picture a customer sees.
+
+Check before and after a deploy (read-only): `SELECT count(*) FROM tenant_settings WHERE section = 'wallet_refresh'`
+and `SELECT status, count(*) FROM outbox GROUP BY status` should not jump because of the deploy itself.

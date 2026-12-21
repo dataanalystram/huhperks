@@ -16,7 +16,7 @@ import { CardScene } from '../components/CardScene';
 import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, rewardLine, walletBackground } from '../../shared/wallet-rules';
 import { heroFile, stripFile, themeFor } from '../../worker/wallet/artwork';
 import { genSpecFor, genUrl, STAMP_LIKE } from '../../worker/wallet/hero-gen';
-import { logoAssetOf, plainHero, type GenSpec } from '../../shared/card-scene';
+import { heroBandOf, logoAssetOf, plainBand, plainHero, type GenSpec } from '../../shared/card-scene';
 import { heroColorOf, heroPatternOf } from '../../shared/schemas/design';
 
 export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
@@ -173,7 +173,7 @@ export function walletHero(kind: ProgramKind, design: CardDesign, total: number 
 }
 
 /** Who the card belongs to, for the stamp face: the shop name (initials) and its logo URL (/media/<asset>). */
-export interface HeroWho { shopName?: string; logoUrl?: string | null; challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] } }
+export interface HeroWho { shopName?: string; logoUrl?: string | null; challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] }; gift?: { on?: boolean; atStamp?: number | null; text?: string } | null }
 /** design-2: a Challenge card draws its days (mode 'c') when the day layout is known, even on a photo background. */
 const drawsDays = (kind: ProgramKind, who: HeroWho) => kind === 'challenge' && !!who.challenge;
 
@@ -188,12 +188,15 @@ export function heroRoute(kind: ProgramKind, design: CardDesign, total: number |
   if (photo && !STAMP_LIKE.has(kind) && !drawsDays(kind, who)) return { photo: photoHeroPath(design.photo) };
   if (total == null || filled == null) return null;
   const face = { stampStyle: design.stampStyle, watermark: design.watermark, shopName: who.shopName, logoAsset: logoAssetOf(who.logoUrl), ...(drawsDays(kind, who) ? { challenge: who.challenge } : {}) };
-  const theme = plainHero(face) && kind !== 'challenge' ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
+  // roadmap3: the same band the Worker builds (programs.ts walletDesignFields): edge, halfway gift, Original artwork, photo
+  const band = heroBandOf(design, STAMP_LIKE.has(kind) ? who.gift ?? null : null, total);
+  // stamp-like cards always draw the v5 band (google.ts heroTheme): the theme art keeps the older 4/6-column grid
+  const theme = plainHero(face) && plainBand(band) && !STAMP_LIKE.has(kind) && kind !== 'challenge' ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
   if (theme) return { theme };
   {
     // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2|v3/…
     const hp = photo ? null : heroPatternOf(design);
-    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, total, filled);
+    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face, band }, total, filled);
     return spec ? { spec } : null;
   }
 }

@@ -184,7 +184,7 @@ export const UI = {
   },
   /** card-section (earn): the shop's own name (Shop details) and the designer's publish state. */
   shopName: { input: 'settings.shop.name', save: 'settings.shop.name-save', status: 'settings.shop.name-status' },
-  cardDesigner: { flash: 'card.designer.flash', unpublished: 'card.designer.unpublished' },
+  cardDesigner: { flash: 'card.designer.flash', unpublished: 'card.designer.unpublished', miniPreview: 'card.designer.mini-preview', miniPreviewShow: 'card.designer.mini-preview.show' },
   /** card-section (join): the redesigned join page, its "You're in" screen, the editor's extras and the card page's visit block. */
   joinSection: {
     success: { title: 'join.success.title', card: 'join.success.card', google: 'join.success.google', apple: 'join.success.apple', mock: 'join.success.mock', skip: 'join.success.skip', delete: 'join.success.delete' },

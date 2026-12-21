@@ -68,11 +68,11 @@ describe('website buttons', () => {
     const html = joinWidgetCode('card', JOIN, card, look());
     const img = /<img src="([^"]+)" width="1032" height="812" alt="([^"]*)"/.exec(html);
     expect(img).not.toBeNull();
-    expect(img![1]).toMatch(/^https:\/\/perks\.example\/brand\/wallet\/gen\/v[1-4]\/s-7a1f3d-f2c14e-cup-8-3/);
+    expect(img![1]).toMatch(/^https:\/\/perks\.example\/brand\/wallet\/gen\/v5\/s-7a1f3d-f2c14e-cup-8-3-/);
     expect(img![2]).toBe(`Café ${'&lt;img src=x onerror=alert(1)&gt;&quot;&#39;&amp;'} loyalty card`);
     // a different design is a different picture
     const other = joinWidgetCode('card', JOIN, card, look('stamps', {}, cardDesign.parse({ cardColor: '#102030', stampColor: '#FFFFFF' })));
-    expect(other).toMatch(/gen\/v[1-4]\/s-102030-ffffff-/);
+    expect(other).toMatch(/gen\/v5\/s-102030-ffffff-/);
   });
 
   it('copied HTML is inert: escaped shop text, https link with ?src=website, no script, no card token', () => {

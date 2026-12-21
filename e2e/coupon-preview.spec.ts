@@ -158,7 +158,8 @@ for (const days of [1,45,null]){
       await expect(customer.getByText('Coupon test card.',{exact:false})).toBeVisible();
       await expect(customer.locator('#programme-balance')).toHaveText('Not issued');
       await expect(customer.locator('#programme-card-note time')).toHaveCount(0);
-      await expect(customer.getByLabel('Sample checkout QR, not scannable')).toBeVisible();
+      // the customer's real card never shows the prototype's sample QR (8a00ef6: customerProgrammePhone hideSampleQr); design-only kinds have no real checkout code either
+      await expect(customer.getByLabel('Sample checkout QR, not scannable')).toHaveCount(0);
       await expect(customer.getByRole('button',{name:/save to wallet/i})).toHaveCount(0);
       await expect(new Api().call('POST','/api/public/card/save',{cardToken:member.token})).rejects.toThrow('409');
     } finally { await guest.close(); }

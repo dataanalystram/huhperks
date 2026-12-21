@@ -8,6 +8,7 @@ import { parseDesign, type CardDesign } from '../../shared/schemas/design';
 import { parseStudio } from '../../shared/schemas/studio';
 import type { StudioConfig } from '../../shared/studio';
 import { cardNameOf, heroColorOf, heroPatternOf, photoHeroPath } from '../../shared/schemas/design';
+import { heroBandOf, ORIGINAL_HEADER } from '../../shared/card-scene';
 
 export { heroPatternOf } from '../../shared/schemas/design';
 
@@ -327,11 +328,15 @@ export function httpsLink(raw: string | null | undefined): string | null {
  * Wallet pass (google.ts objectBody/genHero) both read the hero from these same inputs; tests/unit/hero-parity.test.ts
  * proves the two pictures are the same file for every design.
  */
-export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: string) {
+export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: string, config?: unknown) {
+  // roadmap3: the stamps config's halfway gift reaches the hero (and the Reward line) exactly as the editor previews it
+  const c = (kind === 'stamps' || kind === 'spin') && config && typeof config === 'object' ? (config as { stamps?: number; gift?: { on?: boolean; atStamp?: number | null; text?: string } }) : null;
   return {
     kind,
     cardName: d.cardName || null,
     cardColor: d.cardColor,
+    heroBand: heroBandOf(d, c?.gift ?? null, c?.stamps),
+    ...(d.background !== 'photo' && d.pattern === 'legacy' ? { headerColor: ORIGINAL_HEADER } : {}),
     stampColor: d.stampColor,
     symbol: d.symbol,
     fallbackLogoUrl: `${origin}/brand/wallet/logo-${d.symbol}.png`,
@@ -369,7 +374,7 @@ export async function loadWalletExtras(db: D1Database, tenantId: string, v2: Rev
     .bind(tenantId)
     .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
   return {
-    ...walletDesignFields(v2.kind, v2.design, origin),
+    ...walletDesignFields(v2.kind, v2.design, origin, v2.config),
     ...walletChallengeFields(v2),
     earn: earn ? { model: earn.model, amountPerStampCents: earn.amountPerStampCents } : null,
     currency,

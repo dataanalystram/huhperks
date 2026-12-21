@@ -1,3 +1,4 @@
+import type { HeroBand } from '../../shared/card-scene';
 import type { CardView } from '../../shared/rules';
 import type { ProgramInput } from '../../shared/program';
 
@@ -31,6 +32,11 @@ export interface WalletExtras {
   heroPattern?: { generator: string; line: string; opacity: number };
   /** Design pass 1 (P5): the stamp face (design.stampStyle) and the faint watermark, drawn into the generated hero. */
   heroFace?: { stampStyle: 'symbol' | 'seal' | 'logo'; watermark: boolean };
+  /** roadmap3: what the v5 hero draws beyond colours and pattern, exactly as the editor preview band does: stamp edge,
+   *  halfway gift, Original artwork, photo (src/shared/card-scene.ts heroBandOf). Absent on snapshots from older code. */
+  heroBand?: HeroBand;
+  /** roadmap3: the pass header colour when it is not the card colour (Original artwork: the preview's #151515). */
+  headerColor?: string;
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
   /** design-2: Challenge cards: the day layout and closed weekdays the hero draws, the length and the reward. */
