@@ -670,7 +670,7 @@ export const ORIGINAL_HEADER = '#151515';
 /** The editor preview band (480 x 185 units) scaled to the hero width and centred: band unit -> hero px. */
 export const BAND_SCALE = GEN_W / 480;
 export const BAND_TOP = (GEN_H - 185 * BAND_SCALE) / 2;
-/** Photo plate size (scripts/wallet-plates.mjs): the 760:259 photo at the band's height, as the preview's "slice". */
+/** Photo plate size (scripts/wallet-plates.py, scripts/lib/plate-size.mjs): the 760:259 photo at the band's height, as the preview's "slice". */
 export const PLATE_H = Math.round(185 * BAND_SCALE);
 export const PLATE_W = Math.round(((760 * 185) / 259) * BAND_SCALE);
 const GEN_OF_PATTERN: Record<string, string> = { none: 'plain', rings: 'rings', contour: 'contours', maze: 'maze', ribbon: 'ribbon', pinstripe: 'pinstripe', grid: 'grid', dots: 'halftone' };

@@ -180,7 +180,7 @@ app.get('/brand/wallet/gen/*', async (c) => {
     const a = await c.env.DB.prepare(`SELECT mime, bytes FROM assets WHERE id = ?`).bind(id).first<{ mime: string; bytes: ArrayBuffer }>();
     return a && a.mime === 'image/png' ? new Uint8Array(a.bytes as ArrayBuffer) : null;
   }, async (photoId) => {
-    // v5 photo backdrops: the pre-scaled 40-colour plate (scripts/wallet-plates.mjs) from the static assets
+    // v5 photo backdrops: the pre-scaled 40-colour plate (scripts/wallet-plates.py) from the static assets
     if (!c.env.ASSETS || !/^[a-z0-9-]{1,40}$/.test(photoId)) return null;
     const res = await c.env.ASSETS.fetch(new Request(new URL(`/brand/wallet/plate/${photoId}.png`, c.req.url)));
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
