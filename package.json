@@ -39,7 +39,7 @@
     "@astryxdesign/theme-neutral": "0.7.23",
     "@clerk/clerk-js": "6.50.2",
     "@stylexjs/stylex": "^0.19.0",
-    "hono": "^4.10.0",
+    "hono": "^5.0.3",
     "jsqr": "1.4.0",
     "lottie-web": "5.13.0",
     "qrcode": "^1.5.4",
