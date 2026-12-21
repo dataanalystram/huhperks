@@ -34,7 +34,18 @@ test('phone: a compact preview follows the form while the live preview is out of
   expect((await mini.boundingBox())!.y).toBeGreaterThanOrEqual(Math.floor(header!.y + header!.height));
   // "Preview" goes back to the full preview, and the compact copy steps aside
   await mini.getByRole('button', { name: 'Preview' }).click();
-  await expect(live.locator('#studio-frame')).toBeInViewport({ ratio: 0.35 });
+  await expect(live.locator('#studio-frame')).toBeInViewport({ ratio: 0.2 });
+  await expect(mini).toBeHidden();
+  // the full preview sits just under the app header, not tucked beneath it
+  const head = (await page.locator('.hp-deck').boundingBox())!;
+  await expect.poll(async () => Math.round((await live.boundingBox())!.y - (head.y + head.height))).toBeGreaterThanOrEqual(0);
+  expect(Math.round((await live.boundingBox())!.y - (head.y + head.height))).toBeLessThanOrEqual(16);
+  // the Stamp part has its own stamp stage and its choices at the top of the form: the compact copy stays away
+  await page.goto('/app/card/design/stamp');
+  await expect(page.getByRole('group', { name: 'Stamp edge' })).toBeVisible();
+  await page.evaluate(() => document.getElementById('desk-card-form')!.scrollIntoView({ block: 'start' }));
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(300);
   await expect(mini).toBeHidden();
 });
 

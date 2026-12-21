@@ -358,6 +358,7 @@ export function DesignPage() {
             status={stampKind ? `${shown} of ${total} stamps${gift ? ` · gift at stamp ${gift.at}` : ''}` : KIND_META[d.kind]?.name ?? 'Your card'}
             art={d.kind === 'stamps' ? renderStampArt({ design: d.design, n: shown, count: total ?? 1, shopName: shopLabel, logoUrl: d.logoUrl, previewGift: gift }).replace('class="stamp-panel"', 'class="stamp-panel-mini"') : null}
             design={d.design}
+            part={part}
           />
           <div className="studio-side">
             <form className="desk-panel studio-bento-form" id="desk-card-form" data-studio-view={part ?? 'overview'} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty) doPublish(); }}>
@@ -1115,40 +1116,68 @@ function rewardLine(s: string): string {
 
 /**
  * roadmap3 bug 8 (21 Dec 2026): on a phone the live preview sits above the form, so editing a part scrolls it out of
- * view. While the preview is (mostly) off screen and the form is on it, a compact copy of the card rides under the
- * app header: the same stamp band the preview draws (renderStampArt, same inputs), the title and the balance, and a
- * button back to the full preview. Phones only (CSS shows it at <= 760 px); hidden from assistive tech while hidden.
+ * view. Once the preview has scrolled UP past the app header (less than a fifth of it shows below the header, its top
+ * is above the header and its Apple / Google toolbar is gone too) and the form is on screen, a compact copy of the card
+ * rides under the header: the same stamp band the preview draws (renderStampArt, same inputs), the title and the
+ * balance, and a button back to the full preview. It never covers a control:
+ *  - it only shows once every control of the live preview is above the header;
+ *  - the Stamp part keeps it hidden: that part has its own large stamp stage (and its edge / style choices sit at the
+ *    top of the form, right where the compact copy would ride);
+ *  - while it shows, the page's scroll padding grows by its height, so focusing or scrolling to a field stops below it.
+ * Visibility is worked out from the layout on every scroll frame (and on the IntersectionObserver with a header-aware
+ * rootMargin), and written straight to the element, so it is never a frame behind a scroll. Phones only (CSS shows it
+ * at <= 760 px); hidden from assistive tech while hidden.
  */
-function MiniPreview({ title, status, art, design }: { title: string; status: string; art: string | null; design: CardDesign }) {
-  const [show, setShow] = useState(false);
-  const [top, setTop] = useState(0);
+function MiniPreview({ title, status, art, design, part }: { title: string; status: string; art: string | null; design: CardDesign; part: string | null }) {
+  const ref = useRef<HTMLElement>(null);
+  const blocked = part === 'stamp';
   useEffect(() => {
+    const el = ref.current;
     const preview = document.getElementById('studio-frame');
+    const article = document.getElementById('card-editor-live-preview');
     const form = document.getElementById('desk-card-form');
-    if (!preview || !form || typeof IntersectionObserver === 'undefined') return;
-    let previewOut = false, formIn = true;
-    const header = () => { const h = document.querySelector('.hp-deck'); return h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 0; };
-    const update = () => { setTop(header()); setShow(previewOut && formIn); };
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) {
-        if (e.target === preview) previewOut = e.intersectionRatio < 0.35;
-        else formIn = e.isIntersecting;
-      }
-      update();
-    }, { threshold: [0, 0.35, 0.6, 1] });
+    const root = document.documentElement;
+    const hide = () => { if (el) el.hidden = true; root.style.removeProperty('scroll-padding-top'); };
+    if (!el || !preview || !form || blocked || typeof IntersectionObserver === 'undefined') { hide(); return; }
+    const headerBottom = () => { const h = document.querySelector('.hp-deck'); return h ? Math.max(0, Math.round(h.getBoundingClientRect().bottom)) : 0; };
+    const phone = matchMedia('(max-width: 760px)'); // the CSS breakpoint the compact copy shows at
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const top = headerBottom();
+      const vh = innerHeight;
+      const p = preview.getBoundingClientRect();
+      const seen = Math.max(0, Math.min(p.bottom, vh) - Math.max(p.top, top));
+      const tools = article?.firstElementChild?.getBoundingClientRect();
+      const previewOut = p.height > 0 && seen / p.height < 0.2 && p.top < top && (!tools || tools.bottom <= top);
+      const f = form.getBoundingClientRect();
+      const formIn = f.bottom > top && f.top < vh;
+      const show = phone.matches && previewOut && formIn;
+      el.style.top = `${top + 8}px`;
+      if (el.hidden === show) el.hidden = !show;
+      if (show) root.style.setProperty('scroll-padding-top', `${top + 16 + el.getBoundingClientRect().height}px`);
+      else root.style.removeProperty('scroll-padding-top');
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const io = new IntersectionObserver(update, { threshold: [0, 0.2, 0.5, 1], rootMargin: `-${headerBottom()}px 0px 0px 0px` });
     io.observe(preview);
     io.observe(form);
-    addEventListener('resize', update);
-    return () => { io.disconnect(); removeEventListener('resize', update); };
-  }, []);
+    addEventListener('scroll', update, { passive: true });
+    addEventListener('resize', soon);
+    update();
+    return () => { io.disconnect(); removeEventListener('scroll', update); removeEventListener('resize', soon); if (frame) cancelAnimationFrame(frame); hide(); };
+  }, [blocked]);
   const back = () => {
     const frame = document.getElementById('studio-frame');
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    document.getElementById('card-editor-live-preview')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    const article = document.getElementById('card-editor-live-preview');
+    const h = document.querySelector('.hp-deck');
+    // to the top of the live preview, just under the sticky app header (scrollIntoView would tuck it under the header)
+    if (article) window.scrollBy({ top: article.getBoundingClientRect().top - (h ? h.getBoundingClientRect().bottom : 0) - 8, behavior: reduce ? 'auto' : 'smooth' });
     frame?.focus({ preventScroll: true });
   };
   return (
-    <aside className="studio-mini-preview" aria-label="Card preview, compact" data-hp-id={UI.cardDesigner.miniPreview} hidden={!show} style={{ top: `${top + 8}px` }}>
+    <aside ref={ref} className="studio-mini-preview" aria-label="Card preview, compact" data-hp-id={UI.cardDesigner.miniPreview} hidden>
       {art
         // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: renderStampArt escapes every text and URL it writes (proto-card esc/safeImageUrl); the same markup the live preview renders
         ? <span className="studio-mini-art" aria-hidden="true" dangerouslySetInnerHTML={{ __html: art }} />
