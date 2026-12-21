@@ -56,7 +56,7 @@
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^5.1.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "blake3-wasm": "2.1.5",
     "pixelmatch": "^7.2.0",
     "pngjs": "^7.0.0",
