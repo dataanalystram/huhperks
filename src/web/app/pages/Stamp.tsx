@@ -22,6 +22,9 @@ import { cameraConstraints, cameraProblem, createDetector, extractCode, hasTorch
 import { celebrationColours } from '../../../shared/schemas/design';
 import { usePreviewPlatform } from '../previewPlatform';
 
+/** How long an unanswered stamp press is retried as the same checkout (same key + checkoutRef). */
+export const PENDING_KEEP_MS = 2 * 60_000;
+
 // design-2: Challenge cards check in at the counter (own chunk)
 const ChallengeCounter = lazy(() => import('./ChallengeCounter'));
 
@@ -135,7 +138,9 @@ export function StampPage() {
   // the same card. v3.2 fix: this used to survive a refused press (e.g. the 4-hour wait), so the NEXT customer's
   // stamp went out with the previous customer's key and the server refused it as a reused key — every later stamp
   // failed until the page was reloaded ("counter is not working" with several customers).
-  const pendingRef = useRef<{ key: string; ref: string; qty: number; memberId: string; spendCents?: number } | null>(null);
+  // QA 21 Dec 2026: an unanswered press (a 503 can arrive after the stamp committed) is retried with the same key and
+  // checkout id, also after re-opening the same card, so the server's checkoutRef dedupe answers it instead of stamping twice.
+  const pendingRef = useRef<{ key: string; ref: string; qty: number; memberId: string; spendCents?: number; at: number } | null>(null);
   const confirm = useConfirm();
 
   const refreshLists = () => {
@@ -159,7 +164,7 @@ export function StampPage() {
     setLastVisit(null);
     setFullFx(0);
     setNewSlots(null);
-    pendingRef.current = null;
+    if (pendingRef.current && (pendingRef.current.memberId !== m.id || Date.now() - pendingRef.current.at > PENDING_KEEP_MS)) pendingRef.current = null;
     if (selectedMember.current !== m.id) { giftSeq.current++; setGiftResult(null); }
     selectedMember.current = m.id;
     setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
@@ -183,7 +188,7 @@ export function StampPage() {
     setBusy(true);
     // Reuse the same checkout id when retrying the same press (network retry, "Stamp again").
     const prev = pendingRef.current;
-    const p = prev && prev.qty === qty && prev.spendCents === spendCents && prev.memberId === chosen.id ? prev : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty, memberId: chosen.id, spendCents };
+    const p = prev && prev.qty === qty && prev.spendCents === spendCents && prev.memberId === chosen.id && Date.now() - prev.at < PENDING_KEEP_MS ? prev : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty, memberId: chosen.id, spendCents, at: Date.now() };
     pendingRef.current = p;
     try {
       const r = await api<{ gift?: CounterGift | null; visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
