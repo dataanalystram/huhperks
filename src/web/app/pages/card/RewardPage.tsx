@@ -41,6 +41,7 @@ import {
 } from '../../../../shared/studio';
 import { NextLink } from './shared';
 import { EffectGallery } from './reward/EffectGallery';
+import { PointsRewardPreview } from './reward/PointsRewardPreview';
 import { RewardPreview } from './reward/RewardPreview';
 import {
   EMPTY_DRAFT, PASS_MAX, TOKENS, draftEdit, draftValue, insertToken, kindPage, liveEdit, passPart, previewStates, problems, publishedMoment, same,
@@ -70,6 +71,7 @@ const PALETTES: [PaletteMode, string, string][] = [['brand', 'Match my brand', '
 export function RewardPage() {
   const { program } = useShop();
   const rev = program!.revision!;
+  if (rev.kind === 'points') return <PointsRewardPreview key={rev.id} />;
   const page = kindPage(rev.kind);
   if (page === 'challenge' || page === 'design-only') return <NoMoment kind={rev.kind} challenge={page === 'challenge'} />;
   return <RewardEditor />;
