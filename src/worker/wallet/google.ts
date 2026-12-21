@@ -9,11 +9,12 @@
  * - Errors are classified: 429/5xx/network = retryable, 4xx = permanent (job goes dead with detail).
  * Secrets come only from wrangler secrets; nothing here logs a token or key.
  */
-import { googleChallengeFields, googleChallengeImage, googleChallengeTitle } from '../../shared/google-challenge';
+import { googleChallengeFields, googleChallengeTitle } from '../../shared/google-challenge';
 import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, WalletProvider } from './provider';
 import { signJwtRS256 } from './jwt';
 import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
 import { genSpecFor, genUrl, STAMP_LIKE } from './hero-gen';
+import { googleArtworkUrl, type GoogleArtStatus } from './google-art-spec';
 import { logoAssetOf, plainHero } from '../../shared/card-scene';
 import { cardDesign } from '../../shared/schemas/design';
 const DEFAULT_DESIGN = cardDesign.parse({});
@@ -28,7 +29,7 @@ export const MAX_MESSAGES = 3;
  * v2 (12 Dec 2026): stamp artwork hero, short programName, no "Card" row / accountId, first name only with consent,
  * "Rewards ready" only when > 0.
  */
-export const BODY_VERSION = 5;
+export const BODY_VERSION = 6;
 // v4 (12 Dec 2026, v3.2): designs without theme artwork get the Worker-generated hero (hero-gen.ts).
 // v3 (12 Dec 2026): centred stamp hero with a reward-ready state, merchantLocations cleared with null when the shop has
 // none, optional motion-test hero for listed shops.
@@ -147,7 +148,7 @@ export class GoogleWalletProvider implements WalletProvider {
     // Class hero = the empty card in the theme artwork (each object overrides it with its own balance).
     // v3.2: designs without theme art get the Worker-generated hero (never an empty or broken picture); photo
     // backgrounds of non-stamp kinds keep their photo banner.
-    const hero = theme
+    const hero = STAMP_LIKE.has(x?.kind ?? '') && x?.googleArt ? this.genHero(p, 0) : theme
       ? heroImage(heroUrl(this.cfg.origin, theme, 0), theme, 0)
       : x?.heroImageUrl && !STAMP_LIKE.has(x.kind)
         ? { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) }
@@ -216,7 +217,9 @@ export class GoogleWalletProvider implements WalletProvider {
     const { challenge: _days, ...look } = d as typeof d & { challenge?: unknown }; // the one-badge hero never draws days
     const spec = genSpecFor({ ...look, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, p.stampsRequired, filled);
     if (!spec) return null;
-    const uri = genUrl(this.cfg.origin, spec);
+    const uri = spec.mode === 's' && p.wallet?.googleArt
+      ? googleArtworkUrl(this.cfg.origin, p.wallet.kind === 'spin' ? 'spin' : 'stamps', spec, p.wallet.googleArt)
+      : genUrl(this.cfg.origin, spec);
     const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;
     return { sourceUri: { uri }, contentDescription: { defaultValue: { language: 'en', value: what } } };
   }
@@ -241,14 +244,17 @@ export class GoogleWalletProvider implements WalletProvider {
     if (!x?.challenge || !ch || x.kind !== 'challenge') return null;
     if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
     const hp = x.heroPattern, hf = x.heroFace;
-    const uri = googleChallengeImage(this.cfg.origin, {
-      cardColor: x.heroColor || x.cardColor, stampColor: x.stampColor, symbol: x.symbol,
+    const spec = genSpecFor({
+      kind: 'challenge', cardColor: x.heroColor || x.cardColor, stampColor: x.stampColor, symbol: x.symbol,
       ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}),
       ...(hf ? { stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: faceName(p) } : {}),
-      logoUrl: p.logoUrl,
+      logoAsset: logoAssetOf(p.logoUrl),
       challenge: { layout: x.challenge.layout, startWeekday: ch.startWeekday ?? 0, closedWeekdays: x.challenge.closedWeekdays },
-    }, ch);
-    if (!uri) return null;
+    }, ch.days, ch.done);
+    if (!spec) return null;
+    const status: GoogleArtStatus = ch.status === 'ready' || ch.status === 'redeemed' || ch.status === 'broken' || ch.status === 'closed' || ch.status === 'pending'
+      ? ch.status : ch.todayDone ? 'counted' : 'check';
+    const uri = googleArtworkUrl(this.cfg.origin, 'challenge', spec, x.googleArt, status);
     return { sourceUri: { uri }, contentDescription: { defaultValue: { language: 'en', value: googleChallengeFields(ch, x.challenge.layout === 'weeks').alt } } };
   }
 
@@ -279,7 +285,7 @@ export class GoogleWalletProvider implements WalletProvider {
       accountId: m.memberCode,
       accountName: name ?? CLEAR,
       barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
-      heroImage: theme
+      heroImage: STAMP_LIKE.has(p.wallet?.kind ?? '') && p.wallet?.googleArt && !(theme && this.motionFor(m.tenantId)) ? this.genHero(p, m.view.filled) ?? CLEAR : theme
         ? heroImage(heroUrl(this.cfg.origin, theme, m.view.filled, this.motionFor(m.tenantId)), theme, m.view.filled)
         : p.wallet?.heroImageUrl && !STAMP_LIKE.has(p.wallet.kind)
           ? CLEAR // the class photo banner shows through

@@ -32,8 +32,6 @@ export interface ProgrammeFrameProps {
   mode: 'setup' | 'start';
   /** The studio's Google face (title + scrolling viewport). The hub's Apple card has no editor chrome either way. */
   editor?: boolean;
-  /** Card hub's Google Challenge pass uses the actual public PNG and the native fields. */
-  googleChallenge?: { issuerName: string };
   /** The stepper's practice run (days covered for Challenge, the kind's count otherwise); null = the sample customer. */
   practice?: number | null;
   practiceDay?: number;

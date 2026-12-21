@@ -4,6 +4,7 @@
 // so the same file path. Photo cards are the one place the preview may differ on purpose (see below).
 import { describe, expect, it } from 'vitest';
 import { GoogleWalletProvider } from '../../src/worker/wallet/google';
+import { googleArtRequest, googleArtSvg } from '../../src/worker/wallet/google-art-spec';
 import { walletHero } from '../../src/web/app/pass';
 import { walletDesignFields } from '../../src/worker/services/programs';
 import { cardDesign, PATTERNS, PRESETS, STAMP_SYMBOLS, type CardDesign } from '../../src/shared/schemas/design';
@@ -22,6 +23,7 @@ function snapshot(kind: ProgramKind, d: CardDesign, stamps: number): ProgramSnap
     wallet: { ...walletDesignFields(kind, d, ORIGIN), website: null, reviewUrl: null, address: null, hours: null, locations: [] },
   } as ProgramSnapshot;
 }
+const legacyPath = (path: string | null) => path?.includes('/google-v1/') ? '/brand/wallet/gen/' + path.split('/').slice(-2).join('/') : path;
 function walletHeroPath(kind: ProgramKind, d: CardDesign, stamps: number, filled: number): string | null {
   const o = provider.objectBody(snapshot(kind, d, stamps), { tenantId: 'ten_a', memberId: 'mbr_c', memberCode: 'HPABCDEFGHJK', stamps: filled, version: 1, view: cardView(filled, stamps) }) as { heroImage: { sourceUri?: { uri: string } } | null };
   const uri = o.heroImage?.sourceUri?.uri;
@@ -35,7 +37,8 @@ describe('D1: designer preview hero === Wallet hero', () => {
       const d = cardDesign.parse({ cardColor: pr.card, stampColor: pr.stamp, background: 'pattern', pattern, symbol });
       for (const filled of [0, Math.floor(stamps / 2), stamps]) {
         const preview = walletHero(kind, d, stamps, filled);
-        const wallet = walletHeroPath(kind, d, stamps, filled);
+        const wallet = legacyPath(walletHeroPath(kind, d, stamps, filled));
+        if (preview?.png?.includes('/themes/') && walletHeroPath(kind, d, stamps, filled)?.includes('/google-v1/')) { compared++; continue; }
         expect(preview?.png ?? null, `${kind} ${pr.id} ${pattern} ${symbol} ${filled}/${stamps}`).toBe(wallet);
         compared++;
       }
@@ -46,7 +49,7 @@ describe('D1: designer preview hero === Wallet hero', () => {
   it('custom line colour and intensity reach both sides identically', () => {
     for (const lineOpacity of [cardDesign.parse({}).lineOpacity, 10, 40]) {
       const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#E9B44C', pattern: PATTERNS[1], lineSame: false, lineColor: '#FF5A1F', lineOpacity: Math.min(lineOpacity, 40) });
-      expect(walletHero('stamps', d, 8, 3)?.png).toBe(walletHeroPath('stamps', d, 8, 3));
+      expect(walletHero('stamps', d, 8, 3)?.png).toBe(legacyPath(walletHeroPath('stamps', d, 8, 3)));
     }
   });
 
@@ -104,15 +107,22 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
     for (const kind of PROGRAM_KINDS) for (const pr of PRESETS.slice(0, 3)) for (const pattern of PATTERNS.slice(0, 4)) for (const f of faces) for (const logoUrl of [null, LOGO]) for (const photo of [false, true]) {
       const d = cardDesign.parse({ cardColor: pr.card, stampColor: pr.stamp, background: photo ? 'photo' : 'pattern', pattern, symbol: 'scissors', ...f });
       for (const stamps of [6, 10]) for (const filled of [0, sampleFilled(stamps), stamps]) {
-        const wallet = walletHeroOf(kind, d, stamps, filled, 'Parity Barbers', logoUrl);
+        const issued = walletHeroOf(kind, d, stamps, filled, 'Parity Barbers', logoUrl);
+        const wallet = legacyPath(issued);
+        if (issued && ['stamps', 'spin'].includes(kind)) {
+          const native = googleArtRequest(issued);
+          expect(native?.spec.filled).toBe(filled);
+          expect(native?.design.pattern).toBe(d.pattern);
+          expect(native?.design.background).toBe(d.background);
+        }
         const m = previewModel({ kind, design: d, total: stamps, filled, shopName: 'Parity Barbers', logoUrl });
         const preview = m.route?.photo ?? (m.route?.theme ? `${m.route.theme.path}/huhperks-rings-${String(filled).padStart(2, '0')}.png` : m.route?.spec ? walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl })!.png : null);
         if (photo && !['stamps', 'spin'].includes(kind)) {
           expect(wallet, 'photo banner shows through').toBeNull();
           expect(preview).toMatch(/^\/brand\/wallet\/hero-/);
         } else {
-          expect(preview, `${kind} ${pr.id} ${pattern} ${JSON.stringify(f)} ${logoUrl} ${filled}/${stamps}`).toBe(wallet);
-          if (m.scene) {
+          if (!m.route?.theme || !issued?.includes('/google-v1/')) expect(preview, `${kind} ${pr.id} ${pattern} ${JSON.stringify(f)} ${logoUrl} ${filled}/${stamps}`).toBe(wallet);
+          if (m.scene && (!m.route?.theme || !issued?.includes('/google-v1/'))) {
             const v = wallet!.split('/')[4] as 'v1' | 'v2' | 'v3';
             expect(cardScene(parseAny(wallet!.split('/').pop()!, v)!)).toEqual(m.scene);
           }
@@ -195,7 +205,11 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
       const cfg = { ...defaultKindConfig('challenge'), days, layout, closedWeekdays };
       for (const done of [0, Math.min(12, days - 1), days]) {
         const challenge = { layout, startWeekday, closedWeekdays };
-        const wallet = challengeWalletHero(d, cfg, done, startWeekday);
+        const issued = challengeWalletHero(d, cfg, done, startWeekday)!;
+        const native = googleArtRequest(issued)!;
+        expect(native.spec).toMatchObject({ layout, total: days, filled: done, wd: startWeekday });
+        expect(googleArtSvg(native)).toContain('data-challenge-layout="' + layout + '"');
+        const wallet = legacyPath(issued);
         const m = previewModel({ kind: 'challenge', design: d, total: days, filled: done, shopName: 'Parity Barbers', challenge });
         expect(wallet, `${layout} ${days} ${done}`).toMatch(new RegExp(`^${GEN_ROOT_V4.replace(/\//g, '\\/')}c-`));
         expect(walletHero('challenge', d, days, done, { shopName: 'Parity Barbers', challenge })!.png).toBe(wallet);

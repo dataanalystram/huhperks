@@ -1,4 +1,3 @@
-import { genSpecFor, genUrl, logoAssetOf, type HeroInput } from './card-scene';
 import { fit, WALLET_LIMITS } from './wallet-rules';
 
 export interface GoogleChallengeState {
@@ -22,17 +21,6 @@ export function googleChallengeFields(state: GoogleChallengeState, weeks: boolea
   const streak = status === 'broken' ? 'Ended' : `${done} ${done === 1 ? 'day' : 'days'}`;
   const alt = `Day ${done} of ${days}${weeks ? `. First column: ${DAYS[state.startWeekday ?? 0] ?? DAYS[0]}.` : ''}`;
   return { day, today: fit(today, WALLET_LIMITS.value), streak, alt };
-}
-
-/** The same public, design-only PNG URL for the preview and the issued Challenge object. */
-export function googleChallengeImage(origin: string, look: Omit<HeroInput, 'kind'> & {
-  challenge: NonNullable<HeroInput['challenge']>;
-  logoUrl?: string | null;
-}, state: GoogleChallengeState) {
-  const { logoUrl, ...design } = look;
-  const spec = genSpecFor({ kind: 'challenge', ...design, logoAsset: logoAssetOf(logoUrl),
-    challenge: { ...design.challenge, startWeekday: state.startWeekday ?? 0 } }, state.days, state.done);
-  return spec ? genUrl(origin, spec) : null;
 }
 
 export function googleChallengeTitle(shopName: string, cardName: string | null | undefined, days: number) {

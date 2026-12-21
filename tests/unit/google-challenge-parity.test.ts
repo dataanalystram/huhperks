@@ -4,6 +4,7 @@ import { GoogleWalletProvider } from '../../src/worker/wallet/google';
 import { cardDesign, heroColorOf, heroPatternOf } from '../../src/shared/schemas/design';
 import { challengeConfig } from '../../src/shared/schemas/programs';
 import { cardView } from '../../src/shared/rules';
+import { googleArtRequest, googleArtSvg } from '../../src/worker/wallet/google-art-spec';
 import { googleChallengeFields } from '../../src/shared/google-challenge';
 import type { MemberSnapshot, ProgramSnapshot, WalletExtras } from '../../src/worker/wallet/provider';
 
@@ -13,7 +14,7 @@ const design = cardDesign.parse({ cardColor: '#171A33', stampColor: '#19D1EC', s
 
 describe('Challenge Google Wallet and preview parity', () => {
   for (const layout of ['weeks', 'calendar', 'count', 'ring', 'stamps'] as const) {
-    it(`${layout}: shares the issued PNG, progress and labels without substituting a real QR in the preview`, () => {
+    it(`${layout}: keeps the original preview and issues the same design with real pass state`, () => {
       const config = challengeConfig.parse({ days: 30, layout, reward: 'A free bath', closedWeekdays: [1, 2, 3] });
       const wallet: WalletExtras = {
         kind: 'challenge', cardName: 'Gym', cardColor: design.cardColor, stampColor: design.stampColor, heroColor: heroColorOf(design),
@@ -37,11 +38,21 @@ describe('Challenge Google Wallet and preview parity', () => {
         expect(JSON.stringify(cls.classTemplateInfo.cardTemplateOverride)).toContain("object.textModulesData['streak']");
         expect(cls.textModulesData).toHaveLength(1);
         expect(cls.textModulesData[0]?.body).toMatch(/free bath.*One check-in each day/s);
-        const output = programmePhone({ kind: 'challenge', config, design, shopName: 'Gym', member: 'Aoife Murphy', platform: 'google', mode: 'setup', practice: done, googleChallenge: { issuerName: 'Gym' } });
-        expect(output.artwork).toContain(object.heroImage!.sourceUri.uri.replace(origin, ''));
-        expect(output.inner).toContain(cls.programName);
-        expect(output.inner).toContain(`>${done}/30<`);
-        expect(output.inner).toContain(`>${done} days<`);
+        const output = programmePhone({ kind: 'challenge', config, design, shopName: 'Gym', member: 'Aoife Murphy', platform: 'google', mode: 'setup', practice: done });
+        expect(output.artwork).toContain('data-challenge-layout="' + layout + '"');
+        const uri = object.heroImage!.sourceUri.uri;
+        expect(uri).toContain('/gen/google-v1/challenge/');
+        expect(uri).not.toContain(m.memberCode);
+        const artwork = googleArtRequest(new URL(uri).pathname);
+        expect(artwork?.spec.filled).toBe(done);
+        const svg = googleArtSvg(artwork!);
+        expect(svg).toContain('data-challenge-layout="' + layout + '"');
+        expect(svg).toContain('aria-label="Day ' + done + ' of 30"');
+        if (layout === 'weeks') {
+          expect(svg.match(/data-weekday=/g)).toHaveLength(7);
+          expect(svg).toContain('STREAK');
+          expect(svg).toContain('>' + done + '<tspan');
+        }
         expect(output.inner).not.toContain(m.memberCode);
         expect(output.inner).toContain('SAMPLE · NOT SCANNABLE');
       }

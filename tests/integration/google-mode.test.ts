@@ -147,8 +147,8 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(ref.object_id).toBe(`3388000000022222222.huhperks_${tid}_${memberId}`);
     expect(ref.class_id).toBe(`3388000000022222222.huhperks_${tid}_${st.json.program.id}`);
     // v3.2 hero layering: the card's line pattern (default Arcade Rings, stamp-colour lines at the default intensity) is in the hero
-    expect(classBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v2/s-0f3b2e-b8f000-paw-6-0-rings-b8f000-32.png');
-    expect(objectBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/v2/s-0f3b2e-b8f000-paw-6-1-rings-b8f000-32.png');
+    expect(classBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/google-v1/stamps/check/rings/0f3b2e/round/-/v2/s-0f3b2e-b8f000-paw-6-0-rings-b8f000-32.png');
+    expect(objectBody.heroImage.sourceUri.uri).toBe('https://perks.test/brand/wallet/gen/google-v1/stamps/check/rings/0f3b2e/round/-/v2/s-0f3b2e-b8f000-paw-6-1-rings-b8f000-32.png');
     expect(objectBody.loyaltyPoints.balance.string).toBe('1/6');
     const jwt = decodeJwt(new URL(save.json.saveUrl).pathname.split('/').pop()!) as any;
     expect(jwt.payload.payload.loyaltyObjects[0]).toEqual({ id: ref.object_id, classId: ref.class_id });
@@ -240,7 +240,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     welcomeIntercept(google);
     await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     expect(saved.loyaltyPoints.balance.string).toBe('0/9');
-    expect(saved.heroImage.sourceUri.uri).toMatch(/^https:\/\/perks\.test\/brand\/wallet\/themes\/coffee-rings-[0-9a-f]{8}\/huhperks-rings-00\.png$/);
+    expect(saved.heroImage.sourceUri.uri).toMatch(/^https:\/\/perks\.test\/brand\/wallet\/gen\/google-v1\/stamps\/.*\/s-.*-9-0-.*\.png$/);
     expect(saved.accountName).toBe('Aoife');
     const objId = saved.id;
 
@@ -257,8 +257,8 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(patches).toHaveLength(1);
     expect(patches[0].id).toBe(objId); // the same pass, updated in place
     expect(patches[0].loyaltyPoints.balance.string).toBe('1/9');
-    expect(patches[0].heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-01\.png$/);
-    expect(patches[0].heroImage.contentDescription.defaultValue.value).toBe('1 of 9 coffee stamps');
+    expect(patches[0].heroImage.sourceUri.uri).toMatch(/\/google-v1\/stamps\/.*\/s-.*-9-1-.*\.png$/);
+    expect(patches[0].heroImage.contentDescription.defaultValue.value).toBe('1 of 9 stamps');
 
     // Retry with the SAME idempotency key (network retry): replayed answer, no stamp, no PATCH.
     const replay = await visit('coffee-visit-0001');
@@ -277,7 +277,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     await visit('coffee-visit-0004', 'coffee-chk-2');
     expect(patches).toHaveLength(2);
     expect(patches[1].loyaltyPoints.balance.string).toBe('2/9');
-    expect(patches[1].heroImage.sourceUri.uri).toMatch(/\/huhperks-rings-02\.png$/);
+    expect(patches[1].heroImage.sourceUri.uri).toMatch(/\/google-v1\/stamps\/.*\/s-.*-9-2-.*\.png$/);
     for (const p of [saved, ...patches]) {
       expect(p.id).toBe(objId);
       expect(p.barcode).toEqual({ type: 'QR_CODE', value: code, alternateText: code });
@@ -316,7 +316,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const full = patches.at(-1);
     expect(full.loyaltyPoints.balance.string).toBe('8/8');
     expect(full.secondaryLoyaltyPoints).toEqual({ label: 'Rewards', balance: { int: 1 } });
-    expect(full.heroImage.sourceUri.uri).toMatch(/\/barber-navy-8-[0-9a-f]{8}\/huhperks-rings-08\.png$/); // static PNG: no motion unless the shop is listed
+    expect(full.heroImage.sourceUri.uri).toMatch(/\/google-v1\/stamps\/.*\/s-.*-8-8-.*\.png$/); // static PNG: no motion unless the shop is listed
     const added = [...addedById.values()];
     // ids carry a short hash of the header (the shop name), so a renamed shop's old message is recognised (#13)
     const rrId = `rr_${memberId}_0_${await headerHash('Test Barbers')}`;
@@ -335,7 +335,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const balance = patches.filter((p) => p.loyaltyPoints).at(-1);
     expect(balance.loyaltyPoints.balance.string).toBe('0/8');
     expect(balance.secondaryLoyaltyPoints).toBeNull();
-    expect(balance.heroImage.sourceUri.uri).toMatch(/huhperks-rings-00\.png$/);
+    expect(balance.heroImage.sourceUri.uri).toMatch(/\/google-v1\/stamps\/.*\/s-.*-8-0-.*\.png$/);
     expect(patches.at(-1)).toEqual({ messages: [] });
     const after = await env.DB.prepare(`SELECT detail FROM wallet_messages WHERE tenant_id = ? AND message_id = ?`).bind(tid, rrId).first<{ detail: string }>();
     expect(after!.detail).toBe('withdrawn');

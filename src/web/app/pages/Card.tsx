@@ -144,7 +144,7 @@ export function CardPreviewPanel({ kind, config, design, cardName, shopName, log
   ) : (
     // every other kind: the ported programme phone, as the prototype's setup stepper draws it, on the remembered Wallet
     <ProgrammeScope kind={kind} variant="hub">
-      <ProgrammeFrame kind={kind} config={config as never} design={design} shopName={cardName} logoUrl={logoUrl} member={CARD_SAMPLE_MEMBER} platform={wallet} mode="setup" googleChallenge={kind === 'challenge' && wallet === 'google' ? { issuerName: shopName } : undefined} />
+      <ProgrammeFrame kind={kind} config={config as never} design={design} shopName={cardName} logoUrl={logoUrl} member={CARD_SAMPLE_MEMBER} platform={wallet} mode="setup" />
     </ProgrammeScope>
   );
   return (

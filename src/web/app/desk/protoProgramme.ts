@@ -13,15 +13,12 @@
  * or an inline raster data: URL); colours are only used when they pass the #rrggbb check (hex()), otherwise the
  * prototype default. tests/unit/proto-markup-xss.test.ts drives every kind and both platforms with hostile values.
  */
-import { googleChallengeFields, googleChallengeImage, googleChallengeTitle } from '../../../shared/google-challenge';
-import { passFirstName, rewardLine, walletBackground } from '../../../shared/wallet-rules';
-import { heroColorOf, heroPatternOf } from '../../../shared/schemas/design';
 import { pointsPreview } from '../../../shared/points-preview';
 import { previewVector } from './preview-artwork';
 import { membershipRenewal, membershipSampleRemaining, type MembershipPracticeState } from '../../../shared/membership-preview';
 import { couponWindow, sampleCouponIssueDay } from '../../../shared/coupon-calendar';
 import type { CardDesign } from '../../../shared/schemas/design';
-import { prepaidBonusCents, type ChallengeLayout, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
+import { prepaidBonusCents, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { UI } from '../../../shared/ui-ids';
 import { normaliseStampEdge, stampEdgePath } from '../../../shared/stamp-edge';
 import { PROTO_SYMBOLS, cardInitials, cardBackdropMarkup, cardTextInk, challengeProgress, esc, protoDesign, previewStampGift, renderStampArt, safeImageUrl, studioSampleQR, type PreviewStampGift, type ProtoDesign } from '../../../shared/proto-card';
@@ -321,7 +318,6 @@ export interface ProgrammePhoneInput {
   /** 'setup' = the stepper's sample customer (setupSampleState); 'start' = the dashboard's start state. */
   mode: 'setup' | 'start';
   editor?: boolean;
-  googleChallenge?: { issuerName: string };
   /** The stepper's practice run: how far the sample customer got (days for Challenge, the kind's count otherwise). */
   practice?: number | null;
   currency?: string;
@@ -350,39 +346,6 @@ export function programmePhone(p: ProgrammePhoneInput): ProgrammePhoneParts {
   } else if (p.kind === 'spin' && p.practice == null) {
     v = [`${Math.min(c.target - 1, 3)} / ${c.target}`, programmeView(p.kind, s, c)[1]];
   } else v = programmeView(p.kind, s, c, p.currency);
-  if (p.googleChallenge && p.platform === 'google' && p.kind === 'challenge') {
-    // Google uses the PNG and native text fields, not the editor's illustrated SVG with text baked into the chart.
-    const done = s.progress ?? 0;
-    const state = { done, days: c.length, status: s.ready ? 'ready' : done > 0 ? 'active' : 'none',
-      todayDone: done > 0, countsAtText: null, startWeekday: s.issueDay };
-    const weeks = c.layout === 'weeks';
-    const fields = googleChallengeFields(state, weeks);
-    const hp = p.design.background === 'photo' ? null : heroPatternOf(p.design);
-    const hero = googleChallengeImage('', {
-      cardColor: heroColorOf(p.design), stampColor: p.design.stampColor, symbol: p.design.symbol,
-      ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}),
-      stampStyle: p.design.stampStyle, watermark: p.design.watermark, shopName: art.name, logoUrl: p.logoUrl,
-      challenge: { layout: c.layout as ChallengeLayout, startWeekday: state.startWeekday, closedWeekdays: c.closed.flatMap((closed, i) => closed ? [i] : []) },
-    }, state);
-    const bg = walletBackground(art.base);
-    const title = googleChallengeTitle(p.googleChallenge.issuerName, p.design.cardName ?? art.name, c.length);
-    const reward = rewardLine({ kind: 'challenge', rewardText: c.challengeReward, stampsRequired: c.length, challengeDays: c.length });
-    const firstName = passFirstName(p.member);
-    const lab = (name: string, value: string) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd></div>`;
-    const leader = art.logo ? `<img class="programme-shop-logo" src="${esc(art.logo)}" alt="">` : svgMark(art.symbol);
-    const png = hero ? `<img class="google-challenge-hero" src="${esc(hero)}" alt="${esc(fields.alt)}" width="1032" height="812">` : '';
-    return {
-      cls: 'studio-phone studio-wallet-preview wallet-google wallet-google-editor', device: 'android',
-      style: { '--wallet-base': bg, '--wallet-text': cardTextInk(bg), '--merchant-ink': art.accent }, artwork: png,
-      inner: `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="${UI.card.programme.viewport}">${STATUS}<article class="studio-pass google-challenge-pass" aria-label="Challenge sample Google Wallet pass">
-        <div class="studio-pass-head"><span class="studio-logo">${leader}</span><strong>${esc(p.googleChallenge.issuerName)}</strong><p>${esc(title)}</p></div>
-        <div class="studio-scan wallet-google-code" aria-label="Sample checkout QR, not scannable"><div class="studio-scan-paper">${studioSampleQR}</div><small>SAMPLE · NOT SCANNABLE</small></div>
-        <dl class="google-challenge-row"><div><dt>Day</dt><dd id="programme-balance">${esc(fields.day)}</dd></div>${lab('Today', fields.today)}</dl>
-        ${png}<dl class="google-challenge-row">${lab('Streak', fields.streak)}${firstName ? lab('Member', firstName) : ''}</dl>
-        <dl class="wallet-google-fields" id="programme-card-note">${lab('Reward', reward)}</dl>
-      </article></div>`,
-    };
-  }
   return programmeWallet({ kind: p.kind, platform: p.platform, art, stampDesign: p.design, view: v, config: c, currency: p.currency, previewPerks: true, couponIssueDay: (p.kind === 'coupon' || p.kind === 'visit_pack' || p.kind === 'membership') ? p.couponIssueDay ?? sampleCouponIssueDay() : undefined, showStampMark: p.showStampMark, membershipPractice: p.membershipPractice, state: s, editor: p.editor ?? true, member: p.member });
 }
 /** The stepper's practice count, as the prototype's sample state. */

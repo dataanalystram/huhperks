@@ -31,6 +31,8 @@ export interface WalletExtras {
   heroPattern?: { generator: string; line: string; opacity: number };
   /** Design pass 1 (P5): the stamp face (design.stampStyle) and the faint watermark, drawn into the generated hero. */
   heroFace?: { stampStyle: 'symbol' | 'seal' | 'logo'; watermark: boolean };
+  /** Issued Google artwork uses the same visual settings as the card designer. */
+  googleArt?: { pattern: string; base: string; edge?: import('../../shared/schemas/design').StampEdge; photo?: { id: string; shade: number; crop: number } };
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
   /** design-2: Challenge cards: the day layout and closed weekdays the hero draws, the length and the reward. */

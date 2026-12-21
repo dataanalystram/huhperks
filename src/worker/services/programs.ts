@@ -339,6 +339,7 @@ export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: str
     heroColor: heroColorOf(d),
     heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
     heroFace: { stampStyle: d.stampStyle, watermark: d.watermark },
+    googleArt: { pattern: d.pattern, base: d.cardColor, edge: d.stampEdge, ...(d.background === 'photo' ? { photo: { id: d.photo, shade: d.photoShade, crop: d.photoCrop } } : {}) },
   };
 }
 /** design-2: the Challenge part of the Wallet snapshot (layout, closed days, length, reward). */
