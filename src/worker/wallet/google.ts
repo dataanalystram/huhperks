@@ -145,8 +145,9 @@ export class GoogleWalletProvider implements WalletProvider {
     // Class hero = the empty card in the theme artwork (each object overrides it with its own balance).
     // v3.2: designs without theme art get the Worker-generated hero (never an empty or broken picture); photo
     // backgrounds of non-stamp kinds keep their photo banner.
-    const hero = theme
-      ? heroImage(heroUrl(this.cfg.origin, theme, 0), theme, 0)
+    const heroTheme = this.heroTheme(p, this.motionFor(p.tenantId));
+    const hero = heroTheme
+      ? heroImage(heroUrl(this.cfg.origin, heroTheme, 0), heroTheme, 0)
       : x?.heroImageUrl && !STAMP_LIKE.has(x.kind)
         ? { sourceUri: { uri: x.heroImageUrl }, contentDescription: en(`${p.shopName} card background`) }
         : this.genHero(p, 0);
@@ -223,9 +224,19 @@ export class GoogleWalletProvider implements WalletProvider {
     // A stamp face or watermark the theme art does not have: the generated hero draws it (preview = Wallet).
     const hf = p.wallet.heroFace;
     if (hf && !plainHero({ stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: faceName(p), logoAsset: logoAssetOf(p.logoUrl) })) return null;
-    // roadmap3: an edge, a halfway gift, Original artwork or a photo is drawn only by the generated (preview) hero
-    if (p.wallet.heroBand && !plainBand(p.wallet.heroBand)) return null;
     return themeFor({ kind: p.wallet.kind, symbol: p.wallet.symbol, cardColor: p.wallet.cardColor, stampColor: p.wallet.stampColor }, p.stampsRequired);
+  }
+
+  /**
+   * roadmap3 (21 Dec 2026): the theme art only for the HERO picture. Stamp-like cards always get the generated v5 hero,
+   * which is the editor preview band (two rows of ceil(N/2), edge, halfway gift, backdrop); the theme art keeps the older
+   * 4/6-column grid, so it no longer stands in for them. The theme's badge still serves as the class logo (theme()).
+   * The device-test motion shops (WALLET_HERO_MOTION_TENANTS, staging only) keep their theme GIF hero.
+   */
+  heroTheme(p: ProgramSnapshot, motion = false): WalletTheme | null {
+    const t = this.theme(p);
+    if (!t || motion || !p.wallet?.heroBand) return t;
+    return STAMP_LIKE.has(p.wallet.kind) || !plainBand(p.wallet.heroBand) ? null : t;
   }
 
   /**
@@ -253,7 +264,7 @@ export class GoogleWalletProvider implements WalletProvider {
 
   objectBody(p: ProgramSnapshot, m: MemberSnapshot) {
     const ready = m.view.rewardsReady;
-    const theme = this.theme(p);
+    const theme = this.heroTheme(p, this.motionFor(m.tenantId));
     const name = passFirstName(m.firstName);
     const ch = p.wallet?.kind === 'challenge' && m.challenge ? m.challenge : null;
     if (ch) {

@@ -113,7 +113,7 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
         } else {
           expect(preview, `${kind} ${pr.id} ${pattern} ${JSON.stringify(f)} ${logoUrl} ${filled}/${stamps}`).toBe(wallet);
           if (m.scene) {
-            const v = wallet!.split('/')[4] as 'v1' | 'v2' | 'v3';
+            const v = wallet!.split('/')[4] as 'v1' | 'v2' | 'v3' | 'v5';
             expect(cardScene(parseAny(wallet!.split('/').pop()!, v)!)).toEqual(m.scene);
           }
         }
@@ -126,7 +126,9 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
   it('faces reach the hero: initials and logo use v3, the plain symbol keeps the v1/v2 file', () => {
     const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#E9B44C', pattern: PATTERNS[1], symbol: 'cup' });
     const m0 = previewModel({ kind: 'stamps', design: d, total: 8, shopName: 'Flat Out Coffee' });
-    expect(genVersion(m0.route!.spec!)).toBe('v2');
+    // roadmap3: every stamp hero is the v5 preview band now (older v1-v4 files keep serving their old URLs)
+    expect(genVersion(m0.route!.spec!)).toBe('v5');
+    expect(m0.route!.spec).toMatchObject({ face: 'symbol', wm: false });
     const seal = previewModel({ kind: 'stamps', design: { ...d, stampStyle: 'seal' }, total: 8, shopName: 'Flat Out Coffee' });
     expect(seal.route!.spec).toMatchObject({ face: 'seal', mark: 'FO', wm: false });
     expect(seal.scene!.slots[0]!.face!.face).toEqual({ type: 'initials', text: 'FO' });
@@ -135,7 +137,8 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
     expect(logo.scene!.watermark!.face.type).toBe('logo');
     // non-Latin names have no drawable initials: both sides fall back to the symbol
     const cjk = previewModel({ kind: 'stamps', design: { ...d, stampStyle: 'seal' }, total: 8, shopName: '珈琲店' });
-    expect(genVersion(cjk.route!.spec!)).toBe('v2');
+    expect(cjk.route!.spec).toMatchObject({ face: 'symbol' });
+    expect(cjk.route!.spec!.mark).toBeUndefined();
   });
 
   it('Today, the kind picker, the counter and the wizard draw the same SVG; the Card tab and designer draw the ported prototype band', () => {
@@ -167,7 +170,7 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
 // Challenge cards: the five day layouts are drawn from the SAME scene on screen (<CardScene challenge>) and in the
 // Wallet hero (/brand/wallet/gen/v4/, drawScene). The preview path, the Wallet object's hero path and the scene JSON
 // must agree for every layout, length, balance, start weekday and set of closed days.
-import { CHALLENGE_LAYOUTS, dayStates, GEN_ROOT_V4 } from '../../src/shared/card-scene';
+import { CHALLENGE_LAYOUTS, dayStates, GEN_ROOT_V4, GEN_ROOT_V5 } from '../../src/shared/card-scene';
 import { drawHero } from '../../src/worker/wallet/hero-gen';
 import { walletChallengeFields } from '../../src/worker/services/programs';
 import { defaultKindConfig } from '../../src/shared/schemas/programs';
@@ -197,10 +200,10 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
         const challenge = { layout, startWeekday, closedWeekdays };
         const wallet = challengeWalletHero(d, cfg, done, startWeekday);
         const m = previewModel({ kind: 'challenge', design: d, total: days, filled: done, shopName: 'Parity Barbers', challenge });
-        expect(wallet, `${layout} ${days} ${done}`).toMatch(new RegExp(`^${GEN_ROOT_V4.replace(/\//g, '\\/')}c-`));
+        expect(wallet, `${layout} ${days} ${done}`).toMatch(new RegExp(`^${GEN_ROOT_V5.replace(/\//g, '\\/')}c-`));
         expect(walletHero('challenge', d, days, done, { shopName: 'Parity Barbers', challenge })!.png).toBe(wallet);
         // the web preview draws the Wallet file's scene; on Weeks it adds the web-only Mon..Sun header (cardScene(spec, true))
-        const spec = parseAny(wallet!.split('/').pop()!, 'v4')!;
+        const spec = parseAny(wallet!.split('/').pop()!, 'v5')!;
         expect(cardScene(spec, true)).toEqual(m.scene);
         if (layout !== 'weeks') expect(cardScene(spec)).toEqual(m.scene);
         compared++;
@@ -209,7 +212,7 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
     expect(compared).toBeGreaterThan(1000);
   });
 
-  it('closed weekdays and progress map onto day states; v4 names round-trip and junk is a 404', async () => {
+  it('closed weekdays and progress map onto day states; v5 names round-trip and junk is a 404', async () => {
     expect(dayStates({ total: 7, filled: 3, wd: 0, closed: 1 << 6 })).toEqual(['done', 'done', 'done', 'next', 'todo', 'todo', 'closed']);
     expect(dayStates({ total: 7, filled: 0, wd: 5, closed: 0b1000001 })).toEqual(['next', 'closed', 'closed', 'todo', 'todo', 'todo', 'todo']);
     const d = cardDesign.parse({ cardColor: '#0F3B2E', stampColor: '#E9B44C', pattern: PATTERNS[1], symbol: 'scissors' });
@@ -218,9 +221,9 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
     expect(r!.status).toBe(200);
     expect(r!.headers.get('content-type')).toBe('image/png');
     const file = path.split('/').pop()!;
-    expect(await genHeroResponse(`${GEN_ROOT_V4}${file.replace('-ring-', '-spiral-')}`)).toBeNull();
-    expect(await genHeroResponse(`${GEN_ROOT_V4}${file.replace('-30-12-', '-30-31-')}`)).toBeNull();
-    expect(await genHeroResponse(`${GEN_ROOT_V4}${file.replace('-30-12-', '-6-1-')}`)).toBeNull();
+    expect(await genHeroResponse(`${GEN_ROOT_V5}${file.replace('-ring-', '-spiral-')}`)).toBeNull();
+    expect(await genHeroResponse(`${GEN_ROOT_V5}${file.replace('-30-12-', '-30-31-')}`)).toBeNull();
+    expect(await genHeroResponse(`${GEN_ROOT_V5}${file.replace('-30-12-', '-6-1-')}`)).toBeNull();
   });
 
   it('the raster draws the layout: done days in the stamp colour, days to come in the card colour', () => {
@@ -249,5 +252,237 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
     const cfg = { ...defaultKindConfig('challenge'), layout: 'weeks' as const, closedWeekdays: [6] };
     const m = passModel('challenge', cfg, { shopName: 'Flat Out', member: 'Lena M.', startWeekday: 1 });
     expect(m.days).toEqual({ total: 30, done: 12, layout: 'weeks', startWeekday: 1, closedWeekdays: [6] });
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ roadmap3 (bug 6)
+// The old D1 test above compares walletHero() with the Wallet path, but the stamp designer, the hub and the customer
+// card draw the PORTED prototype band (proto-card.ts bandModel via renderStampArt), not <CardScene>. So these tests
+// compare that editor preview model itself with the scene the Worker rasterises for the Wallet object's hero URL:
+// every stamp-like kind x background (patterns, Original artwork, photos) x face x edge x halfway gift x 4..12 stamps.
+import { bandModel, challengeProgress, previewStampGift, protoDesign, type BandModel } from '../../src/shared/proto-card';
+import { BAND_SCALE, BAND_TOP, ORIGINAL_HEADER, PLATE_H, PLATE_W, hexOf, type Scene } from '../../src/shared/card-scene';
+import { PHOTOS, STAMP_EDGES, heroPatternOf } from '../../src/shared/schemas/design';
+import { objectSignature } from '../../src/worker/services/wallet-refresh';
+import { readFileSync } from 'node:fs';
+
+type Gift = { on: boolean; atStamp?: number; text?: string };
+interface Cfg { stamps: number; gift?: Gift }
+function v5Snapshot(kind: ProgramKind, d: CardDesign, cfg: Cfg, shopName = 'Parity Barbers', logoUrl: string | null = null): ProgramSnapshot {
+  const s = snapshot(kind, d, cfg.stamps);
+  return { ...s, shopName, logoUrl, wallet: { ...s.wallet!, ...walletDesignFields(kind, d, ORIGIN, cfg) } } as ProgramSnapshot;
+}
+function v5WalletHero(kind: ProgramKind, d: CardDesign, cfg: Cfg, filled: number, shopName = 'Parity Barbers', logoUrl: string | null = null) {
+  const snap = v5Snapshot(kind, d, cfg, shopName, logoUrl);
+  const o = provider.objectBody(snap, { tenantId: 'ten_a', memberId: 'mbr_c', memberCode: 'HPABCDEFGHJK', stamps: filled, version: 1, view: cardView(filled, cfg.stamps) }) as { heroImage: { sourceUri?: { uri: string } } | null };
+  const path = o.heroImage?.sourceUri?.uri.slice(ORIGIN.length) ?? null;
+  return { path, signature: objectSignature(snap), cls: provider.classBody(snap) as { hexBackgroundColor: string } };
+}
+/** The scene the Worker draws for a hero path (/brand/wallet/gen/<v>/<file>), exactly as genHeroResponse parses it. */
+function workerScene(path: string): Scene {
+  const [, , , , v, file] = path.split('/');
+  const spec = parseAny(file!, v as 'v5');
+  expect(spec, path).not.toBeNull();
+  return cardScene(spec!);
+}
+/** What the stamp designer draws (Card.tsx -> StudioFrame -> renderStampArt): the editor preview model. */
+function editorModel(d: CardDesign, cfg: Cfg, filled: number, shopName = 'Parity Barbers', logoUrl: string | null = null): BandModel {
+  return bandModel({ design: d, n: filled, count: cfg.stamps, shopName, logoUrl, previewGift: previewStampGift(cfg.gift, cfg.stamps) });
+}
+const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/** Field by field: the Worker scene is the editor band, scaled by BAND_SCALE into the hero and centred. */
+function expectSceneIsBand(sc: Scene, m: BandModel, d: CardDesign, why: string) {
+  // stamp grid: same count, rows (two rows of ceil(N/2)), positions, radius and state
+  expect(sc.slots.length, `${why} slots`).toBe(m.slots.length);
+  const cols = Math.ceil(m.count / 2);
+  expect(sc.slots.filter((s) => near(s.y, BAND_TOP + 57 * BAND_SCALE)).length, `${why} top row`).toBe(cols);
+  m.slots.forEach((ms, i) => {
+    const ss = sc.slots[i]!, at = `${why} slot ${i + 1}`;
+    expect(near(ss.x, ms.x * BAND_SCALE) && near(ss.y, BAND_TOP + ms.y * BAND_SCALE) && near(ss.r, ms.r * BAND_SCALE), `${at} position`).toBe(true);
+    expect(ss.state, `${at} state`).toBe(ms.state);
+    // stamp body: a scalloped / rosette rim for filled stamps when the edge is not round, else the disc + outline
+    if (ms.state === 'filled' && m.edge !== 'round') {
+      expect(ss.edge, `${at} edge`).toMatchObject({ kind: m.edge, fill: hexRgb(ms.fill), stroke: hexRgb(ms.stroke) });
+    } else {
+      expect(ss.edge, `${at} no edge`).toBeUndefined();
+      expect(ss.discs[0], `${at} fill`).toMatchObject({ r0: 0, color: hexRgb(ms.fill), alpha: ms.fillOpacity });
+      expect(ss.discs[1]!.color, `${at} outline`).toEqual(hexRgb(ms.stroke));
+      expect(!!ss.discs[1]!.dash, `${at} dashed well`).toBe(ms.dashed);
+    }
+    // what sits on the stamp: numbered wells stay text-free on the hero (Google: no text on hero images)
+    const ic = ms.icon, f = ss.face?.face;
+    if (ic.t === 'num') expect(f, `${at} empty well`).toBeUndefined();
+    else if (ic.t === 'glyph') expect(f, `${at} glyph`).toEqual({ type: 'glyph', name: `p.${ic.name === 'wheel' ? 'gift' : ic.name}` });
+    else if (ic.t === 'initials') expect(f, `${at} initials`).toEqual({ type: 'initials', text: ic.text });
+    else expect(f?.type, `${at} logo`).toBe('logo');
+    if (ic.t !== 'num' && ic.t !== 'logo') expect(ss.face!.color, `${at} glyph ink`).toEqual(hexRgb(ic.color));
+    // halfway gift badge on the same stamp
+    expect(ss.gift?.at ?? null, `${at} gift`).toBe(ms.gift?.at ?? null);
+  });
+  // backdrop: Original artwork waves / photo / line pattern, and the band colour
+  const pd = protoDesign(d);
+  if (m.art.t === 'original') {
+    expect(sc.pattern?.gen, `${why} waves`).toBe('waves');
+    expect(sc.bg, `${why} original bg`).toEqual(hexRgb(m.bg));
+    expect(sc.pattern!.line, `${why} wave colour`).toEqual(hexRgb(m.art.color));
+  } else if (pd.mode === 'photo') {
+    expect(sc.photo, `${why} photo`).toMatchObject({ id: d.photo, base: hexRgb(pd.base), shade: pd.shade / 100, w: PLATE_W, h: PLATE_H });
+    const x = pd.crop < 34 ? 0 : pd.crop > 66 ? 1032 - PLATE_W : (1032 - PLATE_W) / 2; // the preview's xMin / xMid / xMax slice
+    expect(near(sc.photo!.x, x), `${why} crop`).toBe(true);
+    expect(sc.bg, `${why} photo bg`).toEqual(hexRgb(m.bg));
+    expect(sc.pattern, `${why} no lines over a photo`).toBeUndefined();
+  } else {
+    expect(sc.bg, `${why} bg`).toEqual(hexRgb(m.bg));
+    const hp = heroPatternOf(d);
+    if (hp.generator === 'plain' || hp.generator === 'none') expect(sc.pattern, `${why} plain`).toBeUndefined();
+    else {
+      expect(sc.pattern?.gen, `${why} pattern`).toBe(hp.generator);
+      expect(sc.pattern!.line, `${why} line colour`).toEqual(hexRgb(pd.same ? pd.fill : pd.line));
+      expect(near(sc.pattern!.alpha, pd.opacity / 100), `${why} line intensity`).toBe(true);
+    }
+  }
+  expect(!!sc.watermark, `${why} watermark`).toBe(pd.watermark && pd.mode !== 'photo');
+}
+const hexRgb = (h: string) => { const x = h.replace('#', ''); return [parseInt(x.slice(0, 2), 16), parseInt(x.slice(2, 4), 16), parseInt(x.slice(4, 6), 16)]; };
+
+describe('roadmap3: editor preview band === Worker hero scene (v5)', () => {
+  const backs: Array<Partial<CardDesign>> = [
+    ...PATTERNS.map((pattern) => ({ background: 'pattern' as const, pattern })),
+    { background: 'pattern', pattern: 'grid', lineSame: false, lineColor: '#FF5A1F', lineOpacity: 40 },
+    ...PHOTOS.filter((_, i) => i % 5 === 0).flatMap((photo, i) => [{ background: 'photo' as const, photo, photoCrop: [0, 50, 100][i % 3]!, photoShade: [0, 22, 60][i % 3]! }]),
+  ];
+  const faces: Array<Partial<CardDesign>> = [{ stampStyle: 'symbol' }, { stampStyle: 'seal' }, { stampStyle: 'logo' }, { stampStyle: 'symbol', watermark: true }, { stampStyle: 'seal', watermark: true }];
+  const gifts: Array<Gift | undefined> = [undefined, { on: true }, { on: true, atStamp: 3, text: 'Free biscuit' }, { on: false, atStamp: 3 }];
+
+  it('stamps + spin: every background x face x edge x gift x 4..12 stamps x balance', () => {
+    let compared = 0;
+    for (const kind of ['stamps', 'spin'] as const) for (const back of backs) for (const face of faces) for (const stampEdge of STAMP_EDGES) for (const gift of gifts) for (let stamps = 4; stamps <= 12; stamps++) {
+      // keep the matrix affordable: every edge/gift/face meets every count, backgrounds rotate through the counts
+      if ((backs.indexOf(back) + stamps) % 4 !== 0) continue;
+      const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#E9B44C', symbol: 'scissors', stampEdge, ...back, ...face });
+      const cfg: Cfg = { stamps, ...(gift ? { gift } : {}) };
+      for (const filled of [0, Math.floor(stamps / 2), stamps - 1, stamps]) {
+        const logoUrl = face.stampStyle === 'logo' ? LOGO : null;
+        const why = `${kind} ${JSON.stringify({ ...back, ...face, stampEdge, gift })} ${filled}/${stamps}`;
+        const w = v5WalletHero(kind, d, cfg, filled, 'Parity Barbers', logoUrl);
+        expect(w.path, why).toMatch(/^\/brand\/wallet\/gen\/v5\/s-/);
+        // the designer's own Wallet route (pass.tsx heroRoute with the stamps config's gift) names the same file
+        expect(walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl, gift: cfg.gift ?? null })?.png, why).toBe(w.path);
+        expectSceneIsBand(workerScene(w.path!), editorModel(d, cfg, filled, 'Parity Barbers', logoUrl), d, why);
+        compared++;
+      }
+    }
+    expect(compared).toBeGreaterThan(8000);
+  }, 120_000);
+
+  it('Original artwork: navy waves in the stamp colour and the preview\'s #151515 pass header', () => {
+    const d = cardDesign.parse({ cardColor: '#335577', stampColor: '#B8F000', background: 'pattern', pattern: 'legacy' });
+    const w = v5WalletHero('stamps', d, { stamps: 8 }, 3);
+    const sc = workerScene(w.path!);
+    expect(hexOf(sc.bg).toLowerCase()).toBe('#142143');
+    expect(sc.pattern?.gen).toBe('waves');
+    expect(w.cls.hexBackgroundColor.toLowerCase()).toBe(ORIGINAL_HEADER);
+  });
+
+  it('every other kind keeps the one-badge hero in the card colour (their editor is the programme phone)', () => {
+    for (const kind of PROGRAM_KINDS.filter((k) => !['stamps', 'spin', 'challenge'].includes(k))) for (const back of backs.slice(0, 4)) {
+      const d = cardDesign.parse({ cardColor: '#3B1F4A', stampColor: '#D6336C', ...back });
+      const w = v5WalletHero(kind, d, { stamps: 8 }, 0);
+      if (!w.path) continue; // photo cards of these kinds show the class photo banner
+      const sc = workerScene(w.path);
+      expect(sc.badge, kind).toBeDefined();
+      expect(sc.slots, kind).toEqual([]);
+    }
+  });
+
+  it('Challenge (weeks): weekday header on the hero and day 1 in its own weekday column, as the editor draws it', () => {
+    for (const startWeekday of [0, 1, 2, 3, 4, 5, 6]) for (const days of [7, 14, 30]) for (const closedWeekdays of [[], [6]]) {
+      const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#B8F000', pattern: 'grid', symbol: 'cup' });
+      const cfg = { ...defaultKindConfig('challenge'), days, layout: 'weeks' as const, closedWeekdays };
+      const path = challengeWalletHero(d, cfg, 3, startWeekday)!;
+      const sc = workerScene(path);
+      // header: Mon..Sun, one letter per column, drawn by the Worker too (v5 always draws it)
+      expect(sc.weekHeader?.map((h) => h.day[0]).join(''), `${startWeekday}`).toBe('MTWTFSS');
+      const pitch = sc.weekHeader![1]!.x - sc.weekHeader![0]!.x;
+      const colOf = (x: number) => Math.round((x - sc.weekHeader![0]!.x) / pitch);
+      const dayBoxes = sc.shapes!.filter((s) => s.t === 'box');
+      // editor: proto challengeProgress puts day i in column (startWeekday + i) % 7 (data-weekday-column)
+      const svg = challengeProgress('weeks', days, 3, { base: '#1B2A41', accent: '#B8F000', startWeekday }, Array.from({ length: 7 }, (_, i) => closedWeekdays.includes(i)));
+      const editorCols = [...svg.matchAll(/data-day="(\d+)"[^>]*data-weekday-column="(\d)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+      expect(editorCols.length).toBeGreaterThan(0);
+      for (const [day, col] of editorCols) {
+        const b = dayBoxes[day - 1 + (dayBoxes.length - days)]; // closed-day strike lines are lines, not boxes
+        if (!b || b.t !== 'box') continue;
+        expect(colOf(b.x + b.w / 2), `start ${startWeekday} day ${day}`).toBe(col);
+      }
+    }
+  });
+
+  it('the plates the photo heroes read exist, are the plate size and have at most 40 colours (PLTE)', async () => {
+    const { decodePng } = await import('../../src/worker/wallet/png-decode');
+    let bytes = 0;
+    for (const id of PHOTOS) {
+      const buf = readFileSync(`public/brand/wallet/plate/${id}.png`);
+      bytes += buf.length;
+      const plte = buf.indexOf('PLTE');
+      expect(plte, id).toBeGreaterThan(0);
+      expect(buf.readUInt32BE(plte - 4) / 3, `${id} colours`).toBeLessThanOrEqual(40);
+      const bmp = await decodePng(new Uint8Array(buf));
+      expect([bmp?.w, bmp?.h], id).toEqual([PLATE_W, PLATE_H]);
+    }
+    expect(bytes).toBeLessThan(1.5 * 1024 * 1024);
+    const size = readFileSync('scripts/lib/plate-size.mjs', 'utf8');
+    expect(size).toContain(`PLATE_W = ${PLATE_W};`);
+    expect(size).toContain(`PLATE_H = ${PLATE_H};`);
+  });
+});
+
+describe('roadmap3: every design field reaches the hero URL and the pass signature', () => {
+  // base: a lined pattern with its own line colour, symbol stamps, 8 stamps, no gift
+  const base = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'grid', lineSame: false, lineColor: '#FF5A1F', lineOpacity: 30, symbol: 'cup', stampStyle: 'symbol', stampEdge: 'round', watermark: false });
+  const photoBase = cardDesign.parse({ ...base, background: 'photo', photo: PHOTOS[3], photoCrop: 50, photoShade: 22 });
+  const cfg0: Cfg = { stamps: 8 };
+  /** [field, changed design, changed config, does the picture change?] — cardName and the gift's text are words, not pixels. */
+  const changes: Array<[string, CardDesign, Cfg, CardDesign, boolean]> = [
+    ['cardColor', { ...base, cardColor: '#7A1F1F' }, cfg0, base, true],
+    ['stampColor', { ...base, stampColor: '#B8F000' }, cfg0, base, true],
+    ['background → photo', photoBase, cfg0, base, true],
+    ['pattern', { ...base, pattern: 'ribbon' }, cfg0, base, true],
+    ['pattern → Original artwork', { ...base, pattern: 'legacy' }, cfg0, base, true],
+    ['lineSame', { ...base, lineSame: true }, cfg0, base, true],
+    ['lineColor', { ...base, lineColor: '#2EDAFF' }, cfg0, base, true],
+    ['lineOpacity', { ...base, lineOpacity: 60 }, cfg0, base, true],
+    ['stampStyle seal', { ...base, stampStyle: 'seal' }, cfg0, base, true],
+    ['stampStyle logo', { ...base, stampStyle: 'logo' }, cfg0, base, true],
+    ['stampEdge scalloped', { ...base, stampEdge: 'scalloped' }, cfg0, base, true],
+    ['stampEdge rosette', { ...base, stampEdge: 'rosette' }, cfg0, base, true],
+    ['watermark', { ...base, watermark: true }, cfg0, base, true],
+    ['symbol', { ...base, symbol: 'scissors' }, cfg0, base, true],
+    ['photo', { ...photoBase, photo: PHOTOS[7]! }, cfg0, photoBase, true],
+    ['photoCrop', { ...photoBase, photoCrop: 100 }, cfg0, photoBase, true],
+    ['photoShade', { ...photoBase, photoShade: 60 }, cfg0, photoBase, true],
+    ['cardName', { ...base, cardName: 'Morning Club' }, cfg0, base, false],
+    ['stamps', base, { stamps: 10 }, base, true],
+    ['gift on', base, { stamps: 8, gift: { on: true } }, base, true],
+  ];
+  it.each(changes)('%s', (_field, changed, cfg, from, pixels) => {
+    const logo = changed.stampStyle === 'logo' ? LOGO : null;
+    const before = v5WalletHero('stamps', from, cfg0, 3, 'Parity Barbers', logo);
+    const after = v5WalletHero('stamps', changed, cfg, 3, 'Parity Barbers', logo);
+    expect(after.signature, 'pass signature (drives the per-pass refresh)').not.toBe(before.signature);
+    if (pixels) expect(after.path, 'hero URL').not.toBe(before.path);
+  });
+  it('gift stamp and gift text', () => {
+    const on = v5WalletHero('stamps', base, { stamps: 8, gift: { on: true, atStamp: 4, text: 'Free biscuit' } }, 3);
+    const moved = v5WalletHero('stamps', base, { stamps: 8, gift: { on: true, atStamp: 6, text: 'Free biscuit' } }, 3);
+    const text = v5WalletHero('stamps', base, { stamps: 8, gift: { on: true, atStamp: 4, text: 'Free cookie' } }, 3);
+    expect(moved.path).not.toBe(on.path);
+    expect(moved.signature).not.toBe(on.signature);
+    expect(text.signature, 'the gift text is on the Reward line, so passes refresh').not.toBe(on.signature);
+  });
+  it('a change the hero does not show (terms) leaves the signature alone', () => {
+    const a = v5Snapshot('stamps', base, cfg0), b = { ...a, rewardTerms: 'Other terms.' };
+    expect(objectSignature(b)).toBe(objectSignature(a));
   });
 });

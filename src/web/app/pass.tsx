@@ -190,7 +190,8 @@ export function heroRoute(kind: ProgramKind, design: CardDesign, total: number |
   const face = { stampStyle: design.stampStyle, watermark: design.watermark, shopName: who.shopName, logoAsset: logoAssetOf(who.logoUrl), ...(drawsDays(kind, who) ? { challenge: who.challenge } : {}) };
   // roadmap3: the same band the Worker builds (programs.ts walletDesignFields): edge, halfway gift, Original artwork, photo
   const band = heroBandOf(design, STAMP_LIKE.has(kind) ? who.gift ?? null : null, total);
-  const theme = plainHero(face) && plainBand(band) && kind !== 'challenge' ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
+  // stamp-like cards always draw the v5 band (google.ts heroTheme): the theme art keeps the older 4/6-column grid
+  const theme = plainHero(face) && plainBand(band) && !STAMP_LIKE.has(kind) && kind !== 'challenge' ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
   if (theme) return { theme };
   {
     // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2|v3/…
