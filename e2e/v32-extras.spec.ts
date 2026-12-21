@@ -35,7 +35,7 @@ test('Colours step suggests card + stamp pairs from the uploaded logo', async ({
   const s = await seedShop();
   await signIn(context, s.api);
   await page.goto('/app/card/design?part=name');
-  await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Your card’s name and logo' })).toBeVisible();
   // a synthetic two-colour logo (deep green with an orange block), drawn in the page as a PNG
   const b64 = await page.evaluate(() => {
     const c = document.createElement('canvas');

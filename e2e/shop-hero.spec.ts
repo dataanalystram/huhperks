@@ -69,7 +69,7 @@ test('Join reuses the Shop banner and keeps its cool bento on a white page', asy
   };
   const shared = await page.locator('[data-merchant-banner]').evaluate(merchantStyle);
   await page.goto('/app/join-page');
-  const banner = page.locator('[data-hp-id="join-page.header"]');
+  const banner = page.locator('[data-hp-id="join-page.header.banner"]');
   await expect(banner.getByRole('heading', { name: 'The page they join on' })).toBeVisible();
   await expect(banner.getByRole('link', { name: 'Your card' })).toHaveAttribute('href', '/app/card');
   expect(await banner.evaluate(merchantStyle)).toEqual(shared);

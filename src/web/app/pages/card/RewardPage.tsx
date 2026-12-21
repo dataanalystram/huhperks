@@ -321,7 +321,7 @@ function RewardEditor() {
           <Tile area="presets" id="presets" title="Presets" sub="Start with a look. You can change the effect or ticket separately.">
             <div className="rw-presets" role="radiogroup" aria-labelledby="rw-presets-h">
               {PRESETS.map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={edit.studio.preset === p.id} className="rw-preset" data-hp-id={`reward.preset-${p.id}`}
+                <button key={p.id} type="button" role="radio" aria-checked={edit.studio.preset === p.id} className="rw-preset" data-hp-id={`reward.presets.preset-${p.id}`}
                   onClick={() => { change((e) => { e.studio = fromPreset(p.id, e.studio); }); setPstate('celebrating'); replay(); }}>
                   <span className="rw-preset__card" aria-hidden="true"><MetalCard variant="thumb" finish={p.finish} shopName={cardName} reward={rewardText} seal pattern={false} logoUrl={rev.logoUrl} /></span>
                   <span className="rw-preset__text"><strong>{p.label}</strong><small>{EFFECT_LABELS[p.effect]}</small></span>
@@ -420,7 +420,7 @@ function RewardEditor() {
             <p className="rw-help rw-help--block">Sent as a phone alert from {notificationTitle(shopName)} outside your quiet hours{quiet ? ` (${hh(quiet.quietFrom)}–${hh(quiet.quietUntil)})` : ''}. Google allows three alerts per pass a day. After that, the message is added to the pass without an alert.</p>
           </Tile>
 
-          <section className="rw-advanced" aria-labelledby="rw-advanced-title" data-hp-id="reward.advanced" style={{ gridArea: 'advanced' }}>
+          <section className="rw-advanced" aria-labelledby="rw-advanced-title" data-hp-id="reward.advanced.panel" style={{ gridArea: 'advanced' }}>
             <h2 id="rw-advanced-title">Personalise the reward</h2>
           <Tile area="ticket" id="ticket" disclosure hint={FINISH_META[edit.studio.card.finish].label} title={spin ? 'Prize ticket' : 'Reward ticket'} sub={`What staff check after a swipe. ${FINISH_META[rec.finish].label} suits your card.`}>
             <div className="rw-finishes" role="radiogroup" aria-labelledby="rw-ticket-h">
@@ -441,7 +441,7 @@ function RewardEditor() {
           <Tile area="colours" id="colours" disclosure hint={PALETTES.find(([mode]) => mode === edit.studio.palette.mode)?.[1]} title="Colours" sub="Colours too close to the screen behind them are lifted so they show.">
             <div className="rw-palettes" role="radiogroup" aria-labelledby="rw-colours-h">
               {PALETTES.map(([m, label, help]) => (
-                <button key={m} type="button" role="radio" aria-checked={edit.studio.palette.mode === m} className="rw-palette" data-hp-id={`reward.colours-${m}`}
+                <button key={m} type="button" role="radio" aria-checked={edit.studio.palette.mode === m} className="rw-palette" data-hp-id={`reward.colours.mode-${m}`}
                   onClick={() => studioChange((s) => { s.palette.mode = m; if (m === 'custom' && s.palette.custom.length === 0) s.palette.custom = [design.stampColor, design.cardColor]; }, { replay: true })}>
                   <span className="rw-swatches" aria-hidden="true">{(m === 'original' ? ['#A88BE8', '#D9ED9E', '#F2BF75', '#E9A1BD'] : paletteFor(m, design.cardColor, design.stampColor, m === 'custom' ? (edit.studio.palette.custom.length ? edit.studio.palette.custom : [design.stampColor, design.cardColor]) : [], '#FFFFFF').slice(0, 4)).map((x, i) => <i key={i} style={{ background: x }} />)}</span>
                   <strong>{label}</strong><small>{help}</small>
@@ -452,7 +452,7 @@ function RewardEditor() {
               <div className="rw-custom">
                 {[0, 1, 2, 3].map((i) => (
                   <label key={i}><span className="k-sr">Colour {i + 1}</span>
-                    <input type="color" value={edit.studio.palette.custom[i] ?? '#A88BE8'} data-hp-id={`reward.colours-custom-${i + 1}`} onChange={(e) => studioChange((s) => { const cs = [...s.palette.custom]; while (cs.length < i) cs.push('#A88BE8'); cs[i] = e.target.value.toUpperCase(); s.palette.custom = cs.slice(0, 4); }, { replay: true })} />
+                    <input type="color" value={edit.studio.palette.custom[i] ?? '#A88BE8'} data-hp-id={`reward.colours.custom-${i + 1}`} onChange={(e) => studioChange((s) => { const cs = [...s.palette.custom]; while (cs.length < i) cs.push('#A88BE8'); cs[i] = e.target.value.toUpperCase(); s.palette.custom = cs.slice(0, 4); }, { replay: true })} />
                   </label>
                 ))}
               </div>

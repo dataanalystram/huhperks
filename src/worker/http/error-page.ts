@@ -2,6 +2,8 @@
  * Branded, self-contained HTML error pages for non-API paths (a missing asset, an unhandled error).
  * Inline styles only (style-src allows 'unsafe-inline'); no scripts, no external requests, no request details echoed.
  */
+import { UI } from '../../shared/ui-ids';
+
 const COPY: Record<404 | 500, { title: string; body: string }> = {
   404: { title: "We couldn't find that page", body: 'The link may be old or mistyped. If a shop gave you a QR code, scan it again.' },
   500: { title: 'Something went wrong on our side', body: 'Nothing you did caused this. Please try again in a moment.' },
@@ -24,12 +26,12 @@ p{margin:0 0 28px;color:#5e554b}
 a.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;background:#1e1a16;color:#fbf8f2;text-decoration:none;font-weight:600}
 a.btn:focus-visible{outline:3px solid #2b59c3;outline-offset:3px}
 </style></head>
-<body><main>
+<body><main id="main">
 <div class="mark"><svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#1E1A16"/><circle cx="16" cy="16" r="9.5" fill="none" stroke="#F4EFE6" stroke-width="2.2" stroke-dasharray="3.2 2.2"/><path d="M11.5 16.4l3 3 6-6.6" fill="none" stroke="#E2552D" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>HuhPerks</div>
 <div class="code">Error ${status}</div>
 <h1>${c.title}</h1>
 <p>${c.body}</p>
-<a class="btn" href="/">Go to HuhPerks</a>
+<a class="btn" href="/" data-hp-id="${UI.notFound.public.home}">Go to HuhPerks</a>
 </main></body></html>`;
 }
 

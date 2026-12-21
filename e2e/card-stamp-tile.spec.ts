@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { PROGRAM_KINDS } from '../src/shared/schemas/programs';
+import { PARTS } from '../src/shared/card-model';
 import { seedShop, signIn } from './v2-seed';
 
 test('stamp tile keeps edge and mark centred, and preview uses that edge across the nine kinds', async ({ context, page }, info) => {
@@ -15,6 +16,11 @@ test('stamp tile keeps edge and mark centred, and preview uses that edge across 
     await signIn(context, shop.api);
     await page.goto('/app/card/design');
     const tile = page.locator('[data-part="stamp"]');
+    if (!PARTS[kind].includes('stamp')) {
+      // Text-led designs intentionally have no stamp tile on the approved layout.
+      await expect(tile).toHaveCount(0);
+      return;
+    }
     const seal = tile.locator('[data-stamp-edge-art]');
     await expect(seal).toBeVisible();
     await expect(seal).toHaveAttribute('data-stamp-edge-art', edge);
@@ -26,7 +32,8 @@ test('stamp tile keeps edge and mark centred, and preview uses that edge across 
       const [x = 0, y = 0] = centre(silhouette), [cx = 0, cy = 0] = centre(mark);
       return { centresMatch: Math.abs(x - cx) < 1 && Math.abs(y - cy) < 1, shapeFits: silhouette.left >= tile.left && silhouette.right <= tile.right && silhouette.top >= tile.top && silhouette.bottom <= tile.bottom };
     })).toEqual({ centresMatch: true, shapeFits: true });
-    const preview = page.getByRole('article', { name: 'Live preview' });
+    if (kind === 'points') await tile.click(); // Points shows the stamp mark only while editing it.
+    const preview = page.getByRole(kind === 'points' ? 'complementary' : 'article', { name: 'Live preview' });
     for (const wallet of ['Apple', 'Google']) {
       await preview.getByRole('button', { name: wallet + ' Wallet' }).click();
       await expect(preview.locator('[data-stamp-edge="' + edge + '"]').first()).toBeVisible();

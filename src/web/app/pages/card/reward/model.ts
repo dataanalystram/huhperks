@@ -93,10 +93,13 @@ export function problems(e: RewardEdit): { headline?: string; message?: string; 
   if (!e.message.trim()) out.message = 'Write a message.';
   else if (e.message.trim().length > 200) out.message = 'Keep it under 200 characters.';
   else if (bad.test(e.message)) out.message = 'Angle brackets aren’t allowed.';
-  if (e.pass.enabled && !e.pass.message.trim()) out.pass = 'Write the message, or switch it off.';
-  else if (e.pass.message.trim().length > PASS_MAX) out.pass = 'Keep it under 80 characters. Google cuts longer alerts.';
-  else if (bad.test(e.pass.message)) out.pass = 'Angle brackets aren’t allowed.';
-  return out;
+  const walletMessage = e.pass.message.trim();
+  const walletMessageProblem = e.pass.enabled && !walletMessage
+    ? 'Write the message, or switch it off.'
+    : walletMessage.length > PASS_MAX
+      ? 'Keep it under 80 characters. Google cuts longer alerts.'
+      : bad.test(walletMessage) ? 'Angle brackets aren’t allowed.' : undefined;
+  return walletMessageProblem ? { ...out, pass: walletMessageProblem } : out;
 }
 
 /** Insert `{token}` into `text` at the caret [start, end); returns the new text and the caret after it. */

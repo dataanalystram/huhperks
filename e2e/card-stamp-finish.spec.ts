@@ -5,6 +5,9 @@ import { seedShop, signIn } from './v2-seed';
 const readBand = (strip: Locator) => strip.evaluate((svg) => {
   const clean = svg.cloneNode(true) as Element;
   clean.setAttribute('role', 'img');
+  // The Wallet preview crops the same artwork to its own viewport. Compare all of the drawing itself.
+  clean.removeAttribute('viewBox');
+  clean.removeAttribute('data-preview-artwork');
   for (const slot of clean.querySelectorAll('[data-studio-slot]')) {
     slot.querySelector('circle[fill="transparent"]')?.remove();
     for (const key of ['role', 'tabindex', 'aria-label', 'data-studio-slot', 'data-hp-id']) slot.removeAttribute(key);

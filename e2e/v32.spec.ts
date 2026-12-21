@@ -11,7 +11,7 @@ import { resetLocal } from './reset';
 import { stubTurnstile } from './turnstile-stub';
 import { Api, BASE, signIn } from './v2-seed';
 import { PRESETS, STAMP_SYMBOLS } from '../src/shared/schemas/design';
-import { PROGRAM_KINDS } from '../src/shared/schemas/programs';
+import { COUNTER_READY_KINDS, PROGRAM_KINDS } from '../src/shared/schemas/programs';
 
 test.describe.configure({ timeout: 150_000 });
 test.beforeEach(async ({ context }) => {
@@ -49,7 +49,7 @@ const give = (s: { a: Api; tid: string }, id: string, again = false) =>
   s.a.call('POST', `/api/t/${s.tid}/visits`, { memberId: id, checkoutRef: `chk-${rnd()}`, stampAgain: again }, { 'idempotency-key': `k-${rnd()}` });
 
 // ------------------------------------------------------------------------------------------------ (a)
-test('(a) every designer kind x colour x symbol: saved pass carries hero + logo URLs that answer 200 image/png', async ({ request }, info) => {
+test('(a) issuable cards have valid Wallet artwork; design-only kinds cannot issue a pass', async ({ request }, info) => {
   test.skip(info.project.name !== 'desktop', 'server-side check, once is enough');
   test.setTimeout(480_000); // ~770 generated PNGs on a local workerd
   const urls = new Set<string>();
@@ -57,7 +57,12 @@ test('(a) every designer kind x colour x symbol: saved pass carries hero + logo 
   for (const [i, kind] of PROGRAM_KINDS.entries()) {
     const s = await groomer({ kind, preset: PRESETS[i % PRESETS.length], symbol: STAMP_SYMBOLS[i % STAMP_SYMBOLS.length] });
     const p = await customer(s.joinCode, 'Kim');
-    const save = await p.c.call('POST', '/api/public/card/save', { cardToken: p.token });
+    const saveRequest = p.c.call('POST', '/api/public/card/save', { cardToken: p.token });
+    if (!COUNTER_READY_KINDS.includes(kind)) {
+      await expect(saveRequest).rejects.toThrow(/409.*design-only/);
+      continue;
+    }
+    const save = await saveRequest;
     const objectId = new URL(save.saveUrl, BASE).searchParams.get('object')!;
     const w = await p.c.call('GET', `/api/public/mock-wallet/${encodeURIComponent(objectId)}`);
     const hero = w.object.heroImage?.sourceUri?.uri ?? w.class.heroImage?.sourceUri?.uri;

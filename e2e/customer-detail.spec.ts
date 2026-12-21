@@ -69,7 +69,7 @@ test('customer page: staff see the card and activity, not the messages', async (
 // (never a sample customer's "2 visits left until …"), the real code under a real QR, no horizontal overflow.
 for (const [kind, config, big, field] of [
   ['membership', { period: 'month', visits: 4, priceCents: 3000, planName: 'Monthly membership' }, 'Not started', 'Monthly membership'],
-  ['visit_pack', { visits: 10, priceCents: 9000, validDays: 90, packName: '10 visit pack' }, 'Not issued', '10 visits'],
+  ['visit_pack', { visits: 10, priceCents: 9000, validDays: 90, packName: '10 visit pack' }, 'Not issued', '10 visit pack'],
   ['points', { earnBy: 'visit', pointsPerVisit: 10, rewards: [{ title: 'Free coffee', points: 200 }] }, '0', 'Free coffee'],
 ] as const) {
   test(`customer card page (${kind}): the prototype face in the customer's real state`, async ({ page }) => {
@@ -81,9 +81,13 @@ for (const [kind, config, big, field] of [
     await expect(face).toContainText(field);
     await expect(face).toContainText('Nia');
     await expect(face).not.toContainText('SAMPLE');
-    await expect(face).not.toContainText('visits left');
-    await expect(face.locator('.studio-scan small')).toHaveText(s.members[0]!.code);
-    await expect(face.locator('.studio-scan-paper svg path')).not.toHaveCount(0);
+    if (kind === 'points') {
+      await expect(face.locator('.studio-scan small')).toHaveText(s.members[0]!.code);
+      await expect(face.locator('.studio-scan-paper svg path')).not.toHaveCount(0);
+    } else {
+      await expect(face.locator('.studio-scan')).toHaveCount(0); // these cards cannot be issued yet
+      if (kind === 'visit_pack') await expect(face.locator('[data-slot][data-state="empty"]')).toHaveCount(10);
+    }
     const font = await face.locator('.studio-pass').evaluate((el) => getComputedStyle(el).fontFamily);
     expect(font).toMatch(/system-ui/);
     await noOverflow(page);

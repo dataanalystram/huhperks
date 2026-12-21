@@ -10,9 +10,9 @@ import { api, type Me } from '../lib/api';
 import { navigate, useLocation, useTitle } from '../lib/router';
 import { useSession } from '../lib/session';
 import { privacyMessageBullets } from '../../shared/messaging-policy';
+import { safeSignInNext } from '../../shared/routes';
 import { useTurnstile } from '../lib/turnstile';
 
-const SAFE_NEXT = /^\/(create(\/[a-z_]+)?|app(\/[a-z-]+)*)$/;
 const hasWizardDraft = () => { try { return Boolean(localStorage.getItem('huhperks.wizard.v2')); } catch { return false; } };
 
 export function SignInPage() {
@@ -21,7 +21,7 @@ export function SignInPage() {
   const next = search.get('next') ?? '';
   const draft = hasWizardDraft();
   const go = (me: Me) => {
-    if (SAFE_NEXT.test(next)) return navigate(next, { replace: true });
+    if (safeSignInNext(next)) return navigate(next, { replace: true });
     if (me.shops.some((s) => s.role === 'owner')) return navigate('/app', { replace: true });
     if (me.shops.length) return navigate('/app/stamp', { replace: true });
     navigate(draft ? '/create/save' : '/create', { replace: true });

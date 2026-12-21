@@ -140,10 +140,10 @@ export const UI = {
   reviews: { google: { panel: 'reviews.google.panel', rule: 'reviews.google.rule', ask: 'reviews.google.ask', afterVisits: 'reviews.google.after-visits', link: 'reviews.google.link', save: 'reviews.google.save' } },
   /** ROADMAP-2 Phase 1: "When it is full" self-redeem switch and its security warning. */
   /**
-   * "When it's full" (/app/reward, card spec §2.11). Repeated tiles add `-<id>`: `reward.preset-<preset>`,
+   * "When it's full" (/app/reward, card spec §2.11). Repeated tiles add `-<id>`: `reward.presets.preset-<preset>`,
    * `reward.effect.<classic>` / `reward.effect.studio-<effect>`, `reward.celebration.mode-<m>`,
    * `reward.celebration.intensity-<v>`, `reward.words.token-<name|visits|reward>`, `reward.ticket.finish-<f>`,
-   * `reward.colours-<mode>`, `reward.events.<event>-effect|-intensity`, `reward.preview.state-<state>`.
+   * `reward.colours.mode-<mode>`, `reward.events.<event>-effect|-intensity`, `reward.preview.state-<state>`.
    */
   reward: {
     selfRedeem: { toggle: 'reward.self-redeem.toggle', warning: 'reward.self-redeem.warning' },

@@ -67,8 +67,8 @@ test('merchant contrast: Programs, Card colours and Customers', async ({ context
   const shop = await seedShop({ customers: [{ name: 'Aoife', visits: 0 }] });
   await signIn(context, shop.api);
   await page.goto('/app/programs');
-  await readable(page.getByRole('heading', { name: 'How customers earn stamps' }));
-  await readable(page.locator('#program-summary').getByText(/8 stamps for/));
+  await readable(page.getByRole('group', { name: 'How customers earn stamps' }).getByText('Per visit', { exact: true }));
+  await readable(page.locator('[data-hp-id="programs.summary.lines"]').getByText(/8 stamps for/));
   await page.goto('/app/card/design/colours');
   await readable(page.getByRole('heading', { name: 'Lines and watermark' }));
   await page.goto('/app/customers');

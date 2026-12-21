@@ -3,6 +3,8 @@ import { expect, test } from '@playwright/test';
 import { resetLocal } from './reset';
 import { stubTurnstile } from './turnstile-stub';
 import { BASE, seedShop, signIn } from './v2-seed';
+import { setupSteps, KIND_ORDER, KIND_META } from '../src/shared/card-model';
+import { COUNTER_READY_KINDS } from '../src/shared/schemas/programs';
 
 test.describe.configure({ timeout: 120_000 });
 test.beforeEach(async ({ context }) => {
@@ -92,7 +94,7 @@ test('Customers: counts, filters in the URL, search, detail with stamps and dele
   await expect(page.getByRole('link', { name: /^Tom / })).toHaveCount(0);
   await page.getByRole('group', { name: 'Quick groups' }).getByRole('button', { name: /^All/ }).click();
   await page.getByLabel('Find a customer by name or card number').fill('zzz');
-  await expect(page.getByText('No one by that name or card number.')).toBeVisible();
+  await expect(page.getByText('No customers match. Try a different group, filter or search.')).toBeVisible();
   await page.getByLabel('Find a customer by name or card number').fill('Tom');
   await page.getByRole('link', { name: /^Tom / }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Tom' })).toBeVisible();
@@ -140,65 +142,39 @@ test('Messages: audience counts, template, offer, notification length counter, s
   await expect(page.getByRole('checkbox', { name: 'On their birthday: off' })).not.toBeChecked({ timeout: 15_000 });
 });
 
-const KINDS: [string, string][] = [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['points', 'Points'], ['levels', 'Levels'], ['prepaid', 'Prepaid'], ['membership', 'Membership'], ['visit_pack', 'Visit pack'], ['coupon', 'Coupon']];
-for (const [i, [kind, name]] of KINDS.entries()) {
-  test(`Card designer: ${name} — pick the kind, walk every part, publish`, async ({ page, context }) => {
-    const s = await seedShop({ kind: i === 0 ? 'coupon' : 'stamps' });
+for (const kind of KIND_ORDER) {
+  const name = KIND_META[kind].name;
+  test(`Card designer: ${name} — pick the kind, walk every part, publish or save the design`, async ({ page, context }) => {
+    const active = kind === 'stamps' ? 'spin' : 'stamps';
+    const s = await seedShop({ kind: active });
     await signIn(context, s.api);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    // v5 deep links: the older ?part= link still opens the part
-    // design-3: the designer's kind panel is the ported prototype coverflow, titled by its fieldset legend
-    const kindTitle = page.locator('legend').filter({ hasText: /Which card fits your shop/ });
+    const title = page.locator('legend').filter({ hasText: /Which card fits your shop/ });
     await page.goto('/app/card/design?part=kind');
-    await expect(kindTitle).toBeVisible();
+    await expect(title).toBeVisible();
     await page.goto('/app/card/design');
     await page.getByRole('button', { name: /^Kind of card/ }).click();
-    await expect(page).toHaveURL(/\/app\/card\/design\/kind$/); // v5: each part has its own path
-    await expect(kindTitle).toBeVisible();
-    for (let n = 0; n < 9; n++) {
-      if ((await page.locator('#studio-kind-name').textContent())?.trim() === name) break;
-      await page.getByRole('button', { name: 'Next card type' }).click();
+    await expect(page).toHaveURL(/\/app\/card\/design\/kind$/);
+    const gallery = page.getByRole('region', { name: 'Card type carousel' });
+    await gallery.getByRole('button', { name: name + ' card', exact: true }).click();
+    await gallery.getByRole('button', { name: 'Use this card', exact: true }).click();
+    for (const step of setupSteps(kind)) {
+      await expect(page.locator('[data-hp-id="card.setup.page"]')).toHaveAttribute('data-step', step);
+      if (step !== 'review') await page.locator('[data-hp-id="card.setup.next"]').click();
     }
-    await expect(page.locator('#studio-kind-name')).toHaveText(name);
-    await page.getByRole('button', { name: /^(Use|Keep) this card$/ }).click();
-    if (kind === 'stamps') {
-      // Stamps stays in the designer: walk Next: … through every part, then publish from the overview
-      await expect(page.getByRole('button', { name: 'Publish changes' })).toBeVisible();
-      for (let guard = 0; guard < 10; guard++) {
-        const next = page.getByRole('button', { name: /^Next: / });
-        if ((await next.count()) === 0) break;
-        await next.click();
-      }
-      await expect(page.getByRole('heading', { name: 'Your name and logo' })).toBeVisible();
-      // Done publishes what is set and finishes on Change your card, a first Stamps setup included (this shop's card
-      // was a Coupon; never the reward moment)
-      await page.getByRole('button', { name: /^Done/ }).click();
-      await expect(page).toHaveURL(/\/app\/card\/design$/, { timeout: 15_000 });
-      const prog = await s.api.call('GET', `/api/t/${s.tid}/program`);
-      expect((prog.program?.revision ?? prog.revision).kind).toBe('stamps');
-      await page.goto('/app/card/design');
-      await expect(page.getByRole('button', { name: 'Publish changes' })).toHaveCount(0);
-    } else {
-      // design-2 (P7): every other kind sets up in the stepper, one step per URL, ending on the review
-      await expect(page).toHaveURL(new RegExp(`/app/card/setup/${kind}/[a-z_]+$`));
-      await expect(page.locator('[data-hp-id="card.setup.page"]')).toHaveAttribute('data-kind', kind);
-      for (let guard = 0; guard < 16; guard++) {
-        const next = page.locator('[data-hp-id="card.setup.next"]');
-        if ((await next.count()) === 0) break;
-        await next.click();
-      }
-      await expect(page).toHaveURL(new RegExp(`/app/card/setup/${kind}/review$`));
-      const publish = page.locator('[data-hp-id="card.setup.review-publish"]');
-      await publish.click();
-      await expect(publish).toHaveText('Published', { timeout: 15_000 });
-      await page.goto('/app/card/design');
-    }
+    const publish = page.locator('[data-hp-id="card.setup.review-publish"]');
+    await publish.click();
+    const issuable = COUNTER_READY_KINDS.includes(kind);
+    await expect(publish).toHaveText(issuable ? 'Published' : 'Saved', { timeout: 15_000 });
+    const { program } = await s.api.call('GET', `/api/t/${s.tid}/program`);
+    expect(program.revision.kind).toBe(issuable ? kind : active);
+    if (!issuable) expect(program.kindDesigns[kind]).toBeDefined();
+    await page.goto('/app/card/design');
     await page.reload();
-    await expect(page.getByRole('button', { name: `Kind of card: ${name}` })).toBeVisible();
-    await page.getByRole('radio', { name: 'Google Wallet' }).or(page.getByRole('button', { name: 'Google Wallet' })).first().click();
-    // stamp kinds draw the v4 studio phone (a region), the other kinds the v3 pass figure
-    await expect(page.getByRole('figure', { name: /in Google Wallet/ }).or(page.getByRole('region', { name: /^Google Wallet preview/ })).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: `Kind of card: ${KIND_META[issuable ? kind : active].name}` })).toBeVisible();
+    await page.getByRole('button', { name: 'Google Wallet', exact: true }).click();
+    await expect(page.getByRole('region', { name: /^Google Wallet preview/ })).toBeVisible();
     expect(errors).toEqual([]);
   });
 }
@@ -257,40 +233,27 @@ test('What they earn, When it is full, Join page, Posters save and preview', asy
   const s = await seedShop();
   await signIn(context, s.api);
   await page.goto('/app/programs');
-  await page.getByRole('button', { name: /Per amount spent/ }).click();
-  await expect(page.getByText('1 stamp per €10 spent')).toBeVisible();
+  const hp = (id: string) => page.locator(`[data-hp-id="${id}"]`);
+  await page.getByRole('button', { name: /^Per amount/ }).click();
+  await hp('programs.summary.lines').getByText('1 stamp per €10 spent').waitFor();
   await page.getByRole('group', { name: 'Double stamp days' }).getByRole('button', { name: 'Tue' }).click();
-  await expect(page.getByText('Double stamps on Tuesdays')).toBeVisible();
-  await page.getByRole('button', { name: 'Save programs' }).click();
-  await expect(page.getByText('Saved.')).toBeVisible();
-  await page.getByRole('link', { name: /When it is full/ }).click();
+  await expect(hp('programs.summary.lines')).toContainText('Double stamps on Tuesdays');
+  await hp('programs.actions.save').click();
+  await expect(hp('programs.actions.status')).toContainText('Saved.');
+  await page.getByRole('link', { name: /When it[’' ]s full|When it is full/ }).click();
   await expect(page).toHaveURL(/\/app\/reward$/);
-  // v4 reward editor: effect picker + Play the moment on the phone preview; the Wallet pass itself only changes
-  // picture, gets a Rewards field and the pass message
-  await expect(page.getByRole('group', { name: 'Celebration effects' }).getByRole('button', { name: 'Confetti' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Play the moment' })).toBeVisible();
-  await expect(page.getByText(/The stamp picture changes to the full card/)).toBeVisible();
-  const pass = page.getByRole('group', { name: 'On their Wallet pass' });
-  const box = pass.getByRole('textbox', { name: /^Pass message \d+\/79 characters/ });
+  await expect(hp('reward.presets.preset-signature')).toBeVisible();
+  const box = hp('reward.pass.message');
+  const message = 'Card full! Your free coffee is waiting at the counter, Lena.';
   await expect(box).toHaveValue("That's your card full. Your reward is waiting at the counter.");
-  await box.fill('Card full! Your free coffee is waiting at the counter, Lena.');
-  await expect(pass.getByText(/60\/79 characters — fine; the collapsed alert shows the first 39\./).first()).toBeVisible();
-  const phone = page.getByRole('figure', { name: 'Preview on a customer’s phone' });
-  await expect(phone).toContainText(/Stamps\s*8\s*\/\s*8/);
-  await expect(phone).toContainText('Reward ready');
-  // the Google preview echoes the typed pass message as the prototype's Wallet update on the pass (.hp-pass-updates);
-  // Apple passes do not get it, so the Apple face does not show it
-  await page.getByRole('button', { name: 'Google Wallet', exact: true }).click();
-  await expect(phone.locator('.hp-pass-updates')).toContainText('Card full! Your free coffee is waiting at the counter, Lena.');
-  await page.getByRole('button', { name: 'Apple Wallet', exact: true }).click();
-  await expect(phone.locator('.hp-pass-updates')).toHaveCount(0);
-  await pass.getByRole('button', { name: 'Save pass message' }).click();
-  await expect(page.getByText('Saved. The next full card gets this message.')).toBeVisible();
+  await box.fill('x'.repeat(80));
+  const publish = hp('reward.header.publish').filter({ visible: true }).or(hp('reward.dock.publish').filter({ visible: true })).first();
+  await expect(publish).toBeDisabled();
+  await box.fill(message);
+  await publish.click();
+  await expect.poll(async () => (await s.api.call('GET', `/api/t/${s.tid}/settings`)).automations?.reward_ready?.config?.message).toBe(message);
   await page.reload();
-  await expect(page.getByRole('textbox', { name: /^Pass message \d+\/79 characters/ })).toHaveValue('Card full! Your free coffee is waiting at the counter, Lena.');
-  // too long for a Wallet notification -> Save is blocked
-  await page.getByRole('textbox', { name: /^Pass message \d+\/79 characters/ }).fill('x'.repeat(80));
-  await expect(page.getByRole('button', { name: 'Save pass message' })).toBeDisabled();
+  await expect(box).toHaveValue(message);
   await page.goto('/app/join-page');
   await page.getByLabel('Headline').fill('Get our coffee card');
   await page.getByRole('switch', { name: /Ask for their email/ }).check({ force: true });
@@ -415,7 +378,17 @@ for (const [kind, name] of [['stamps', 'Stamps'], ['spin', 'Spin to win'], ['poi
     await page.getByLabel('Business name').fill(`Lumen ${kind}`);
     await page.getByRole('button', { name: /^Next/ }).click();
     await page.getByRole('button', { name: 'Bring customers back more often' }).click();
-    for (let g = 0; g < 6 && !/\/create\/look$/.test(page.url()); g++) await page.getByRole('button', { name: /^Next/ }).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    const steps = kind === 'points' ? ['earn', 'rewards', 'points-welcome', 'points-expiry'] : setupSteps(kind).filter(step => !['colours', 'background', 'stamp', 'name', 'review'].includes(step));
+    for (const step of steps) {
+      await expect(page).toHaveURL(new RegExp(`/create/${step}$`));
+      if (step === 'points-welcome' || step === 'points-expiry') {
+        const response = await page.reload({ waitUntil: 'domcontentloaded', timeout: 15_000 });
+        expect(response?.ok()).toBe(true);
+        await expect(page.getByRole('heading', { name: step === 'points-welcome' ? 'Points just for joining?' : 'When do unused points end?' })).toBeVisible();
+      }
+      await page.getByRole('button', { name: 'Next', exact: true }).click({ timeout: 10_000 });
+    }
     await expect(page).toHaveURL(/\/create\/look$/);
     await page.getByRole('radio', { name: 'Forest' }).click();
     await page.getByRole('button', { name: /^Next/ }).click();

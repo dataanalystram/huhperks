@@ -9,12 +9,17 @@ export interface PageRoute { key: string; pattern: RegExp; example: string; auth
 const CARD_PARTS = 'kind|stamps|reward|prizes|gift|earn|rewards|levels|topups|bonus|visits|price|pack|offer|days|print|colours|background|stamp|name|length|link|timer|rest|closed|reminder|layout|points-welcome|points-expiry';
 /** design-2: setup stepper kinds and steps (src/shared/card-model.ts setupSteps). */
 const SETUP_KINDS = 'stamps|challenge|spin|points|levels|prepaid|membership|visit_pack|coupon';
-const WIZARD_STEPS = '[a-z_]+';
+export const WIZARD_ROUTE = /^\/create(?:\/([a-z][a-z_-]*))?\/?$/;
+/** Sign-in only follows a same-origin app or onboarding path, never a URL, query or fragment. */
+export function safeSignInNext(next: string): boolean {
+  return WIZARD_ROUTE.test(next) || /^\/app(\/[a-z-]+)*$/.test(next);
+}
+
 export const SETTINGS_SECTIONS_URL = ['shop', 'money', 'counter', 'photos', 'data', 'close'] as const;
 
 export const PAGE_ROUTES: PageRoute[] = [
   { key: 'landing', pattern: /^\/$/, example: '/', auth: 'public' },
-  { key: 'create', pattern: new RegExp(`^/create(?:/(${WIZARD_STEPS}))?/?$`), example: '/create/place', auth: 'public' },
+  { key: 'create', pattern: WIZARD_ROUTE, example: '/create/place', auth: 'public' },
   { key: 'join', pattern: /^\/j\/([A-Z0-9]{12}|[a-z0-9][a-z0-9-]{1,28}[a-z0-9])$/, example: '/j/<code>', auth: 'public' },
   { key: 'card', pattern: /^\/card$/, example: '/card', auth: 'public' },
   { key: 'station', pattern: /^\/station$/, example: '/station', auth: 'public' },

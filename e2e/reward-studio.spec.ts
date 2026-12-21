@@ -182,8 +182,8 @@ test('page: the old studio URL redirects, no sideways scroll, every effect and f
   }
   await inPhone(page, async () => { await info.attach('phone-redeemed', { body: await page.locator('[data-hp-id="reward.preview.phone"]').screenshot(), contentType: 'image/png' }); });
   // presets set effect + finish together
-  await page.locator('[data-hp-id="reward.preset-executive"]').click();
-  await expect(page.locator('[data-hp-id="reward.preset-executive"]')).toHaveAttribute('aria-checked', 'true');
+  await page.locator('[data-hp-id="reward.presets.preset-executive"]').click();
+  await expect(page.locator('[data-hp-id="reward.presets.preset-executive"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-hp-id="reward.effect.studio-light-burst"]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('[data-hp-id="reward.ticket.finish-black-titanium"]')).toHaveAttribute('aria-checked', 'true');
   expect(await noSideways(page)).toBeLessThanOrEqual(0);
@@ -247,7 +247,7 @@ test('preview: walks every state and never redeems, messages or touches Wallet',
   const calls: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/')) calls.push(`${r.method()} ${new URL(r.url()).pathname}`); });
   await page.goto('/app/reward');
-  await page.locator('[data-hp-id="reward.preset-signature"]').click();
+  await page.locator('[data-hp-id="reward.presets.preset-signature"]').click();
   await inPhone(page, async () => {
     const phone = page.locator('[data-testid="studio-phone"]');
     const flow = phone.locator('[data-testid="reward-flow"]');
@@ -295,7 +295,7 @@ test('publish -> customer: celebration, swipe, server-confirmed metal card; doub
   await signIn(context, s.api);
   // the owner publishes from "When it's full"
   await page.goto('/app/reward');
-  await page.click('[data-hp-id="reward.preset-boutique"]');
+  await page.click('[data-hp-id="reward.presets.preset-boutique"]');
   await action(page, 'publish').click();
   await expect(action(page, 'status')).toContainText(/Published/);
   const cust = await fullCustomer(s);
@@ -420,8 +420,8 @@ test('all Reward settings groups persist from the editor to the intended backend
     ['modern', 'magic-stars', 'brushed-silver'], ['playful', 'streamers', 'holographic'],
     ['minimal', 'ripple', 'midnight-chrome'], ['grand', 'grand', 'champagne-gold'],
   ]) {
-    await hp(`reward.preset-${preset}`).click();
-    await expect(hp(`reward.preset-${preset}`)).toHaveAttribute('aria-checked', 'true');
+    await hp(`reward.presets.preset-${preset}`).click();
+    await expect(hp(`reward.presets.preset-${preset}`)).toHaveAttribute('aria-checked', 'true');
     await expect(hp(`reward.effect.studio-${effect}`)).toHaveAttribute('aria-checked', 'true');
     await expect(hp(`reward.ticket.finish-${finish}`)).toHaveAttribute('aria-checked', 'true');
   }
@@ -462,11 +462,11 @@ test('all Reward settings groups persist from the editor to the intended backend
   await hp('reward.ticket.pattern').click();
   await hp('reward.colours.panel').locator('summary').click();
   for (const palette of ['original', 'brand', 'custom']) {
-    await hp(`reward.colours-${palette}`).click();
-    await expect(hp(`reward.colours-${palette}`)).toHaveAttribute('aria-checked', 'true');
+    await hp(`reward.colours.mode-${palette}`).click();
+    await expect(hp(`reward.colours.mode-${palette}`)).toHaveAttribute('aria-checked', 'true');
   }
   const colours = ['#ffcc11', '#229944', '#1166aa', '#bb5599'];
-  for (const [i, colour] of colours.entries()) await hp(`reward.colours-custom-${i + 1}`).fill(colour);
+  for (const [i, colour] of colours.entries()) await hp(`reward.colours.custom-${i + 1}`).fill(colour);
   await hp('reward.moments.panel').locator('summary').click();
   await hp('reward.events.mode-advanced').click();
   const events = ['first-stamp', 'halfway', 'one-left', 'unlocked', 'redeemed', 'birthday', 'level-up', 'anniversary', 'visit-milestone'];

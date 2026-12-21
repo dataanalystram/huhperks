@@ -132,7 +132,7 @@ test('existing-account sign-in keeps the draft; copy link; staff limits; concurr
     await staff.getByLabel('Card code').fill(code);
     await staff.getByRole('button', { name: 'Find', exact: true }).click();
     await staff.getByRole('button', { name: 'Give a stamp' }).click();
-    await expect(staff.getByRole('status').filter({ hasText: /got a stamp\.$|is now a regular\.$/ })).toBeVisible();
+    await expect(staff.getByRole('status').filter({ hasText: /got a stamp[.!]$|is now a regular[.!]$/ })).toBeVisible();
     times.push(Date.now() - t0);
     await staff.getByRole('button', { name: 'Done with this card' }).click();
   }

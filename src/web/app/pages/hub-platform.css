@@ -93,6 +93,10 @@
   justify-self: center;
   margin: 0;
 }
+/* The reusable setup card has a presentation minimum height. The hub pass sizes to its real content. */
+.hp-desk .studio-editorial-page .card-hub .studio-shared-preview .wallet-apple .studio-pass {
+  min-height: 0;
+}
 .hp-desk .card-hub .wallet-apple :is(.studio-pass-head, .wallet-apple-fields) {
   min-width: 0;
   overflow-wrap: anywhere;

@@ -109,7 +109,7 @@ const rectOf = (el: Element) => (typeof el.getBoundingClientRect === 'function' 
 export function snapshotCard(root: Element, o: SnapshotOptions): string {
   const base = o.baseline ?? baseline();
   const getComputedStyle = o.styleOf ?? ((el: Element) => window.getComputedStyle(el));
-  const prefix = o.idPrefix ?? `hpw${Math.random().toString(36).slice(2, 7)}`;
+  const prefix = o.idPrefix ?? `hpw${Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
   const ids = new Map<string, string>();
   for (const el of [root, ...root.querySelectorAll('[id]')]) if (el.id && el.namespaceURI === SVG_NS) ids.set(el.id, `${prefix}-${el.id.replace(/[^A-Za-z0-9_-]/g, '')}`);
 

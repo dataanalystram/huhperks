@@ -104,7 +104,7 @@ export function JoinPageSettings() {
 
   return (
     <div className="jp">
-      <MerchantBanner title="The page they join on" sub="What people see after scanning your poster or opening your join link." back={['/app/card', 'Your card']} hpId="join-page.header" />
+      <MerchantBanner title="The page they join on" sub="What people see after scanning your poster or opening your join link." back={['/app/card', 'Your card']} hpId="join-page.header.banner" />
       <div className="jp-layout">
         <form className="jp-bento" id="join-manager-settings" aria-label="Join page settings" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy) void save(); }}>
           <JoinLinkTile canEdit={role === 'owner'} onSaved={(joinUrl, slug) => setProgram({ ...program!, joinUrl, joinSlug: slug })} joinUrl={program!.joinUrl} joinCode={program!.joinCode} slug={program!.joinSlug ?? null} tid={tid} />

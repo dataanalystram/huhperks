@@ -43,6 +43,10 @@ test('Colours owns line styling and watermark for all nine card kinds', async ({
     })).toBe(true);
   });
 
+  // Browsing another kind keeps its draft in this tab. Discard explicitly before editing the active Stamps card.
+  await page.goto('/app/card/design');
+  await page.getByRole('button', { name: 'Discard edits' }).click();
+  await expect(page.locator('[data-part="kind"]')).toContainText('Stamps');
   await page.goto('/app/card/design/colours');
   await expect(match).toHaveAttribute('aria-checked', 'true');
   await expect(line).toHaveCount(0);

@@ -49,6 +49,18 @@ describe('widget snapshot (the hub pass as website HTML)', () => {
     expect(html).toMatch(/fill:url\(#t-g\)|fill="url\(#t-g\)"/);
     expect(html).toContain('href="#t-g"');
   });
+  it('assigns independent default SVG prefixes and keeps references local', () => {
+    const options = { origin: 'https://perks.example', styleOf, baseline: {} };
+    const first = snapshotCard(document.getElementById('root')!, options);
+    const second = snapshotCard(document.getElementById('root')!, options);
+    const firstId = first.match(/id="(hpw[0-9a-f]{16}-g)"/)?.[1];
+    const secondId = second.match(/id="(hpw[0-9a-f]{16}-g)"/)?.[1];
+    expect(firstId).toBeDefined();
+    expect(secondId).toBeDefined();
+    expect(firstId).not.toBe(secondId);
+    expect(first).toContain(`href="#${firstId}"`);
+    expect(second).toContain(`href="#${secondId}"`);
+  });
   it('image URLs: https anywhere, http only for a local dev server', () => {
     expect(widgetImageUrl('/a.png', 'https://perks.example')).toBe('https://perks.example/a.png');
     expect(widgetImageUrl('http://evil.example/a.png', 'https://perks.example')).toBeNull();

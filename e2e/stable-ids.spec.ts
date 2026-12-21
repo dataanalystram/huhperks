@@ -8,9 +8,20 @@ const rnd = () => Math.random().toString(36).slice(2, 8);
 const ids = (page: import('@playwright/test').Page) =>
   page.evaluate(() => [...document.querySelectorAll('[data-hp-id]')].map((e) => e.getAttribute('data-hp-id')!).sort());
 
+// Keep feedback eligibility the same before and after the first stamp.
+async function ageCard(page: import('@playwright/test').Page) {
+  await page.route('**/api/public/card', async route => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.card.joinedAt = Date.now() - 172_800_000;
+    await route.fulfill({ response, json });
+  });
+}
+
 test('customer card page: the same ids at 0 and 1 stamps, none carrying a count or a name', async ({ page }) => {
   const s = await seedShop({ customers: [{ name: 'Nia Synthetic', visits: 0 }] });
   const m = s.members[0]!;
+  await ageCard(page);
   await page.goto(`/card#${m.token}`);
   await expect(page.locator('[data-hp-id="customer-card.manage.delete-foot"]')).toBeVisible();
   await expect(page.locator('[data-hp-id="customer-card.title"]')).toHaveText('E2E Milk Bar');
@@ -24,6 +35,7 @@ test('customer card page: the same ids at 0 and 1 stamps, none carrying a count 
 
 test('customer card page: the title is the card name, the shop name stays on what is the shop\'s', async ({ page }) => {
   const s = await seedShop({ design: { cardName: 'Bean Club' }, customers: [{ name: 'Nia', visits: 0 }] });
+  await ageCard(page);
   await page.goto(`/card#${s.members[0]!.token}`);
   await expect(page.locator('[data-hp-id="customer-card.title"]')).toHaveText('Bean Club');
   await expect(page.locator('[data-hp-id="customer-card.rate.send"]')).toHaveText('Send to E2E Milk Bar');

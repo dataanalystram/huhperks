@@ -82,7 +82,11 @@ export function Wizard({ step }: { step: string }) {
   const cur = list.includes(step) ? step : 'place';
   const i = list.indexOf(cur);
   const go = (s: string) => navigate(`/create/${s}`);
-  const next = () => go(list[i + 1]!);
+  const next = () => {
+    // A refresh immediately after Next should already have this step's choices, not wait for the background save.
+    try { if (!saved.current) localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage unavailable */ }
+    go(list[i + 1]!);
+  };
   const back = () => (i === 0 ? navigate('/') : go(list[i - 1]!));
   const { me } = useSession();
   const user = Boolean(me?.user && me.shops.length);

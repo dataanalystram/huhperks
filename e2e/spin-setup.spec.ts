@@ -153,6 +153,10 @@ test('Spin: all eight screens, six prizes, both Wallet previews, explicit publis
     await page.locator('[data-hp-id="reward.header.publish"]:visible, [data-hp-id="reward.dock.publish"]:visible').first().click();
     await page.getByRole('button',{name:'Turn on swipe'}).click();
     await expect(page.locator('[data-hp-id="reward.header.status"]')).toContainText('Published');
+    // Leave the till on the full card before the other browser redeems it.
+    await page.goto('/app/stamp');
+    await page.getByRole('button',{name:/^Spin Member,/}).click();
+    await expect(page.getByRole('button',{name:'Spin the wheel',exact:true})).toBeVisible();
     await guest.reload();
     await guest.getByRole('button',{name:'Use my spin'}).click();
     const spin = guest.getByRole('button',{name:'Swipe to spin the prize wheel'});
@@ -170,10 +174,7 @@ test('Spin: all eight screens, six prizes, both Wallet previews, explicit publis
     await guest.reload();
     await guest.getByRole('button',{name:'Show my reward ticket again'}).click();
     await expect(flow.locator('.hp-mc')).toContainText(ticket.reward);
-    // The till was left on the full-card screen while the customer used their spin.
-    await page.goto('/app/stamp');
-    await page.getByRole('button',{name:/^Spin Member,/}).click();
-    // A normal staff press must update that screen, not create another prize.
+    // A press on the stale till must refresh the balance, not create another prize.
     await page.getByRole('button',{name:'Spin the wheel',exact:true}).click();
     await expect(page.getByText('No reward is ready. The card balance has been refreshed.')).toBeVisible();
     await expect(page.getByRole('button',{name:'Spin the wheel',exact:true})).toHaveCount(0);

@@ -41,10 +41,14 @@ jobs:
         run: node scripts/worker-size.mjs --no-build --mode=embedded
 
   e2e:
-    name: playwright (desktop + phone, local wrangler + local D1)
+    name: playwright (${{ matrix.project }}, local wrangler + local D1)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, phone, iphone]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -60,13 +64,13 @@ jobs:
       - if: steps.has.outputs.e2e == 'true'
         run: npm ci && npx playwright install --with-deps chromium
       - if: steps.has.outputs.e2e == 'true'
-        run: npx playwright test
+        run: npx playwright test --project "${{ matrix.project }}"
         env:
           E2E_SKIP_AUDIT: '1' # button audit runs locally per device; it alone is ~25 min per device
       - if: failure() && steps.has.outputs.e2e == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: |
             playwright-report/
             test-results/

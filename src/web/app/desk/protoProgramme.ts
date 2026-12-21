@@ -409,5 +409,5 @@ export function customerProgrammePhone(p: { kind: ProgrammeKind; config: unknown
   if (p.kind === 'challenge' && p.progress.challenge?.days) c.length = p.progress.challenge.days;
   const art = programmeArt(p.design, p.shopName, p.logoUrl);
   const { state, view } = customerProgrammeState(p.kind, c, p.progress, p.currency);
-  return programmeWallet({ kind: p.kind, platform: 'apple', art, stampDesign: p.design, view, config: c, currency: p.currency, state, earnedGift: p.progress.gift, pendingChallenge: p.progress.challenge?.status === 'pending', editor: false, member: p.member, qr: p.qr });
+  return programmeWallet({ kind: p.kind, platform: 'apple', art, stampDesign: p.design, view, config: c, currency: p.currency, state, earnedGift: p.progress.gift, pendingChallenge: p.progress.challenge?.status === 'pending', editor: false, member: p.member, qr: p.qr, hideSampleQr: p.qr === null });
 }

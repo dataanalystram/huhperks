@@ -5,6 +5,7 @@ import './styles.css';
 import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Theme } from '@astryxdesign/core/theme';
+import { WIZARD_ROUTE } from '../shared/routes';
 import { themes } from '../astryx-themes';
 import { navigate, useLocation } from './lib/router';
 const AppRoutes = lazy(() => import('./app/AppRoutes'));
@@ -47,7 +48,7 @@ function Routes() {
   const { path, hash, search } = useLocation();
   let m: RegExpMatchArray | null;
   if (path === '/') return <Suspense fallback={<p aria-busy="true">Loading…</p>}><Landing /></Suspense>;
-  if ((m = path.match(/^\/create(?:\/([a-z_]+))?\/?$/))) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><Wizard step={m[1] ?? 'place'} /></Suspense>;
+  if ((m = path.match(WIZARD_ROUTE))) return <Suspense fallback={<p aria-busy="true">Loading…</p>}><Wizard step={m[1] ?? 'place'} /></Suspense>;
   if ((m = path.match(/^\/j\/([A-Z0-9]{12}|[a-z0-9][a-z0-9-]{1,28}[a-z0-9])$/))) return <JoinPage code={m[1]!} />;
   if (path === '/card') return <CardPage t={hash} />;
   if (path === '/station') return <Suspense fallback={<p aria-busy="true">Loading…</p>}><StationScreen /></Suspense>;
