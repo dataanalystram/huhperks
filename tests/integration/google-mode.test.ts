@@ -299,9 +299,10 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
     const patches: any[] = [];
-    google.intercept({ path: /\/loyaltyObject\/[^/]+$/, method: 'PATCH', body: (b) => (patches.push(JSON.parse(b)), true) }).reply(200, {}).persist();
-    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' }); // welcome off: no message calls
     const memberId = (await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode })).json.member.id;
+    const objectId = `3388000000022222222.huhperks_${tid}_${memberId}`;
+    google.intercept({ path: '/walletobjects/v1/loyaltyObject/' + encodeURIComponent(objectId), method: 'PATCH', body: (b) => (patches.push(JSON.parse(b)), true) }).reply(200, {}).persist();
+    await call('POST', '/api/public/card/save', { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     for (let i = 1; i <= 7; i++) await call('POST', `/api/t/${tid}/visits`, { memberId, checkoutRef: `full-${i}` }, { 'idempotency-key': `full-visit-000${i}` });
     expect(patches.at(-1).loyaltyPoints.balance.string).toBe('7/8');
     expect(patches.at(-1).secondaryLoyaltyPoints).toBeNull();
@@ -340,4 +341,41 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(after!.detail).toBe('withdrawn');
   });
 
+});
+
+describe('Challenge Google pass layout', () => {
+  it('updates the same barcode and object with streak and Today from join through first check-in', async () => {
+    const google = fetchMock.get('https://walletobjects.googleapis.com');
+    cookie = '';
+    await call('POST', '/api/auth/signup', { email: 'challenge-parity@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    const shop = await call('POST', '/api/shops', { program: { ...TEMPLATES.barber.defaults, shopName: 'Gym' },
+      v2: { kind: 'challenge', config: { days: 30, reward: 'A free bath', layout: 'weeks', countAfterMinutes: 0, closedWeekdays: [] }, design: {} },
+    }, { 'idempotency-key': 'g-challenge-parity-shop' });
+    expect(shop.status).toBe(201);
+    const tid = shop.json.tenantId;
+    await call('PUT', `/api/t/${tid}/automations/welcome`, { enabled: false, config: { message: 'Hi' } });
+    const setup = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+    const token = cardToken();
+    const join = await call('POST', `/api/public/join/${setup.json.program.joinCode}`, { cardToken: token, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
+    let cls: any, first: any, next: any;
+    google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH', body: b => ((cls = JSON.parse(b)), true) }).reply(200, {});
+    google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH', body: b => ((first = JSON.parse(b)), true) }).reply(200, {});
+    const save = await call('POST', '/api/public/card/save', { cardToken: token });
+    expect(save.status).toBe(200);
+    expect(cls.programName).toBe('30-Day Challenge');
+    expect(first.loyaltyPoints.balance.string).toBe('0/30');
+    expect(first.secondaryLoyaltyPoints.balance.string).toBe('Check in');
+    expect(first.textModulesData).toEqual([{ id: 'streak', header: 'Streak', body: '0 days' }]);
+    expect(first.heroImage.sourceUri.uri).toContain('-30-0-');
+    const lookup = await call('POST', `/api/t/${tid}/lookup`, { code: join.json.card.memberCode });
+    google.intercept({ path: '/walletobjects/v1/loyaltyObject/' + encodeURIComponent(first.id), method: 'PATCH', body: b => ((next = JSON.parse(b)), true) }).reply(200, {});
+    const check = await call('POST', `/api/t/${tid}/members/${lookup.json.member.id}/checkin`, {});
+    expect(check.status).toBe(201);
+    expect(next.id).toBe(first.id);
+    expect(next.barcode).toEqual(first.barcode);
+    expect(next.loyaltyPoints.balance.string).toBe('1/30');
+    expect(next.secondaryLoyaltyPoints.balance.string).toBe('Counted');
+    expect(next.textModulesData[0].body).toBe('1 day');
+    expect(next.heroImage.sourceUri.uri).toContain('-30-1-');
+  });
 });

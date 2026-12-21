@@ -180,7 +180,7 @@ async function processOnce(db: D1Database, provider: WalletProvider, origin: str
     };
     if (program.wallet?.kind === 'challenge') {
       const ch = await challengeState(db, m.tenant_id, m.id, now).catch(() => null);
-      if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, startWeekday: ch.startWeekday, toGo: ch.toGo };
+      if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, todayDone: ch.todayDone, startWeekday: ch.startWeekday, toGo: ch.toGo };
     }
     // The class must exist before the object can be written (Google answers 404 otherwise). Cheap: no API call
     // when the stored class hash is unchanged.

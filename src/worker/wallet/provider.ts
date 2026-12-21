@@ -70,7 +70,7 @@ export interface MemberSnapshot {
   version: number;
   view: CardView;
   /** design-2: a Challenge card's day state (src/worker/services/challenge.ts stateOf); absent for other kinds. */
-  challenge?: { done: number; days: number; status: string; countsAtText: string | null; startWeekday: number | null; toGo: number };
+  challenge?: { done: number; days: number; status: string; countsAtText: string | null; todayDone?: boolean; startWeekday: number | null; toGo: number };
 }
 
 export interface ProviderResult {
