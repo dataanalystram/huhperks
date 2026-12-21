@@ -131,6 +131,32 @@ describe('Google Wallet adapter', () => {
     expect((ins.body as any).programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-cup.png');
   });
 
+  it('B1: deleting a card expires the pass AND clears the first name, text modules and messages (explicit nulls)', async () => {
+    const { f, calls } = fakeFetch(() => Response.json({}));
+    const r = await provider(f).expireObject({ tenantId: 'ten_a', memberId: 'mbr_xyz' });
+    expect(r.ok).toBe(true);
+    expect(calls.filter((c) => !c.url.includes('/token'))).toHaveLength(1);
+    const c = calls.find((x) => x.method === 'PATCH')!;
+    expect(c.url).toContain('/loyaltyObject/3388000000022222222.huhperks_ten_a_mbr_xyz');
+    expect(c.body).toEqual({ state: 'EXPIRED', accountName: null, textModulesData: null, messages: null });
+    // null must reach Google (JSON), not be dropped: Google clears a field only when the PATCH names it
+    expect(Object.keys(c.body as object)).toEqual(['state', 'accountName', 'textModulesData', 'messages']);
+  });
+
+  it('B1: if Google refuses the cleared lists (400) the pass is still expired and the name still cleared', async () => {
+    const { f, calls } = fakeFetch((_c, n) => (n === 1 ? new Response('{"error":{"message":"bad"}}', { status: 400 }) : Response.json({})));
+    expect((await provider(f).expireObject({ tenantId: 'ten_a', memberId: 'mbr_xyz' })).ok).toBe(true);
+    const patches = calls.filter((x) => x.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(patches[1]!.body).toEqual({ state: 'EXPIRED', accountName: null });
+  });
+
+  it('expire: 404 (no pass at Google) counts as done; 5xx/429 are retryable', async () => {
+    expect(await provider(fakeFetch(() => new Response('', { status: 404 })).f).expireObject({ tenantId: 't', memberId: 'm' })).toMatchObject({ ok: true });
+    expect(await provider(fakeFetch(() => new Response('', { status: 503 })).f).expireObject({ tenantId: 't', memberId: 'm' })).toMatchObject({ ok: false, retryable: true });
+    expect(await provider(fakeFetch(() => new Response('', { status: 429 })).f).expireObject({ tenantId: 't', memberId: 'm' })).toMatchObject({ ok: false, retryable: true });
+  });
+
   it('classifies 429/5xx as retryable and 4xx as permanent', async () => {
     expect(classify(429, '').retryable).toBe(true);
     expect(classify(503, '').retryable).toBe(true);

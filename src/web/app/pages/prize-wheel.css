@@ -1,0 +1,36 @@
+.hp-setup-wheel {
+  display: grid;
+  justify-items: center;
+  gap: clamp(16px, 2.4vw, 29px);
+  padding-block: 4px 8px;
+  color: #172213;
+}
+.hp-setup-wheel h2 { margin: 0; font-size: clamp(1.42rem, 3vw, 2.1rem); letter-spacing: -.04em; }
+.hp-setup-wheel-frame {
+  position: relative; display: grid; place-items: center; isolation: isolate;
+  width: min(94%, 348px);
+  filter: drop-shadow(0 13px 10px #29352957);
+}
+.hp-setup-wheel-rotor { display: block; width: 100%; height: auto; }
+.hp-setup-wheel-rotor text { font-family: system-ui, sans-serif; font-weight: 840; letter-spacing: .065em; }
+.hp-setup-wheel-pointer {
+  position: absolute; z-index: 1; top: -3%; left: 50%; width: 7%; height: 17%;
+  transform: translateX(-50%); pointer-events: none; filter: drop-shadow(0 2px 2px #121f2b8a);
+}
+.hp-setup-wheel-pointer::before {
+  content: ''; position: absolute; inset: 23% 10% 0;
+  background: linear-gradient(90deg, #4c5a6c, #d8e6e9 26%, #fff6d2 52%, #82929a 82%, #253048);
+  clip-path: polygon(0 0, 100% 0, 60% 93%, 50% 100%, 40% 93%);
+}
+.hp-setup-wheel-pointer::after {
+  content: ''; position: absolute; top: 0; left: 2%; width: 96%; aspect-ratio: 1;
+  border: 1px solid #c9d2d3; border-radius: 50%;
+  background: radial-gradient(circle at 44% 42%, #edf2e8 0 14%, #748698 19% 23%, #293345 26% 58%, #81909a 68%, #1d2836 78%);
+  box-shadow: 0 2px 4px #111a23a3;
+}
+/* Full labels and exact displayed odds remain available even where a wedge label is shortened. */
+.hp-setup-wheel-odds { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hp-setup-wheel-rotor { transition: none !important; }
+}

@@ -57,7 +57,8 @@ async function snapshotB(): Promise<string> {
     await q(`SELECT slug FROM join_slugs WHERE tenant_id = ? ORDER BY slug`),
     await q(`SELECT id, status, key_version, secret_hash FROM webhook_endpoints WHERE tenant_id = ? ORDER BY id`),
     await q(`SELECT id, deleted_at FROM media WHERE tenant_id = ? ORDER BY id`),
-    await q(`SELECT deleted_at FROM tenants WHERE id = ?`),
+    await q(`SELECT name, deleted_at FROM tenants WHERE id = ?`),
+    await q(`SELECT section, json FROM tenant_settings WHERE tenant_id = ? AND section IN ('kind_designs', 'wallet_refresh') ORDER BY section`),
   ].join('|');
 }
 
@@ -105,12 +106,14 @@ function routes(tid: string, ids: { member: string; code: string; visit: string;
   return [
     ['GET', `${t}/program`], ['PUT', `${t}/program`, { shopName: 'Pwned', stampsRequired: 5, rewardText: 'x', rewardTerms: 'y', accent: '#000000', stampIcon: 'scissors', template: 'barber', bookingUrl: null }],
     ['POST', `${t}/program/status`, { status: 'paused' }],
+    ['GET', `${t}/program/impact?stamps=6`], ['PUT', `${t}/shop/name`, { name: 'Pwned Shop' }],
     ['GET', `${t}/locations`], ['POST', `${t}/locations`, { name: 'Pwned branch' }], ['PUT', `${t}/locations/${ids.location}`, { name: 'Pwned' }], ['GET', `${t}/locations/stats`],
     ['GET', `${t}/staff`], ['POST', `${t}/invites`, { label: 'x' }], ['POST', `${t}/invites/${ids.invite}/revoke`], ['POST', `${t}/staff/${ids.user}/revoke`],
     ['PUT', `${t}/staff/${ids.user}/permissions`, { redeem: false, bonus: true, sell: true, reports: true }],
     ['POST', `${t}/lookup`, { code: ids.code }], ['PUT', `${t}/join-link`, { slug: `pwned-${Math.random().toString(36).slice(2, 8)}` }],
     ['GET', `${t}/members/${ids.member}/offers`], ['POST', `${t}/members/${ids.member}/offers/cof_abcdefghijkl/use`],
     ['GET', `${t}/members/${ids.member}/gift`], ['POST', `${t}/members/${ids.member}/gift/use`, { giftId: 'gft_abcdefghijkl' }],
+    ['POST', `${t}/members/${ids.member}/checkin`], ['POST', `${t}/members/${ids.member}/claim`],
     ['POST', `${t}/visits`, { memberId: ids.member, checkoutRef: `x-${Math.random().toString(36).slice(2, 9)}` }, true],
     ['POST', `${t}/visits/${ids.visit}/reverse`, { reason: 'pwned' }],
     ['POST', `${t}/redemptions`, { memberId: ids.member, redemptionRef: `x-${Math.random().toString(36).slice(2, 9)}` }, true],
@@ -202,7 +205,7 @@ describe('authorization matrix (two synthetic shops)', () => {
   it('staff are held to the counter: owner/manager routes answer 403', async () => {
     const t = `/api/t/${W.A.tid}`;
     const ownerOnly: [string, string, unknown?][] = [
-      ['PUT', `${t}/program`, {}], ['POST', `${t}/program/status`, { status: 'paused' }], ['GET', `${t}/staff`], ['POST', `${t}/invites`, { label: 'x' }],
+      ['PUT', `${t}/program`, {}], ['POST', `${t}/program/status`, { status: 'paused' }], ['GET', `${t}/program/impact?stamps=6`], ['PUT', `${t}/shop/name`, { name: 'Staff Shop' }], ['GET', `${t}/staff`], ['POST', `${t}/invites`, { label: 'x' }],
       ['GET', `${t}/dashboard`], ['GET', `${t}/audit`], ['GET', `${t}/export`], ['POST', `${t}/members/${W.aMember.id}/delete`, {}],
       ['PUT', `${t}/settings/details`, { name: 'x' }], ['PUT', `${t}/automations/birthday`, { on: true }], ['GET', `${t}/numbers`],
       ['GET', `${t}/campaigns`], ['POST', `${t}/campaigns`, { audience: 'everyone', message: 'x' }], ['GET', `${t}/feedback`], ['GET', `${t}/team`],
@@ -333,12 +336,15 @@ describe('public card tokens and replays', () => {
 
   it('ten concurrent customer redeem swipes with one ref spend at most one reward', async () => {
     const o = await ownerWithShop('Swipe Shop');
+    // self-redeem is off by default since ROADMAP-2 Phase 1: switch it on for this shop so the race is real
+    await env.DB.prepare(`UPDATE program_revisions SET config_json = json_set(config_json, '$.moment.selfRedeem', json('true')) WHERE tenant_id = ?`).bind(o.tid).run();
     const j = await joinedCustomer(o.joinCode);
     const l = await o.c.post(`/api/t/${o.tid}/lookup`, { code: j.code });
     for (let i = 0; i < 8; i++) await stamp(o.c, o.tid, l.json.member.id, `sw-${i}`);
     const rs = await Promise.all(Array.from({ length: 10 }, () => j.cust.post('/api/public/card/redeem', { cardToken: j.token, ref: 'swipe-ref-000001' })));
     const okCount = rs.filter((r) => r.status === 201).length;
     expect(okCount).toBeLessThanOrEqual(1);
+    expect(rs.some((r) => r.json?.error?.code === 'COUNTER_ONLY')).toBe(false);
     const red = await env.DB.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ? AND status != 'reversed'`).bind(l.json.member.id).first<{ n: number }>();
     expect(red!.n).toBeLessThanOrEqual(1);
   });

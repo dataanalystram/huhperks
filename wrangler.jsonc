@@ -15,7 +15,7 @@
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",
-    "not_found_handling": "single-page-application",
+    "not_found_handling": "none", // page URLs and missing files reach the Worker: 200 shell for known pages, 404 otherwise (index.ts)
     "run_worker_first": ["/api/*", "/apple/*", "/media/*", "/openapi.json", "/healthz", "/brand/wallet/themes/*", "/brand/wallet/gen/*"]
   },
   "observability": {

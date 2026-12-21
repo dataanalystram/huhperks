@@ -1,5 +1,5 @@
 {
-  "$comment": "Landing page content tables (v4, ported from Ram's chatgpt/dist/index.html + app.js on origin/main 91fe8c2). Copy that changes with what is live lives here, not in the component. scoreboard values are labelled sample counts on the page, never customer data.",
+  "$comment": "Landing page content tables (v4, ported from Ram's chatgpt/dist/index.html + app.js on origin/main 91fe8c2). Copy that changes with what is live lives here, not in the component. scoreboard values are labelled sample counts on the page, never customer data. design-3: the 11 shop templates are exactly the prototype's app.js `templates` (id, name, hint, colour, sticker crop of templates.webp); `place` is the HuhPerks place type a template seeds. \"custom\" (Start from scratch) shows in the first-run gallery, not in the landing filters (as in the prototype).",
   "templates": [
     {
       "id": "barber",
@@ -12,7 +12,8 @@
         512,
         300
       ],
-      "group": "appointments"
+      "group": "appointments",
+      "colour": "#234dff"
     },
     {
       "id": "cafe",
@@ -25,7 +26,8 @@
         506,
         300
       ],
-      "group": "food"
+      "group": "food",
+      "colour": "#d5ff39"
     },
     {
       "id": "beauty",
@@ -38,7 +40,8 @@
         514,
         300
       ],
-      "group": "appointments"
+      "group": "appointments",
+      "colour": "#ff776c"
     },
     {
       "id": "bakery",
@@ -51,7 +54,8 @@
         513,
         304
       ],
-      "group": "food"
+      "group": "food",
+      "colour": "#ffc849"
     },
     {
       "id": "fitness",
@@ -64,7 +68,8 @@
         506,
         304
       ],
-      "group": "sessions"
+      "group": "sessions",
+      "colour": "#2edaff"
     },
     {
       "id": "pet",
@@ -77,7 +82,8 @@
         514,
         304
       ],
-      "group": "appointments"
+      "group": "appointments",
+      "colour": "#d47aff"
     },
     {
       "id": "restaurant",
@@ -110,6 +116,14 @@
       "hint": "Washes & repeat services",
       "colour": "#2edaff",
       "group": "sessions"
+    },
+    {
+      "id": "custom",
+      "place": "other",
+      "name": "Start from scratch",
+      "hint": "Any business with repeat customers",
+      "colour": "#234dff",
+      "group": null
     }
   ],
   "segments": [

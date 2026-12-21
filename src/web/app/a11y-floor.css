@@ -18,8 +18,18 @@ html body .hp-desk .desk-heading .desk-btn { white-space: nowrap; flex-shrink: 0
 }
 
 /* 40 a field's edge at 3:1 or better against what surrounds it. */
-html body .hp-desk .hp-compose-writing textarea { border: 1px solid #8a9bb5 !important; border-radius: 10px; }
+/* design-3: one frame, as in the prototype — the textarea itself is the rounded field (its edge keeps the 3:1 floor)
+   and the length counter sits inside it, instead of a bordered textarea inside a bordered box. */
+html body .hp-desk .hp-campaign .hp-compose-writing { padding: 0 !important; border: 0 !important; background: transparent !important; }
+html body .hp-desk .hp-compose-writing textarea { display: block; width: 100%; box-sizing: border-box; min-height: 132px; border: 1px solid #8a9bb5 !important; border-radius: 20px !important; background: var(--compose-field, #2c3c54) !important; padding: 15px 17px 30px !important; resize: vertical; }
+html body .hp-desk .hp-compose-writing textarea:focus { border-color: var(--compose-lavender, #c9b6ff) !important; outline: 2px solid var(--compose-lavender, #c9b6ff); outline-offset: 2px; }
 html body .hp-desk .hp-cleanup-panel select { border-color: #8d9ab0 !important; }
+/* design-3: "Hide after" is drawn like the prototype's select trigger (small type, chevron), still a native select */
+html body .hp-desk .hp-campaign #hp-campaign-form .hp-cleanup-panel select { appearance: none; -webkit-appearance: none; min-width: 0; max-width: 100%; min-height: 44px; font: inherit; font-size: .86rem; font-weight: 650; line-height: 1.2; padding: 8px 34px 8px 11px; border: 1px solid #8d9ab0; border-radius: 12px; background: var(--compose-field, #211e2a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23e9e4f5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 11px center; color: var(--compose-text, #f5f2fb); text-overflow: ellipsis; }
+@media (max-width: 420px) { html body .hp-desk .hp-campaign #hp-campaign-form .hp-cleanup-panel select { font-size: .8rem; padding-inline: 8px 28px; background-position: right 8px center; } }
+html body .hp-desk .hp-campaign .hp-cleanup-panel > label { flex: none; }
+/* the live character status stays for screen readers; it shows only when it has advice (long or too long) */
+html body .hp-desk .hp-campaign .hp-compose-writing + #msg-count:not([data-over]):not([data-long]) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 html body .hp-desk .hp-message-auto :is(textarea, select, input:not([type=checkbox]):not([type=radio])) { border: 1px solid #4d5c3f !important; }
 html body .hp-desk .hp-ops-directory-panel :is(input:not([type=checkbox]):not([type=radio]), select) { border-color: #66746a !important; }
 html body .hp-desk .full-choice-panel :is(input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea) { border-color: #66746a !important; }
@@ -29,3 +39,7 @@ html body .k-phone input { border: 1px solid #66746a !important; }
 html body .hp-desk .hp-campaign .hp-service-toggle { display: flex; align-items: flex-start; gap: 10px; text-align: left; color: #fffefa; font-size: .84rem; line-height: 1.4; cursor: pointer; }
 html body .hp-desk .hp-campaign #hp-campaign-form .hp-service-toggle input[type=checkbox] { flex: none; width: 22px !important; height: 22px; min-height: 22px !important; padding: 0 !important; margin: 1px 0 0; border-radius: 4px; accent-color: #d8fa3e; }
 html body .hp-desk .hp-campaign .hp-service-toggle strong { font-weight: 800; }
+
+/* Numbers: a metric's "View …" button marks the section it jumped to for a moment (hub fix, 16 Dec) */
+.hp-desk .hp-ops-card[data-jumped='true'] { outline: 3px solid #b8f000; outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) { .hp-desk .hp-ops-card { transition: outline-color 0.4s ease; } }

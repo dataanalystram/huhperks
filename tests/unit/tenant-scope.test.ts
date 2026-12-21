@@ -58,6 +58,8 @@ const ALLOW: [string, string, string][] = [
   ['index.ts', 'FROM assets WHERE id', '/media/:id public logo by 128-bit random id (served to Google)'],
   ['index.ts', 'DELETE FROM sessions', 'cron: expired sessions of every shop'],
   ['services/programs.ts', 'FROM program_revisions WHERE id = ?', 'revision id read from the tenant-checked program row (getRevision)'],
+  ['services/wallet-refresh.ts', "FROM outbox WHERE status = 'pending' AND next_attempt_at <= ?", 'cron (card-section): a COUNT of due jobs of every shop to size this run\'s budget; reads no rows'],
+  ['services/challenge.ts', "FROM challenge_runs WHERE status = 'active'", 'cron (design-2): open Challenge runs of every shop; each row carries its tenant and every write binds it'],
 ];
 /** Files whose statements are cron/system jobs that walk every shop by design (each row carries its own tenant). */
 const CRON_FILES = ['services/retention.ts', 'services/shop-delete.ts', 'services/outbox.ts', 'services/auto-run.ts', 'services/webhooks.ts', 'services/wallet-messages.ts', 'services/wallet-auto.ts', 'services/wallet-class.ts', 'wallet/mock.ts', 'services/ledger.ts', 'services/export.ts', 'services/gifts.ts', 'services/referrals.ts', 'services/offers.ts', 'services/audience.ts', 'services/join-links.ts', 'services/wallet-save.ts', 'services/assets.ts', 'services/media.ts', 'wallet/apple/provider.ts'];

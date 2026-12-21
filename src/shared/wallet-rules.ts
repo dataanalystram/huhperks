@@ -126,20 +126,74 @@ export const notificationTitle = (shopName: string) => fit(shopName || 'Your car
  * again (Google: no repetition of the issuer name), else "Free cut after 8" from the reward. Shared by the Worker's
  * class body and the web previews, so the preview headline is the pass headline.
  */
-export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string } | null }): string {
+export function programTitle(p: { rewardText: string; stampsRequired: number; shopName?: string; wallet?: { cardName?: string | null; kind?: string; challenge?: { days: number } } | null }): string {
   const own = p.wallet?.cardName?.trim();
   const same = (a: string, b: string) => a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
   if (own && !(p.shopName && same(own, p.shopName.trim()))) return fit(own, WALLET_LIMITS.title);
-  if (p.wallet?.kind === 'spin') return `Spin to win after ${p.stampsRequired}`;
-  const r = p.rewardText.trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
-  const title = `${r.charAt(0).toUpperCase()}${r.slice(1)} after ${p.stampsRequired}`;
-  return fit(title, WALLET_LIMITS.title);
+  // design-2: each kind has its own title rule. Only stamp-like kinds and Challenge count something ("after N");
+  // a count that is missing, zero or not a number never reaches the title ("after 0" was leaking into other kinds).
+  const kind = p.wallet?.kind ?? 'stamps';
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
+  const r = (p.rewardText ?? '').trim().replace(/^(a|an|one)\s+/i, '').replace(/[.!]+$/, '');
+  const name = r ? `${r.charAt(0).toUpperCase()}${r.slice(1)}` : (p.shopName ?? '').trim() || 'Loyalty card';
+  if (kind === 'spin') { const k = n(p.stampsRequired); return fit(k ? `Spin to win after ${k}` : 'Spin to win', WALLET_LIMITS.title); }
+  if (kind === 'challenge') { const d = n(p.wallet?.challenge?.days ?? p.stampsRequired); return fit(r && d ? `${name} after ${d} days` : name, WALLET_LIMITS.title); }
+  if (kind === 'stamps') { const k = n(p.stampsRequired); return fit(r && k ? `${name} after ${k}` : name, WALLET_LIMITS.title); }
+  return fit(name, WALLET_LIMITS.title);
 }
 
-/** First name for the pass: trimmed, first word, < 15 characters (Google's field-data limit); null hides the field. */
+/**
+ * Name for the pass (accountName): first name plus last initial when the customer gave more than one word
+ * ("Ram Somaraju" -> "Ram S."), else the first name; < 15 characters (Google's field-data limit); null hides the field.
+ * Punctuation typed with the name is dropped (N12: "ra," showed with its trailing comma).
+ */
 export function passFirstName(raw: string | null | undefined): string | null {
-  const n = (raw ?? '').trim().split(/\s+/)[0] ?? '';
-  return n ? n.slice(0, WALLET_LIMITS.value - 1) : null;
+  const words = (raw ?? '')
+    .normalize('NFC')
+    .split(/[\s,;]+/)
+    .map((w) => w.replace(/[^\p{L}\p{M}\p{N}'’-]/gu, '').replace(/^['’-]+|['’-]+$/g, ''))
+    .filter(Boolean);
+  const first = words[0];
+  if (!first) return null;
+  const cap = (w: string) => w.charAt(0).toLocaleUpperCase() + w.slice(1);
+  const max = WALLET_LIMITS.value - 1;
+  const initial = words.length > 1 ? words[words.length - 1]!.charAt(0).toLocaleUpperCase() : '';
+  const full = initial ? `${cap(first)} ${initial}.` : cap(first);
+  return full.length <= max ? full : cap(first).slice(0, max);
+}
+
+export type EarnModel = 'per_visit' | 'per_item' | 'per_amount';
+
+/**
+ * The Reward line on the pass and in previews (N12): says how stamps are earned instead of always "paid visits".
+ * per_visit "A free coffee after 8 visits"; per_item "... after 8 stamps. One stamp per item bought.";
+ * per_amount "... after 8 stamps. One stamp for every €10 spent."; Challenge "... after 30 days in a row".
+ */
+export function rewardLine(p: {
+  kind?: string | null;
+  rewardText: string;
+  stampsRequired: number;
+  earn?: { model: EarnModel; amountPerStampCents: number } | null;
+  currency?: string | null;
+  challengeDays?: number | null;
+}): string {
+  const reward = (p.rewardText ?? '').trim();
+  if (p.kind === 'challenge' && p.challengeDays) return `${reward} after ${p.challengeDays} days in a row`;
+  if (p.kind && p.kind !== 'stamps' && p.kind !== 'spin') return reward;
+  const n = p.stampsRequired;
+  const model = p.earn?.model ?? 'per_visit';
+  if (model === 'per_item') return `${reward} after ${n} stamps. One stamp per item bought.`;
+  if (model === 'per_amount') {
+    const amount = Math.max(0, p.earn?.amountPerStampCents ?? 0) / 100;
+    let money: string;
+    try {
+      money = new Intl.NumberFormat('en-IE', { style: 'currency', currency: p.currency || NEW_SHOP_CURRENCY, currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount);
+    } catch {
+      money = `${amount} ${p.currency || NEW_SHOP_CURRENCY}`;
+    }
+    return `${reward} after ${n} stamps. One stamp for every ${money} spent.`;
+  }
+  return `${reward} after ${n} visit${n === 1 ? '' : 's'}`;
 }
 
 /**

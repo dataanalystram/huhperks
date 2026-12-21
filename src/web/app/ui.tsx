@@ -1,7 +1,8 @@
 /** Primitives for the v2 app: icons, controls, inline status, confirm dialog, data hooks. */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react';
 import { A } from '../lib/router';
 import { api, ApiFailure } from '../lib/api';
+import './settings-range.css';
 
 // ------------------------------------------------------------------ icons (24px, stroke)
 const P: Record<string, string> = {
@@ -56,21 +57,21 @@ export function Coin({ symbol, className = 'k-coin' }: { symbol?: ReactNode; cla
 }
 
 // ------------------------------------------------------------------ controls
-export function Switch({ checked, onChange, label, sub, id, shown }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; id?: string; shown?: string }) {
+export function Switch({ checked, onChange, label, sub, id, shown, hpId }: { checked: boolean; onChange: (v: boolean) => void; label: string; sub?: string; id?: string; shown?: string; hpId?: string }) {
   return (
     <span className="k-switchrow">
       <span>
         <strong id={id ? `${id}-l` : undefined}>{shown ?? label}</strong>
         {sub && <span className="k-help">{sub}</span>}
       </span>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} className="k-switch" onClick={() => onChange(!checked)} />
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} className="k-switch" onClick={() => onChange(!checked)} {...(hpId ? { 'data-hp-id': hpId } : {})} />
     </span>
   );
 }
 
-export function Stepper({ value, onChange, min, max, step = 1, label, unit }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; unit?: (n: number) => string }) {
+export function Stepper({ value, onChange, min, max, step = 1, label, unit, hpId }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; unit?: (n: number) => string; hpId?: string }) {
   return (
-    <span className="k-stepper" role="group" aria-label={label}>
+    <span className="k-stepper" role="group" aria-label={label} {...(hpId ? { 'data-hp-id': hpId } : {})}>
       <button type="button" aria-label={`Fewer: ${label}`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - step))}>
         −
       </button>
@@ -84,28 +85,74 @@ export function Stepper({ value, onChange, min, max, step = 1, label, unit }: { 
 
 const MAX_TICKS = 11;
 
-export function Slider({ value, onChange, min, max, step = 1, label, ticks }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; label: string; ticks?: number[] }) {
-  const all = ticks ?? Array.from({ length: Math.floor((max - min) / step) + 1 }, (_, i) => min + i * step);
-  // A wide range (e.g. line intensity 5–80) can't print every number: on a 360px phone the row of 76 labels forced the
-  // whole designer ~1250px wide (v3.2 phone bug). Past MAX_TICKS show the ends and the current value instead.
-  const many = all.length > MAX_TICKS;
+type SliderProps = {
+  value: number; onChange: (n: number) => void; min: number; max: number; step?: number;
+  label: string; ticks?: readonly number[]; id?: string; valueText?: string;
+};
+
+export function Slider({ value, onChange, min, max, step = 1, label, ticks, id, valueText }: SliderProps) {
+  const drag = useRef<{ id: number; left: number; travel: number; rtl: boolean; offset: number; startX: number; waitingForTouch: boolean; initial: number; last: number } | null>(null);
+  const move = (e: PointerEvent<HTMLInputElement>) => {
+    const active = drag.current;
+    if (!active || active.id !== e.pointerId) return;
+    if (active.waitingForTouch && e.type === 'pointermove' && Math.abs(e.clientX - active.startX) < 5) return;
+    active.waitingForTouch = false;
+    const fraction = Math.max(0, Math.min(1, (e.clientX - active.left - active.offset) / active.travel));
+    const steps = Math.round(((active.rtl ? 1 - fraction : fraction) * (max - min)) / step);
+    // Keep fractional steps stable without carrying binary floating-point noise into a saved setting.
+    const next = Math.min(max, Number((min + steps * step).toPrecision(12)));
+    if (next !== active.last) {
+      active.last = next;
+      onChange(next);
+    }
+  };
+  const start = (e: PointerEvent<HTMLInputElement>) => {
+    if (!e.isPrimary || e.button !== 0 || max <= min) return;
+    const input = e.currentTarget;
+    const bounds = input.getBoundingClientRect();
+    const style = getComputedStyle(input);
+    const radius = (parseFloat(style.getPropertyValue('--hp-range-thumb')) || 28) / 2;
+    const left = bounds.left + radius;
+    const travel = Math.max(1, bounds.width - 2 * radius);
+    const rtl = style.direction === 'rtl';
+    const progress = (value - min) / (max - min);
+    const distance = e.clientX - (left + (rtl ? 1 - progress : progress) * travel);
+    // Take ownership of the gesture: in the desktop editor the browser's native drag
+    // can stop when the live preview reflows. Keep the native input for keyboard/AT.
+    e.preventDefault();
+    input.focus({ preventScroll: true });
+    input.setPointerCapture(e.pointerId);
+    drag.current = { id: e.pointerId, left, travel, rtl, offset: Math.abs(distance) <= radius ? distance : 0,
+      startX: e.clientX, waitingForTouch: e.pointerType === 'touch', initial: value, last: value };
+    // A finger can start a vertical scroll here. Don't edit on touch until
+    // there's horizontal movement or the user completes a tap.
+    if (!drag.current.waitingForTouch) move(e);
+  };
+  const finish = (e: PointerEvent<HTMLInputElement>) => {
+    const active = drag.current;
+    if (!active || active.id !== e.pointerId) return;
+    if (e.type === 'pointerup') {
+      move(e);
+      if (active.last !== active.initial) e.currentTarget.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    drag.current = null;
+  };
+  const count = Math.floor((max - min) / step) + 1;
+  const compact = !ticks && count > MAX_TICKS;
+  const marks = [...new Set(compact ? [min, value, max] : (ticks ?? Array.from({ length: count }, (_, i) => min + i * step)))];
+  const percent = (n: number) => (max === min ? 0 : Math.max(0, Math.min(1, (n - min) / (max - min)))) * 100 + '%';
   return (
     <span className="k-slider">
-      <input type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={(e) => onChange(Number(e.target.value))} />
-      <span className="k-ticks" aria-hidden="true" data-compact={many || undefined}>
-        {many ? (
-          <>
-            <span>{min}</span>
-            <span data-on="true">{value}</span>
-            <span>{max}</span>
-          </>
-        ) : (
-          all.map((n) => (
-            <span key={n} data-on={n === value}>
-              {n}
-            </span>
-          ))
-        )}
+      <input type="range" min={min} max={max} step={step} value={value}
+        aria-label={label} aria-valuetext={valueText} data-hp-id={id} data-hp-settings-range=""
+        style={{ '--hp-settings-fill': percent(value) } as CSSProperties}
+        onChange={(e) => onChange(e.currentTarget.valueAsNumber)}
+        onPointerDown={start} onPointerMove={move}
+        onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish} />
+      <span className="k-ticks" aria-hidden="true" data-compact={compact || undefined}>
+        {marks.map((n) => (
+          <span key={n} data-on={n === value} style={{ '--hp-range-tick': percent(n) } as CSSProperties}>{n}</span>
+        ))}
       </span>
     </span>
   );

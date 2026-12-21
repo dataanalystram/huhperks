@@ -1,0 +1,199 @@
+/* card port step 5: the programme phone (protoProgramme.ts) on our pages.
+   ProgrammeScope.tsx rebuilds the prototype's page structure around the phone so desk/proto.css (the prototype's
+   desk.css, scoped under .hp-desk) matches it. Those wrappers only carry the cascade: they draw no box here. */
+/* the desk chain the setup stepper opens (proto.css gives .desk-shell a white box with a higher-specificity rule) */
+.hp-programme-chain,
+.hp-programme-chain > .desk-shell,
+.hp-programme-chain > .desk-shell > .dark-main,
+.hp-programme-chain .desk-workarea,
+.hp-programme-chain .desk-content { display: contents !important; }
+.hp-desk .hp-programme-scope,
+.hp-desk .hp-programme-scope > .programme-preview,
+.hp-desk .hp-programme-scope > .programme-preview > .programme-wallet { display: contents; }
+
+/* The prototype's phone widths (measured on chatgpt/dist: Google 312 x 624, Apple 370 wide on the setup and dashboard
+   pages; both shrink to the page less 52 px on narrow screens; the hub's Apple card is 324 wide). */
+.hp-desk .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview { flex: none; margin-inline: auto; max-width: none; min-height: 0; max-height: none; justify-self: center; align-self: start; }
+.hp-desk .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-google { --hp-pw: min(312px, calc(100vw - 52px)); width: var(--hp-pw); height: calc(var(--hp-pw) * 2); aspect-ratio: auto; }
+.hp-desk .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(370px, calc(100vw - 52px)); height: auto; }
+.hp-desk .hp-programme-scope.hp-programme-scope[data-programme-scope='hub'] .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(324px, 100%); }
+
+/* Copied from desk/proto.css: the prototype keys these on the setup form beside the phone
+   ([data-programme=challenge]:has(#programme-setup)); our stepper's form is not in that tree, so the scope says it. The hub card is drawn as the setup phone, so it
+   takes the same spacing. */
+.hp-desk [data-programme='challenge'][data-programme-scope='setup'] { --challenge-sheet: #f7f9fc; --challenge-ink: #15253d; --challenge-stage: #c2f500; --challenge-lime: #b6ed20; }
+.hp-desk [data-programme='challenge']:is([data-programme-scope='setup'], [data-programme-scope='hub']) .wallet-apple .studio-scan { margin-top: clamp(24px, 4.4vw, 55px); }
+
+/* Our app's base styles (Astryx :where(small) leading, the reset's svg vertical-align) are not the prototype's: inside
+   the phone, fall back to what the prototype page inherits. Lowest specificity, so every desk/proto.css rule still wins. */
+:where(.hp-programme-scope .studio-phone) small { line-height: inherit; }
+:where(.hp-programme-scope .studio-phone) svg { vertical-align: baseline; }
+
+/* feat/customer-detail: the customer's own card page (/card#…) draws the prototype's Apple card for every kind but
+   Stamps. .hp-desk is only the root proto.css is scoped under: no desk background, the page's own colours around it,
+   and the card never wider than the page (no horizontal overflow on phones). */
+.hp-desk.hp-card-face { background: transparent; color: inherit; display: grid; justify-items: center; width: 100%; min-width: 0; max-width: 100%; }
+/* proto.css lays the setup page out as a grid/flex at desktop widths (higher specificity than the scope rule above);
+   on the card page the scope wrappers must stay cascade-only, or the phone collapses into the setup grid's column. */
+.hp-desk.hp-card-face .hp-programme-scope,
+.hp-desk.hp-card-face .hp-programme-scope > .programme-preview,
+.hp-desk.hp-card-face .hp-programme-scope > .programme-preview > .programme-wallet { display: contents !important; }
+/* the card page draws the dashboard face at the hub card's width (324 px, never wider than the page) */
+.hp-desk.hp-card-face .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple { width: min(324px, 100%); }
+.hp-desk.hp-card-face .hp-card-face-page { display: contents !important; }
+
+/* Keep the exact Wallet art at editor width, with no second set of tokens or slots. */
+.hp-desk.hp-live-artwork-visual { overflow: hidden; min-width: 0; width: 100%; border-radius: 12px; background: var(--wallet-base, transparent); color: var(--wallet-text, inherit); }
+.hp-live-artwork-visual > .stamp-panel, .hp-live-artwork-visual > .challenge-art { display: block; width: 100%; height: auto; }
+
+/* Site Wallet Points face: balance first, a thin goal meter, details below. */
+.hp-desk .programme-points-meter {
+  display: grid; position: relative; gap: 6px; width: min(90%, 100%); margin: auto 0;
+  padding: clamp(5px, 1vw, 13px) 10px; text-align: left; color: var(--wallet-text);
+}
+.hp-desk .programme-points-meter small { font-size: .64rem; letter-spacing: .13em; font-weight: 840; text-transform: uppercase; }
+.hp-desk .programme-points-meter strong { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.hp-desk .programme-points-meter > .hp-points-stamp {
+  position: absolute; inset-block-start: 4px; inset-inline-end: 4px; width: clamp(26px, 12%, 42px);
+  min-width: 0; height: auto; aspect-ratio: 1; margin: 0;
+}
+.hp-desk .hp-points-stamp .programme-seal-initials { font-size: .77rem; letter-spacing: normal; }
+.hp-desk .programme-points-meter > span { position: relative; display: block; width: 100%; height: 4px; border-radius: 20px; background: linear-gradient(to right, var(--merchant-ink) 0 var(--programme-progress), #a1a7a885 var(--programme-progress) 100%); }
+
+.hp-desk .programme-points-meter > span > i {
+  position: absolute; inset-block-start: 50%; inset-inline-start: var(--programme-progress);
+  width: 7px; height: 7px; transform: translate(-50%, -50%);
+  border-radius: 50%; border: 1px solid var(--wallet-text); background: var(--wallet-base, #202327);
+}
+.hp-desk .programme-points-meter > span > i[data-earned] { border-color: var(--merchant-ink); background: var(--merchant-ink); }
+
+/* Give the reward ladder and both stamp and Challenge progress room on the first Google screen.
+   Details still scroll below them. */
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .wallet-google-nav { margin-block: 4px 0; }
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .studio-pass-head { gap: 3px; padding-block: 2px 6px; }
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .studio-logo { width: 36px; height: 36px; margin-block-end: 0; }
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .studio-pass-head p { font-size: clamp(1rem, 3vw, 1.24rem); }
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .studio-scan { margin-block: 0; padding-block: 0 3px; gap: 4px; }
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .studio-scan .studio-scan-paper { width: min(50%, 126px); }
+.hp-desk :is(.wallet-google-editor:has(.programme-points-meter), [data-programme='wheel'] .wallet-google-editor, [data-programme='challenge'] .wallet-google-editor) .studio-balance { margin-block: 6px 6px; }
+
+/* Spin uses the same fixed-ratio artwork as Stamps; the gift pin stays anchored on either Wallet face. */
+.hp-desk .programme-art-strip.programme-stamp-band { display: block; min-height: 0; padding: 0; }
+.hp-desk .programme-stamp-band .stamp-panel { display: block; width: 100%; height: auto; }
+
+/* On the Gift step, the Google preview gives both stamp rows room before secondary pass details. */
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .wallet-google-nav { margin-block: 6px 0; }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-pass-head { gap: 4px; padding-block: 4px 8px; }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-logo { width: 40px; height: 40px; margin-block-end: 2px; }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-pass-head p { font-size: clamp(1rem, 3vw, 1.28rem); }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-scan .studio-scan-paper { width: min(49%, 130px); }
+:is(.hp-setup[data-step="gift"] #card-setup-live-preview, #card-editor-live-preview[data-gift-focus]) .wallet-google-editor .studio-balance { margin-block: 7px 10px; }
+.hp-desk .hp-halfway-pass-note { margin: 0 15px 6px; padding: 7px 9px; font-size: .73rem; line-height: 1.35; border: 1px solid currentColor; border-radius: 8px; color: var(--wallet-text, #fff); overflow-wrap: anywhere; }
+
+.hp-desk .programme-pass-motif[data-stamp-edge] { background:transparent; overflow:visible; position:relative; }
+.hp-desk .programme-pass-motif[data-stamp-edge] > .programme-motif-edge { display:block; width:100%; height:auto; grid-area:1/1; }
+.hp-desk .programme-pass-motif[data-stamp-edge] > .programme-motif-centre { display:grid; place-items:center; grid-area:1/1; width:46%; height:46%; }
+.hp-desk .programme-pass-motif[data-stamp-edge] .programme-motif-centre > :is(img,svg) { width:100%; height:100%; object-fit:contain; }
+
+.hp-desk .programme-coupon-terms { margin: 0.6rem 1rem; padding: 0.55rem 0.75rem; border: 1px solid currentColor; border-radius: 0.55rem; font-size: 0.82rem; overflow-wrap: anywhere; }
+.hp-desk .programme-coupon-terms summary { cursor: pointer; min-height: 1.65rem; }
+.hp-desk .programme-coupon-terms p { margin: 0.35rem 0 0; }
+
+.hp-desk .programme-feature {
+  position: relative; z-index: 1; display: grid; gap: .3rem; align-self: center;
+  width: 100%; padding: 3px 4px; min-width: 0; text-align: left;
+}
+.hp-desk .programme-feature > small { text-transform: uppercase; letter-spacing: .12em; font-size: .64rem; font-weight: 750; color: var(--merchant-ink); }
+.hp-desk .programme-feature > strong { font-size: clamp(.98rem, 1.5vw, 1.24rem); line-height: 1.13; color: var(--wallet-text); overflow-wrap: anywhere; }
+.hp-desk .programme-feature-track { display: block; height: 5px; background: color-mix(in srgb, currentColor 20%, transparent); border-radius: 999px; overflow: hidden; margin-top: 5px; }
+.hp-desk .programme-feature-track > i { display: block; width: var(--programme-progress, 0%); height: 100%; background: var(--merchant-ink); border-radius: inherit; }
+.hp-desk .programme-feature-tiers, .hp-desk .programme-feature-visits { display: flex; gap: 5px; margin-top: 4px; flex-wrap: wrap; }
+.hp-desk .programme-feature-tiers > i { flex: 1; height: 6px; border: 1px solid currentColor; border-radius: 999px; opacity: .45; }
+.hp-desk .programme-feature-tiers > i[data-passed] { border-color: var(--merchant-ink); background: var(--merchant-ink); opacity: .55; }
+.hp-desk .programme-feature-tiers > i[data-current] { border-color: var(--merchant-ink); background: var(--merchant-ink); opacity: 1; }
+.hp-desk .programme-feature-visits { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.hp-desk .programme-feature-visits > i { display: grid; place-items: center; aspect-ratio: 1; max-width: 26px; border: 1px dashed currentColor; border-radius: 50%; font-size: .65rem; font-style: normal; opacity: .7; }
+.hp-desk .programme-feature-visits > i[data-used] { background: var(--merchant-ink); color: var(--wallet-base); border-color: transparent; opacity: 1; font-weight: 850; }
+.hp-desk .programme-feature[data-feature='coupon'] strong { max-width: 23ch; font-size: clamp(1.15rem, 1.9vw, 1.48rem); }
+
+
+/* The merit, balance or allowance is the single headline, above the useful details. */
+.hp-desk .programme-feature.programme-ledger {
+  --hp-meter-accent: var(--merchant-ink);
+  gap: 5px;
+  padding: clamp(6px, 1.1vw, 12px) 5px;
+}
+.hp-desk .programme-ledger > b {
+  color: var(--wallet-text);
+  font-size: clamp(1.45rem, 3.2vw, 2.15rem);
+  font-weight: 770;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.hp-desk .programme-ledger > em {
+  color: var(--wallet-text);
+  line-height: 1.2;
+  font-style: normal;
+  font-size: .70rem;
+}
+.hp-desk .programme-ledger > .hp-preview-meter { margin-top: 2px; }
+
+.hp-desk .programme-art-strip:has(.programme-ledger)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--wallet-base) 78%, transparent), transparent 94%);
+}
+
+
+/* Coupon face: a clear offer, dated instruction and the usual detail row. */
+.hp-desk .programme-coupon-feature { gap: 7px; padding-block: clamp(8px, 1.2vw, 16px); }
+.hp-desk .programme-feature.programme-coupon-feature .programme-offer-text {
+  max-width: 24ch;
+  font-size: clamp(1.15rem, 2.5vw, 1.83rem);
+  font-weight: 775;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.hp-desk .programme-coupon-hint { color: var(--wallet-text); font-size: .73rem; line-height: 1.25; }
+.hp-desk .programme-art-strip:has(.programme-coupon-feature)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--wallet-base) 78%, transparent), transparent 94%);
+}
+
+/* Membership uses merchant-entered text, which must fit even on the narrow Google face. */
+.hp-desk .programme-ledger[data-feature='membership'] > small { min-width: 0; overflow-wrap: anywhere; }
+
+.hp-desk.hp-card-face[data-kind='challenge'] .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview.wallet-apple {
+  width: min(340px, 100%);
+  box-shadow: 0 14px 30px #1a1b2326;
+}
+.hp-card-face[data-kind='challenge'] .wallet-apple .studio-pass .studio-scan { margin-top: 16px; }
+.hp-card-face[data-kind='challenge'] .wallet-apple .studio-pass .challenge-preview-reward {
+  margin-block: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hp-card-face[data-kind='challenge'] .wallet-apple .studio-pass .programme-apple-fields dd {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: block;
+}
+.hp-card-face[data-kind='challenge'] .wallet-apple .studio-pass .studio-scan {
+  margin-top: 12px;
+  padding-block: 4px 5px;
+}
+.hp-card-face[data-kind='challenge'] .wallet-apple .studio-pass .programme-apple-fields {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, .8fr) minmax(0, .9fr);
+}
+.hp-card-face[data-kind='challenge'] .wallet-apple .studio-pass .programme-apple-fields dd {
+  font-size: .9rem;
+  line-height: 1.32;
+}

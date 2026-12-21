@@ -3,6 +3,7 @@
  * fetchMock. Proves request shapes, the 404->insert paths, JWT signing and versioned updates.
  * This is NOT live verification: no Google server is contacted.
  */
+import { headerHash } from '../../src/worker/services/wallet-auto';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { createExecutionContext, env, fetchMock, waitOnExecutionContext } from 'cloudflare:test';
 import { app } from '../../src/worker/index';
@@ -58,6 +59,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
 
     await call('POST', '/api/auth/signup', { email: 'g@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const shop = await call('POST', '/api/shops', { program: { ...TEMPLATES.barber.defaults, stampsRequired: 8 } }, { 'idempotency-key': 'google-shop-0001' });
+    await call('PUT', `/api/t/${shop.json.tenantId}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
     const tid = shop.json.tenantId;
     // live is blocked until the issuer check passes; the check is a read-only list call
     google.intercept({ path: /\/walletobjects\/v1\/loyaltyClass\?issuerId=/, method: 'GET' }).reply(200, { resources: [] });
@@ -117,6 +119,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     await call('POST', '/api/auth/signup', { email: 'g6@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const program = { template: 'beauty', shopName: 'Pet Business Test', accent: '#B8F000', stampIcon: 'mark', stampsRequired: 6, rewardText: 'A free nail trim', rewardTerms: 'One stamp per paid visit.', bookingUrl: null };
     const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 6, reward: 'A free nail trim', earn: { cooldownHours: 0 } }, design: { cardColor: '#0F3B2E', stampColor: '#B8F000', background: 'pattern', pattern: 'rings', symbol: 'paw' }, placeType: 'pet' } }, { 'idempotency-key': 'google-shop-0006' });
+    await call('PUT', `/api/t/${shop.json.tenantId}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
     const tid = shop.json.tenantId;
     await call('PUT', `/api/t/${tid}/automations/welcome`, { enabled: false, config: { message: 'Hi' } });
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
@@ -158,6 +161,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     cookie = '';
     await call('POST', '/api/auth/signup', { email: 'g2@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const shop = await call('POST', '/api/shops', { program: TEMPLATES.cafe.defaults }, { 'idempotency-key': 'google-shop-0002' });
+    await call('PUT', `/api/t/${shop.json.tenantId}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
     const tid = shop.json.tenantId;
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
@@ -187,11 +191,12 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     cookie = '';
     await call('POST', '/api/auth/signup', { email: 'g3@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const shop = await call('POST', '/api/shops', { program: TEMPLATES.barber.defaults }, { 'idempotency-key': 'google-shop-0003' });
+    await call('PUT', `/api/t/${shop.json.tenantId}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
     const tid = shop.json.tenantId;
     await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } });
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
-    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true } });
+    await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Niamh', consent: true, marketing: true } });
     google.intercept({ path: /\/loyaltyClass\//, method: 'PATCH' }).reply(200, {});
     google.intercept({ path: /\/loyaltyObject\//, method: 'PATCH' }).reply(200, {});
     welcomeIntercept(google);
@@ -221,11 +226,12 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     // Test data only: a coffee card in the reference "Arcade Rings" design (9 stamps), which has pre-rendered artwork.
     const program = { ...TEMPLATES.cafe.defaults, shopName: 'Test Coffee', stampsRequired: 9, rewardText: 'A free coffee' };
     const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 9, reward: 'A free coffee', earn: { cooldownHours: 0 } }, design: { cardColor: '#191918', stampColor: '#D5FF39', background: 'pattern', pattern: 'rings', symbol: 'cup' }, placeType: 'cafe' } }, { 'idempotency-key': 'google-shop-0004' });
+    await call('PUT', `/api/t/${shop.json.tenantId}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
     expect(shop.status).toBe(201);
     const tid = shop.json.tenantId;
     const st = await call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
     const t = cardToken();
-    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Aoife', consent: true } });
+    const join = await call('POST', `/api/public/join/${st.json.program.joinCode}`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX', details: { firstName: 'Aoife', consent: true, marketing: true } });
     const code = join.json.card.memberCode;
 
     let saved: any;
@@ -284,6 +290,7 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     await call('POST', '/api/auth/signup', { email: 'g5@example.test', password: 'long-enough-pw', turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     const program = { ...TEMPLATES.barber.defaults, shopName: 'Test Barbers', stampsRequired: 8, rewardText: 'A free cut' };
     const shop = await call('POST', '/api/shops', { program, v2: { kind: 'stamps', config: { stamps: 8, reward: 'A free cut', earn: { cooldownHours: 0 }, moment: { thankYouStamps: 0 } }, design: { cardColor: '#1B2A41', stampColor: '#E9B44C', background: 'pattern', pattern: 'rings', symbol: 'scissors' }, placeType: 'barber' } }, { 'idempotency-key': 'google-shop-0005' });
+    await call('PUT', `/api/t/${shop.json.tenantId}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
     const tid = shop.json.tenantId;
     await call('PUT', `/api/t/${tid}/settings/messaging`, { value: { quietFrom: 0, quietUntil: 0, maxPerWeek: 3 } }); // no quiet hours
     await call('PUT', `/api/t/${tid}/automations/welcome`, { enabled: false, config: { message: 'Hi' } });
@@ -310,20 +317,27 @@ describe('Google mode (adapter in the Worker, Google endpoints mocked)', () => {
     expect(full.secondaryLoyaltyPoints).toEqual({ label: 'Rewards', balance: { int: 1 } });
     expect(full.heroImage.sourceUri.uri).toMatch(/\/barber-navy-8-[0-9a-f]{8}\/huhperks-rings-08\.png$/); // static PNG: no motion unless the shop is listed
     const added = [...addedById.values()];
-    expect(added.map((m) => `${m.id} ${m.messageType}`)).toEqual([`rr_${memberId}_0 TEXT_AND_NOTIFY`]);
+    // ids carry a short hash of the header (the shop name), so a renamed shop's old message is recognised (#13)
+    const rrId = `rr_${memberId}_0_${await headerHash('Test Barbers')}`;
+    expect(added.map((m) => `${m.id} ${m.messageType}`)).toEqual([`${rrId} TEXT_AND_NOTIFY`]);
     expect(added[0]).toMatchObject({ header: 'Test Barbers', messageType: 'TEXT_AND_NOTIFY', body: "That's your card full. Your reward is waiting at the counter." });
-    expect(added[0].id).toBe(`rr_${memberId}_0`);
+    expect(added[0].id).toBe(rrId);
     // re-sync of the same full card (owner "process now" after a retry) does not send it again (no interceptor left)
     await call('POST', `/api/public/card/save`, { cardToken: t, turnstileToken: 'XXXX.DUMMY.TOKEN.XXXX' });
     expect(added).toHaveLength(1);
     const rows = await env.DB.prepare(`SELECT message_id, notify FROM wallet_messages WHERE tenant_id = ?`).bind(tid).all<{ message_id: string; notify: number }>();
-    expect(rows.results).toEqual([{ message_id: `rr_${memberId}_0`, notify: 1 }]);
-    // redeem -> back to 0/8, Rewards cleared with null, empty-card hero
+    expect(rows.results).toEqual([{ message_id: rrId, notify: 1 }]);
+    // redeem -> back to 0/8, Rewards cleared with null, empty-card hero, and the "card full" message comes off (#13)
+    google.intercept({ path: /\/loyaltyObject\/[^/]+$/, method: 'GET' }).reply(200, { messages: [{ id: rrId, header: 'Test Barbers', body: 'full' }] });
     const red = await call('POST', `/api/t/${tid}/redemptions`, { memberId, redemptionRef: 'full-red-1' }, { 'idempotency-key': 'full-redeem-0001' });
     expect(red.status).toBe(201);
-    expect(patches.at(-1).loyaltyPoints.balance.string).toBe('0/8');
-    expect(patches.at(-1).secondaryLoyaltyPoints).toBeNull();
-    expect(patches.at(-1).heroImage.sourceUri.uri).toMatch(/huhperks-rings-00\.png$/);
+    const balance = patches.filter((p) => p.loyaltyPoints).at(-1);
+    expect(balance.loyaltyPoints.balance.string).toBe('0/8');
+    expect(balance.secondaryLoyaltyPoints).toBeNull();
+    expect(balance.heroImage.sourceUri.uri).toMatch(/huhperks-rings-00\.png$/);
+    expect(patches.at(-1)).toEqual({ messages: [] });
+    const after = await env.DB.prepare(`SELECT detail FROM wallet_messages WHERE tenant_id = ? AND message_id = ?`).bind(tid, rrId).first<{ detail: string }>();
+    expect(after!.detail).toBe('withdrawn');
   });
 
 });

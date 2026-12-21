@@ -26,7 +26,7 @@ async function noWait(page: Page) {
   await page.goto('/app/programs');
   const fewer = page.getByRole('button', { name: 'Fewer: Wait between stamps in hours' });
   while (await fewer.isEnabled()) await fewer.click();
-  await page.getByRole('button', { name: 'Save programs' }).click();
+  await page.locator('[data-hp-id="programs.actions.save"]').click();
   await expect(page.getByRole('status').filter({ hasText: /Saved/ }).first()).toBeVisible();
 }
 
@@ -78,7 +78,8 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await page.getByLabel(/^Password/).fill('synthetic-pass-123');
   await page.getByRole('button', { name: 'Create account and continue' }).click();
   await page.getByRole('button', { name: 'Save my card' }).click();
-  await expect(page).toHaveURL(/\/app$/);
+  await expect(page).toHaveURL(/\/app\/card$/); // setup Done lands on the card hub (first setup included)
+  await page.goto('/app');
   expect(signups).toHaveLength(1); // Turnstile tokens are single-use
   // v4 Today: the greeting is the heading; the shop name is the eyebrow above it
   await expect(page.getByText(`Today at ${shopName}`)).toBeVisible();
@@ -101,17 +102,23 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await expect(cust.getByRole('heading', { level: 1 })).toHaveText('Get your stamp card');
   await expect(cust.getByText(shopName).first()).toBeVisible();
   await cust.getByLabel('First name').fill('Maya');
-  await expect(cust.getByRole('button', { name: 'Get my card' })).toBeDisabled(); // a typed name needs the consent tick
-  await cust.getByRole('checkbox').check();
+  // a typed name needs the consent tick: the button says so inline instead of being greyed out
+  await cust.getByRole('button', { name: 'Get my card' }).click();
+  await expect(cust.getByRole('alert')).toHaveText(/Tick the box to keep your name/);
+  await cust.getByRole('checkbox', { name: /may keep these details/ }).check();
   await cust.getByRole('button', { name: 'Get my card' }).click();
   await expect(cust).toHaveURL(/\/card#/);
-  await expect(cust.getByRole('heading', { level: 1 })).toHaveText('5 to go.');
+  // "You're in" shows once right after joining (card spec §5.3), then the card page
+  await expect(cust.getByRole('heading', { level: 1 })).toHaveText('You’re in, Maya!');
+  await cust.getByRole('button', { name: 'Not now, show my card' }).click();
+  // a new shop's join page gives 1 welcome stamp (on by default, not a paid visit)
+  await expect(cust.getByRole('heading', { level: 1 })).toHaveText('4 to go.');
   const code = (await cust.locator('.k-pass').first().innerText()).match(/HP[A-Z0-9]{10}/)![0];
   await cust.goto(joinPath);
   await cust.getByRole('button', { name: 'Open my card' }).click();
-  await cust.getByRole('button', { name: 'Save to simulated wallet (test)' }).click();
+  await cust.getByRole('button', { name: 'Preview Wallet pass' }).click();
   await expect(cust).toHaveURL(/\/mock-wallet\?object=/);
-  await expect(cust.getByTestId('mock-balance')).toHaveText('0/5');
+  await expect(cust.getByTestId('mock-balance')).toHaveText('1/5');
   const mockUrl = cust.url();
 
   // 7. Owner invites staff from Team; staff accepts on a phone and lands on Stamp a card
@@ -137,26 +144,26 @@ test('owner makes a card in the wizard; customer joins; staff stamps, undoes, gi
   await staff.getByLabel('Card code').fill(code);
   await staff.getByRole('button', { name: 'Find', exact: true }).click();
   await expect(staff.getByRole('heading', { name: 'Maya' })).toBeVisible();
-  await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('0/5');
+  await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('1/5');
   await staff.getByRole('button', { name: 'Give a stamp' }).click();
   await expect(staff.getByRole('status').filter({ hasText: 'Maya got a stamp.' })).toBeVisible();
-  await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('1/5');
+  await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('2/5');
 
-  // the simulated pass updates in place (same object), 0 -> 1
+  // the simulated pass updates in place (same object), 1 -> 2
   await page.request.post(`/api/t/${tid}/wallet/process`, { headers: origin(page), data: {} });
   await cust.goto(mockUrl);
-  await expect(cust.getByTestId('mock-balance')).toHaveText('1/5', { timeout: 15_000 });
+  await expect(cust.getByTestId('mock-balance')).toHaveText('2/5', { timeout: 15_000 });
 
   // 9. Undo with confirmation
   await staff.getByRole('button', { name: 'Undo the last stamp' }).click();
   await staff.getByRole('dialog').getByRole('button', { name: 'Undo stamp' }).click();
   await expect(staff.getByRole('status').filter({ hasText: 'Stamp undone.' })).toBeVisible();
-  await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('0/5');
+  await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('1/5'); // back to the welcome stamp
 
   // the card from the wizard waits 4 hours between stamps; the owner turns that off for the rest of the visit
   await noWait(page);
-  // 10. Fill the card (+3, +2), give the reward once; a second redemption is refused
-  await staff.getByRole('button', { name: 'Give 3 stamps' }).click();
+  // 10. Fill the card (+2, +2 on top of the welcome stamp), give the reward once; a second redemption is refused
+  await staff.getByRole('button', { name: 'Give 2 stamps' }).click();
   await expect(staff.getByRole('group', { name: 'Their card' })).toContainText('3/5');
   await staff.getByRole('button', { name: 'Give 2 stamps' }).click();
   await expect(staff.getByRole('status').filter({ hasText: 'The reward is ready' })).toBeVisible();

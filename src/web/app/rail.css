@@ -1,0 +1,107 @@
+/* design-3: the prototype's workspace chrome (chatgpt/dist desk.css, 14 Dec evening sync "pure-white-workspace2"):
+   a white mast with the shop's mark, a pure white canvas, and the curved dark rail on desktop (>800 px). */
+.k-app { background: #fff; color: #19192b; }
+.hp-rail { display: none; }
+.hp-rail-layout { min-width: 0; }
+.hp-rail-layout > .k-main { min-width: 0; }
+
+/* mast */
+.hp-deck { background: #fff; border-bottom-color: #e8e5ee; color: #19192b; }
+.hp-deck .hp-word { color: #171720; }
+.hp-deck .hp-word span { color: #fff; background: #234dff; border-color: #fff; box-shadow: none; }
+.hp-deck-brand { gap: clamp(8px, 2vw, 24px); }
+.hp-deck-identity { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
+.hp-deck .hp-deck-shop { display: block; color: #222033; font-size: clamp(0.76rem, 1.34vw, 0.98rem); font-weight: 770; letter-spacing: -0.018em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hp-deck-mark { display: grid; place-items: center; flex: none; width: 32px; height: 32px; overflow: hidden; background: #f0eafa; border: 1px solid #e4dbf1; border-radius: 10px; color: #422873; }
+.hp-deck-mark svg { display: block; width: 19px; height: 19px; }
+.hp-deck-mark img { display: block; width: 24px; height: 24px; object-fit: contain; }
+.hp-deck-mobile a, .hp-deck-more summary { color: #302941; }
+.hp-deck-mobile a:hover, .hp-deck-more summary:hover { background: #f0eaf8; color: #211832; }
+.hp-deck [aria-current='page'], .hp-deck-more summary[data-active] { background: #e6dcfc; color: #241637; }
+.hp-deck-icon { color: #55436e; }
+.hp-deck-more > div { background: #fff !important; border-color: #dfd7eb !important; }
+.hp-deck :is(a, summary):focus-visible { outline: 2px solid #5241a5; outline-offset: 3px; }
+.hp-deck-cta { background: #d8f746; color: #15141b; }
+
+@media screen and (min-width: 801px) {
+  .hp-deck-in { display: flex; justify-content: flex-start; min-height: 60px; max-width: 1440px; margin: 0 auto; padding-inline: clamp(10px, 1.5vw, 22px) clamp(16px, 2.6vw, 42px); }
+  .hp-deck-meta { display: none; }
+  .hp-rail-layout { --rail-width: 64px; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); align-items: start; gap: 14px; max-width: 1440px; margin: 0 auto; padding-inline: clamp(10px, 1.5vw, 22px); transition: grid-template-columns 190ms cubic-bezier(.2, .7, .2, 1); }
+  .k-app[data-rail-expanded] .hp-rail-layout { --rail-width: 188px; }
+  .hp-rail { --rail-face: rgba(21, 20, 27, .985); --rail-edge: rgba(40, 38, 51, .88); display: block; position: sticky; top: calc(var(--k-sticky-top, 60px) + 16px); margin-top: 16px; padding: 8px 0; background: var(--rail-face); border: 1px solid var(--rail-edge); border-radius: 22px; color: #eeebf7; z-index: 20; }
+  .hp-rail-nav { --rail-step: 46px; position: relative; display: grid; grid-auto-rows: var(--rail-step); padding-bottom: 64px; }
+  .hp-rail-layout > .k-main { margin: 0; width: 100%; justify-self: center; box-sizing: border-box; }
+  /* pages drawn in the prototype's markup bring their own .desk-content column (max 1440, padding as desk.css) */
+  .hp-rail-layout > .k-main:has(> .hp-desk) { padding: 0; max-width: none; }
+  .hp-rail-selection { display: none; pointer-events: none; position: absolute; z-index: 2; inset: 4px 3px auto auto; width: 38px; height: 38px; border-radius: 12px; place-items: center; color: #1b142c; transform: translateY(var(--rail-offset, 0px));
+    background: linear-gradient(151deg, #eee2ff 4%, #d1b4f8 61%, #bb9de9 100%); border: 1px solid #e8dafa; box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 2px #53358b35, 0 2px 4px #160d2b45; }
+  .hp-rail-selection svg { filter: drop-shadow(0 1px 0 #fff7); }
+  .hp-rail-nav[data-selected] .hp-rail-selection { display: grid; }
+  .hp-rail-item, .hp-rail-toggle { box-sizing: border-box; z-index: 1; position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); align-items: center; gap: 4px; min-height: 44px; width: calc(100% - 14px); margin: 0 7px; padding: 0 2px; color: #eeebf7; background: transparent; border: 0; border-radius: 12px; text-decoration: none; font: inherit; cursor: pointer; text-align: left; }
+  .hp-rail-toggle { margin-bottom: 2px; }
+  .hp-rail-item svg, .hp-rail-toggle svg { justify-self: center; flex: none; }
+  .hp-rail-label { display: none; font-size: .875rem; line-height: 1.15; font-weight: 650; white-space: nowrap; overflow: hidden; }
+  .k-app[data-rail-expanded] .hp-rail-label { display: block; }
+  .hp-rail-item:hover, .hp-rail-toggle:hover { background: #2b2838; color: #fff; }
+  .hp-rail-item:focus-visible, .hp-rail-toggle:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+  .hp-rail-item[aria-current='page']:not(.hp-rail-counter) { background: transparent; width: calc(100% + 2px); color: #e8d9ff; }
+  .hp-rail-item[aria-current='page']:not(.hp-rail-counter) svg { visibility: hidden; }
+  .hp-rail-item[aria-current='page']:not(.hp-rail-counter) .hp-rail-label { grid-column: 2; }
+  .hp-rail-actions { display: grid; grid-auto-rows: 46px; gap: 4px; padding-top: 8px; margin-top: 4px; border-top: 1px solid #474451; }
+  .hp-rail-item.hp-rail-counter { color: #15141b; background: #d8f746; }
+  .hp-rail-item.hp-rail-counter:hover, .hp-rail-item.hp-rail-counter[aria-current='page'] { background: #e5ff78; color: #15141b; }
+  .hp-rail-item.hp-rail-counter:focus-visible { outline-color: #15141b; }
+  .hp-rail-exit { color: #d1c9de; }
+  .hp-rail-shape { display: none; }
+}
+/* carve the rail's own edge round the current tab (tall enough screens) */
+@media screen and (min-width: 801px) and (min-height: 570px) {
+  .hp-rail { background: transparent; border-color: transparent; overflow: visible; }
+  .hp-rail-shape { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .hp-rail-shape path { fill: var(--rail-face); stroke: var(--rail-edge); }
+}
+@media screen and (min-width: 801px) and (max-height: 569px) {
+  .hp-rail-selection { inset: 2px 6px auto; width: auto; height: 42px; }
+  .hp-rail-selection svg { display: none; }
+  .hp-rail-item[aria-current='page']:not(.hp-rail-counter) { color: #1b142c; }
+  .hp-rail-item[aria-current='page']:not(.hp-rail-counter) svg { visibility: visible; }
+}
+@media (prefers-reduced-motion: reduce) { .hp-rail-layout, .hp-rail-selection { transition: none !important; } }
+@media (max-width: 800px) {
+  .hp-deck-in { gap: 7px; }
+  .hp-deck .hp-word { font-size: clamp(1rem, 4vw, 1.35rem); }
+  .hp-deck-identity { gap: 4px; }
+  .hp-deck-mark { width: 25px; height: 25px; border-radius: 8px; }
+  .hp-deck-mark svg, .hp-deck-mark img { width: 15px; height: 15px; }
+}
+@media (max-width: 430px) {
+  .hp-deck .hp-deck-shop { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.12; }
+}
+@media print { .hp-rail { display: none !important; } .hp-rail-layout { display: block !important; padding: 0 !important; } }
+
+/* ---- design-3 page details the shell owns ---- */
+/* the pilot strip has no allowance meter: the label and line sit on one row */
+.hp-pilot-strip .hp-starter-meter-inner p { margin-top: 6px; }
+/* design-2 leftover: on phones the counter's selected-customer pass is the card itself, not a phone inside the phone
+   (prototype .hp-ops-counter-preview: the face sits flat in the panel) */
+@media (max-width: 800px) {
+  .hp-counter-phone { padding: 0; background: none; border: 0; border-radius: 0; }
+  .hp-counter-phone .k-gphone { width: 100%; padding: 0; background: none; box-shadow: none; border-radius: 0; }
+  .hp-counter-phone .k-gphone > .k-gscreen { border-radius: 20px; overflow: hidden; }
+  .hp-counter-phone .k-gstatus, .hp-counter-phone .k-gtop { display: none !important; }
+}
+/* design-3 compare: pages that are not drawn in the prototype's .hp-desk markup (the counter) keep a phone gutter
+   (fit.css resets .k-main's padding to the safe area on phones) */
+@media (max-width: 800px) {
+  html body .k-app:not([data-layout='bleed']):not([data-tab='today']) .k-main:not(:has(> .hp-desk)) { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); padding-top: 14px; }
+}
+/* the counter on narrow screens: with nobody chosen yet, Find a customer comes first (prototype order); once a customer
+   is chosen, their panel leads */
+@media (max-width: 900px) { .hp-counter:has(.hp-counter-none) .k-stamp-find { order: 0; } }
+/* kind picker heading as in the prototype's card-kind page: sentence case, heavy (the prototype's browse line is left
+   out: on a 900 px screen it shrank the coverflow until the side cards' text overlapped, sloplint 73) */
+html body .k-flow > h1 { text-transform: none; font-weight: 800; letter-spacing: -0.045em; line-height: 1.04; }
+/* Numbers: the Rewards waiting tile is drawn dark (#19192b) on the white workspace; its caption and link must be light
+   (tapaudit 390: the caption measured 2.45:1 and the link 1:1 before) */
+html body .hp-desk .hp-num-instrument .hp-num-reward-tile :is(h2, p, dt, dd, a, .hp-ops-caption) { color: #f6efff !important; }
+html body .hp-desk .hp-num-instrument .hp-num-reward-tile .hp-ops-caption { color: #dcd2ea !important; }

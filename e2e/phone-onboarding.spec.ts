@@ -21,9 +21,9 @@ test('template gallery: scroll, filter, tap a template; Save & exit keeps the dr
   const last = page.getByTestId('tpl-other');
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport();
-  await page.getByRole('button', { name: 'Food & drink' }).click();
-  await expect(page.getByTestId('tpl-barber')).toHaveCount(0);
-  await page.getByRole('button', { name: 'All shops' }).click();
+  // design-3: exactly Ram's 11 templates, in his order, Start from scratch last
+  await expect(page.locator('[data-template]')).toHaveCount(11);
+  expect(await page.locator('[data-template]').evaluateAll((els) => els.map((e) => e.getAttribute('data-template')))).toEqual(['barber', 'cafe', 'beauty', 'bakery', 'fitness', 'pet', 'restaurant', 'retail', 'florist', 'auto', 'custom']);
   await press(page.getByTestId('tpl-pet'));
   await expect(page).toHaveURL(/\/create\/kind$/);
   await noSideScroll(page);

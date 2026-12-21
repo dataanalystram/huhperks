@@ -11,13 +11,20 @@ async function lookup(c: Client, tid: string, code: string) {
   return r.json.member as { id: string; stamps: number; firstName: string | null };
 }
 
+/** The active revision without the per-kind saved designs it carries for the designer. */
+const activeOf = (r: Record<string, unknown>) => { const { kindDesigns: _k, ...rest } = r; return rest; };
+
 describe('v2 program save: kinds, typed config, design', () => {
   it('saves every kind and reads back typed config; rejects bad config', async () => {
     const o = await ownerWithShop();
     for (const kind of ['stamps', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon']) {
       const r = await o.c.put(`/api/t/${o.tid}/program`, { program, v2: { kind, config: {}, design: { cardColor: '#1b2a41', pattern: 'grid' } } });
       expect(r.status, kind).toBe(200);
-      expect(r.json.program.revision.kind).toBe(kind);
+      // card-section fix 2: design-only kinds are saved as that kind's design; the active (spin) card stays
+      const counter = kind === 'stamps' || kind === 'spin';
+      expect(r.json.savedAs, kind).toBe(counter ? 'card' : 'design');
+      expect(r.json.program.revision.kind).toBe(counter ? kind : 'spin');
+      expect(r.json.program.kindDesigns[kind].design.cardColor).toBe('#1B2A41');
       expect(r.json.program.revision.design.cardColor).toBe('#1B2A41');
     }
     const bad = await o.c.put(`/api/t/${o.tid}/program`, { program, v2: { kind: 'stamps', config: { stamps: 20 } } });
@@ -34,6 +41,86 @@ describe('v2 program save: kinds, typed config, design', () => {
     const v1 = await o.c.put(`/api/t/${o.tid}/program`, { program: { ...program, stampsRequired: 7 } });
     expect(v1.json.program.revision.kind).toBe('spin');
     expect(v1.json.program.revision.config.stamps).toBe(7);
+  });
+  it.each(['points','levels','membership','visit_pack','coupon'])('keeps an existing live stamp card unchanged when asked to replace it with %s', async (kind) => {
+    const o = await ownerWithShop();
+    const path = `/api/t/${o.tid}/program`;
+    const { token, code } = await joinedCustomer(o.joinCode);
+    const m = await lookup(o.c, o.tid, code);
+    expect((await o.c.post(`/api/t/${o.tid}/visits`, { memberId: m.id, checkoutRef: `${kind}-preserve-stamp` }, idem())).status).toBe(201);
+    // Seed live state in the isolated integration database. The real live-status
+    // endpoint requires a verified issuer, which this test must never contact.
+    await env.DB.prepare("UPDATE programs SET status = 'live' WHERE tenant_id = ?").bind(o.tid).run();
+    const before = (await o.c.get(path)).json.program;
+    expect(before.status).toBe('live');
+    expect(before.revision.kind).toBe('stamps');
+    const refused = await o.c.put(path, { program, v2: { kind,
+      config: kind === 'membership' ? { period: 'week', visits: 2, priceCents: 1900, planName: 'Different Design' }
+        : kind === 'visit_pack' ? { visits: 2, priceCents: 1900, packName: 'Different Design', validDays: 180 }
+        : kind === 'points' ? { earnBy: 'visit', pointsPerVisit: 5, welcomePoints: 10, expiryMonths: 12 }
+        : kind === 'levels' ? { levels: [{ name: 'Member', after: 0, perk: null }, { name: 'Silver', after: 5, perk: null }] }
+        : { offer: '20% off pastries', days: 30, smallPrint: 'One per customer' }, design: {} } });
+    // card-section fix 2: saved as that kind's design (no longer a 409); the live stamp card is untouched
+    expect(refused.status).toBe(200);
+    expect(refused.json.savedAs).toBe('design');
+    expect(refused.json.activeKind).toBe('stamps');
+    expect(refused.json.message).toBe('Saved as a design. Your active card is still the stamp card.');
+    const after = (await o.c.get(path)).json.program;
+    expect(after.status).toBe('live');
+    expect(activeOf(after.revision)).toEqual(activeOf(before.revision));
+    expect(after.kindDesigns[kind]).toBeTruthy();
+    const publicCard = await new Client().post('/api/public/card', { cardToken: token });
+    expect(publicCard.status).toBe(200);
+    expect(publicCard.json.program.kind).toBe('stamps');
+    expect(publicCard.json.card.stamps).toBe(1);
+  });
+  it('Levels rejects invalid tier order and limits edits to the shop owner', async () => {
+    const o = await ownerWithShop();
+    const other = await ownerWithShop();
+    const { s } = await staffFor(o);
+    const path = `/api/t/${o.tid}/program`;
+    const levels = [{ name: 'Member', after: 0, perk: null }, { name: 'Silver', after: 5, perk: 'A coffee' }, { name: 'Gold', after: 15, perk: null }];
+    const saveLevel = (tiers: typeof levels) => ({ program, v2: { kind: 'levels', config: { levels: tiers } } });
+    const good = await o.c.put(path, saveLevel(levels));
+    expect(good.status).toBe(200);
+    expect((await o.c.put(path, saveLevel([...levels.slice(0, 2), { ...levels[2]!, after: 5 }]))).status).toBe(400);
+    expect((await s.put(path, saveLevel(levels))).status).toBe(403);
+    expect([403, 404]).toContain((await other.c.put(path, saveLevel(levels))).status);
+    expect((await o.c.get(path)).json.program.revision).toEqual(good.json.program.revision);
+  });
+  it('Points preserves the last valid revision after invalid or unauthorized edits', async () => {
+    const o = await ownerWithShop();
+    const other = await ownerWithShop();
+    const { s } = await staffFor(o);
+    const path = '/api/t/' + o.tid + '/program';
+    const cfg = { earnBy:'visit', pointsPerEuro: 4, pointsPerVisit: 5, welcomePoints: 10, expiryMonths: 12, rewards:[{title:'Free coffee',points:20}] };
+    const body = (overrides = {}) => ({ program, v2: { kind: 'points', config: { ...cfg, ...overrides } } });
+    const good = await o.c.put(path, body());
+    expect(good.status).toBe(200);
+    // the shop's active card is a stamp card, so Points is kept as a saved design (card-section fix 2)
+    expect(good.json.program.kindDesigns.points.config).toMatchObject(cfg);
+    for (const invalid of [{pointsPerEuro:21}, {pointsPerVisit:1.5}, {earnBy:'unknown'}, {welcomePoints:101}, {expiryMonths:3},
+      {rewards:[]}, {rewards:Array(6).fill(cfg.rewards[0])}, {rewards:[{title:'   ', points:20}]},
+      {rewards:[{title:'Tea', points:0}]}, {rewards:[{title:'Tea', points:100001}]}]) {
+      expect((await o.c.put(path, body(invalid))).status).toBe(400);
+    }
+    expect((await s.put(path, body())).status).toBe(403);
+    expect([403, 404]).toContain((await other.c.put(path, body())).status);
+    expect((await o.c.get(path)).json.program.kindDesigns.points).toEqual(good.json.program.kindDesigns.points);
+    expect(activeOf((await o.c.get(path)).json.program.revision)).toEqual(activeOf(good.json.program.revision));
+  });
+  it('Spin keeps a valid saved wheel when a malformed prize edit is rejected', async () => {
+    const o = await ownerWithShop();
+    const path = '/api/t/' + o.tid + '/program';
+    const prizes = [{ title: 'Coffee', odds: 'often' }, { title: 'Cake', odds: 'rarely' }];
+    const body = (next: unknown) => ({ program, v2: { kind: 'spin', config: { prizes: next } } });
+    const good = await o.c.put(path, body(prizes));
+    expect(good.status).toBe(200);
+    for (const bad of [prizes.slice(0, 1), [{ ...prizes[0], odds: 'certain' }, prizes[1]],
+      [{ ...prizes[0], title: '   ' }, prizes[1]], Array(7).fill(prizes[0])]) {
+      expect((await o.c.put(path, body(bad))).status).toBe(400);
+    }
+    expect((await o.c.get(path)).json.program.revision).toEqual(good.json.program.revision);
   });
   it('staff cannot save the card', async () => {
     const o = await ownerWithShop();
@@ -220,8 +307,8 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
       return { ...j, objectId: decodeURIComponent(s.json.saveUrl.split('object=')[1]) };
     };
     const cards = [];
-    for (let i = 0; i < n; i++) cards.push(await save(await joinedCustomer(o.joinCode, { firstName: `Ana${i}`, consent: true })));
-    const unsaved = await joinedCustomer(o.joinCode, { firstName: 'Una', consent: true }); // consented, never saved: cannot be reached
+    for (let i = 0; i < n; i++) cards.push(await save(await joinedCustomer(o.joinCode, { firstName: `Ana${i}`, consent: true, marketing: true })));
+    const unsaved = await joinedCustomer(o.joinCode, { firstName: 'Una', consent: true, marketing: true }); // consented, never saved: cannot be reached
     const noConsent = await save(await joinedCustomer(o.joinCode)); // saved the pass, never ticked consent: must get nothing
     return { o, cards, unsaved, noConsent };
   }
@@ -272,7 +359,7 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     await env.DB.prepare(`UPDATE campaigns SET status = 'sending' WHERE id = ?`).bind(d.json.id).run();
     for (const [i, m] of [m0!, m1!].entries())
       await env.DB.prepare(`INSERT INTO campaign_deliveries (id, tenant_id, campaign_id, customer_id, member_id, channel, status, queued_at) VALUES (?, ?, ?, ?, ?, 'wallet', 'queued', ?)`).bind(`dlv_t${i}_${d.json.id}`, o.tid, d.json.id, m.customer_id, m.id, Date.now()).run();
-    await env.DB.prepare(`UPDATE customers SET consent_at = NULL WHERE id = ?`).bind(m0!.customer_id).run();
+    await env.DB.prepare(`UPDATE customers SET marketing_consent_at = NULL WHERE id = ?`).bind(m0!.customer_id).run();
     const { runMaintenance } = await import('../../src/worker/index');
     await runMaintenance(env as never, Date.now()); // the cron sends queued deliveries
     expect((await objMsgs(cards[0]!.objectId)).filter((x) => x.id === d.json.id)).toHaveLength(0);

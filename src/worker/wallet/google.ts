@@ -13,9 +13,10 @@ import type { MemberSnapshot, ProgramSnapshot, ProviderResult, WalletMessage, Wa
 import { signJwtRS256 } from './jwt';
 import { badgeUrl, heroImage, heroUrl, themeFor, type WalletTheme } from './artwork';
 import { genSpecFor, genUrl, STAMP_LIKE } from './hero-gen';
+import { logoAssetOf, plainHero } from '../../shared/card-scene';
 import { cardDesign } from '../../shared/schemas/design';
 const DEFAULT_DESIGN = cardDesign.parse({});
-import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, passFirstName, programTitle, walletBackground } from '../../shared/wallet-rules';
+import { LINK_SCHEME, WALLET_LIMITS, fit, notificationTitle, passFirstName, programTitle, rewardLine, walletBackground } from '../../shared/wallet-rules';
 
 /** Messages kept on a class or object (and referenced by the details template). Oldest are trimmed first. */
 export const MAX_MESSAGES = 3;
@@ -30,6 +31,9 @@ export const BODY_VERSION = 4;
 // v4 (12 Dec 2026, v3.2): designs without theme artwork get the Worker-generated hero (hero-gen.ts).
 // v3 (12 Dec 2026): centred stamp hero with a reward-ready state, merchantLocations cleared with null when the shop has
 // none, optional motion-test hero for listed shops.
+
+/** The name drawn on the card face (seal stamps): the card's own name, as in the designer preview. */
+const faceName = (p: ProgramSnapshot) => p.wallet?.cardName || p.shopName;
 
 /** Explicit null in a PATCH clears a field Google already holds (e.g. "Rewards ready" after a redeem). */
 const CLEAR = null;
@@ -129,7 +133,8 @@ export class GoogleWalletProvider implements WalletProvider {
     const links = [...extra.filter((l) => LINK_SCHEME.test(l.uri)).slice(0, WALLET_LIMITS.linkUris - 1), { uri: p.privacyUrl, description: 'Privacy', id: 'privacy' }];
     // Text modules: exactly two on the whole pass (class: Reward + Terms; the object has none). Shop news goes in messages[].
     const text = [
-      { id: 'reward', header: x?.kind === 'spin' ? 'Prizes' : 'Reward', body: `${p.rewardText} after ${p.stampsRequired} paid visits` },
+      // N12: the line says how stamps are earned (per visit, per item, per amount), never "paid visits" regardless
+      { id: 'reward', header: x?.kind === 'spin' ? 'Prizes' : 'Reward', body: x?.challenge ? rewardLine({ kind: 'challenge', rewardText: x.challenge.reward, stampsRequired: p.stampsRequired, challengeDays: x.challenge.days }) : rewardLine({ kind: x?.kind ?? 'stamps', rewardText: p.rewardText, stampsRequired: p.stampsRequired, earn: x?.earn ?? null, currency: x?.currency ?? null }) },
       { id: 'terms', header: 'Terms', body: p.rewardTerms },
     ];
     const theme = this.theme(p);
@@ -200,7 +205,10 @@ export class GoogleWalletProvider implements WalletProvider {
     if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
     const d = p.wallet ?? { kind: 'stamps', cardColor: DEFAULT_DESIGN.cardColor, stampColor: /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : DEFAULT_DESIGN.stampColor };
     const hp = 'heroPattern' in d ? d.heroPattern : undefined;
-    const spec = genSpecFor({ ...d, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}) }, p.stampsRequired, filled);
+    const hf = 'heroFace' in d ? d.heroFace : undefined;
+    const face = hf ? { stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: faceName(p), logoAsset: logoAssetOf(p.logoUrl) } : {};
+    const { challenge: _days, ...look } = d as typeof d & { challenge?: unknown }; // the one-badge hero never draws days
+    const spec = genSpecFor({ ...look, cardColor: ('heroColor' in d && d.heroColor) || d.cardColor, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, p.stampsRequired, filled);
     if (!spec) return null;
     const uri = genUrl(this.cfg.origin, spec);
     const what = spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : `${p.shopName} card`;
@@ -210,6 +218,9 @@ export class GoogleWalletProvider implements WalletProvider {
   /** Pre-rendered stamp artwork for this program, only when the server has a public https origin Google can fetch. */
   theme(p: ProgramSnapshot): WalletTheme | null {
     if (!this.cfg.origin.startsWith('https://') || !p.wallet?.symbol) return null;
+    // A stamp face or watermark the theme art does not have: the generated hero draws it (preview = Wallet).
+    const hf = p.wallet.heroFace;
+    if (hf && !plainHero({ stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: faceName(p), logoAsset: logoAssetOf(p.logoUrl) })) return null;
     return themeFor({ kind: p.wallet.kind, symbol: p.wallet.symbol, cardColor: p.wallet.cardColor, stampColor: p.wallet.stampColor }, p.stampsRequired);
   }
 
@@ -218,10 +229,44 @@ export class GoogleWalletProvider implements WalletProvider {
    * for insert. Structured fields only (no object text modules): loyaltyPoints "Stamps", secondaryLoyaltyPoints
    * "Rewards" when > 0, accountName = consented first name, accountId = barcode value = card code (never changes).
    */
+  /** design-2: the Challenge hero (v4: the day layout drawn for this card's days done, weekday of day 1 and closed days). */
+  challengeHero(p: ProgramSnapshot, m: MemberSnapshot) {
+    const x = p.wallet, ch = m.challenge;
+    if (!x?.challenge || !ch || x.kind !== 'challenge') return null;
+    if (!this.cfg.origin.startsWith('https://') && !/^http:\/\/localhost(:\d+)?$/.test(this.cfg.origin)) return null;
+    const hp = x.heroPattern, hf = x.heroFace;
+    const startWeekday = ch.startWeekday ?? 0;
+    const spec = genSpecFor({
+      kind: 'challenge', cardColor: x.heroColor || x.cardColor, stampColor: x.stampColor, symbol: x.symbol,
+      ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}),
+      ...(hf ? { stampStyle: hf.stampStyle, watermark: hf.watermark, shopName: faceName(p), logoAsset: logoAssetOf(p.logoUrl) } : {}),
+      challenge: { layout: x.challenge.layout, startWeekday, closedWeekdays: x.challenge.closedWeekdays },
+    }, ch.days, ch.done);
+    if (!spec) return null;
+    return { sourceUri: { uri: genUrl(this.cfg.origin, spec) }, contentDescription: { defaultValue: { language: 'en', value: `Day ${ch.done} of ${ch.days}` } } };
+  }
+
   objectBody(p: ProgramSnapshot, m: MemberSnapshot) {
     const ready = m.view.rewardsReady;
     const theme = this.theme(p);
     const name = passFirstName(m.firstName);
+    const ch = p.wallet?.kind === 'challenge' && m.challenge ? m.challenge : null;
+    if (ch) {
+      // Challenge: "Day 12/30" and today's state as structured fields; the hero draws the days (no text on the hero).
+      const today = ch.status === 'ready' ? 'Reward ready' : ch.status === 'redeemed' ? 'Reward given' : ch.status === 'broken' ? 'Streak ended' : ch.status === 'closed' ? 'Closed today' : ch.countsAtText ? `Counts at ${ch.countsAtText}` : `${ch.toGo} to go`;
+      return {
+        id: this.objectId(m.tenantId, m.memberId),
+        classId: this.classId(p.tenantId, p.programId),
+        state: 'ACTIVE',
+        accountId: m.memberCode,
+        accountName: name ?? CLEAR,
+        barcode: { type: 'QR_CODE', value: m.memberCode, alternateText: m.memberCode },
+        heroImage: this.challengeHero(p, m) ?? CLEAR,
+        loyaltyPoints: { label: 'Day', balance: { string: `${ch.done}/${ch.days}` } },
+        secondaryLoyaltyPoints: { label: 'Today', balance: { string: today } },
+        textModulesData: CLEAR,
+      };
+    }
     return {
       id: this.objectId(m.tenantId, m.memberId),
       classId: this.classId(p.tenantId, p.programId),
@@ -285,9 +330,21 @@ export class GoogleWalletProvider implements WalletProvider {
     return `https://pay.google.com/gp/v/save/${jwt}`;
   }
 
+  /**
+   * Card deleted: expire the pass AND take the customer's personal details off it (B1, privacy). Google keeps an
+   * expired pass on the phone, so the consented first name (accountName), per-pass text modules and per-pass messages
+   * (which can greet by name) are cleared with explicit nulls in the same PATCH.
+   */
+  expireBody() {
+    return { state: 'EXPIRED', accountName: CLEAR, textModulesData: CLEAR, messages: CLEAR };
+  }
+
   async expireObject(m: Pick<MemberSnapshot, 'memberId' | 'tenantId'>): Promise<ProviderResult> {
     return this.guard(async () => {
-      const res = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(this.objectId(m.tenantId, m.memberId))}`, { state: 'EXPIRED' });
+      const path = `/loyaltyObject/${encodeURIComponent(this.objectId(m.tenantId, m.memberId))}`;
+      let res = await this.call('PATCH', path, this.expireBody());
+      // Belt and braces: if Google ever refuses a cleared list field (400), still expire and still drop the name.
+      if (res.status === 400) res = await this.call('PATCH', path, { state: 'EXPIRED', accountName: CLEAR });
       if (res.ok || res.status === 404) return { ok: true, retryable: false, detail: 'expired' };
       return classify(res.status, `object expire ${res.status}`);
     });

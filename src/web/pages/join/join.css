@@ -1,0 +1,248 @@
+/*
+ * The join page, "You're in" and the owner's preview of both (pages/join/*.tsx). The shop's colours arrive as
+ * --hpj-* custom properties (joinPalette, every pair contrast-checked); the neutrals below are the sheet's greys.
+ * Layout follows the page's OWN width (container queries), so inside the owner's phone preview it is always the
+ * phone layout. system-ui throughout, like the card faces (AGENTS.md hard rule 3).
+ */
+.hpj {
+  --hpj-sheet: #ffffff;
+  --hpj-text: #17171b;
+  --hpj-text-2: #5d5d66;
+  --hpj-field: #f4f4f2;
+  --hpj-line: #e3e3e0;
+  --hpj-danger: #b3261e;
+  container: hpj / inline-size;
+  position: relative;
+  box-sizing: border-box;
+  display: block;
+  margin: 0;
+  background: var(--hpj-card);
+  color: var(--hpj-ink);
+  font: 400 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-align: start;
+}
+.hpj *, .hpj *::before, .hpj *::after { box-sizing: border-box; }
+.hpj :where(h1, h2, h3, p, dl, dd, ul, figure, fieldset, legend) { margin: 0; padding: 0; }
+.hpj :where(h1, h2, h3, p, span, b, strong, small, label, legend, button, input, select, dt, dd, li, a) { font-family: inherit; }
+.hpj fieldset { border: 0; min-width: 0; }
+.hpj.hpj--live { min-height: 100vh; min-height: 100svh; }
+.hpj.hpj--practice { min-height: 100%; }
+.hpj .hpj-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hpj:focus { outline: none; }
+
+/* ------------------------------------------------------------------ header (card colour) */
+.hpj .hpj-head { padding: 22px 22px 0; }
+.hpj.hpj--practice .hpj-head { padding-top: 64px; } /* under the phone's status bar */
+.hpj .hpj-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hpj .hpj-seal { display: inline-grid; flex: none; width: 44px; height: 44px; place-items: center; }
+.hpj .hpj-seal > * { max-width: 44px; max-height: 44px; }
+.hpj .hpj-shop { min-width: 0; color: var(--hpj-ink-2); font-size: 15px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.hpj .hpj-title { margin-top: 16px; color: var(--hpj-ink); font-size: 30px; font-weight: 760; line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; overflow-wrap: anywhere; }
+.hpj .hpj-welcome { margin-top: 10px; max-width: 36ch; color: var(--hpj-ink-2); font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* the real card, peeking under the sheet: header and artwork show, the rest tucks away */
+/* the hub's card, a little smaller on phones, so its header AND the top of its strip (stamps, challenge days) show */
+.hpj .hpj-peek { position: relative; width: min(300px, 82%); height: 142px; margin: 16px auto 0; overflow: hidden; pointer-events: none; }
+.hpj .hpj-peek__card { position: absolute; inset: 0 -11% auto; display: grid; justify-items: center; transform: rotate(-3deg) scale(.82); transform-origin: 50% 0; padding-top: 10px; }
+.hpj .hpj-peek__card > *, .hpj .hpj-success__card > * { width: 100%; max-width: 100%; }
+.hpj .hpj-peek .k-pass, .hpj .hpj-success__card .k-pass { width: 100%; max-width: 100%; margin: 0; }
+
+/* ------------------------------------------------------------------ the white sheet */
+.hpj .hpj-sheet {
+  position: relative;
+  z-index: 1;
+  margin-top: -26px;
+  padding: 24px 22px calc(28px + env(safe-area-inset-bottom, 0px));
+  border-radius: 28px 28px 0 0;
+  background: var(--hpj-sheet);
+  color: var(--hpj-text);
+}
+.hpj .hpj-form { display: grid; gap: 14px; }
+.hpj .hpj-field { display: grid; gap: 8px; }
+.hpj .hpj-label { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; color: var(--hpj-text); font-size: 15px; font-weight: 620; line-height: 1.3; }
+.hpj .hpj-label small { color: var(--hpj-text-2); font-size: 14px; font-weight: 400; }
+legend.hpj-label { width: 100%; margin-bottom: 8px; }
+.hpj .hpj-input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 52px;
+  margin: 0;
+  padding: 0 16px;
+  border: 1.5px solid var(--hpj-line);
+  border-radius: 14px;
+  background: var(--hpj-field);
+  color: var(--hpj-text);
+  font-size: 17px; /* 16 px or more: iOS does not zoom into the field */
+  line-height: 1.2;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.hpj .hpj-input::placeholder { color: #8a8a93; opacity: 1; }
+.hpj .hpj-input:hover { border-color: #cfcfcb; }
+.hpj .hpj-input:focus-visible { outline: 2px solid var(--hpj-strong); outline-offset: 2px; border-color: var(--hpj-strong); background: #fff; }
+.hpj .hpj-input[aria-invalid='true'] { border-color: var(--hpj-danger); }
+.hpj .hpj-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%235d5d66' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 5 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  cursor: pointer;
+}
+.hpj .hpj-pair { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 10px; }
+.hpj .hpj-checks { display: grid; gap: 12px; margin-top: 2px; }
+.hpj .hpj-check { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 12px; align-items: start; color: var(--hpj-text-2); font-size: 14px; line-height: 1.45; cursor: pointer; }
+.hpj .hpj-check input { width: 22px; height: 22px; margin: 0; accent-color: var(--hpj-strong); cursor: pointer; }
+.hpj .hpj-check input:focus-visible { outline: 2px solid var(--hpj-strong); outline-offset: 2px; }
+.hpj .hpj-check input[aria-invalid='true'] { outline: 2px solid var(--hpj-danger); outline-offset: 1px; }
+.hpj .hpj-check--quiet { font-size: 13px; }
+.hpj .hpj-check a, .hpj .hpj-fake-link { color: var(--hpj-text); text-decoration: underline; text-underline-offset: 2px; }
+.hpj .hpj-error { margin: 0; color: var(--hpj-danger); font-size: 14px; font-weight: 550; line-height: 1.4; }
+.hpj .hpj-error--block { padding: 10px 12px; border-radius: 12px; background: #fdecea; }
+.hpj .hpj-human:empty { display: none; }
+.hpj .hpj-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  margin: 2px 0 0;
+  padding: 0 20px;
+  border: 1.5px solid var(--hpj-btn-edge);
+  border-radius: 16px;
+  background: var(--hpj-btn);
+  color: var(--hpj-btn-ink);
+  font-size: 17px;
+  font-weight: 720;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  transition: transform 90ms ease, filter 120ms ease;
+}
+.hpj .hpj-primary:hover { filter: brightness(0.97); }
+.hpj .hpj-primary:active { transform: translateY(1px); }
+.hpj .hpj-primary:focus-visible { outline: 3px solid var(--hpj-strong); outline-offset: 3px; }
+.hpj .hpj-primary[aria-busy='true'] { cursor: progress; }
+.hpj .hpj-primary:disabled:not([aria-busy='true']) { cursor: not-allowed; opacity: 0.6; }
+.hpj .hpj-secondary {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 1.5px solid var(--hpj-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--hpj-text);
+  font-size: 15px;
+  font-weight: 620;
+  cursor: pointer;
+}
+.hpj .hpj-secondary:focus-visible { outline: 2px solid var(--hpj-strong); outline-offset: 2px; }
+.hpj .hpj-note { color: var(--hpj-text-2); font-size: 14px; line-height: 1.45; text-align: center; }
+.hpj .hpj-note--block { padding: 8px 0; font-size: 16px; color: var(--hpj-text); text-align: start; }
+.hpj .hpj-existing { display: grid; gap: 12px; }
+.hpj .hpj-existing__title { color: var(--hpj-text); font-size: 17px; font-weight: 650; }
+.hpj .hpj-spinner { flex: none; width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: hpj-spin 700ms linear infinite; }
+@keyframes hpj-spin { to { transform: rotate(360deg); } }
+
+/* visit us */
+.hpj .hpj-visit { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--hpj-line); }
+.hpj .hpj-visit__title { color: var(--hpj-text); font-size: 17px; font-weight: 700; line-height: 1.3; }
+.hpj .hpj-visit dl { display: grid; gap: 2px; margin-top: 8px; }
+.hpj .hpj-visit dl > div { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; }
+.hpj .hpj-visit dt { display: flex; padding-top: 1px; color: var(--hpj-text-2); }
+.hpj .hpj-visit dd { color: var(--hpj-text); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.hpj .hpj-visit a { display: inline-block; min-height: 24px; color: var(--hpj-text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--hpj-text) 35%, transparent); text-underline-offset: 3px; }
+.hpj .hpj-visit a:hover { text-decoration-color: currentColor; }
+.hpj .hpj-visit a:focus-visible, .hpj .hpj-foot a:focus-visible, .hpj .hpj-check a:focus-visible { outline: 2px solid var(--hpj-strong); outline-offset: 2px; border-radius: 3px; }
+.hpj .hpj-glyph { display: block; }
+
+.hpj .hpj-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px; margin-top: 26px; color: var(--hpj-text-2); font-size: 13px; line-height: 1.4; }
+.hpj .hpj-foot b { color: var(--hpj-text); font-weight: 700; }
+.hpj .hpj-foot a { display: inline-flex; align-items: center; min-height: 24px; color: var(--hpj-text-2); text-underline-offset: 2px; }
+.hpj .hpj-test { padding: 2px 8px; border: 1px solid var(--hpj-line); border-radius: 999px; }
+
+/* tablet: one centred column on the card colour, the sheet a card of its own */
+@container hpj (min-width: 560px) {
+  .hpj .hpj-panel { max-width: 460px; margin-inline: auto; padding-bottom: 40px; }
+  .hpj .hpj-head { padding-top: 48px; padding-inline: 8px; }
+  .hpj .hpj-sheet { border-radius: 28px; padding: 30px 28px 26px; box-shadow: 0 1px 2px rgb(17 17 17 / 0.08), 0 24px 48px -24px rgb(17 17 17 / 0.4); }
+}
+/* desktop: the shop and its card on the left, the form on the right */
+@container hpj (min-width: 860px) {
+  .hpj .hpj-panel { display: grid; grid-template-columns: minmax(0, 1fr) 420px; align-items: center; gap: 64px; max-width: 960px; width: 100%; padding: 56px 32px; }
+  .hpj .hpj-head { padding: 0; }
+  .hpj .hpj-title { font-size: 46px; letter-spacing: -0.028em; }
+  .hpj .hpj-welcome { font-size: 18px; }
+  .hpj .hpj-peek { width: 340px; height: 232px; margin: 36px 0 0; }
+  .hpj .hpj-peek__card { inset: 0 0 auto; transform: rotate(-3deg); }
+  .hpj .hpj-peek::after { content: ''; position: absolute; inset: auto 0 0; height: 56px; background: linear-gradient(to bottom, transparent, var(--hpj-card)); }
+  .hpj .hpj-sheet { margin: 0; }
+}
+
+/* ------------------------------------------------------------------ "You're in" */
+.hpj.hpj-success { background: var(--hpj-sheet); color: var(--hpj-text); }
+.hpj .hpj-success__wash { position: absolute; inset: 0 0 auto; height: 300px; background: var(--hpj-card); }
+.hpj.hpj--practice.hpj-success .hpj-success__wash { height: 330px; }
+.hpj .hpj-success__in { position: relative; max-width: 440px; margin: 0 auto; padding: 36px 22px calc(32px + env(safe-area-inset-bottom, 0px)); }
+.hpj.hpj--practice .hpj-success__in { padding-top: 72px; }
+.hpj .hpj-success__title { color: var(--hpj-ink); font-size: 32px; font-weight: 760; line-height: 1.08; letter-spacing: -0.022em; text-wrap: balance; overflow-wrap: anywhere; }
+.hpj .hpj-success__title:focus { outline: none; }
+.hpj .hpj-success__title:focus-visible { outline: 2px solid var(--hpj-ink); outline-offset: 4px; border-radius: 4px; }
+.hpj .hpj-success__sub { margin-top: 8px; color: var(--hpj-ink-2); font-size: 16px; }
+.hpj .hpj-success__card { display: grid; justify-items: center; width: min(340px, 100%); margin: 24px auto 0; animation: hpj-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes hpj-rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.hpj .hpj-wallet { display: grid; justify-items: center; gap: 12px; margin-top: 24px; }
+.hpj .hpj-wallet .hpj-primary { max-width: 340px; }
+.hpj .hpj-badge-slot { position: relative; display: inline-grid; padding: 8px; } /* Google's 8 dp clear space */
+.hpj .hpj-gwallet { display: block; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer; line-height: 0; }
+.hpj .hpj-gwallet img { display: block; width: auto; height: 52px; }
+.hpj .hpj-gwallet:focus-visible { outline: 3px solid var(--hpj-text); outline-offset: 3px; }
+.hpj .hpj-badge-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; background: rgb(255 255 255 / 0.92); color: var(--hpj-text); font-size: 14px; font-weight: 620; }
+.hpj .hpj-apple { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 188px; height: 52px; margin: 8px; padding: 0 26px; border: 0; border-radius: 999px; background: #000; color: #fff; font-size: 16px; font-weight: 620; cursor: pointer; }
+.hpj .hpj-apple:focus-visible { outline: 3px solid var(--hpj-text); outline-offset: 3px; }
+.hpj .hpj-steps { margin-top: 28px; padding: 18px 20px; border-radius: 20px; background: var(--hpj-field); }
+.hpj .hpj-steps__title { color: var(--hpj-text); font-size: 15px; font-weight: 700; }
+.hpj .hpj-steps ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.hpj .hpj-steps li { position: relative; padding-left: 20px; color: var(--hpj-text-2); font-size: 15px; line-height: 1.45; }
+.hpj .hpj-steps li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: var(--hpj-strong); }
+.hpj .hpj-skip, .hpj .hpj-link { min-height: 44px; padding: 0 6px; border: 0; background: none; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.hpj .hpj-skip { display: block; margin: 18px auto 0; color: var(--hpj-text); font-size: 16px; font-weight: 650; }
+.hpj .hpj-link { color: var(--hpj-text-2); font-size: 13px; }
+.hpj .hpj-skip:focus-visible, .hpj .hpj-link:focus-visible { outline: 2px solid var(--hpj-strong); outline-offset: 2px; border-radius: 6px; }
+.hpj .hpj-foot--success { margin-top: 10px; gap: 2px; }
+@container hpj (min-width: 860px) {
+  .hpj .hpj-success__wash { height: 340px; }
+  .hpj .hpj-success__in { padding-top: 56px; }
+  .hpj .hpj-success__title { font-size: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hpj .hpj-success__card { animation: hpj-fade 150ms ease both; }
+  .hpj .hpj-primary, .hpj .hpj-input { transition: none; }
+  .hpj .hpj-spinner { animation-duration: 1.6s; }
+}
+@keyframes hpj-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (forced-colors: active) {
+  .hpj .hpj-primary, .hpj .hpj-apple, .hpj .hpj-secondary { border: 2px solid ButtonText; }
+  .hpj .hpj-peek::after { display: none; }
+}
+
+/* ------------------------------------------------------------------ the card page's "Visit" block (Customer.tsx CardPage) */
+.hp-join-success-page { display: block; margin: 0; }
+.k-public .hp-public-visit h2 { margin: 0; font-size: 1.05rem; font-weight: 750; letter-spacing: 0; }
+.k-public .hp-public-visit__list { display: grid; gap: 2px; margin: 8px 0 0; }
+.k-public .hp-public-visit__list > div { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 12px; align-items: start; padding: 6px 0; }
+.k-public .hp-public-visit__list dt { display: flex; padding-top: 1px; opacity: 0.8; }
+.k-public .hp-public-visit__list dd { margin: 0; overflow-wrap: anywhere; }
+.k-public .hp-public-visit .hpj-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The hub's Stamps pass in the card peek (HubStampFace): keep the hub's pass rules, drop the hub section's own
+   chrome (panel, glow frame, two-column grid) so only the card shows */
+.hpj .hp-hub-face, .hpj .hp-hub-face .card-hub, .hpj .hp-hub-face .card-hub-preview {
+  display: block; width: 100%; min-height: 0; height: auto; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; grid-template-columns: none;
+}
+.hpj .hp-hub-face :is(.card-hub, .card-hub-preview)::before, .hpj .hp-hub-face :is(.card-hub, .card-hub-preview)::after { content: none; display: none; }
+.hpj .hp-hub-face .studio-phone { margin: 0 auto; }
+.hpj .hpj-peek .studio-phone, .hpj .hpj-peek .programme-wallet .studio-phone { box-shadow: none; }

@@ -1,72 +1,205 @@
+import './card/editor-actions.css';
 /**
  * Card hub (/app/card) and the card designer (/app/card/design?part=…): sticky live pass preview with
  * Apple/Google toggle and "Publish changes" while dirty; setting tiles per kind open one focused part at
  * a time with Done / "Next: …" chaining; the kind picker is a coverflow of live previews of all 8 kinds.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { A, navigate, useLocation } from '../../lib/router';
 import { useCurrency, useShop } from '../shell';
-import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useSaver } from '../ui';
-import { Glyph, Pass, walletHero, PrizeWheel, MiniQr, SYMBOL_LABEL, CardArt, SYMBOLS } from '../pass';
+import { Field, Icon, Options, Seg, Slider, Status, Switch, plural, useApi, useConfirm, useSaver } from '../ui';
+import { Glyph, Pass, PrizeWheel, MiniQr, CardArt, SYMBOLS } from '../pass';
 import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
-import { draftFrom, kindDefaults, presetDesign, publish, uploadLogo, type CardDraft } from '../cardState';
-import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, partValue, placeById, euro, type PartId } from '../../../shared/card-model';
-import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, inkOn, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, STAMP_SYMBOLS, type CardDesign } from '../../../shared/schemas/design';
-import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
+import { CARD_DESIGN_PATH, cardLabel, confirmStampDrop, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publishFull, publishedText, takeFlash, uploadLogo, type CardDraft } from '../cardState';
+import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, rewardMidSentence, partValue, placeById, type PartId } from '../../../shared/card-model';
+import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, type CardDesign } from '../../../shared/schemas/design';
+import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, MAX_PREPAID_AMOUNTS, PREPAID_MAX_TOP_UP_CENTS, prepaidBonusCents, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
 import { StudioFrame, StampStage, bentoSummary, TILE_KEY } from '../desk/studio';
+import { CardKindIcon } from '../desk/CardKindIcon';
+import { StudioKindChooser } from '../desk/KindChooser';
+import { CARD_SAMPLE_CODE, CARD_SAMPLE_MEMBER } from '../desk/protoKinds';
+import { LiveCardArtwork, ProgrammeFrame } from '../desk/ProgrammeFrame';
+import { ProgrammeScope } from '../desk/ProgrammeScope';
+import { isProgrammeKind } from '../desk/protoProgramme';
+import { sampleFilled } from '../../../shared/card-scene';
+import { FitBox } from '../fit';
+import { previewStampGift, protoPassTitle } from '../../../shared/proto-card';
+import { UI } from '../../../shared/ui-ids';
+import { usePreviewPlatform } from '../previewPlatform';
 import '../desk/proto.css';
 import '../desk/studio.css';
+import './hub-platform.css';
+import './card-editor-preview.css';
 
 // ================================================================== hub
+/** Fit the complete Apple face to the actual desktop space, including longer programme faces.
+ * Phones and landscape retain natural page scrolling rather than shrinking the text. */
+function HubAppleFit({ children, fit = true }: { children: ReactNode; fit?: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const face = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const outer = box.current;
+    const inner = face.current;
+    const stage = outer?.parentElement;
+    if (!outer || !inner || !stage) return;
+    const desktop = matchMedia('(min-width: 851px) and (min-height: 680px)');
+    const measure = () => {
+      const height = inner.offsetHeight;
+      const top = outer.getBoundingClientRect().top + window.scrollY;
+      const style = getComputedStyle(stage);
+      const caption = outer.nextElementSibling?.getBoundingClientRect().height ?? 0;
+      const footer = caption + (parseFloat(style.rowGap) || 0) + (parseFloat(style.paddingBottom) || 0) + 8;
+      const room = document.documentElement.clientHeight - top - footer;
+      const scale = fit && desktop.matches && height > 0 ? Math.max(.72, Math.min(1, room / height)) : 1;
+      outer.style.height = scale < 1 ? `${Math.ceil(height * scale)}px` : '';
+      inner.style.transform = scale < 1 ? `scale(${scale})` : '';
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(inner);
+    if (outer.previousElementSibling) observer.observe(outer.previousElementSibling);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [fit]);
+  return <div ref={box} className="card-hub-apple-fit"><div ref={face} className="card-hub-apple-fit-face">{children}</div></div>;
+}
+
+/** Keep the device still; only its own screen moves. Native wheel/touch/keyboard scrolling stays available. */
+function HubGooglePreview({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLElement | null>(null);
+  const [position, setPosition] = useState<'fits' | 'more' | 'end'>('fits');
+
+  useLayoutEffect(() => {
+    const screen = box.current?.querySelector<HTMLElement>('.wallet-google-viewport');
+    if (!screen) return;
+    viewport.current = screen;
+    const update = () => {
+      const remaining = screen.scrollHeight - screen.clientHeight;
+      setPosition(remaining <= 2 ? 'fits' : remaining - screen.scrollTop <= 2 ? 'end' : 'more');
+    };
+    screen.id = 'card-hub-google-screen';
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(screen);
+    Array.from(screen.children).forEach(child => observer.observe(child));
+    screen.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer.disconnect();
+      screen.removeEventListener('scroll', update);
+      viewport.current = null;
+    };
+  }, [children]);
+
+  function scrollPreview() {
+    const screen = viewport.current;
+    if (!screen) return;
+    screen.scrollTo({
+      top: position === 'end' ? 0 : screen.scrollHeight - screen.clientHeight,
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }
+
+  return <>
+    <div ref={box} className="card-hub-google-stage">{children}</div>
+    <div className="card-hub-google-footer">
+      <small>Sample only · Not scannable</small>
+      {position !== 'fits' && <button type="button" className="card-hub-scroll"
+        data-scroll-direction={position === 'end' ? 'up' : 'down'}
+        aria-controls="card-hub-google-screen" onClick={scrollPreview}>
+        {position === 'end' ? 'Back to top' : 'Scroll for details'}
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </button>}
+    </div>
+  </>;
+}
+
+/** The hub's card preview panel: the ported Wallet pass (StudioFrame for Stamps, the programme phone for the other
+ *  kinds) on the remembered Apple/Google platform, with its switch and fit. "What they earn" draws the same panel
+ *  with the draft's config, so the two previews are the same drawing. Place it inside `.hp-desk .card-hub`. */
+export function CardPreviewPanel({ kind, config, design, cardName, shopName, logoUrl, rewardText, wallet, setWallet, intro, fitHeight = true }: {
+  kind: ProgramKind; config: unknown; design: CardDesign; cardName: string; shopName: string; logoUrl: string | null | undefined;
+  rewardText: string; wallet: 'apple' | 'google'; setWallet: (w: 'apple' | 'google') => void; intro: ReactNode;
+  /** the hub shrinks the Apple phone to the screen height; a page where the panel sits lower keeps the full size */
+  fitHeight?: boolean;
+}) {
+  const cfg = config as any;
+  const earn = earnSummary(kind, config as never);
+  const reward = cfg.reward ?? cfg.line ?? rewardText;
+  const stampKind = kind === 'stamps' || kind === 'spin';
+  const total = stampKind ? (cfg.stamps as number) : 1;
+  const n = stampKind ? sampleFilled(total) : 0;
+  const preview = kind === 'stamps' || !isProgrammeKind(kind) ? (
+    <StudioFrame platform={wallet} kind={kind} design={design} shopName={cardName} title={protoPassTitle(shopName, kind, cardName)}
+      inStudio={wallet === 'google'} reward={reward} rule={earn.line} logoUrl={logoUrl} n={n} count={total}
+      previewGift={previewStampGift(cfg.gift, total)} member={CARD_SAMPLE_MEMBER} code={CARD_SAMPLE_CODE} />
+  ) : (
+    // every other kind: the ported programme phone, as the prototype's setup stepper draws it, on the remembered Wallet
+    <ProgrammeScope kind={kind} variant="hub">
+      <ProgrammeFrame kind={kind} config={config as never} design={design} shopName={cardName} logoUrl={logoUrl} member={CARD_SAMPLE_MEMBER} platform={wallet} mode="setup" />
+    </ProgrammeScope>
+  );
+  return (
+    <div className="card-hub-preview studio-workspace">
+      <div className="card-hub-toolbar">
+        <div className="card-hub-intro">{intro}</div>
+        <div className="card-hub-platform" role="group" aria-label="Wallet preview" data-hp-id={UI.previewPlatform.hubGroup}>
+          {(['apple', 'google'] as const).map((k) => (
+            <button key={k} type="button" data-hub-preview={k} aria-label={k === 'apple' ? 'Apple Wallet' : 'Google Wallet'} aria-pressed={wallet === k} onClick={() => setWallet(k)} data-hp-id={k === 'apple' ? UI.previewPlatform.hubApple : UI.previewPlatform.hubGoogle}>
+              {k === 'apple' ? 'Apple' : 'Google'}
+            </button>
+          ))}
+        </div>
+      </div>
+      {wallet === 'apple' ? <>
+        <HubAppleFit fit={fitHeight}>{preview}</HubAppleFit>
+        <small>Sample only · Not scannable</small>
+      </> : <HubGooglePreview>{preview}</HubGooglePreview>}
+    </div>
+  );
+}
+
 export function CardHubPage() {
-  const { tid, program, shopName } = useShop();
+  const { tid, program } = useShop();
   const rev = program!.revision!;
-  const nums = useApi<{ cards: number; inWalletPct: number }>(`/api/t/${tid}/numbers?days=30`);
+  // card-section: card faces carry the card's own name; the shop name stays in the app chrome
+  const shopName = cardLabel(rev);
+  const nums = useApi<{ cards: number; inWallet?: number; inWalletPct: number }>(`/api/t/${tid}/numbers?days=30`);
   const cards = nums.data?.cards ?? 0;
-  const inWallet = Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
+  const inWallet = nums.data?.inWallet ?? Math.round((cards * (nums.data?.inWalletPct ?? 0)) / 100);
   const earn = earnSummary(rev.kind, rev.config);
   const cfg = rev.config as any;
   const reward = cfg.reward ?? cfg.line ?? rev.rewardText;
   const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
   const total = stampKind ? (cfg.stamps as number) : 1;
-  const n = stampKind ? Math.min(3, total - 1) : 0;
   const effect = cfg.moment?.effect as string | undefined;
   const qr = useQr(program!.joinUrl, 216);
+  const [wallet, setWallet] = usePreviewPlatform();
   const arrow = <small aria-hidden="true"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12l8-8M6 4h6v6" /></svg></small>;
   return (
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
-        <section className="card-hub" aria-label="Your card overview">
-          <aside className="card-hub-preview studio-workspace">
-            <div className="card-hub-intro">
+        <section className="card-hub" aria-label="Your card overview" data-hp-id={UI.card.hub.section} data-hub-wallet={wallet} data-hub-platform={wallet}>
+          <CardPreviewPanel kind={rev.kind} config={rev.config} design={rev.design} cardName={shopName} shopName={rev.shopName}
+            logoUrl={rev.logoUrl} rewardText={rev.rewardText} wallet={wallet} setWallet={setWallet}
+            intro={<>
               <h1 tabIndex={-1}>Your card</h1>
               <p>{nums.data ? `${plural(cards, 'person has', 'people have')} it, ${inWallet} in their Wallet.` : '\u00a0'}</p>
-            </div>
-            <StudioFrame
-              platform="apple"
-              design={rev.design}
-              shopName={shopName}
-              title={shopName}
-              reward={reward}
-              rule={earn.line}
-              logoUrl={rev.logoUrl}
-              n={n}
-              count={total}
-              member="Lena M."
-              code="Q7K2ZD"
-              body={stampKind ? undefined : <Pass kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" hideCode />}
-            />
-            <small>Sample customer · no live passes shown</small>
-          </aside>
+            </>} />
           <div className="card-hub-actions">
-            <A className="card-hub-tile" data-hub-tile="design" href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="earn" href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{earn.line}</span></div>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="full" href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="join" href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
-            <A className="card-hub-tile" data-hub-tile="print" href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="design" data-hp-id={UI.card.hub.design} href="/app/card/design"><span>Change your card</span><strong>{shopName}</strong><span className="hub-seal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg></span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="earn" data-hp-id={UI.card.hub.earn} href="/app/programs"><span>What they earn</span><div className="hub-earn-summary"><strong>{earn.big}</strong><span>{rev.kind === 'stamps' ? `${total === 1 ? 'stamp' : 'stamps'}, then ${rewardMidSentence(reward)}` : earn.line}</span></div>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="full" data-hp-id={UI.card.hub.full} href="/app/reward"><span>When it’s full</span><strong>{stampKind ? effectName(effect) : 'Reward moment'}</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="join" data-hp-id={UI.card.hub.join} href="/app/join-page"><span>The page they join on</span><strong>Join link, buttons and preview</strong><span className="hub-art" aria-hidden="true">✷</span>{arrow}</A>
+            <A className="card-hub-tile" data-hub-tile="print" data-hp-id={UI.card.hub.print} href="/app/poster"><span>Print the code</span><strong>Counter sign and poster</strong><span className="hub-qr" aria-hidden="true">{qr && <img className="hp-practice-qr" width={216} height={216} alt="" src={`data:image/svg+xml;utf8,${encodeURIComponent(qr)}`} />}</span>{arrow}</A>
           </div>
         </section>
       </div></div></div></div>
@@ -81,10 +214,16 @@ export function DesignPage() {
   const { search, path } = useLocation();
   // v5: each part has its own URL (/app/card/design/stamps); the older ?part= links keep working.
   const part = ((path.match(/^\/app\/card\/design\/([a-z]+)$/)?.[1] ?? search.get('part')) as PartId | null) ?? null;
-  const [d, setD] = useState<CardDraft>(() => draftFrom(rev));
+  // design-2: pick up an unpublished draft the setup stepper left for this shop (same tab)
+  const [d, setD] = useState<CardDraft>(() => keptDraft(tid) ?? draftFrom(rev));
   const saved = useMemo(() => JSON.stringify(draftFrom(rev)), [rev]);
   const dirty = JSON.stringify(d) !== saved;
-  const [wallet, setWallet] = useState<'apple' | 'google'>('google');
+  // card-section (f): leaving without Done never publishes; the draft stays for this tab and the overview says so.
+  useEffect(() => { keepDraft(tid, dirty ? d : null); }, [tid, d, dirty]);
+  // A save that finished on another page (setup's Done) leaves its confirmation here.
+  const [flash, setFlashText] = useState<string | null>(() => takeFlash(tid));
+  const confirm = useConfirm();
+  const [wallet, setWallet] = usePreviewPlatform();
   const [stage, setStage] = useState<'auto' | 'empty' | 'mid' | 'full' | `n${number}`>('auto');
   const saver = useSaver();
   const nums = useApi<{ cards: number }>(`/api/t/${tid}/numbers?days=30`);
@@ -101,10 +240,15 @@ export function DesignPage() {
     return () => removeEventListener('beforeunload', h);
   }, [dirty]);
   useEffect(() => {
-    heading.current?.focus();
+    if (part === 'kind') {
+      heading.current?.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    } else heading.current?.focus();
   }, [part]);
 
-  const open = (p: PartId | null) => navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false });
+  // design-2: every kind but Stamps sets up through the stepper; the draft travels with it (sessionStorage)
+  const toSetup = (k: ProgramKind, x: CardDraft, step?: string) => { keepDraft(tid, x); navigate(`/app/card/setup/${k}${step ? `/${step}` : ''}`); };
+  const open = (p: PartId | null) => (p && p !== 'kind' && d.kind !== 'stamps' ? toSetup(d.kind, d, p) : navigate(`/app/card/design${p ? `/${p}` : ''}`, { replace: false }));
   const parts = PARTS[d.kind];
   const set = (fn: (x: CardDraft) => CardDraft) => {
     saver.setStatus(null);
@@ -112,66 +256,84 @@ export function DesignPage() {
   };
   const cfg = d.config as any;
   const stampKind = d.kind === 'stamps' || d.kind === 'spin';
-  const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : part === 'gift' && cfg.gift?.on ? cfg.gift.atStamp ?? Math.round(cfg.stamps / 2) : undefined;
+  const gift = stampKind ? previewStampGift(cfg.gift, cfg.stamps) : undefined;
+  const giftBalance = part === 'gift' ? gift?.at : undefined;
+  const partFilled = part === 'reward' && stampKind ? cfg.stamps - 1 : undefined;
   // Preview at a chosen balance: empty, halfway or full (the reward-ready state); "auto" follows the part being edited.
-  const sampleFilled = stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled;
+  const partSample = giftBalance ?? (stampKind && stage !== 'auto' ? (stage === 'empty' ? 0 : stage === 'full' ? cfg.stamps : stage === 'mid' ? Math.floor(cfg.stamps / 2) : Math.min(cfg.stamps, Number(stage.slice(1)))) : partFilled);
 
-  const doPublish = () =>
-    saver.run(async () => {
-      const p = await publish(tid, program!, d);
-      setProgram(p);
-      setD(draftFrom(p.revision!));
-    }, 'Published. Cards in Wallets update within a few minutes.');
+  const stampsChanged = (d.kind === 'stamps' || d.kind === 'spin') && d.kind === rev.kind && (d.config as KindConfig['stamps']).stamps !== (rev.config as KindConfig['stamps']).stamps;
+  const runPublish = async () => {
+    // card-section fix 4: a lower stamp count asks the server who it affects first
+    if (!(await confirmStampDrop(tid, rev, { kind: d.kind, config: d.config }, confirm.ask))) return { ok: false, text: '' };
+    let text = '';
+    const ok = await saver.run(async () => {
+      const r = await publishFull(tid, program!, d);
+      setProgram(r.program);
+      keepDraft(tid, null);
+      setD(draftFrom(r.program.revision!));
+      text = publishedText(r, { stampsChanged, kind: d.kind });
+      return r;
+    }, () => text);
+    return { ok, text };
+  };
+  const doPublish = async () => { setFlashText(null); const r = await runPublish(); if (r.ok) setFlashText(r.text); };
+  /** Done (every part): publish what is set (parts never opened keep their defaults), confirm it, and return to the designer overview. */
+  const doDone = async () => {
+    setFlashText(null);
+    if (!dirty) { keepDraft(tid, null); navigate(CARD_DESIGN_PATH); return; }
+    const r = await runPublish();
+    if (r.ok) { setFlashText(r.text); navigate(CARD_DESIGN_PATH); }
+  };
 
-  if (part === 'kind') {
-    return (
-      <KindPicker
-        draft={d}
-        current={rev.kind}
-        cards={cards}
-        onUse={(k) => {
-          if (k !== d.kind) set((x) => ({ ...x, kind: k, config: kindDefaults(k, x.placeType, x), design: k === rev.kind ? x.design : x.design }));
-          open(k === d.kind ? null : PARTS[k][1]!);
-        }}
-        onBack={() => open(null)}
-      />
-    );
-  }
-
+  const kindDrafts = useMemo(() => Object.fromEntries(KIND_ORDER.map((k) =>
+    [k, k === d.kind ? d : { ...d, kind: k, config: kindDefaults(k, d.placeType, d) }]
+  )) as Record<ProgramKind, CardDraft>, [d]);
   const idx = part ? parts.indexOf(part) : -1;
   const next = idx >= 0 && idx < parts.length - 1 ? parts[idx + 1]! : null;
   const shopLabel = d.shopName || rev.shopName;
   const total = stampKind ? (cfg.stamps as number) : null;
   // Tap a stamp to preview a balance (sample only, nothing is stamped); otherwise follow the part being edited.
-  const shown = stampKind ? Math.min(total!, sampleFilled ?? Math.min(3, total! - 1)) : 0;
+  const shown = stampKind ? Math.min(total!, partSample ?? sampleFilled(total!)) : 0;
   const tapSlot = (tap: number) => { const n = tap === shown ? 0 : tap; setStage(n === 0 ? 'empty' : n >= total! ? 'full' : `n${n}`); };
-  const hero = stampKind ? walletHero(d.kind, d.design, total, shown) : null;
+  const { code: tileCurrency } = useCurrency();
+  const membership = d.kind === 'membership' ? d.config as KindConfig['membership'] : null;
   const reward = stampKind ? (cfg.reward ?? cfg.line ?? '') : partValue(parts[1]!, d.kind, d.config, { name: shopLabel });
-  const title = programTitle({ rewardText: cfg.reward ?? '', stampsRequired: total ?? 0, shopName: shopLabel, wallet: { cardName: d.design.cardName ?? null, kind: d.kind } });
-  const frame = (
+  // Ram's prototype title ("<Shop> stamp card"); see protoPassTitle for how it relates to the real pass title.
+  // card-section: a card name of its own is the title; a card named like the shop keeps "<name> stamp card"
+  const title = protoPassTitle(rev.shopName, d.kind, shopLabel);
+  // design-2: stamp-like kinds draw the studio phone; every other kind draws its one shared pass (a single Google
+  // phone or the Apple card), never a pass nested inside the studio phone.
+  const frame = d.kind !== 'stamps' && isProgrammeKind(d.kind) ? (
+    // every other kind: the ported programme dashboard face (program-studio.js programmeWallet), in its start state
+    <ProgrammeScope kind={d.kind} variant="dashboard">
+      <ProgrammeFrame kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} member={CARD_SAMPLE_MEMBER} platform={wallet} mode={d.kind === 'points' ? 'setup' : 'start'} editor practice={giftBalance} />
+    </ProgrammeScope>
+  ) : (
     <StudioFrame
       platform={wallet}
+      kind={d.kind}
       design={d.design}
       shopName={shopLabel}
       title={title}
       reward={reward}
-      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${reward}.` : earnSummary(d.kind, d.config).line}
+      rule={stampKind ? `One stamp per paid visit. Collect ${total} stamps for ${rewardMidSentence(reward)}.` : earnSummary(d.kind, d.config).line}
       logoUrl={d.logoUrl}
       n={shown}
       count={total ?? 1}
-      member="Lena M."
-      code="Q7K2ZD"
-      hero={hero}
+      previewGift={gift}
+      member={CARD_SAMPLE_MEMBER}
+      code={CARD_SAMPLE_CODE}
+      inStudio
       onSlot={stampKind ? tapSlot : undefined}
-      body={stampKind ? undefined : <Pass kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl} wallet={wallet} hideCode />}
     />
   );
 
   return (
     <div className="hp-desk hp-studio-page">
       <div className="desk-shell dark-desk studio-editorial-page"><div className="dark-main"><div className="desk-workarea" data-desk-page="card"><div className="desk-content">
-        <div className="card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">
-          <article className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
+        <div className="hp-card-editor card-editor-bento studio-workspace studio-bento-layout studio-shared-layout">
+          <article id="card-editor-live-preview" data-gift-focus={part === 'gift' || undefined} className="desk-panel desk-mobile-studio studio-shared-preview" aria-label="Live preview">
             <div className="studio-preview-header studio-preview-toolbar">
               <A className="studio-preview-back" href={part ? '/app/card/design' : '/app/card'} aria-label={part ? 'Back to your card' : 'Back to Your card'}>
                 <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -184,9 +346,9 @@ export function DesignPage() {
                 ))}
               </div>
             </div>
-            <div id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite">{frame}</div>
+            <div key={`${d.kind}:${wallet}:${part ?? 'overview'}`} id="studio-frame" className="studio-frame" tabIndex={-1} aria-live="polite">{frame}</div>
             <p className="studio-note">
-              {stampKind ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
+              {d.kind === 'stamps' ? (wallet === 'google' ? 'Tap the stamps to preview progress. This is the picture Google Wallet shows. No real stamps are added.' : 'Tap a stamp to preview progress. Apple Wallet is a design preview for now. No real stamps are added.') : d.kind === 'points' ? 'Sample customer. Points cards cannot be saved to Wallet yet.' : wallet === 'apple' ? 'Apple Wallet is a design preview for now.' : 'The pass as Google Wallet lists it.'}
             </p>
             <p className="studio-note">{cards === 0 ? 'Nobody has this card yet.' : `${plural(cards, 'person has', 'people have')} this card.`}</p>
           </article>
@@ -194,14 +356,20 @@ export function DesignPage() {
             <form className="desk-panel studio-bento-form" id="desk-card-form" data-studio-view={part ?? 'overview'} noValidate onSubmit={(e) => { e.preventDefault(); if (dirty) doPublish(); }}>
               {!part ? (
                 <>
+                  {flash && <p className="card-editor-flash" role="status" data-hp-id={UI.cardDesigner.flash}>{flash}</p>}
                   <h2 id="studio-bento-title" ref={heading} tabIndex={-1}>Change your card</h2>
+                  {dirty && <p className="card-editor-unpublished" data-hp-id={UI.cardDesigner.unpublished}><strong>Unpublished changes</strong> They stay in this preview until you publish them.</p>}
                   <div id="studio-overview" className="studio-bento-grid" role="group" aria-label="Card settings">
                     {parts.map((p) => {
-                      const v = partValue(p, d.kind, d.config, { name: shopLabel });
+                      const v = partValue(p, d.kind, d.config, { name: shopLabel, currency: tileCurrency });
+                      const label = `${PART_LABEL[p]}${v && !['colours', 'background', 'stamp'].includes(p) ? `: ${v}` : ''}`;
                       return (
-                        <button key={p} type="button" className="studio-bento-tile" data-studio-tile={TILE_KEY[p] ?? 'reward'} data-part={p} aria-label={`${PART_LABEL[p]}${v && !['colours', 'background', 'stamp'].includes(p) ? `: ${v}` : ''}`} onClick={() => open(p)}>
+                        <button key={p} type="button" className="studio-bento-tile" data-studio-tile={TILE_KEY[p] ?? 'reward'} data-part={p} aria-label={label} title={label} onClick={() => open(p)}>
                           <span className="studio-tile-label">{PART_LABEL[p]}</span>
-                          {bentoSummary(p, { design: d.design, shopName: shopLabel, logoUrl: d.logoUrl, count: (cfg.stamps ?? cfg.visits ?? 0) as number, value: v })}
+                          {bentoSummary(p, {
+                            kind: d.kind, design: d.design, shopName: shopLabel, logoUrl: d.logoUrl, count: (cfg.stamps ?? cfg.visits ?? 0) as number, value: v,
+                            allowance: membership ? { period: membership.period, name: membership.planName } : undefined,
+                          })}
                           <span className="studio-tile-arrow" aria-hidden="true">›</span>
                         </button>
                       );
@@ -214,33 +382,31 @@ export function DesignPage() {
                     <button type="button" onClick={() => open(null)}>‹ Back to your card</button>
                     <span id="studio-focus-position">{String(idx + 1).padStart(2, '0')} / {String(parts.length).padStart(2, '0')} · {PART_LABEL[part]}</span>
                   </div>
-                  <fieldset data-studio-panel={TILE_KEY[part] ?? part} className="k-part hp-studio-part">
-                    {part === 'stamp' ? (
-                      <>
-                        <legend><h1 id="part-h" ref={heading} tabIndex={-1}>What is your stamp?</h1></legend>
-                        <StampStage
-                          design={d.design}
-                          shopName={shopLabel}
-                          logoUrl={d.logoUrl}
-                          onSymbol={(sym) => set((x) => { x.design.symbol = sym; return x; })}
-                          onStyle={(st) => set((x) => { x.design.stampStyle = st; return x; })}
-                          onAddLogo={() => open('name')}
-                        />
-                      </>
-                    ) : (
-                      <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid} />
-                    )}
+                  {part === 'kind' ? (
+                  <fieldset data-studio-panel="kind">
+                    <legend ref={heading as unknown as React.RefObject<HTMLLegendElement>} tabIndex={-1}>Which card fits your shop?</legend>
+                    <StudioKindChooser drafts={kindDrafts} current={rev.kind}
+                      currency={tileCurrency} onUse={(draft) => toSetup(draft.kind, draft)} />
                   </fieldset>
+                  ) : (
+                  <fieldset data-studio-panel={TILE_KEY[part] ?? part} className="k-part hp-studio-part">
+                    <PartEditor part={part} d={d} set={set} headingRef={heading} tid={tid}
+                      artwork={part === 'background' && <LiveCardArtwork kind={d.kind} config={d.config} design={d.design} shopName={shopLabel} logoUrl={d.logoUrl}
+                        platform={wallet} mode="start" stampCount={total ?? 1} stampBalance={shown} />} />
+                  </fieldset>
+                  )}
                   <div className="studio-focus-actions desk-actions">
-                    <button type="button" className="desk-btn desk-btn-alt" onClick={() => open(null)}>Done</button>
-                    {next && <button type="button" className="desk-btn" onClick={() => open(next)}>Next: {PART_LABEL[next]} →</button>}
+                    <button type="button" className="editor-action" aria-label={dirty ? 'Done: publish these settings and finish' : 'Done: finish'} disabled={saver.busy} onClick={doDone} data-hp-id={UI.card.designer.done}>Done</button>
+                    {next && <button type="button" className="editor-action editor-action--publish" onClick={() => open(next)}>Next: {PART_LABEL[next]} →</button>}
                   </div>
+                  {dirty && <p className="studio-note card-editor-done-hint">Done publishes these changes. Back to your card keeps them as an unpublished draft.</p>}
                 </>
               )}
               <div className="desk-actions studio-save-actions">
                 <button className="desk-btn" type="submit" disabled={!dirty || saver.busy}>{dirty ? 'Publish changes' : 'Published'}</button>
-                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); setD(draftFrom(rev)); }}>Discard edits</button>
+                <button type="button" className="desk-btn desk-btn-alt" disabled={!dirty || saver.busy} onClick={() => { saver.setStatus(null); keepDraft(tid, null); setD(draftFrom(rev)); }}>Discard edits</button>
               </div>
+              {confirm.node}
               <p id="studio-save-status" className="studio-note" role="status">{saver.status?.text ?? (dirty ? 'Edits stay in the preview until you publish them.' : 'Cards in Wallets show what is published.')}</p>
             </form>
             <article className="desk-panel card-style-utility">
@@ -265,7 +431,7 @@ function SettingTile({ part, d, onOpen }: { part: PartId; d: CardDraft; onOpen: 
   if (part === 'colours') art = <span className="k-dots k-dots--big"><i style={{ background: d.design.cardColor }} /><i style={{ background: d.design.stampColor }} /><i style={{ background: '#F6F4EE' }} /></span>;
   if (part === 'background') art = <span className="k-tile-bg" aria-hidden="true"><CardArt design={{ ...d.design, cardColor: '#222222', stampColor: '#777777', watermark: false }} /></span>;
   if (part === 'stamp') art = <span className="k-art"><span className="k-seal" style={{ width: 84, height: 84, background: d.design.stampColor, color: '#111' }}><Glyph s={d.design.symbol} /></span></span>;
-  if (part === 'kind') art = <span className="k-art" style={{ opacity: 0.8 }}><Glyph s={d.kind === 'spin' ? 'wheel' : d.kind === 'coupon' ? 'gift' : d.kind === 'points' ? 'bolt' : 'star'} size={64} /></span>;
+  if (part === 'kind') art = <span className="k-art"><CardKindIcon kind={d.kind} /></span>;
   if (part === 'gift') art = <span className="k-art" style={{ opacity: 0.35 }}><Glyph s="gift" size={72} /></span>;
   const big = part === 'stamps' || part === 'pack';
   return (
@@ -295,7 +461,7 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
           <button type="button" className="k-roundbtn" onClick={onBack} aria-label="Back to your card"><Icon name="back" /></button>
         </span>
       )}
-      <h1 id="kind-h">Which card <b>do you want?</b></h1>
+      <h1 id="kind-h">Which card fits your shop?</h1>
       <span
         className="k-flow-stage"
         role="group"
@@ -304,9 +470,10 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
         onPointerUp={(e) => { if (start.current != null && Math.abs(e.clientX - start.current) > 45) step(e.clientX < start.current ? 1 : -1); start.current = null; }}
       >
         {KIND_ORDER.map((kk, j) => {
-          let off = j - i;
-          if (off > 4) off -= 8;
-          if (off < -4) off += 8;
+          // nearest way round the ring (9 kinds since the Challenge: a fixed 8 put two cards in the middle)
+          const n = KIND_ORDER.length;
+          let off = (((j - i) % n) + n) % n;
+          if (off > n / 2) off -= n;
           const abs = Math.abs(off);
           return (
             <button
@@ -319,7 +486,7 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
               onClick={() => setI(j)}
               style={{ transform: `translateX(calc(-50% + ${off * 62}%)) translateZ(${-abs * 140}px) rotateY(${off * -24}deg) scale(${1 - abs * 0.08})`, opacity: abs > 2 ? 0 : 1 - abs * 0.3, zIndex: 10 - abs, filter: abs ? 'saturate(.7)' : 'none' }}
             >
-              <Pass kind={kk} config={configs[kk]!} design={kk === draft.kind ? draft.design : presetDesign(kk, draft.design)} shopName={draft.shopName} logoUrl={draft.logoUrl} />
+              <Pass scene kind={kk} config={configs[kk]!} design={kk === draft.kind ? draft.design : presetDesign(kk, draft.design)} shopName={draft.shopName} logoUrl={draft.logoUrl} />
             </button>
           );
         })}
@@ -342,9 +509,72 @@ export function KindPicker({ draft, current, cards, onUse, onBack, cta, footer }
 // ================================================================== part editors
 type Setter = (fn: (x: CardDraft) => CardDraft) => void;
 
-export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null }) {
+function PrepaidAmounts({ amounts, symbol, currency, onChange }: { amounts: number[]; symbol: string; currency: string; onChange: (cents: number[]) => void }) {
+  // Keep the four fields stable while editing. Only compact blanks when writing the draft.
+  const [values, setValues] = useState(() => Array.from({ length: MAX_PREPAID_AMOUNTS }, (_, i) => { const val = amounts[i]; return val != null && val > 0 ? String(val / 100) : ''; }));
+  const toCents = (value: string) => {
+    const [whole, fraction = ''] = value.split('.');
+    return /^\d+(?:\.\d{1,2})?$/.test(value) ? Number(whole) * 100 + Number(fraction.padEnd(2, '0')) : -1;
+  };
+  const cents = values.filter(Boolean).map(toCents);
+  const invalid = (n: number) => !Number.isSafeInteger(n) || n < 100 || n > PREPAID_MAX_TOP_UP_CENTS;
+  const error = !cents.length ? 'Enter at least one top-up amount.'
+    : cents.some(invalid) ? 'Use amounts from 1 to 10,000, with no more than two decimal places.'
+    : new Set(cents).size !== cents.length ? 'Use a different amount for each top-up option.' : null;
+  return <>
+    <span className="k-grid3">
+      {values.map((value, i) => (
+        <Field key={i} label={`Amount ${i + 1} in ${currency}`}>
+          <span className="k-affix"><span aria-hidden="true">{symbol}</span>
+            <input className="k-input" type="number" inputMode="decimal" min={1} max={PREPAID_MAX_TOP_UP_CENTS / 100} step=".01"
+              value={value} onChange={(e) => {
+                const next = values.map((v, j) => i === j ? e.target.value : v);
+                setValues(next);
+                onChange(next.filter(Boolean).map((value) => {
+                  const parsed = toCents(value);
+                  return invalid(parsed) ? -1 : parsed;
+                }));
+              }} />
+          </span>
+        </Field>
+      ))}
+    </span>
+    {error && <p className="k-err" role="status">{error}</p>}
+  </>;
+}
+
+function NumberStepper({ label, inputLabel = 'Visit count', step = 1, fewer = 'Fewer visits', more = 'More visits', unit, value, min, max, ticks, onChange }: { label: string; inputLabel?: string; step?: number; fewer?: string; more?: string; unit: string; value: number; min: number; max: number; ticks: number[]; onChange: (value: number) => void }) {
+  return <>
+    <div className="hp-pack-count">
+      <label><input className="k-input" aria-label={inputLabel} type="number" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} /><span>{unit}</span></label>
+      <div className="hp-pack-steppers">
+        <button type="button" className="k-roundbtn" aria-label={fewer} disabled={value <= min} onClick={() => onChange(Math.max(min, Math.min(max, Math.ceil(value / step) * step - step)))}>−</button>
+        <button type="button" className="k-roundbtn" aria-label={more} disabled={value >= max} onClick={() => onChange(Math.max(min, Math.min(max, Math.floor(value / step) * step + step)))}>+</button>
+      </div>
+    </div>
+    <Slider label={label} min={min} max={max} step={step} value={Math.max(min, Math.min(max, value))} onChange={onChange} ticks={ticks} />
+  </>;
+}
+
+function CardPrice({ cents, label, symbol, onChange }: { cents: number; label: string; symbol: string; onChange: (cents: number) => void }) {
+  const [value, setValue] = useState(cents > 0 ? String(cents / 100) : '');
+  return <Field label={label}>
+    <span className="k-affix"><span aria-hidden="true">{symbol}</span>
+      <input className="k-input" type="number" min={1} max={10000} step=".01" inputMode="decimal" value={value}
+        onChange={(e) => {
+          const raw = e.target.value;
+          const [whole, fraction = ''] = raw.split('.');
+          const n = /^\d+(?:\.\d{1,2})?$/.test(raw) ? Number(whole) * 100 + Number(fraction.padEnd(2, '0')) : -1;
+          setValue(raw);
+          onChange(n >= 100 && n <= 1_000_000 ? n : -1);
+        }} />
+    </span>
+  </Field>;
+}
+
+export function PartEditor({ part, d, set, headingRef, tid, wheelInPreview = false, artwork }: { part: PartId; wheelInPreview?: boolean; d: CardDraft; set: Setter; headingRef: React.RefObject<HTMLHeadingElement | null>; tid: string | null; artwork?: ReactNode }) {
   const c = d.config as any;
-  const { symbol: cur } = useCurrency();
+  const { symbol: cur, code: currencyCode } = useCurrency();
   const place = placeById(d.placeType);
   const H = ({ children, sub }: { children: ReactNode; sub?: ReactNode }) => (
     <>
@@ -362,7 +592,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <H sub="Any number from 4 to 12.">{d.kind === 'spin' ? 'How many stamps to a spin?' : 'How many stamps fill the card?'}</H>
           <span className="k-readout" aria-live="polite">{c.stamps}<small>stamps</small></span>
           <Slider label="Stamps on a full card" min={MIN_CARD_STAMPS} max={MAX_CARD_STAMPS} value={c.stamps} onChange={(n) => cfg((x) => { x.stamps = n; if (x.gift?.atStamp && x.gift.atStamp > n - 1) x.gift.atStamp = Math.round(n / 2); })} />
-          <Switch label="First stamp free" sub="They get one for joining." checked={c.firstStampFree} onChange={(v) => cfg((x) => (x.firstStampFree = v))} />
+          <Switch label="First stamp free" sub="New members get one stamp if the welcome stamp is enabled on your join page." checked={c.firstStampFree} onChange={(v) => cfg((x) => (x.firstStampFree = v))} />
           {d.kind === 'spin' && (
             <Field label="The line under the stamps">
               <input className="k-input" value={c.line} maxLength={60} onChange={(e) => cfg((x) => (x.line = e.target.value))} />
@@ -390,8 +620,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
               <Field label={`Prize ${i + 1}`}>
                 <input className="k-input" value={p.title} maxLength={40} onChange={(e) => cfg((x) => (x.prizes[i].title = e.target.value))} />
               </Field>
-              <Field label={`How often ${p.title || 'it'} comes up`}>
-                <select className="k-select" value={p.odds} onChange={(e) => cfg((x) => (x.prizes[i].odds = e.target.value))}>
+              <Field label="Frequency">
+                <select className="k-select" aria-label={`Frequency for prize ${i + 1}`} value={p.odds} onChange={(e) => cfg((x) => (x.prizes[i].odds = e.target.value))}>
                   <option value="very_often">Very often</option><option value="often">Often</option><option value="sometimes">Sometimes</option><option value="rarely">Rarely</option>
                 </select>
               </Field>
@@ -402,8 +632,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <span className="k-actions">
             <button type="button" className="k-btn" disabled={c.prizes.length >= 6} onClick={() => cfg((x) => x.prizes.push({ title: '', odds: 'sometimes' }))}><Icon name="plus" size={18} /> Add a prize</button>
           </span>
-          <p className="k-help">Every spin wins a prize. Customers see these chances on their card.</p>
-          <span style={{ display: 'grid', placeItems: 'center' }}><PrizeWheel prizes={c.prizes.map((p: { title: string }) => p.title || '…')} chances={ch} colour={d.design.stampColor} /></span>
+          <p className="k-help">Every spin wins a prize. Customers can see these rounded chances on their web card.</p>
+          {!wheelInPreview && <span className="hp-inline-wheel"><PrizeWheel prizes={c.prizes.map((p: { title: string }) => p.title || '…')} chances={ch} colour={d.design.stampColor} /></span>}
         </>
       );
     }
@@ -415,14 +645,15 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <Options label="Gift on the way" cols={2} value={c.gift.on ? 'yes' : 'no'} options={[['yes', 'Yes, add a gift'], ['no', 'No gift']]} onChange={(v) => cfg((x) => { x.gift.on = v === 'yes'; if (x.gift.on && !x.gift.atStamp) x.gift.atStamp = Math.round(x.stamps / 2); })} />
           {c.gift.on && (
             <>
-              <Field label="What is the gift?">
-                <input className="k-input" placeholder={place.gift} maxLength={40} value={c.gift.text === 'A small treat' ? '' : c.gift.text} onChange={(e) => cfg((x) => (x.gift.text = e.target.value || 'A small treat'))} />
+              <Field label="What is the gift?" error={!c.gift.text.trim() ? 'Name the gift.' : null}>
+                <input className="k-input" placeholder={place.gift} maxLength={40} value={c.gift.text} aria-invalid={!c.gift.text.trim() || undefined} onChange={(e) => cfg((x) => (x.gift.text = e.target.value))} />
               </Field>
               <span className="k-field">
                 <span>At which stamp?</span>
                 <strong aria-live="polite">{at} of {c.stamps}{at === Math.round(c.stamps / 2) ? ', the middle' : ''}</strong>
                 <Slider label="The stamp that earns the gift" min={2} max={c.stamps - 1} value={at} onChange={(n) => cfg((x) => (x.gift.atStamp = n))} />
               </span>
+              <p className="k-help">The gift unlocks at this stamp. To claim it, the customer shows their card and staff tap Give the gift. Previewing it does not add stamps or award anything.</p>
             </>
           )}
         </>
@@ -435,76 +666,95 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <Options label="How they earn" cols={2} value={c.earnBy} options={[['spend', 'By what they spend'], ['visit', 'The same every visit']]} onChange={(v) => cfg((x) => (x.earnBy = v))} />
           {c.earnBy === 'spend' ? (
             <>
-              <span className="k-readout">{c.pointsPerEuro}<small>{c.pointsPerEuro === 1 ? 'point' : 'points'} for every {cur}1</small></span>
-              <Slider label={`Points for every ${cur}1 spent`} min={1} max={10} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
-              <p className="k-help">Whoever is at the counter types the bill when they scan the card.</p>
+              <NumberStepper label={`Points for every ${cur}1 spent`} inputLabel="Points per unit of spend" fewer="Fewer points per purchase" more="More points per purchase"
+                unit={`${c.pointsPerEuro === 1 ? 'point' : 'points'} for every ${cur}1`} min={1} max={20} ticks={[1, 5, 10, 15, 20]} value={c.pointsPerEuro} onChange={(n) => cfg((x) => (x.pointsPerEuro = n))} />
+              <p className="k-help">This previews what a customer would earn from the bill. Points checkout is not enabled yet.</p>
             </>
           ) : (
             <>
-              <span className="k-readout">{c.pointsPerVisit}<small>points a visit</small></span>
-              <Slider label="Points for each visit" min={5} max={50} step={5} value={c.pointsPerVisit} onChange={(n) => cfg((x) => (x.pointsPerVisit = n))} ticks={[5, 10, 20, 30, 40, 50]} />
+              <NumberStepper label="Points for each visit" inputLabel="Points per visit" fewer="Fewer points per visit" more="More points per visit"
+                unit={`${c.pointsPerVisit === 1 ? 'point' : 'points'} a visit`} min={1} max={50} value={c.pointsPerVisit} onChange={(n) => cfg((x) => (x.pointsPerVisit = n))} ticks={[1, 10, 20, 30, 40, 50]} />
+              <p className="k-help">Each qualifying visit earns the same number of sample points.</p>
             </>
           )}
         </>
       );
     case 'rewards': {
-      const perVisit = c.earnBy === 'visit' ? c.pointsPerVisit : c.pointsPerEuro * 12;
+      const money = new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode, minimumFractionDigits: 0, maximumFractionDigits: 2 });
+      const threshold = (points: number) => {
+        if (!Number.isInteger(points) || points < 1 || points > 100_000) return 'Enter 1 to 100,000 points';
+        if (c.earnBy === 'spend') return `After ${money.format(Math.ceil(points * 100 / c.pointsPerEuro) / 100)} spent`;
+        const visits = Math.ceil(points / c.pointsPerVisit);
+        return `After ${visits} ${visits === 1 ? 'visit' : 'visits'}`;
+      };
       return (
         <>
           <H sub="One to five rewards, and the points each one costs.">What can they get with points?</H>
           {c.rewards.map((r: { title: string; points: number }, i: number) => (
             <span key={i} className="k-prizerow">
               <Field label={`Reward ${i + 1}`}><input className="k-input" value={r.title} maxLength={40} onChange={(e) => cfg((x) => (x.rewards[i].title = e.target.value))} /></Field>
-              <Field label={`Points for reward ${i + 1}`}><input className="k-input" type="number" min={1} value={r.points} onChange={(e) => cfg((x) => (x.rewards[i].points = Math.max(1, Number(e.target.value) || 1)))} /></Field>
-              <span className="k-help">points, after {Math.max(1, Math.ceil(r.points / perVisit))} visits</span>
+              <Field label={`Points for reward ${i + 1}`}><input className="k-input" type="number" min={1} max={100000} step={1} value={r.points || ''} onChange={(e) => cfg((x) => (x.rewards[i].points = Number(e.target.value)))} /></Field>
+              <span className="k-help">{threshold(r.points)}</span>
               <button type="button" className="k-link" disabled={c.rewards.length <= 1} onClick={() => cfg((x) => x.rewards.splice(i, 1))} aria-label={`Remove ${r.title || `reward ${i + 1}`}`}>Remove</button>
             </span>
           ))}
-          <span className="k-actions"><button type="button" className="k-btn" disabled={c.rewards.length >= 5} onClick={() => cfg((x) => x.rewards.push({ title: '', points: 800 }))}><Icon name="plus" size={18} /> Add a reward</button></span>
+          <span className="k-actions"><button type="button" className="k-btn" disabled={c.rewards.length >= 5} onClick={() => cfg((x) => { const max = Math.max(...x.rewards.map((r: {points: number}) => r.points)); x.rewards.push({ title: '', points: Math.min(100000, Math.max(1, max + 50)) }); })}><Icon name="plus" size={18} /> Add a reward</button></span>
         </>
       );
     }
+    case 'points-welcome':
+      return <>
+        <H sub="Set a sample starting balance for a new customer. This does not award real points.">Points just for joining?</H>
+        <NumberStepper label="Points for joining" inputLabel="Welcome points" fewer="Fewer welcome points" more="More welcome points"
+          unit={c.welcomePoints === 0 ? 'No welcome points' : c.welcomePoints === 1 ? 'welcome point' : 'welcome points'} min={0} max={100} value={c.welcomePoints} ticks={[0, 25, 50, 75, 100]} onChange={(n) => cfg((x) => { x.welcomePoints = n; })} />
+      </>;
+    case 'points-expiry':
+      return <>
+        <H sub="Counted from the last qualifying visit. Try the rule in Review. No real balances expire and no reminders are sent.">When do unused points end?</H>
+        <Options label="Points expiry" cols={2} value={String(c.expiryMonths ?? 'never')}
+          options={[[ 'never', 'Never' ], ...[6, 12, 24].map((n): [string, string] => [String(n), `After ${n} months`])]}
+          onChange={(v) => cfg((x) => { x.expiryMonths = v === 'never' ? null : Number(v); })} />
+      </>;
     case 'levels':
       return (
         <>
-          <H sub="Every visit counts. Nobody moves down.">Which levels, and what does each one get?</H>
+          <H sub="Set the visits needed for each level and the perks, if any. In this preview, sample visits only move customers up.">Which levels, and what does each one get?</H>
           {c.levels.map((l: { name: string; after: number; perk?: string | null }, i: number) => (
             <span key={i} className="k-levelrow">
               <Field label={`Level ${i + 1} name`}><input className="k-input" value={l.name} maxLength={24} onChange={(e) => cfg((x) => (x.levels[i].name = e.target.value))} /></Field>
               {i === 0 ? <span className="k-help">from the first visit</span> : (
-                <Field label={`Visits for ${l.name || `level ${i + 1}`}`}><input className="k-input" type="number" min={1} value={l.after} onChange={(e) => cfg((x) => (x.levels[i].after = Math.max(1, Number(e.target.value) || 1)))} /></Field>
+                <Field label={`Visits for ${l.name || `level ${i + 1}`}`}><input className="k-input" type="number" min={1} max={1000} value={l.after} step={1} onChange={(e) => cfg((x) => (x.levels[i].after = Number(e.target.value)))} /></Field>
               )}
               <Field label={`Perk for ${l.name || `level ${i + 1}`}`}><input className="k-input" placeholder="A perk (optional)" maxLength={60} value={l.perk ?? ''} onChange={(e) => cfg((x) => (x.levels[i].perk = e.target.value || null))} /></Field>
               {i > 0 && <button type="button" className="k-link" disabled={c.levels.length <= 2} onClick={() => cfg((x) => x.levels.splice(i, 1))}>Remove {l.name}</button>}
             </span>
           ))}
-          <span className="k-actions"><button type="button" className="k-btn" disabled={c.levels.length >= 5} onClick={() => cfg((x) => x.levels.push({ name: '', after: (x.levels.at(-1).after ?? 0) + 10, perk: null }))}><Icon name="plus" size={18} /> Add a level</button></span>
+          <span className="k-actions"><button type="button" className="k-btn" disabled={c.levels.length >= 5 || c.levels.at(-1).after >= 1000} onClick={() => cfg((x) => {
+                const names = new Set(x.levels.map((tier: {name: string}) => tier.name.trim().toLowerCase()));
+                const name = ['Platinum', 'Diamond', 'Elite', 'VIP', 'Premier'].find((title) => !names.has(title.toLowerCase()))!;
+                x.levels.push({ name, after: Math.min(1000, x.levels.at(-1).after + 10), perk: null });
+              })}><Icon name="plus" size={18} /> Add a level</button></span>
           {c.levels.some((l: { after: number }, i: number) => i > 0 && l.after <= c.levels[i - 1].after) && <p className="k-err">Each level needs more visits than the one before.</p>}
         </>
       );
     case 'topups':
       return (
         <>
-          <H sub="Up to three amounts your customers can pick at the counter.">How much can they top up?</H>
-          <span className="k-grid3">
-            {[0, 1, 2].map((i) => (
-              <Field key={i} label={`Amount ${i + 1} in ${cur}`}>
-                <span className="k-affix"><span>{cur}</span><input className="k-input" type="number" min={1} value={c.amountsCents[i] != null ? c.amountsCents[i] / 100 : ''} onChange={(e) => cfg((x) => { const v = Number(e.target.value); const arr = [...x.amountsCents]; if (!e.target.value) arr.splice(i, 1); else arr[i] = Math.round(v * 100); x.amountsCents = arr.filter((n: number) => n > 0).slice(0, 3); if (!x.amountsCents.length) x.amountsCents = [2000]; })} /></span>
-              </Field>
-            ))}
-          </span>
-          <p className="k-help">They pay you at your till as usual. The card keeps the balance. Leave a box empty to offer fewer.</p>
-          <p className="k-banner k-banner--warn">Prepaid credit is customer money. It stays a design preview until it has had a legal check.</p>
+          <H sub="Set one to four sample top-up amounts. Leave unused boxes empty.">How much can they top up?</H>
+          <PrepaidAmounts amounts={c.amountsCents} symbol={cur} currency={currencyCode} onChange={(amounts) => cfg((x) => { x.amountsCents = amounts; })} />
+          <p className="k-banner k-banner--warn">Design only. This does not take payments or store customer credit.</p>
         </>
       );
     case 'bonus': {
-      const top = Math.max(...c.amountsCents);
+      const top = Math.max(0, ...c.amountsCents);
+      const format = (n: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode }).format(n / 100);
       return (
         <>
           <H sub="A little extra is why people pay upfront.">Extra credit on every top-up?</H>
-          <span className="k-readout">{c.bonusPercent}%<small>extra</small></span>
-          <Slider label="Extra credit" min={0} max={30} step={5} value={c.bonusPercent} onChange={(n) => cfg((x) => (x.bonusPercent = n))} />
-          <p className="k-help">They pay {euro(top)} and get {euro(Math.round((top * (100 + c.bonusPercent)) / 100))} to spend.</p>
+          <NumberStepper label="Extra credit" inputLabel="Extra credit, in percent" fewer="Less extra credit" more="More extra credit"
+            unit="percent extra" min={0} max={30} step={5} ticks={[0, 5, 10, 15, 20, 25, 30]} value={c.bonusPercent}
+            onChange={(n) => cfg((x) => (x.bonusPercent = n))} />
+          <p className="k-help">{top > 0 ? `Example: ${format(top)} paid gives ${format(top + prepaidBonusCents(top, c.bonusPercent))} in sample credit.` : 'Set a top-up amount to see an example.'}</p>
         </>
       );
     }
@@ -512,67 +762,84 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
       return (
         <>
           <H sub="What one member can use each period.">How many visits a {c.period}?</H>
-          <Seg label="How often it renews" value={c.period} options={[['month', 'Every month'], ['week', 'Every week']]} onChange={(v) => cfg((x) => { x.period = v; if (/^(Monthly|Weekly) membership$/.test(x.planName)) x.planName = v === 'month' ? 'Monthly membership' : 'Weekly membership'; })} />
-          <span className="k-readout">{c.visits}<small>{c.visits === 1 ? 'visit' : 'visits'} a {c.period}</small></span>
-          <Slider label={`Visits a ${c.period}`} min={1} max={30} value={c.visits} onChange={(n) => cfg((x) => (x.visits = n))} ticks={[1, 10, 20, 30]} />
+          <Seg label="Membership period" value={c.period} options={[['month', 'Every month'], ['week', 'Every week']]} onChange={(v) => cfg((x) => { x.period = v; if (/^(Monthly|Weekly) membership$/.test(x.planName)) x.planName = v === 'month' ? 'Monthly membership' : 'Weekly membership'; })} />
+          <NumberStepper label={`Visits a ${c.period}`} unit={`${c.visits === 1 ? 'visit' : 'visits'} a ${c.period}`} value={c.visits} min={1} max={30} ticks={[1, 10, 20, 30]} onChange={(n) => cfg((x) => { x.visits = n; })} />
           <Field label="Plan name"><input className="k-input" value={c.planName} maxLength={40} onChange={(e) => cfg((x) => (x.planName = e.target.value))} /></Field>
         </>
       );
     case 'price':
+      if (d.kind === 'membership') {
+        const format = (n: number) => new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode }).format(n / 100);
+        return <>
+          <H sub="Set a sample membership price. This does not start billing.">What does it cost a {c.period}?</H>
+          <CardPrice key={c.period} cents={c.priceCents} label={`Price a ${c.period} in ${currencyCode}`} symbol={cur} onChange={(n) => cfg((x) => { x.priceCents = n; })} />
+          {c.priceCents >= 100 && <p className="k-help">That is {format(Math.round(c.priceCents / c.visits))} a visit, for {plural(c.visits, 'visit')}.</p>}
+        </>;
+      }
       return (
         <>
-          <H sub="They pay you at your till. HuhPerks never takes a share.">{d.kind === 'membership' ? `What does it cost a ${c.period}?` : 'What does the pack cost?'}</H>
-          <Field label={d.kind === 'membership' ? `Price a ${c.period} in ${cur}` : `Price of the pack in ${cur}`}>
-            <span className="k-affix"><span>{cur}</span><input className="k-input" type="number" min={1} value={c.priceCents / 100} onChange={(e) => cfg((x) => (x.priceCents = Math.max(100, Math.round(Number(e.target.value) * 100) || 100)))} /></span>
-          </Field>
-          <p className="k-help">That is {euro(Math.round(c.priceCents / c.visits))} a visit, for {plural(c.visits, 'visit')}.</p>
+          <H sub="Set a sample price for the whole pack. This does not take a payment.">What does the pack cost?</H>
+          <CardPrice cents={c.priceCents} label={`Price of the pack in ${currencyCode}`} symbol={cur} onChange={(n) => cfg((x) => { x.priceCents = n; })} />
+          {c.priceCents >= 100 && <p className="k-help">That is {new Intl.NumberFormat(undefined, { style: 'currency', currency: currencyCode }).format(Math.round(c.priceCents / c.visits) / 100)} a visit, for {plural(c.visits, 'visit')}.</p>}
         </>
       );
-    case 'pack':
+    case 'pack': {
+      const resize = (n: number) => cfg((x) => {
+        if (x.packName === `${x.visits} visit pack`) x.packName = `${n} visit pack`;
+        x.visits = n;
+      });
       return (
         <>
-          <H sub="They pay for the pack once. Each visit uses one.">How many visits in a pack?</H>
-          <span className="k-readout">{c.visits}<small>visits</small></span>
-          <Slider label="Visits in a pack" min={2} max={20} value={c.visits} onChange={(n) => cfg((x) => { x.visits = n; if (/^\d+ visit pack$/.test(x.packName)) x.packName = `${n} visit pack`; })} ticks={[2, 5, 10, 15, 20]} />
-          <span className="k-grid2">
-            <Field label="Pack name"><input className="k-input" value={c.packName} maxLength={40} onChange={(e) => cfg((x) => (x.packName = e.target.value))} /></Field>
-            <Field label="Valid for">
-              <select className="k-select" value={c.validDays} onChange={(e) => cfg((x) => (x.validDays = Number(e.target.value)))}>
-                {[30, 90, 180, 365].map((n) => <option key={n} value={n}>{n === 365 ? 'A year' : `${n} days`}</option>)}
-              </select>
-            </Field>
-          </span>
+          <H sub="Customers pay upfront. Each visit uses one place in the pack.">How many visits in a pack?</H>
+          <NumberStepper label="Visits in a pack" unit="visits" value={c.visits} min={2} max={20} ticks={[2, 5, 10, 15, 20]} onChange={resize} />
+          <Field label="Pack name"><input className="k-input" value={c.packName} maxLength={40} onChange={(e) => cfg((x) => (x.packName = e.target.value))} /></Field>
         </>
       );
+    }
     case 'offer':
       return (
         <>
-          <H sub="Each customer can use it once.">What is the offer?</H>
+          <H sub="Each customer can use it once. Try it on Review.">What is the offer?</H>
           <Options label="Offer" value={place.offers.includes(c.offer) ? c.offer : null} options={place.offers.map((o) => [o, o])} onChange={(v) => cfg((x) => (x.offer = v))} />
-          <Field label="Or write your own"><input className="k-input" placeholder="Your own offer" maxLength={60} value={place.offers.includes(c.offer) ? '' : c.offer} onChange={(e) => cfg((x) => (x.offer = e.target.value || place.offers[0]))} /></Field>
+          <Field label="Or write your own"><input className="k-input" placeholder="Your own offer" maxLength={60} value={place.offers.includes(c.offer) ? '' : c.offer} onChange={(e) => cfg((x) => (x.offer = e.target.value))} /></Field>
         </>
       );
     case 'days': {
+      if (d.kind === 'visit_pack') {
+        const choices: [string, string][] = [['90', '3 months'], ['180', '6 months'], ['365', 'A year'], ['none', 'No end date']];
+        const selected = c.validDays === null ? 'none' : String(c.validDays);
+        return <>
+          <H sub="Counted from the day they buy the pack. The preview uses a sample pack bought today.">How long do they have to use it?</H>
+          <Options label="Time to use it" cols={2} value={choices.some(([v]) => v === selected) ? selected : null} options={choices}
+            onChange={(v) => cfg((x) => { x.validDays = v === 'none' ? null : Number(v); })} />
+          <Field label="Or your own number of days"><input className="k-input" type="number" min={7} max={730} step={1} inputMode="numeric"
+            placeholder="120" value={c.validDays || ''} onChange={(e) => cfg((x) => { x.validDays = Number(e.target.value); })} /></Field>
+        </>;
+      }
       const opts: [string, string][] = [['7', '7 days'], ['14', '14 days'], ['30', '30 days'], ['60', '60 days'], ['90', '3 months'], ['none', 'No end date']];
       const val = c.days == null ? 'none' : String(c.days);
       return (
         <>
-          <H sub="Counted from the day they add the card.">How long do they have to use it?</H>
+          <H sub="Counted from the day they add the card. The date shown is an example for a card added today.">How long do they have to use it?</H>
           <Options label="Time to use it" cols={2} value={opts.some(([v]) => v === val) ? val : null} options={opts} onChange={(v) => cfg((x) => (x.days = v === 'none' ? null : Number(v)))} />
-          <Field label="Or your own number of days"><input className="k-input" type="number" min={1} max={730} placeholder="45" value={opts.some(([v]) => v === val) ? '' : String(c.days ?? '')} onChange={(e) => cfg((x) => (x.days = e.target.value ? Math.min(730, Math.max(1, Number(e.target.value))) : 30))} /></Field>
+          <Field label="Or your own number of days"><input className="k-input" type="number" min={1} max={730} step={1} inputMode="numeric" placeholder="45" value={c.days || ''} onChange={(e) => cfg((x) => (x.days = Number(e.target.value)))} /></Field>
         </>
       );
     }
     case 'print':
       return (
         <>
-          <H sub="It goes on the back of the card.">Any small print?</H>
+          <H sub="Shown under Small print in both Wallet previews. Leave it empty if there are no terms.">Any small print?</H>
           <Field label="Small print (optional)" help={`${150 - (c.smallPrint?.length ?? 0)} letters left.`}>
             <textarea className="k-textarea" maxLength={150} value={c.smallPrint} onChange={(e) => cfg((x) => (x.smallPrint = e.target.value))} />
           </Field>
         </>
       );
-    case 'colours':
+    case 'colours': {
+      const bg = BACKGROUNDS;
+      const isPattern = d.design.background === 'pattern';
+      const isFixed = isPattern && Boolean(patternById(d.design.pattern).fixed);
+      const hasLines = isPattern && !isFixed && d.design.pattern !== 'plain';
       return (
         <>
           <H sub="Your dashboard picks them up too.">Which colours?</H>
@@ -587,7 +854,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           <span className="k-field">
             <span>Looks</span>
             <span className="k-palettes" role="group" aria-label="Artwork looks">
-              {BACKGROUNDS.looks.map((l) => {
+              {BACKGROUNDS.looks.filter((l) => !(l as { retired?: boolean }).retired).map((l) => {
                 const on = d.design.cardColor === l.card && d.design.background === l.background && (l.background === 'photo' ? d.design.photo === l.photo : d.design.pattern === l.pattern);
                 return (
                   <button key={l.id} type="button" className="k-btn k-btn--sm" aria-pressed={on} onClick={() => des((x) => { x.cardColor = l.card; if (l.stamp) x.stampColor = l.stamp; x.background = l.background; if (l.pattern) x.pattern = l.pattern; if (l.photo) x.photo = l.photo; x.lineSame = true; x.lineOpacity = l.lineOpacity; })}>
@@ -609,8 +876,33 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
           </span>
           <SwatchRow label="Card" value={d.design.cardColor} options={CARD_SWATCHES} onChange={(v) => des((x) => (x.cardColor = v))} />
           <SwatchRow label="Stamps" value={d.design.stampColor} options={STAMP_SWATCHES} onChange={(v) => des((x) => (x.stampColor = v))} />
+          <div className="k-art-colours" role="group" aria-labelledby="art-colours-h">
+            <h2 id="art-colours-h">Lines and watermark</h2>
+            {hasLines ? (
+              <>
+                <Switch label={bg.line.matchLabel} checked={d.design.lineSame} onChange={(v) => des((x) => { x.lineSame = v; if (!x.lineColor) x.lineColor = x.stampColor; })} />
+                {!d.design.lineSame && (
+                  <Field label={bg.line.colourLabel}>
+                    <input type="color" className="k-colorwell" value={(d.design.lineColor ?? d.design.stampColor).toLowerCase()} onChange={(e) => des((x) => (x.lineColor = e.target.value.toUpperCase()))} />
+                  </Field>
+                )}
+                <div className="k-field">
+                  <span>{bg.line.intensityLabel}</span>
+                  <Slider label={bg.line.intensityLabel} min={bg.line.min} max={bg.line.max} value={d.design.lineOpacity} valueText={d.design.lineOpacity + '%'} onChange={(n) => des((x) => (x.lineOpacity = n))} />
+                </div>
+              </>
+            ) : (
+              <p className="k-help">{isFixed
+                ? 'Original artwork keeps its own card and line colours. Choose another pattern in Background to customise its lines.'
+                : isPattern
+                  ? 'Solid ink has no lines. Pick a line pattern in Background to change their colour or intensity.'
+                  : 'Photos use tint and crop instead. Adjust them in Background, or choose a pattern to use lines and a watermark.'}</p>
+            )}
+            {isPattern && <Switch label={bg.watermark.label} sub={bg.watermark.help} checked={d.design.watermark} onChange={(v) => des((x) => (x.watermark = v))} />}
+          </div>
         </>
       );
+    }
     case 'background': {
       const bg = BACKGROUNDS;
       const groups = [...new Set(bg.photos.map((p) => p.group))];
@@ -628,31 +920,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
                   </button>
                 ))}
               </span>
-              <span className="k-field" data-testid="live-strip">
-                <span>Live stamp strip</span>
-                <span className="k-strip" style={{ background: patternById(d.design.pattern).fixed?.base ?? d.design.cardColor }}>
-                  <CardArt design={d.design} />
-                  <span className="k-strip-slots" aria-hidden="true">{Array.from({ length: Math.min(10, (d.config as { stamps?: number }).stamps ?? 8) }, (_, i) => <i key={i} data-on={i < 3} style={{ borderColor: d.design.stampColor, background: i < 3 ? d.design.stampColor : 'transparent', color: inkOn(d.design.stampColor) }}>{i < 3 ? <Glyph s={d.design.symbol} /> : null}</i>)}</span>
-                </span>
-              </span>
-              {patternById(d.design.pattern).fixed ? (
-                <p className="k-help">The original artwork keeps its own card and line colours. Choose another pattern or a photo to use yours.</p>
-              ) : d.design.pattern !== 'plain' && (
-                <>
-                  <label className="k-check-row">
-                    <input type="checkbox" checked={d.design.lineSame} onChange={(e) => des((x) => { x.lineSame = e.target.checked; if (!x.lineColor) x.lineColor = x.stampColor; })} />
-                    <span><strong>{bg.line.matchLabel}</strong></span>
-                  </label>
-                  {!d.design.lineSame && (
-                    <label className="k-field"><span>{bg.line.colourLabel}</span><input type="color" className="k-colorwell" value={(d.design.lineColor ?? d.design.stampColor).toLowerCase()} onChange={(e) => des((x) => (x.lineColor = e.target.value.toUpperCase()))} /></label>
-                  )}
-                  <Slider label={bg.line.intensityLabel} min={bg.line.min} max={bg.line.max} value={d.design.lineOpacity} onChange={(n) => des((x) => (x.lineOpacity = n))} />
-                </>
-              )}
-              <label className="k-check-row">
-                <input type="checkbox" checked={d.design.watermark} onChange={(e) => des((x) => (x.watermark = e.target.checked))} />
-                <span><strong>{bg.watermark.label}</strong><span className="k-help">{bg.watermark.help}</span></span>
-              </label>
+              {artwork}
+              <p className="k-help">Set line colour, intensity and watermark in Colours.</p>
             </>
           ) : (
             <>
@@ -670,6 +939,7 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
                   </span>
                 </span>
               ))}
+              {artwork}
               <Slider label={bg.photo.shadeLabel} min={bg.photo.shadeMin} max={bg.photo.shadeMax} value={d.design.photoShade} onChange={(n) => des((x) => (x.photoShade = n))} />
               <span className="k-field"><span>{bg.photo.cropLabel}</span><Seg label={bg.photo.cropLabel} value={String(d.design.photoCrop)} options={bg.photo.crops.map(([v, l]) => [String(v), l] as [string, string])} onChange={(v) => des((x) => (x.photoCrop = Number(v)))} /></span>
             </>
@@ -680,29 +950,8 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
     case 'stamp':
       return (
         <>
-          <H>What is your stamp?</H>
-          <span className="k-thumbs k-thumbs--3" role="radiogroup" aria-label="Your stamp">
-            {(['logo', 'seal', 'symbol'] as const).map((s) => (
-              <button key={s} type="button" role="radio" aria-checked={d.design.stampStyle === s} className="k-thumb" disabled={s === 'logo' && !d.logoUrl} title={s === 'logo' && !d.logoUrl ? 'Add your logo under Name and logo first' : undefined} onClick={() => des((x) => (x.stampStyle = s))}>
-                <span className="k-thumb-art k-thumb-art--seal">
-                  <span className="k-seal" style={{ width: 64, height: 64, background: s === 'logo' && !d.logoUrl ? 'transparent' : d.design.stampColor, color: '#111', border: s === 'logo' && !d.logoUrl ? '2px dashed var(--k-line-strong)' : 0 }}>
-                    {s === 'logo' ? (d.logoUrl ? <img src={d.logoUrl} alt="" /> : null) : s === 'seal' ? <strong style={{ fontSize: 26 }}>{(d.shopName.trim()[0] ?? 'H').toUpperCase()}</strong> : <Glyph s={d.design.symbol} />}
-                  </span>
-                </span>
-                {s === 'logo' ? 'Your logo' : s === 'seal' ? 'Name seal' : 'Symbol'}
-              </button>
-            ))}
-          </span>
-          <p className="k-help">{d.design.stampStyle === 'logo' ? (d.logoUrl ? 'Your logo goes on every stamp.' : 'Add your logo under Name and logo first.') : d.design.stampStyle === 'seal' ? 'The first letter of your name, in a seal.' : 'Pick the symbol your stamps carry.'}</p>
-          {d.design.stampStyle === 'symbol' && (
-            <span className="k-symbols" role="radiogroup" aria-label="Stamp symbol">
-              {STAMP_SYMBOLS.map((s) => (
-                <button key={s} type="button" role="radio" aria-checked={d.design.symbol === s} aria-label={SYMBOL_LABEL[s]} className="k-symbol" onClick={() => des((x) => (x.symbol = s))}>
-                  <Glyph s={s} />
-                </button>
-              ))}
-            </span>
-          )}
+          <H sub={d.kind === 'challenge' ? 'Your stamp appears on day markers in the Stamps layout.' : d.kind !== 'stamps' && d.kind !== 'spin' ? 'Choose the mark shown on the card. This does not change how customers earn.' : 'Choose a stamp and see it on your Wallet preview.'}>What is your stamp?</H>
+          <StampPart key={d.kind} d={d} set={set} tid={tid} />
         </>
       );
     case 'name':
@@ -712,42 +961,84 @@ export function PartEditor({ part, d, set, headingRef, tid }: { part: PartId; d:
   }
 }
 
-function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string | null; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
+function StampPart({ d, set, tid }: { d: CardDraft; set: Setter; tid: string | null }) {
+  // Preview an empty logo slot without saving logo mode until an image exists.
+  const [choosingLogo, setChoosingLogo] = useState(false);
+  const design = choosingLogo && !d.logoUrl ? { ...d.design, stampStyle: 'logo' as const } : d.design;
+  return (
+    <StampStage
+      design={design}
+      shopName={d.shopName}
+      logoUrl={d.logoUrl}
+      businessSymbol={placeById(d.placeType).symbol}
+      onSymbol={(symbol) => set((x) => ({ ...x, design: { ...x.design, symbol } }))}
+      onEdge={(edge) => set((x) => ({ ...x, design: { ...x.design, stampEdge: edge === 'round' ? undefined : edge } }))}
+      onStyle={(style) => {
+        setChoosingLogo(style === 'logo' && !d.logoUrl);
+        if (style !== 'logo' || d.logoUrl) set((x) => ({ ...x, design: { ...x.design, stampStyle: style } }));
+      }}
+      logoTools={design.stampStyle === 'logo' ? (
+        <LogoPicker tid={tid} logoUrl={d.logoUrl}
+          onUpload={(r) => {
+            setChoosingLogo(false);
+            set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId, design: { ...x.design, stampStyle: 'logo' } }));
+          }} />
+      ) : null}
+    />
+  );
+}
+
+function LogoPicker({ logoUrl, tid, onUpload, onRemove }: {
+  logoUrl: string | null;
+  tid: string | null;
+  onUpload: (result: { assetId: string; url: string }) => void;
+  onRemove?: () => void;
+}) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
+  const request = useRef(0);
+  useEffect(() => () => { request.current++; }, []);
+  return (
+    <div className="k-field hp-stamp-logo-tools" role="group" aria-label="Logo upload" aria-busy={busy}>
+      <div className="k-actions">
+        {onRemove && logoUrl && <img src={logoUrl} alt="Your logo" width={56} height={56} style={{ borderRadius: 12, objectFit: 'contain' }} />}
+        <button type="button" className="k-btn" disabled={busy} onClick={() => file.current?.click()}>{busy ? 'Uploading…' : logoUrl ? 'Change your logo' : 'Add your logo'}</button>
+        {onRemove && logoUrl && <button type="button" className="k-link" disabled={busy} onClick={onRemove}>Remove</button>}
+      </div>
+      <input ref={file} type="file" aria-label="Upload shop logo" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = '';
+        if (!f) return;
+        const id = ++request.current;
+        setErr(null);
+        setBusy(true);
+        try {
+          if (!tid) throw new Error('Add your logo after you save the card.');
+          const r = await uploadLogo(tid, f);
+          if (request.current === id) onUpload(r);
+        } catch (ex) {
+          if (request.current === id) setErr((ex as Error).message);
+        } finally {
+          if (request.current === id) setBusy(false);
+        }
+      }} />
+      <small className="k-help">PNG, JPG or WebP up to 256 KB. A square or transparent PNG works best.</small>
+      {err && <small className="k-err" role="alert">{err}</small>}
+    </div>
+  );
+}
+
+function NamePart({ d, set, tid, H }: { d: CardDraft; set: Setter; tid: string | null; H: (p: { children: ReactNode; sub?: ReactNode }) => ReactNode }) {
   return (
     <>
-      {H({ children: 'Your name and logo' })}
-      <Field label="Name on the card" error={d.shopName.trim().length < 2 ? 'At least 2 letters' : null}>
+      {H({ children: 'Your card’s name and logo' })}
+      <Field label="Card name" help="The name on the card and in Wallet. Your shop’s own name is in Shop details." error={d.shopName.trim().length < 2 ? 'At least 2 letters' : null}>
         <input className="k-input" value={d.shopName} maxLength={40} onChange={(e) => set((x) => ({ ...x, shopName: e.target.value }))} />
       </Field>
-      <span className="k-field">
-        <span>Logo</span>
-        <span className="k-actions">
-          {d.logoUrl && <img src={d.logoUrl} alt="Your logo" width={56} height={56} style={{ borderRadius: 12, objectFit: 'cover' }} />}
-          <button type="button" className="k-btn" disabled={busy} onClick={() => file.current?.click()}>{d.logoUrl ? 'Change your logo' : 'Add your logo'}</button>
-          {d.logoUrl && <button type="button" className="k-link" onClick={() => set((x) => ({ ...x, logoUrl: null, logoAssetId: null, design: { ...x.design, stampStyle: x.design.stampStyle === 'logo' ? 'symbol' : x.design.stampStyle } }))}>Remove</button>}
-        </span>
-        <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={async (e) => {
-          const f = e.target.files?.[0];
-          e.target.value = '';
-          if (!f) return;
-          setErr(null);
-          setBusy(true);
-          try {
-            if (!tid) throw new Error('Add your logo after you save the card.');
-            const r = await uploadLogo(tid, f);
-            set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId }));
-          } catch (ex) {
-            setErr((ex as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }} />
-        <small className="k-help">A PNG, JPG or WebP up to 256 KB. A square works best.</small>
-        {err && <small className="k-err">{err}</small>}
-      </span>
+      <LogoPicker tid={tid} logoUrl={d.logoUrl}
+        onUpload={(r) => set((x) => ({ ...x, logoUrl: r.url, logoAssetId: r.assetId }))}
+        onRemove={() => set((x) => ({ ...x, logoUrl: null, logoAssetId: null, design: { ...x.design, stampStyle: x.design.stampStyle === 'logo' ? 'symbol' : x.design.stampStyle } }))} />
     </>
   );
 }

@@ -3,8 +3,8 @@
  *
  * Rules (the same promises the Messages tab makes under "Sent for you" and "Never too much"):
  *  - only cards with a pass saved on the current wallet provider (there is nobody to message otherwise);
- *  - only customers who ticked the consent box on the join page (customers.consent_at) — the birthday is only ever
- *    collected behind that tick;
+ *  - only customers with the separate marketing consent (customers.marketing_consent_at, ROADMAP-2 Phase 1); the
+ *    birthday itself is only ever kept behind the "keep my details" tick (consent_at);
  *  - never in the shop's quiet hours, and only from the shop's send hour (SEND_FROM_HOUR, local time) onwards, so a
  *    message never lands at 06:00 just because the cron ran then;
  *  - at most `maxPerWeek` messages per pass per 7 days counting campaigns and these automations (welcome and
@@ -24,6 +24,7 @@
  *  - review_request is sent too: once per customer, `afterDays` after a visit (consent, quiet hours and the weekly
  *    cap apply as for the others).
  */
+import { settleGift } from './gifts';
 import { id as newId } from '../lib/crypto';
 import { parseSection } from '../../shared/schemas/settings';
 import { notificationTitle } from '../../shared/wallet-rules';
@@ -38,7 +39,7 @@ const DAY = 86400_000;
 export const SEND_FROM_HOUR = AUTO_SEND_FROM_HOUR;
 const MAX_SENDS = 10;
 /** Message-id prefixes that count towards the weekly cap (campaign ids are counted by campaign_id). */
-const CAPPED = ['bday_', 'slip_', 'winb_', 'rev_'];
+const CAPPED = ['bday_', 'slip_', 'winb_', 'rev_', 'chal_']; // design-2: chal_ = Challenge evening reminders
 /** Automatic messages leave the pass after this many days (the composer's default "Hide this message after"). */
 export const AUTO_MESSAGE_DAYS = 7;
 
@@ -55,7 +56,7 @@ export const birthdayMessageId = (memberId: string, year: number) => `bday_${mem
 export const absenceMessageId = (kind: 'slipping_away' | 'win_back', memberId: string, lastVisitAt: number) => `${kind === 'slipping_away' ? 'slip' : 'winb'}_${memberId}_${lastVisitAt}`;
 export const reviewMessageId = (memberId: string) => `rev_${memberId}`;
 
-async function sentThisWeek(db: D1Database, objectId: string, now: number): Promise<number> {
+export async function sentThisWeek(db: D1Database, objectId: string, now: number): Promise<number> {
   const like = CAPPED.map(() => `message_id LIKE ?`).join(' OR ');
   // nosemgrep: huhperks-sql-template-interpolation -- reviewed: LIKE placeholders built from the constant CAPPED list; every value is a ? binding
   const r = await db
@@ -66,16 +67,23 @@ async function sentThisWeek(db: D1Database, objectId: string, now: number): Prom
 }
 
 /** Add bonus stamps once per ref (append-only ledger + member balance + outbox), all or nothing. */
-export async function grantBonus(db: D1Database, a: { tenantId: string; memberId: string; quantity: number; ref: string; sourceId: string; reason: string; now: number }): Promise<boolean> {
+/**
+ * Bonus stamps on a card: one ledger_events 'bonus' row (UNIQUE(tenant_id, ref) makes a retry a no-op), the card's stamps
+ * and version, and a wallet_sync outbox job at the new version, in ONE batch. Not a visit, so it never starts a cooldown.
+ * sourceType defaults to 'automation'; the join page's welcome stamp passes 'welcome'.
+ */
+export async function grantBonus(db: D1Database, a: { tenantId: string; memberId: string; quantity: number; ref: string; sourceId: string; reason: string; now: number; sourceType?: 'automation' | 'welcome' }): Promise<boolean> {
   if (a.quantity <= 0) return false;
   const lid = newId('led');
   const res = await db.batch([
     db.prepare(
       `INSERT INTO ledger_events (id, tenant_id, program_id, member_id, customer_id, location_id, kind, quantity, ref, source_type, source_id, actor_user_id, meta_json, created_at)
-       SELECT ?, m.tenant_id, m.program_id, m.id, m.customer_id, NULL, 'bonus', ?, ?, 'automation', ?, NULL, json_object('reason', ?), ?
-       FROM members m WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'
+       SELECT ?, m.tenant_id, m.program_id, m.id, m.customer_id, NULL, 'bonus', ?, ?, ?, ?, NULL, json_object('reason', ?), ?
+       FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
+       JOIN program_revisions pr ON pr.id = p.current_revision_id AND pr.tenant_id = p.tenant_id
+       WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND pr.kind NOT IN ('points','levels','prepaid','membership','visit_pack','coupon')
        ON CONFLICT(tenant_id, ref) DO NOTHING`,
-    ).bind(lid, a.quantity, a.ref, a.sourceId, a.reason, a.now, a.memberId, a.tenantId),
+    ).bind(lid, a.quantity, a.ref, a.sourceType ?? 'automation', a.sourceId, a.reason, a.now, a.memberId, a.tenantId),
     db.prepare(`UPDATE members SET stamps = stamps + ?, version = version + 1 WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`)
       .bind(a.quantity, a.memberId, a.tenantId, lid),
     db.prepare(
@@ -83,7 +91,9 @@ export async function grantBonus(db: D1Database, a: { tenantId: string; memberId
        SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`,
     ).bind(newId('obx'), a.now, a.now, a.now, a.memberId, lid),
   ]);
-  return (res[0]?.meta.changes ?? 0) > 0;
+  const awarded = (res[0]?.meta.changes ?? 0) > 0;
+  if (awarded) await settleGift(db, a.tenantId, a.memberId, a.now).catch(() => null);
+  return awarded;
 }
 
 interface Candidate { member_id: string; customer_id: string | null; tenant_id: string; program_id: string; object_id: string; class_id: string; last_visit_at: number | null; shop: string }
@@ -97,6 +107,12 @@ interface Candidate { member_id: string; customer_id: string | null; tenant_id: 
  */
 export { BIRTHDAY_BONUS_MAX };
 export const birthdayBonusRef = (customerId: string, year: number) => `bday:${customerId}:${year}`;
+/** The join page's welcome stamp: exactly 1 per card (ref welcome:<member>), for Stamps and Spin to win, when the shop turned it on. */
+export const WELCOME_STAMPS = 1;
+export const welcomeStampRef = (memberId: string) => `welcome:${memberId}`;
+export async function grantWelcomeStamp(db: D1Database, a: { tenantId: string; memberId: string; now?: number }): Promise<boolean> {
+  return grantBonus(db, { tenantId: a.tenantId, memberId: a.memberId, quantity: WELCOME_STAMPS, ref: welcomeStampRef(a.memberId), sourceId: a.memberId, reason: 'welcome', sourceType: 'welcome', now: a.now ?? Date.now() });
+}
 export async function grantBirthdayBonus(db: D1Database, a: { tenantId: string; memberId: string; customerId: string; year: number; now: number }): Promise<boolean> {
   const lid = newId('led');
   const ref = birthdayBonusRef(a.customerId, a.year);
@@ -105,7 +121,9 @@ export async function grantBirthdayBonus(db: D1Database, a: { tenantId: string; 
       `INSERT INTO ledger_events (id, tenant_id, program_id, member_id, customer_id, location_id, kind, quantity, ref, source_type, source_id, actor_user_id, meta_json, created_at)
        SELECT ?, m.tenant_id, m.program_id, m.id, m.customer_id, NULL, 'bonus', ?, ?, 'automation', ?, NULL, json_object('reason', 'birthday'), ?
        FROM members m JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
-       WHERE m.id = ? AND m.tenant_id = ? AND m.customer_id = ? AND m.status = 'active' AND cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL
+       JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
+       JOIN program_revisions pr ON pr.id = p.current_revision_id AND pr.tenant_id = p.tenant_id
+       WHERE m.id = ? AND m.tenant_id = ? AND m.customer_id = ? AND m.status = 'active' AND pr.kind NOT IN ('points','levels','prepaid','membership','visit_pack','coupon') AND cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL
        ON CONFLICT(tenant_id, ref) DO NOTHING`,
     ).bind(lid, BIRTHDAY_BONUS_MAX, ref, ref, a.now, a.memberId, a.tenantId, a.customerId),
     db.prepare(`UPDATE members SET stamps = stamps + ?, version = version + 1 WHERE id = ? AND tenant_id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`)
@@ -115,7 +133,9 @@ export async function grantBirthdayBonus(db: D1Database, a: { tenantId: string; 
        SELECT ?, tenant_id, id, 'wallet_sync', version, 'pending', 0, ?, ?, ? FROM members WHERE id = ? AND EXISTS (SELECT 1 FROM ledger_events WHERE id = ?)`,
     ).bind(newId('obx'), a.now, a.now, a.now, a.memberId, lid),
   ]);
-  return (res[0]?.meta.changes ?? 0) > 0;
+  const awarded = (res[0]?.meta.changes ?? 0) > 0;
+  if (awarded) await settleGift(db, a.tenantId, a.memberId, a.now).catch(() => null);
+  return awarded;
 }
 
 export async function runAutomations(db: D1Database, provider: WalletProvider, now = Date.now()): Promise<AutoRunReport> {
@@ -174,7 +194,8 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
           .bind(messageId, tid, c.member_id, kind, now, now).run();
         if ((reserved.meta.changes ?? 0) !== 1) { skip('reserved'); continue; }
         const phase = (v: string) => db.prepare(`UPDATE auto_sends SET phase = ?, updated_at = ? WHERE slot = ?`).bind(v, now, messageId).run();
-        if ((cfg.bonusStamps ?? 0) > 0) {
+        // ROADMAP-2 Phase 1: a review ask never adds stamps, even if an old saved setting says so (no reward for reviews).
+        if (kind !== 'review_request' && (cfg.bonusStamps ?? 0) > 0) {
           try {
             if (kind === 'birthday') {
               if (c.customer_id) await grantBirthdayBonus(db, { tenantId: tid, memberId: c.member_id, customerId: c.customer_id, year: local.year, now });
@@ -191,7 +212,7 @@ export async function runAutomations(db: D1Database, provider: WalletProvider, n
         const notify = await notifyBudgetLeft(db, [c.object_id, c.class_id], now);
         try {
           const r = await provider.addMessage({ type: 'object', id: c.object_id }, { id: messageId, header: notificationTitle(c.shop), body, notify, until: now + AUTO_MESSAGE_DAYS * DAY });
-          await record(db, { tenantId: tid, campaignId: null, provider: provider.mode, type: 'object', target: c.object_id, messageId, notify, ok: r.ok, detail: r.detail, now });
+          await record(db, { tenantId: tid, campaignId: null, provider: provider.mode, type: 'object', target: c.object_id, messageId, notify, ok: r.ok, detail: r.detail, now, body });
           await phase(r.ok ? 'accepted' : 'alert_uncertain');
           if (!r.ok) { skip('provider_failed'); continue; }
           report.sent++;

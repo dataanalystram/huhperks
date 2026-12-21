@@ -16,10 +16,18 @@ export async function exportTenant(db: D1Database, tenantId: string) {
       `SELECT id, program_id, revision, template, shop_name, accent, stamp_icon, stamps_required, reward_text, reward_terms, booking_url, created_at
        FROM program_revisions WHERE tenant_id = ? ORDER BY revision`,
     ),
-    members: await all(`SELECT id, substr(member_code, -4) AS member_code_tail, stamps, status, created_at, deleted_at FROM members WHERE tenant_id = ?`),
-    visits: await all<{ id: string; member_code_tail: string; location_id: string; checkout_ref: string; status: string; created_at: number }>(
-      `SELECT v.id, v.member_id, substr(m.member_code, -4) AS member_code_tail, v.location_id, v.checkout_ref, v.status, v.created_at, v.reversed_at, v.reversal_reason
-       FROM visits v JOIN members m ON m.id = v.member_id WHERE v.tenant_id = ? ORDER BY v.created_at`,
+    // ROADMAP-2 Phase 1: each card's consent status (details kept / separate marketing consent with its wording version)
+    members: await all(
+      `SELECT m.id, substr(m.member_code, -4) AS member_code_tail, m.stamps, m.status, m.created_at, m.deleted_at,
+              cu.consent_at AS details_consent_at, cu.marketing_consent_at, cu.marketing_consent_version
+       FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.tenant_id = ?`,
+    ),
+    visits: await all<{ id: string; member_code_tail: string; location_id: string; checkout_ref: string; status: string; created_at: number; marketing_consent_at: number | null; marketing_consent_version: string | null }>(
+      `SELECT v.id, v.member_id, substr(m.member_code, -4) AS member_code_tail, v.location_id, v.checkout_ref, v.status, v.created_at, v.reversed_at, v.reversal_reason,
+              cu.marketing_consent_at, cu.marketing_consent_version
+       FROM visits v JOIN members m ON m.id = v.member_id AND m.tenant_id = v.tenant_id
+       LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id AND cu.deleted_at IS NULL
+       WHERE v.tenant_id = ? ORDER BY v.created_at`,
     ),
     redemptions: await all(
       `SELECT id, member_id, location_id, redemption_ref, stamps_used, reward_text, status, created_at, reversed_at FROM redemptions WHERE tenant_id = ? ORDER BY created_at`,

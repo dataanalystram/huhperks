@@ -1,7 +1,9 @@
 /**
  * Messages tab -> Google Wallet messages.
- *  - Messages are marketing. Since v4 round 5 (14 Dec 2026) they reach ONLY customers who ticked the consent box
- *    on the join page (customers.consent_at, not deleted), exactly like the automatic messages (auto-run.ts).
+ *  - Messages are marketing. Since ROADMAP-2 Phase 1 (16 Dec 2026) they reach ONLY customers who gave the SEPARATE
+ *    marketing consent ("Send me offers", customers.marketing_consent_at, not deleted), exactly like the automatic
+ *    messages (auto-run.ts). The "keep my details" tick (consent_at) does not count. A service notice (D7) is not
+ *    marketing and reaches every saved pass.
  *  - Every audience, "everyone" included, is sent as one addMessage per saved pass of a consenting customer, queued
  *    in campaign_deliveries and sent in small batches (Workers Free allows 50 subrequests per invocation), the rest
  *    by the 5-minute cron. A class-level message is never used for a campaign: it shows on every pass of the card,
@@ -44,10 +46,12 @@ export async function notifyBudgetLeft(db: D1Database, targetIds: string[], now:
   return n < NOTIFY_PER_DAY;
 }
 
-export async function record(db: D1Database, r: { tenantId: string; campaignId: string | null; provider: string; type: 'class' | 'object'; target: string; messageId: string; notify: boolean; ok: boolean; detail: string; now: number }) {
+export async function record(db: D1Database, r: { tenantId: string; campaignId: string | null; provider: string; type: 'class' | 'object'; target: string; messageId: string; notify: boolean; ok: boolean; detail: string; now: number; body?: string | null }) {
+  // body (migration 0015): the per-pass text, so the owner's customer page can show what went out. Campaign text is
+  // on campaigns.message already, so campaign rows keep it null.
   await db
-    .prepare(`INSERT INTO wallet_messages (id, tenant_id, campaign_id, provider, target_type, target_id, message_id, notify, status, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(newId('wms'), r.tenantId, r.campaignId, r.provider, r.type, r.target, r.messageId, r.notify && r.ok && !/without notification/.test(r.detail) ? 1 : 0, r.ok ? 'sent' : 'failed', r.detail.slice(0, 300), r.now)
+    .prepare(`INSERT INTO wallet_messages (id, tenant_id, campaign_id, provider, target_type, target_id, message_id, notify, status, detail, created_at, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(newId('wms'), r.tenantId, r.campaignId, r.provider, r.type, r.target, r.messageId, r.notify && r.ok && !/without notification/.test(r.detail) ? 1 : 0, r.ok ? 'sent' : 'failed', r.detail.slice(0, 300), r.now, r.campaignId ? null : (r.body ?? null)?.slice(0, 300) ?? null)
     .run();
 }
 
@@ -72,8 +76,11 @@ export function campaignMessage(c: Pick<CampaignRow, 'id' | 'message' | 'offer_j
 /** classMessages stays in the report for API compatibility and is always 0: campaigns are sent per pass (consent). */
 export interface SendReport { status: 'sent' | 'sending' | 'scheduled'; reachedPasses: number; skippedNoPass: number; skippedNoConsent: number; classMessages: number; queued: number; notify: boolean; failures: string[] }
 
-/** SQL condition (customers cu) for "may receive marketing messages": the same rule the automatic messages use. */
-export const MESSAGE_CONSENT_SQL = 'cu.consent_at IS NOT NULL AND cu.deleted_at IS NULL';
+/**
+ * SQL condition (customers cu) for "may receive marketing messages": the separate marketing consent (ROADMAP-2
+ * Phase 1), the same rule the automatic messages, streak reminders and offers use.
+ */
+export const MESSAGE_CONSENT_SQL = 'cu.marketing_consent_at IS NOT NULL AND cu.deleted_at IS NULL';
 
 /**
  * Send (or schedule) a campaign. Idempotent: only a draft/scheduled campaign moves to sending, once.

@@ -4,22 +4,27 @@
  * Kind list/order and the field sets follow the reference product; all wording is HuhPerks' own.
  * Ported in spirit from the prototype's card-kind.js / program-rules.js (studioKindTypes, ProgramRules).
  */
-import type { ProgramKind, KindConfig, AnyKindConfig } from './schemas/programs';
+import type { ProgramKind, KindConfig, AnyKindConfig, ChallengeLayout } from './schemas/programs';
 import { prizeChances } from './schemas/programs';
 import type { PresetId, StampSymbol } from './schemas/design';
 import type { TemplateId } from './program';
+import { sampleFilled } from './card-scene';
+import { membershipRenewal, membershipSampleRemaining } from './membership-preview';
+import { couponWindow, sampleCouponIssueDay } from './coupon-calendar';
+import { closedSummary, hourLabel, sampleCountsAt, sampleDone, weekdayOf } from './challenge';
 
 export const KIND_META: Record<ProgramKind, { name: string; blurb: string; preset: PresetId }> = {
   stamps: { name: 'Stamps', blurb: 'One stamp per visit. Fill the card and the reward is theirs.', preset: 'black' },
+  challenge: { name: 'Challenge', blurb: 'A check-in every day keeps the streak going. The last day earns the reward.', preset: 'navy' },
   spin: { name: 'Spin to win', blurb: 'One stamp per visit. A full card earns a spin for one of your prizes.', preset: 'black' },
   points: { name: 'Points', blurb: 'Points for every euro they spend, swapped for rewards you pick.', preset: 'black' },
-  levels: { name: 'Levels', blurb: 'Visits move them up a level, and every level has a perk.', preset: 'navy' },
+  levels: { name: 'Levels', blurb: 'Visits move them up a level, with optional perks along the way.', preset: 'navy' },
   prepaid: { name: 'Prepaid', blurb: 'They add credit at the till and spend it on later visits.', preset: 'plum' },
   membership: { name: 'Membership', blurb: 'A set number of visits each month or each week.', preset: 'forest' },
   visit_pack: { name: 'Visit pack', blurb: 'A bundle of visits paid upfront, like ten classes.', preset: 'brick' },
   coupon: { name: 'Coupon', blurb: 'One offer they can use once, like 20% off a first visit.', preset: 'sand' },
 };
-export const KIND_ORDER: ProgramKind[] = ['stamps', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
+export const KIND_ORDER: ProgramKind[] = ['stamps', 'challenge', 'spin', 'points', 'levels', 'prepaid', 'membership', 'visit_pack', 'coupon'];
 
 export type PlaceId = 'barber' | 'hair' | 'nails' | 'beauty' | 'cafe' | 'bakery' | 'restaurant' | 'gym' | 'pet' | 'florist' | 'retail' | 'auto' | 'other';
 export interface PlaceDef {
@@ -46,7 +51,7 @@ export const PLACES: PlaceDef[] = [
   { id: 'barber', label: 'Barber', stamps: 10, rewards: ['A free haircut', 'A free beard trim', 'Half price cut'], preset: 'navy', symbol: 'scissors', template: 'barber', sampleName: 'Quay Street Barbers', gift: 'A free hot towel', reminder: 'Due a trim? We are around the corner.', offers: ['20% off your next visit', 'A free beard trim', 'Bring a friend for free'], prizes: ['A free hot towel', 'A free beard trim', 'A free haircut'], hint: 'Cuts & grooming', group: 'appointments' },
   { id: 'hair', label: 'Hair salon', stamps: 8, rewards: ['A free blow-dry', 'A free treatment', '20% off a colour'], preset: 'plum', symbol: 'sparkle', template: 'beauty', sampleName: 'Fern Hair Studio', gift: 'A free deep condition', reminder: 'Hair day? We are just here.', offers: ['20% off your next visit', 'A free blow-dry', 'Bring a friend for free'], prizes: ['A free treatment', 'A free blow-dry', '20% off a colour'], hint: 'Cuts, colour & styling', group: 'appointments' },
   { id: 'nails', label: 'Nails', stamps: 8, rewards: ['A free gel upgrade', '50% off a manicure', 'A free pedicure'], preset: 'blush', symbol: 'drop', template: 'beauty', sampleName: 'Lumen Nails', gift: 'A free top coat', reminder: 'Time for your nails? We are close by.', offers: ['20% off your next visit', 'A free gel upgrade', 'Bring a friend for free'], prizes: ['A free top coat', '50% off a manicure', 'A free gel upgrade'], hint: 'Nails & beauty', group: 'appointments' },
-  { id: 'beauty', label: 'Beauty or lashes', stamps: 6, rewards: ['A free lash fill', 'A free brow tint', '20% off a facial'], preset: 'plum', symbol: 'heart', template: 'beauty', sampleName: 'Juniper Brow Bar', gift: 'A free brow tidy', reminder: 'Lashes due? We are nearby.', offers: ['20% off your next visit', 'A free brow tint', 'Bring a friend for free'], prizes: ['A free brow tidy', 'A free brow tint', 'A free lash fill'], hint: 'Lashes, brows & treatments', group: 'appointments' },
+  { id: 'beauty', label: 'Beauty or lashes', stamps: 6, rewards: ['A free lash fill', 'A free brow tint', '20% off a facial'], preset: 'plum', symbol: 'heart', template: 'beauty', sampleName: 'Juniper Brow Bar', gift: 'A free brow tidy', reminder: 'Lashes due? We are nearby.', offers: ['20% off your next visit', 'A free lash fill', 'Bring a friend for free'], prizes: ['A free brow tidy', 'A free brow tint', 'A free lash fill'], hint: 'Lashes, brows & treatments', group: 'appointments' },
   { id: 'cafe', label: 'Café', stamps: 8, rewards: ['A free coffee', 'A free pastry', 'A free cake slice'], preset: 'black', symbol: 'cup', template: 'cafe', sampleName: 'Little Milk Bar', gift: 'A free cookie', reminder: 'Coffee time? We are right here.', offers: ['20% off your next visit', 'A free coffee', 'Bring a friend for free'], prizes: ['A free coffee', 'A free pastry', 'Your next visit free'], hint: 'Coffee & quick bites', group: 'food' },
   { id: 'bakery', label: 'Bakery', stamps: 8, rewards: ['A free pastry', 'A free loaf', 'A free coffee'], preset: 'black', symbol: 'croissant', template: 'cafe', sampleName: 'Rise Bakehouse', gift: 'A free cookie', reminder: 'Fresh out of the oven, just around the corner.', offers: ['20% off your next visit', 'A free pastry', 'Bring a friend for free'], prizes: ['A free cookie', 'A free pastry', 'A free loaf'], hint: 'Bakes & bread', group: 'food' },
   { id: 'restaurant', label: 'Restaurant', stamps: 8, rewards: ['A free dessert', 'A free starter', '20% off your bill'], preset: 'brick', symbol: 'cloche', template: 'cafe', sampleName: 'Harbour Kitchen', gift: 'A free side', reminder: 'Hungry? Your table is close by.', offers: ['20% off your next visit', 'A free dessert', 'Bring a friend for free'], prizes: ['A free side', 'A free dessert', 'A free starter'], hint: 'Meals & orders', group: 'food' },
@@ -62,45 +67,75 @@ export const placeById = (id: string | null | undefined): PlaceDef => PLACES.fin
 /** Designer parts per kind, in "Next:" order. `kind` is first for every kind. */
 export type PartId =
   | 'kind' | 'stamps' | 'reward' | 'prizes' | 'gift' | 'earn' | 'rewards' | 'levels' | 'topups' | 'bonus'
-  | 'visits' | 'price' | 'pack' | 'offer' | 'days' | 'print' | 'colours' | 'background' | 'stamp' | 'name';
+  | 'visits' | 'price' | 'pack' | 'offer' | 'days' | 'print' | 'colours' | 'background' | 'stamp' | 'name'
+  // design-2: Challenge steps
+  | 'length' | 'link' | 'timer' | 'rest' | 'closed' | 'reminder' | 'layout' | 'points-welcome' | 'points-expiry';
+// Appearance is shared by the designer tiles and the setup steps for every card kind.
+const APPEARANCE_PARTS = ['colours', 'background', 'stamp', 'name'] as const;
 export const PARTS: Record<ProgramKind, PartId[]> = {
-  stamps: ['kind', 'stamps', 'reward', 'gift', 'colours', 'background', 'stamp', 'name'],
-  spin: ['kind', 'stamps', 'prizes', 'gift', 'colours', 'background', 'stamp', 'name'],
-  points: ['kind', 'earn', 'rewards', 'colours', 'background', 'name'],
+  stamps: ['kind', 'stamps', 'reward', 'gift', ...APPEARANCE_PARTS],
+  challenge: ['kind', 'length', 'reward', 'link', 'timer', 'rest', 'closed', 'reminder', 'layout', ...APPEARANCE_PARTS],
+  spin: ['kind', 'stamps', 'prizes', 'gift', ...APPEARANCE_PARTS],
+  points: ['kind', 'earn', 'rewards', 'points-welcome', 'points-expiry', ...APPEARANCE_PARTS],
   levels: ['kind', 'levels', 'colours', 'background', 'name'],
   prepaid: ['kind', 'topups', 'bonus', 'colours', 'background', 'name'],
   membership: ['kind', 'visits', 'price', 'colours', 'background', 'name'],
-  visit_pack: ['kind', 'pack', 'price', 'colours', 'background', 'stamp', 'name'],
+  visit_pack: ['kind', 'pack', 'price', 'days', ...APPEARANCE_PARTS],
   coupon: ['kind', 'offer', 'days', 'print', 'colours', 'background', 'name'],
 };
 export const PART_LABEL: Record<PartId, string> = {
   kind: 'Kind of card', stamps: 'Stamps', reward: 'Reward', prizes: 'Prizes', gift: 'Gift on the way', earn: 'How they earn', rewards: 'Rewards',
+  'points-welcome': 'For joining', 'points-expiry': 'Points end',
   levels: 'Levels', topups: 'Top-ups', bonus: 'Extra credit', visits: 'Visits', price: 'Price', pack: 'Visits in a pack', offer: 'Offer',
   days: 'Time to use it', print: 'Small print', colours: 'Colours', background: 'Background', stamp: 'Stamp', name: 'Name and logo',
+  length: 'Days in a row', link: 'Last-day link', timer: 'When a day counts', rest: 'Rest days', closed: 'Closed days', reminder: 'Evening reminder', layout: 'How days are drawn',
 };
+/** design-2: Challenge day layouts, in picker order, with their names. */
+export const LAYOUT_LABEL = { weeks: 'Weeks', calendar: 'Calendar', count: 'Count', ring: 'Ring', stamps: 'Stamps' } as const;
+export const delayLabel = (m: number) => (m === 0 ? 'At the scan' : m === 60 ? 'After an hour' : m === 120 ? 'After two hours' : `After ${m} minutes`);
+
+/** design-2 (P7): the setup stepper for every kind: its own parts in order, then a review. */
+export type SetupStep = Exclude<PartId, 'kind'> | 'review';
+export const SETUP_KINDS = KIND_ORDER;
+export const setupSteps = (kind: ProgramKind): SetupStep[] => [...PARTS[kind].filter((p): p is Exclude<PartId, 'kind'> => p !== 'kind'), 'review'];
+/** The step a setup URL segment names: a step name, or its 1-based number (/1 is the first step). Anything else is the first step. */
+export function setupStepFromUrl(kind: ProgramKind, seg: string | undefined): SetupStep {
+  const steps = setupSteps(kind);
+  if (seg && /^[1-9][0-9]?$/.test(seg)) return steps[Number(seg) - 1] ?? steps[0]!;
+  return (steps as string[]).includes(seg ?? '') ? (seg as SetupStep) : steps[0]!;
+}
 
 export const euro = (cents: number) => `€${(cents / 100).toFixed(cents % 100 ? 2 : 0)}`;
-const fmtDay = (ms: number) => new Intl.DateTimeFormat('en-IE', { day: 'numeric', month: 'short' }).format(new Date(ms));
 
 /** Short value line for a designer tile. */
-export function partValue(part: PartId, kind: ProgramKind, cfg: AnyKindConfig, extra: { name: string }): string {
+export function partValue(part: PartId, kind: ProgramKind, cfg: AnyKindConfig, extra: { name: string; currency?: string }): string {
   const c = cfg as any;
+  const days = kind === 'visit_pack' ? c.validDays : c.days;
   switch (part) {
     case 'kind': return KIND_META[kind].name;
     case 'stamps': return String(c.stamps);
     case 'reward': return c.reward;
+    case 'length': return `${c.days} days`;
+    case 'link': return c.lastDayLink ? c.lastDayLink.label : 'None';
+    case 'timer': return delayLabel(c.countAfterMinutes);
+    case 'rest': return `${c.restPerWeek} a week, ${c.restTotal} in all`;
+    case 'closed': return closedSummary(c.closedWeekdays).replace(/\.$/, '');
+    case 'reminder': return c.reminderHour == null ? 'No reminder' : hourLabel(c.reminderHour);
+    case 'layout': return LAYOUT_LABEL[c.layout as keyof typeof LAYOUT_LABEL] ?? '';
     case 'prizes': return `${c.prizes.length} prizes`;
     case 'gift': return c.gift?.on ? `${c.gift.text}, stamp ${c.gift.atStamp ?? Math.round(c.stamps / 2)}` : 'None';
     case 'earn': return c.earnBy === 'spend' ? `${c.pointsPerEuro} per €1` : `${c.pointsPerVisit} a visit`;
+    case 'points-welcome': return c.welcomePoints ? `${c.welcomePoints} points` : 'None';
+    case 'points-expiry': return c.expiryMonths == null ? 'Never' : `After ${c.expiryMonths} months`;
     case 'rewards': return `${c.rewards.length} ${c.rewards.length === 1 ? 'reward' : 'rewards'}`;
     case 'levels': return `${c.levels.length} levels`;
-    case 'topups': return c.amountsCents.map(euro).join(' · ');
+    case 'topups': return c.amountsCents.filter((n: number) => n > 0).map((n: number) => new Intl.NumberFormat('en-IE', { style: 'currency', currency: extra.currency ?? 'EUR', minimumFractionDigits: n % 100 ? 2 : 0 }).format(n / 100)).join(' · ') || 'No amounts set';
     case 'bonus': return `${c.bonusPercent}% extra`;
-    case 'visits': return `${c.visits} a ${c.period}`;
-    case 'price': return kind === 'membership' ? `${euro(c.priceCents)} a ${c.period}` : euro(c.priceCents);
-    case 'pack': return `${c.visits} visits`;
+    case 'visits': return `${c.visits} a ${c.period} · ${c.planName || 'Unnamed plan'}`;
+    case 'price': return kind === 'membership' ? `${c.priceCents > 0 ? new Intl.NumberFormat('en-IE', { style: 'currency', currency: extra.currency ?? 'EUR' }).format(c.priceCents / 100) : 'Price not set'} a ${c.period}` : kind === 'visit_pack' ? (c.priceCents > 0 ? new Intl.NumberFormat('en-IE', { style: 'currency', currency: extra.currency ?? 'EUR' }).format(c.priceCents / 100) : 'Price not set') : euro(c.priceCents);
+    case 'pack': return `${c.packName || 'Unnamed pack'} · ${c.visits} visits`;
     case 'offer': return c.offer;
-    case 'days': return c.days == null ? 'No end date' : `${c.days} days`;
+    case 'days': return days == null ? 'No end date' : days < 1 ? 'Validity not set' : `${days} ${days === 1 ? 'day' : 'days'}`;
     case 'print': return c.smallPrint || 'None';
     case 'name': return extra.name;
     default: return '';
@@ -115,13 +150,15 @@ export interface PassModel {
   slots: { total: number; filled: number; giftAt: number | null; last: 'reward' | 'wheel' | 'number' } | null;
   /** big block for non-stamp kinds */
   block: { eyebrow: string; big: string; sub: string; progress: number | null } | null;
+  /** design-2: Challenge days for the shared card scene (layout, length, days done, weekday of day 1, closed days). */
+  days?: { total: number; done: number; layout: ChallengeLayout; startWeekday: number; closedWeekdays: number[] };
   fields: PassField[];
   passName: string;
   alt: string;
 }
 
 /** What a pass shows for a kind, for a sample customer at a sample progress. */
-export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: string; member: string; filled?: number; now?: number }): PassModel {
+export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: string; member: string; filled?: number; now?: number; startWeekday?: number }): PassModel {
   const now = o.now ?? Date.now();
   const member = { label: 'Member', value: o.member };
   const passName = `${o.shopName} ${KIND_META[kind].name.toLowerCase()} card`;
@@ -129,7 +166,7 @@ export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: 
     case 'stamps':
     case 'spin': {
       const c = cfg as KindConfig['stamps'] & Partial<KindConfig['spin']>;
-      const filled = Math.min(o.filled ?? Math.min(3, c.stamps - 1), c.stamps);
+      const filled = Math.min(o.filled ?? sampleFilled(c.stamps), c.stamps);
       const toGo = c.stamps - filled;
       const fields: PassField[] = [
         kind === 'spin' ? { label: 'Prizes', value: c.line ?? 'Spin the wheel for a prize' } : { label: 'Reward', value: c.reward },
@@ -141,6 +178,19 @@ export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: 
         headLabel: 'Stamps', headValue: `${filled}/${c.stamps}`,
         slots: { total: c.stamps, filled, giftAt: c.gift.on ? (c.gift.atStamp ?? Math.round(c.stamps / 2)) : null, last: kind === 'spin' ? 'wheel' : 'reward' },
         block: null, fields, passName, alt: `${filled} of ${c.stamps}`,
+      };
+    }
+    case 'challenge': {
+      const c = cfg as KindConfig['challenge'];
+      const d = Math.min(o.filled ?? sampleDone(c.days), c.days);
+      const toGo = c.days - d;
+      return {
+        headLabel: 'Day', headValue: `${d}/${c.days}`, slots: null,
+        block: { eyebrow: `${c.days}-day challenge`, big: `Day ${d}`, sub: toGo === 0 ? 'Reward ready' : `${toGo} ${toGo === 1 ? 'day' : 'days'} to go`, progress: d / c.days },
+        // sample member: day 1 was (done - 1) days before today
+        days: { total: c.days, done: d, layout: c.layout, startWeekday: o.startWeekday ?? weekdayOf(Math.floor(now / 86400_000) - Math.max(0, d - 1)), closedWeekdays: c.closedWeekdays },
+        fields: [{ label: 'Reward', value: c.reward }, { label: 'Today', value: `Counts at ${sampleCountsAt(c.countAfterMinutes)}` }, { label: 'To go', value: toGo === 0 ? 'Reward ready' : `${toGo} ${toGo === 1 ? 'day' : 'days'}` }, member],
+        passName, alt: `Day ${d} of ${c.days}`,
       };
     }
     case 'points': {
@@ -180,8 +230,8 @@ export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: 
     }
     case 'membership': {
       const c = cfg as KindConfig['membership'];
-      const left = Math.max(1, Math.ceil(c.visits / 2));
-      const renews = fmtDay(now + (c.period === 'month' ? 21 : 5) * 86400_000);
+      const left = membershipSampleRemaining(c.visits);
+      const renews = membershipRenewal(sampleCouponIssueDay('UTC', now), c.period).label;
       return {
         headLabel: 'Visits left', headValue: String(left), slots: null,
         block: { eyebrow: c.planName, big: `${left} ${left === 1 ? 'visit' : 'visits'} left`, sub: `until ${renews}`, progress: left / c.visits },
@@ -195,13 +245,13 @@ export function passModel(kind: ProgramKind, cfg: AnyKindConfig, o: { shopName: 
       return {
         headLabel: 'Visits left', headValue: `${c.visits - used}/${c.visits}`,
         slots: { total: c.visits, filled: used, giftAt: null, last: 'number' }, block: null,
-        fields: [{ label: 'Pack', value: c.packName }, { label: 'Valid until', value: fmtDay(now + c.validDays * 86400_000) }, member],
+        fields: [{ label: 'Pack', value: c.packName }, { label: 'Valid until', value: couponWindow(c.validDays, sampleCouponIssueDay('UTC', now))?.label ?? 'No end date' }, member],
         passName, alt: `${used} of ${c.visits} used`,
       };
     }
     case 'coupon': {
       const c = cfg as KindConfig['coupon'];
-      const until = c.days == null ? 'No end date' : fmtDay(now + c.days * 86400_000);
+      const until = couponWindow(c.days, sampleCouponIssueDay('UTC', now))?.label ?? 'No end date';
       return {
         headLabel: 'Coupon', headValue: 'Ready', slots: null,
         block: { eyebrow: 'Your coupon', big: c.offer, sub: c.days == null ? 'Use it any time' : `Show this card by ${until}`, progress: null },
@@ -217,6 +267,7 @@ export function earnSummary(kind: ProgramKind, cfg: AnyKindConfig): { big: strin
   const c = cfg as any;
   switch (kind) {
     case 'stamps': return { big: String(c.stamps), line: `stamps, then ${lowerFirst(c.reward)}` };
+    case 'challenge': return { big: String(c.days), line: `days in a row, then ${lowerFirst(c.reward)}` };
     case 'spin': return { big: String(c.stamps), line: `stamps, then ${lowerFirst(c.line)}` };
     case 'points': return { big: String(c.earnBy === 'spend' ? c.pointsPerEuro : c.pointsPerVisit), line: c.earnBy === 'spend' ? 'points per euro spent' : 'points a visit' };
     case 'levels': return { big: String(c.levels.length), line: 'levels, by visits' };
@@ -227,7 +278,31 @@ export function earnSummary(kind: ProgramKind, cfg: AnyKindConfig): { big: strin
   }
   return { big: '', line: '' };
 }
-export const lowerFirst = (s: string) => (s ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+/** Common opening words of a reward or offer that read lower-case mid-sentence ("6 stamps, then a free lash fill"). */
+const MID_SENTENCE_LOWER = new Set(['a', 'an', 'the', 'free', 'one', 'two', 'three', 'half', 'any', 'your', 'our', 'extra', 'complimentary', 'bonus', 'buy', 'get', 'save', 'off', 'up', 'double', 'second', 'next', 'small', 'large', 'regular', 'mini', 'every', 'all']);
+
+/**
+ * A reward or offer as it reads mid-sentence: lower-cases only the first letter of the first word, and only when that
+ * word is a common one or the text is in sentence case. A proper noun or acronym at the start stays as typed
+ * ("VIP lounge pass", "McGrath's pint", "Costa Coffee voucher"), and later words are never touched.
+ */
+export function rewardMidSentence(s: string): string {
+  if (!s) return s;
+  const m = /^(\s*)(\S+)(.*)$/s.exec(s);
+  if (!m) return s;
+  const [, lead, first, rest] = m as unknown as [string, string, string, string];
+  const word = first.replace(/[^\p{L}\p{N}'’-]/gu, '');
+  if (!word || !/^\p{Lu}/u.test(word)) return s; // already lower-case, a digit or a symbol
+  const lowerWord = word.toLowerCase();
+  if (word.length > 1 && word === word.toUpperCase() && /\p{L}{2}/u.test(word)) return s; // acronym: VIP, BOGO
+  if (/\p{Lu}/u.test(word.slice(1))) return s; // inner capital: McGrath, iPhone-style names
+  const lower = () => lead + first.charAt(0).toLowerCase() + first.slice(1) + rest;
+  if (MID_SENTENCE_LOWER.has(lowerWord)) return lower();
+  // Any other capitalised word is a proper noun unless the whole text is sentence case ("Coffee on us").
+  return /\p{Lu}/u.test(rest) ? s : lower();
+}
+/** Kept for callers: every mid-sentence reward now uses the shared rule. */
+export const lowerFirst = rewardMidSentence;
 
 export function prizeLines(cfg: KindConfig['spin']): string[] {
   const ch = prizeChances(cfg.prizes);

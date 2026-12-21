@@ -3,7 +3,10 @@
  * messages (slipping away, birthday, limits) and saved messages. Send = Google Wallet addMessage (everyone: on the
  * card class; a segment: on each saved pass). In mock mode it goes to the simulated wallet and the page says so.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { previewClockParts } from '../../../shared/report';
+import { SYMBOLS } from '../pass';
+import { inkOn } from '../../../shared/schemas/design';
 import { api } from '../../lib/api';
 import { navigate, useLocation } from '../../lib/router';
 import { UI } from '../../../shared/ui-ids';
@@ -18,13 +21,39 @@ import { WALLET_LIMITS, notificationBody, notificationTitle } from '../../../sha
  * Google's notification limits (brand guidelines): body < 40 characters collapsed, < 80 expanded. The counter counts
  * the exact body that is sent (message + offer line) and blocks sending at 80.
  */
+const ToolIcon = ({ d, children }: { d?: string; children?: ReactNode }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d && <path d={d} />}{children}</svg>;
+
+/**
+ * The lock screen shows the viewer's own clock (prototype previewClockParts): their locale, time zone and 12/24-hour
+ * habit, refreshed on the minute and when the tab comes back. src/shared/report.ts holds the rule (unit-tested).
+ */
+function PreviewClock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let timer = 0;
+    const tick = () => { const d = new Date(); setNow(d); window.clearTimeout(timer); timer = window.setTimeout(tick, 60000 - (d.getTime() % 60000) + 25); };
+    tick();
+    const vis = () => { if (!document.hidden) tick(); };
+    document.addEventListener('visibilitychange', vis);
+    window.addEventListener('pageshow', tick);
+    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pageshow', tick); };
+  }, []);
+  const c = previewClockParts(now);
+  return (
+    <div className="hp-campaign-clock" data-hp-preview-clock>
+      <span data-clock-date>{c.date}</span>
+      <time dateTime={now.toISOString()}><strong data-clock-face>{c.face}</strong><small data-clock-period hidden={!c.period}>{c.period}</small></time>
+    </div>
+  );
+}
+
 export function NotifyCounter({ text, id }: { text: string; id: string }) {
   const n = text.length;
   const max = WALLET_LIMITS.notifyExpanded - 1;
   const over = n > max;
   const long = !over && n >= WALLET_LIMITS.notifyCollapsed;
   return (
-    <small id={id} className="k-help" role="status" aria-live="polite" data-over={over || undefined}>
+    <small id={id} className="k-help" role="status" aria-live="polite" data-over={over || undefined} data-long={long || undefined}>
       {n}/{max} characters{over ? ' — too long for a Wallet notification. Shorten it to send.' : long ? ' — fine; the collapsed alert shows the first 39.' : ''}
     </small>
   );
@@ -110,13 +139,13 @@ export function MessagesPage() {
   const sendReport = (r: SendResult) =>
     r.status === 'scheduled'
       ? 'Scheduled. It goes out at the time you picked.'
-      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.skippedNoConsent ? ` ${plural(r.skippedNoConsent, 'person', 'people')} did not agree to messages when they joined, so they were left out.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
+      : `${r.status === 'sent' ? 'Sent' : 'Sending'} to ${plural(r.reachedPasses, 'card')}${r.queued ? ` (${r.queued} more within a few minutes)` : ''}.${r.skippedNoPass ? ` ${plural(r.skippedNoPass, 'person', 'people')} have not saved the card to a wallet yet, so they cannot get it.` : ''}${r.skippedNoConsent ? ` ${plural(r.skippedNoConsent, 'person', 'people')} have not ticked "Send me offers", so they were left out.` : ''}${r.reachedPasses && !r.notify ? ' It was added to their card without a lock-screen alert (quiet hours or the daily limit).' : ''}${r.failures.length ? ' Some could not be reached; try again later.' : ''}`;
   const send = async () => {
     if (!msg.trim()) return;
     const when = later ? new Date(later).getTime() : null;
     const ok = await confirm.ask(
       when ? 'Schedule this message?' : `Send to ${plural(n, 'person', 'people')}?`,
-      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : service ? 'Service notice: it goes to everyone who saved your card, without the marketing consent tick. Use it only for real service news (terms, closures, opening hours), never for offers. You can send one every 30 days.' : 'It goes only to customers who agreed to messages when they joined, and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
+      data?.sending.mode === 'mock' ? 'Test mode: it goes to the simulated wallet only.' : service ? 'Service notice: it goes to everyone who saved your card, without the marketing consent tick. Use it only for real service news (terms, closures, opening hours), never for offers. You can send one every 30 days.' : 'It goes only to customers who ticked "Send me offers" (when they joined or later, on their card page), and appears on their Google Wallet card, with a lock-screen alert unless it is quiet hours. You can hide it later, but not unsend the alert.',
       when ? 'Schedule' : 'Send now',
     );
     if (!ok) return;
@@ -137,8 +166,12 @@ export function MessagesPage() {
   const offerEnd = offer ? new Date(`${offer.lastDay}T23:59:59`) : null;
   const ends = offerEnd && offerEnd < hideOn ? offerEnd : hideOn;
   const fmt = (d: Date) => d.toLocaleString('en-IE', { timeZone: tz, day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const lockDay = new Intl.DateTimeFormat('en-IE', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date()).toUpperCase();
-  const lockTime = new Intl.DateTimeFormat('en-IE', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+  /** Phones: Preview jumps to the lock screen and Back to message returns to the text box (prototype data-hp-compose-jump). */
+  const jumpTo = (where: 'preview' | 'message') => {
+    const el = document.querySelector<HTMLElement>(where === 'preview' ? '#hp-campaign-phone' : '#hp-campaign-form textarea[name=text]');
+    el?.scrollIntoView({ block: where === 'preview' ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    el?.focus({ preventScroll: true });
+  };
   const audienceBtn = (a: Audience) => <button key={a} type="button" data-hp-audience={a} aria-pressed={aud === a} onClick={() => setAud(a)}>{AUD_LABEL[a]} <span aria-hidden="true">{data?.audiences[a] ?? ''}</span></button>;
   const rest = (Object.keys(AUD_LABEL) as Audience[]).filter((a) => !FIRST.includes(a));
   const camps = data?.campaigns ?? [];
@@ -150,7 +183,7 @@ export function MessagesPage() {
         <section className="hp-campaign" aria-labelledby="msg-title">
           <div className="hp-campaign-grid">
             <form id="hp-campaign-form" className="desk-panel" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-              <div className="hp-campaign-title"><h1 id="msg-title">New message</h1><span className="hp-compose-practice"><span />{data?.sending.mode === 'google' ? 'Google Wallet' : data?.sending.mode === 'mock' ? 'Test mode' : 'Drafts only'}</span></div>
+              <div className="hp-campaign-title"><h1 id="msg-title">New message</h1><div className="hp-compose-title-side"><button type="button" className="hp-compose-jump" aria-controls="hp-campaign-phone" onClick={() => jumpTo('preview')}>Preview</button></div></div>
               <div className="hp-campaign-composer">
                 <label className="hp-service-toggle" data-hp-section="service-notice">
                   <input type="checkbox" data-hp-id={UI.messages.composer.serviceNotice} checked={service} disabled={!service && notice?.allowed === false} onChange={(e) => { setService(e.target.checked); if (e.target.checked) { setAud('everyone'); setOffer(null); } }} />
@@ -160,9 +193,9 @@ export function MessagesPage() {
                 <div className="hp-choose-audience">
                   <div className="hp-campaign-audiences" role="group" aria-label="Choose an audience" hidden={service}>
                     {FIRST.map(audienceBtn)}
-                    <button type="button" aria-expanded={more || rest.includes(aud)} aria-controls="hp-more-audiences" onClick={() => setMore((x) => !x)}>More <span aria-hidden="true">⌄</span></button>
+                    <button type="button" data-hp-more aria-expanded={more} aria-controls="hp-more-audiences" onClick={() => setMore((x) => !x)}>More<span className="hp-more-caret" aria-hidden="true">⌄</span></button>
                   </div>
-                  <div className="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden={!(more || rest.includes(aud))}>{rest.map(audienceBtn)}</div>
+                  <div className="hp-campaign-audiences hp-more-audiences" id="hp-more-audiences" role="group" aria-label="More audiences" hidden={!more}>{rest.map(audienceBtn)}</div>
                 </div>
                 <div className="hp-compose-writing">
                   <label><span className="hp-compose-sr">Your message</span><textarea name="text" aria-label="Your message" maxLength={WALLET_LIMITS.notifyExpanded - 1} rows={3} placeholder="Write something worth coming back for" aria-describedby="msg-count" value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
@@ -195,12 +228,17 @@ export function MessagesPage() {
                   )}
                 </div>
                 <div className="hp-cleanup-panel">
-                  <label htmlFor="hp-keep-days">Hide this message after</label>
+                  <label htmlFor="hp-keep-days">Hide after</label>
                   <select id="hp-keep-days" name="keepDays" value={keep} onChange={(e) => setKeep(Number(e.target.value))}>
                     {[1, 3, 7, 14, 30].map((d) => <option key={d} value={d}>{d === 7 ? 'Use default (7 days)' : plural(d, 'day')}</option>)}
                   </select>
-                  <p id="hp-cleanup-summary" aria-live="polite">Hidden from the card on {fmt(ends)}{offerEnd && offerEnd < hideOn ? ', the offer’s last day' : ''}.</p>
-                  <small>It stays in your message history.</small>
+                  <details className="hp-cleanup-info">
+                    <summary><span aria-hidden="true">i</span><span className="hp-compose-sr">About message expiry</span></summary>
+                    <div className="hp-cleanup-help">
+                      <p id="hp-cleanup-summary" aria-live="polite">Hidden from the card on {fmt(ends)}{offerEnd && offerEnd < hideOn ? ', the offer’s last day' : ''}.</p>
+                      <p>It stays in Message history. You can hide it sooner or cancel a scheduled message there.</p>
+                    </div>
+                  </details>
                 </div>
                 <div className="hp-campaign-buttons hp-campaign-actions">
                   <button type="submit" className="desk-btn" data-hp-id={UI.messages.composer.send} disabled={!data?.sending.live || !msg.trim() || tooLong || saver.busy}>{later !== null ? 'Schedule it' : `Send to ${plural(n, 'person', 'people')}`}</button>
@@ -212,15 +250,20 @@ export function MessagesPage() {
                 <p id="hp-campaign-feedback" role="status" className={saver.status?.error ? 'is-error' : undefined}>{saver.status?.text ?? ''}</p>
               </div>
             </form>
-            <aside className="desk-panel hp-campaign-phone" aria-label="Lock screen preview">
+            <aside id="hp-campaign-phone" className="desk-panel hp-campaign-phone" aria-label="Sample lock screen" tabIndex={-1}>
+              <button type="button" className="hp-compose-jump" onClick={() => jumpTo('message')}>Back to message</button>
               <div className="desk-lock">
-                <div className="hp-campaign-clock"><span>{lockDay}</span><strong>{lockTime}</strong></div>
-                <section>
-                  <div className="hp-campaign-sender"><span aria-hidden="true">✦</span><b>{notificationTitle(shopName)}</b><small id="hp-compose-preview-time">{later ? 'Scheduled' : 'now'}</small></div>
-                  <p id="hp-campaign-text">{preview}</p>
+                <div className="hp-device-status" aria-hidden="true"><ToolIcon d="M3 19v-3m5 3v-6m5 6V9m5 10V5" /><ToolIcon d="M3 9c5-5 13-5 18 0M6 13c4-3 8-3 12 0m-9 4c2-2 4-2 6 0m-3 4h.01" /><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="6" width="18" height="12" rx="3" /><path d="M22 10v4" /><path fill="currentColor" stroke="none" d="M5 9h12v6H5z" /></svg></div>
+                <div className="hp-device-padlock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="6" y="10" width="12" height="10" rx="2" fill="currentColor" stroke="none" /><path d="M9 10V7a3 3 0 0 1 6 0v3" /></svg></div>
+                <PreviewClock />
+                <section className="hp-device-notification" aria-label="Sample Wallet notification" style={{ ['--pass-mini' as string]: rev.design.cardColor, ['--pass-icon' as string]: rev.design.stampColor, ['--pass-icon-ink' as string]: inkOn(rev.design.stampColor) }}>
+                  <span className="hp-device-pass-icon" aria-hidden="true">{rev.logoUrl ? <img src={rev.logoUrl} alt="" /> : <ToolIcon>{SYMBOLS[rev.design.symbol]}</ToolIcon>}</span>
+                  <div className="hp-device-notification-copy"><b className="hp-device-pass-name">{notificationTitle(shopName)}</b><p id="hp-campaign-text">{preview}</p></div>
+                  <span className="hp-device-mini-pass" aria-hidden="true"><i /><span>{shopName}</span><b>● ● ○</b><em /></span>
                 </section>
-                <span className="hp-phone-caption">Sample lock screen · {rev.design.cardName || shopName}</span>
+                <div className="hp-device-shortcuts" aria-hidden="true"><span><ToolIcon d="M9 3h6m-7 3h8l-1 5-1 2v7a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1v-7l-1-2zm4 7v2" /></span><span><ToolIcon d="M4 7h4l2-2h4l2 2h4a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"><circle cx="12" cy="13" r="3" /></ToolIcon></span></div>
               </div>
+              <span className="hp-phone-caption" id="hp-compose-preview-time">{later ? 'Sample lock screen · Scheduled' : 'Sample lock screen'}</span>
             </aside>
           </div>
           {data && <AutoTiles tid={tid} data={data} />}
@@ -353,7 +396,7 @@ function AutoTiles({ tid, data }: { tid: string; data: Data }) {
   return (
     <section className="hp-message-autos" aria-labelledby="auto-h">
       <h2 id="auto-h">Automatic messages</h2>
-      <p>Sent for you by the scheduler, only to customers who agreed to messages, never in quiet hours and within your weekly limit.</p>
+      <p>Sent for you by the scheduler, only to customers who ticked "Send me offers" (a separate box from joining), never in quiet hours and within your weekly limit.</p>
       <div>
         {AUTO_TILES.map(([k, t, c]) => data.automations[k] && <AutoTile key={k} tid={tid} kind={k} title={t} copy={c} initial={data.automations[k]!} />)}
         <section className="hp-message-auto hp-message-limits" aria-labelledby="lim-h">

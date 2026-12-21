@@ -5,18 +5,24 @@
  * the numbers snapshot and recent activity. Every number and line comes from this shop's data (GET /today).
  * Only the nav above it is the shared workspace nav (Ram, 14 Dec 2026).
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import '../desk/proto.css';
 import { A } from '../../lib/router';
-import { useShop, useShopZone } from '../shell';
+import { useCurrency, useShop, useShopZone } from '../shell';
+import { cardLabel } from '../cardState';
+import { rewardLine as passRewardLine } from '../../../shared/wallet-rules';
 import { useApi } from '../ui';
 import { useQr } from '../../components/cards';
-import { ArcadeCard } from '../../components/arcadeCard';
+import { StudioFrame } from '../desk/studio';
+import { CARD_SAMPLE_MEMBER, sampleNameForCard } from '../desk/protoKinds';
+import { programmeArt, programmeConfig, programmeStart, programmeWallet } from '../desk/protoProgramme';
+import { Pass } from '../pass';
+import { OVERRIDE_LABEL, UI } from '../../../shared/ui-ids';
 import { brandKind, brandName, shopArcadeArt } from '../desk/brandArt';
 import { playSkate, skateGif, skateWhenSeen } from '../desk/skateMotion';
-import type { StampSymbol } from '../../../shared/schemas/design';
+import './today.css';
 
-interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string }
+interface FeedRow { id: string; kind: string; quantity: number; created_at: number; member_id: string; first_name: string | null; tail: string; reason?: string | null }
 interface TodayData {
   totals?: { members: number; repeats: number; rewards: number };
   counter: { visits: number; newCards: number; rewards: number };
@@ -116,11 +122,96 @@ function CounterPrint({ kind }: { kind: string }) {
     <>
       <div className="hp-brand-motion-tools">
         <button type="button" className="hp-brand-replay" hidden={!canReplay} onClick={replay} aria-label={`Replay ${name} skate`}>▶ <span>Replay skate</span></button>
-        <button type="button" onClick={download} aria-busy={gif.busy || undefined} aria-label={`Download ${name} HD GIF`}>↓ <span>{gif.busy ? 'Making HD GIF…' : 'Download HD GIF'}</span></button>
+        <button type="button" data-brand-download onClick={download} aria-busy={gif.busy || undefined} aria-label={`Download ${name} HD GIF`}>↓ <span>{gif.busy ? 'Making HD GIF…' : 'Download HD GIF'}</span></button>
         <span className="hp-brand-download-status" role="status">{gif.busy ? 'Rendering 1,280 px artwork…' : gif.error ?? (gif.url ? <a href={gif.url} download={`${kind}-skate-hd.gif`}>Save GIF</a> : '')}</span>
       </div>
       <div className="hp-brand-art-frame" data-skate-icon={kind} ref={frame} dangerouslySetInnerHTML={{ __html: html }} />
     </>
+  );
+}
+
+/** Today's day in the browser's own calendar: the strip hides until tomorrow (prototype hpStarterDismiss). */
+const STRIP_KEY = 'huhperks-starter-dismissed-day';
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function stripDismissed(day = localDay()): boolean {
+  try { return localStorage.getItem(STRIP_KEY) === day; } catch { return false; }
+}
+
+/**
+ * Prototype hpStarterMeter({link:true}) (starter-plan.js): the plan strip at the top of Today with "See plans" and a
+ * close button that hides it for the rest of the day. HuhPerks is a free pilot with no visit allowance, so the strip
+ * says that and counts real paid visits instead of the prototype's practice "0 of 100" meter.
+ */
+function PilotStrip({ visits }: { visits: number | undefined }) {
+  const [hidden, setHidden] = useState(() => stripDismissed());
+  if (hidden) return null;
+  const close = () => {
+    try { localStorage.setItem(STRIP_KEY, localDay()); } catch { /* private mode: hide for this visit only */ }
+    setHidden(true);
+    document.querySelector<HTMLElement>('.hp-today-page h1')?.focus({ preventScroll: true });
+  };
+  const n = visits ?? 0;
+  return (
+    <section className="hp-starter-meter hp-starter-today hp-pilot-strip" aria-label="Your plan" data-starter-usage data-usage-state="open">
+      <div className="hp-starter-meter-inner">
+        <div className="hp-starter-meter-label"><span>Free pilot</span><strong>{visits === undefined ? 'Paid visits this week' : `${new Intl.NumberFormat('en-IE').format(n)} paid ${n === 1 ? 'visit' : 'visits'} this week`}</strong></div>
+        <p>No card needed · no visit limit while the pilot runs</p>
+      </div>
+      <div className="hp-starter-actions">
+        <A className="desk-btn hp-starter-action" href="/app/billing">See plan <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg></A>
+        <button type="button" className="hp-starter-dismiss" data-hp-starter-dismiss aria-label="Hide this for today" onClick={close}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+      </div>
+    </section>
+  );
+}
+
+interface MemberRow { id: string; name: string | null; code: string; stamps: number; required: number }
+/** Who Today's card shows (prototype deskTodayCard): the most recent customer, else a sample member at 0. */
+export function todayMember(rows: MemberRow[] | undefined, count: number): { name: string; balance: number } {
+  const m = rows?.[0];
+  if (!m) return { name: CARD_SAMPLE_MEMBER, balance: 0 };
+  return { name: sampleNameForCard({ name: m.name || `Card ${m.code.slice(-4)}`, code: m.code }), balance: Math.max(0, Math.min(count, m.stamps)) };
+}
+
+/**
+ * Prototype deskTodayCard (desk.js, 1c33ff3): Today shows the Wallet face itself, read-only, as one link to Your card,
+ * with an illustrative (not scannable) QR. Use the same flat face as the reference; the full Wallet choices stay in Your card.
+ */
+function TodayCard({ staff }: { staff: boolean }) {
+  const { tid, program } = useShop();
+  const rev = program!.revision!;
+  // card-section: the face carries the card's own name (revision.cardName); the shop name is the shop
+  const shopName = cardLabel(rev);
+  const list = useApi<{ members: MemberRow[] }>(`/api/t/${tid}/members?status=everyone`);
+  const count = Math.min(12, Math.max(1, Number((rev.config as { stamps?: number }).stamps ?? rev.stampsRequired ?? 1)));
+  const who = todayMember(list.data?.members, count);
+  const stampKind = rev.kind === 'stamps' || rev.kind === 'spin';
+  // This is a new, illustrative Challenge pass. It must not borrow a sample check-in time
+  // from the editor, or use the generic pass art layer behind the Challenge's own SVG.
+  const challenge = rev.kind === 'challenge' ? programmeConfig('challenge', rev.config) : null;
+  const face = challenge ? programmeWallet({
+    kind: 'challenge', platform: 'apple', art: programmeArt(rev.design, shopName, rev.logoUrl),
+    stampDesign: rev.design, view: [`0 / ${challenge.length}`, 'Not started'], config: challenge,
+    state: programmeStart('challenge', challenge), previewPerks: true, hideSampleQr: true, member: CARD_SAMPLE_MEMBER,
+  }) : null;
+  return (
+    <A className="arcade-card-shelf hp-today-card" href={staff ? '/app/stamp' : '/app/card'} aria-label={staff ? 'Open the counter' : 'Open Your card'} data-hp-id="today.card.open">
+      {face ? (
+        <>
+          <div className={face.cls} data-device={face.device} data-today-face="challenge" style={face.style as CSSProperties}
+            // nosemgrep: react-dangerouslysetinnerhtml -- programmeWallet escapes dynamic copy and sanitizes image URLs; no QR is rendered here.
+            dangerouslySetInnerHTML={{ __html: face.inner }} />
+          <span className="hp-today-preview-caption" aria-hidden="true">
+            <span>Card preview</span>
+            <strong>{staff ? 'Open the counter' : 'Open Your card'} <span>↗</span></strong>
+          </span>
+        </>
+      ) : stampKind ? (
+        <StudioFrame platform="apple" kind={rev.kind} design={rev.design} shopName={shopName} title={shopName} reward={rev.rewardText} rule="" logoUrl={rev.logoUrl} n={who.balance} count={count} member={who.name} code="HP-SAMPLE" />
+      ) : (
+        <Pass scene kind={rev.kind} config={rev.config} design={rev.design} shopName={shopName} logoUrl={rev.logoUrl} wallet="apple" code="HP-SAMPLE" member={CARD_SAMPLE_MEMBER} filled={0} hideCode sample />
+      )}
+    </A>
   );
 }
 
@@ -132,6 +223,10 @@ export function TodayPage() {
   const design = rev.design;
   const kind = brandKind(design.symbol, rev.placeType);
   const total = Math.max(1, rev.stampsRequired || 1);
+  const { code: currency } = useCurrency();
+  // The same Reward line as the back of the pass (wallet-rules rewardLine), kind-correct
+  const cfg = rev.config as { earn?: { model: 'per_visit' | 'per_item' | 'per_amount'; amountPerStampCents: number }; days?: number; reward?: string };
+  const rewardLine = passRewardLine({ kind: rev.kind, rewardText: rev.kind === 'challenge' ? cfg.reward ?? rev.rewardText : rev.rewardText, stampsRequired: total, earn: cfg.earn ?? null, currency, challengeDays: rev.kind === 'challenge' ? cfg.days ?? null : null }).replace(/([^.!?])$/, '$1.');
   const totals = data?.totals ?? { members: 0, repeats: 0, rewards: 0 };
   const staff = role === 'staff';
   const time = (ms: number) => new Intl.DateTimeFormat('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: tz }).format(new Date(ms));
@@ -139,6 +234,7 @@ export function TodayPage() {
   return (
     <div className="hp-desk hp-today-page">
       <div className="desk-shell dark-desk"><div className="dark-main"><div className="desk-workarea" data-desk-page="today"><div className="desk-content">
+        {!staff && <PilotStrip visits={data?.visits7} />}
         <div className="desk-heading">
           <div>
             <span className="desk-eyebrow">Today at {shopName}</span>
@@ -170,7 +266,7 @@ export function TodayPage() {
               <span className="arcade-shop-name">{shopName}</span>
               <SprayQr value={program!.joinUrl} />
               <h2 id="counter-ticket-title">Join the rewards club.</h2>
-              <p>{rev.rewardText} after {total} stamps.</p>
+              <p>{rewardLine}</p>
               <div className="desk-actions">
                 <a className="desk-btn" href={program!.joinUrl} target="_blank" rel="noopener noreferrer">Try the join page</a>
                 {!staff && <A className="desk-btn desk-btn-alt" href="/app/poster">Printable sign</A>}
@@ -184,13 +280,7 @@ export function TodayPage() {
               <strong>{data ? data.counter.visits : '–'}</strong>
               <span>{staff ? 'See who came in' : 'See the numbers'}</span>
             </A>
-            <article className="desk-panel arcade-card-shelf">
-              <div>
-                <h2>Your card</h2>
-                <A className="desk-btn desk-btn-alt" href={staff ? '/app/stamp' : '/app/card'}>Preview</A>
-              </div>
-              <ArcadeCard name={shopName} reward={rev.rewardText} color={design.stampColor} symbol={design.symbol as StampSymbol} n={0} count={Math.min(12, total)} note="Your card as customers first see it" />
-            </article>
+            <TodayCard staff={staff} />
           </div>
         </div>
 
@@ -214,10 +304,10 @@ export function TodayPage() {
             <h2>Recent activity</h2>
             {data && data.feed.length > 0 ? (
               <ul className="desk-activity">
-                {data.feed.slice(0, 4).map((e) => (
+                {data.feed.slice(0, 4).map((e, i) => (
                   <li key={e.id}>
                     <span className="desk-avatar" aria-hidden="true">{(e.first_name ?? e.tail).slice(0, 1).toUpperCase()}</span>
-                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
+                    <div><strong>{e.first_name ?? `Card …${e.tail}`}</strong><span>{e.reason === 'override_cooldown' ? <b data-hp-id={`${UI.activity.override}-${i + 1}`}>{OVERRIDE_LABEL}</b> : ACTIVITY[e.kind] ?? 'Visit'}{e.quantity > 1 && e.kind === 'stamp' ? ` · ${e.quantity} stamps` : ''}</span></div>
                     <time dateTime={new Date(e.created_at).toISOString()}>{time(e.created_at)}</time>
                   </li>
                 ))}

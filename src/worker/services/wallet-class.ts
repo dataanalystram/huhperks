@@ -7,6 +7,7 @@ import { sha256Hex } from '../lib/crypto';
 import type { ProgramSnapshot, ProviderResult, WalletProvider } from '../wallet/provider';
 import { loadProgramSnapshot } from './programs';
 import { BODY_VERSION } from '../wallet/google';
+import { blocksStampFallback } from '../../shared/schemas/programs';
 
 export async function snapshotHash(provider: WalletProvider, p: ProgramSnapshot): Promise<string> {
   return sha256Hex(`${provider.mode}|v${BODY_VERSION}|${JSON.stringify(p)}`);
@@ -46,7 +47,8 @@ export async function resyncTenantClasses(db: D1Database, provider: WalletProvid
   let pushed = 0;
   for (const r of rows.results) {
     const p = await loadProgramSnapshot(db, tenantId, r.program_id, origin);
-    if (!p) continue;
+    // N9: a design-only kind (older data where it is the active revision) never pushes its text to saved passes
+    if (!p || blocksStampFallback(p.wallet?.kind)) continue;
     const res = await syncClass(db, provider, p);
     if (res.pushed && res.ok) pushed++;
   }

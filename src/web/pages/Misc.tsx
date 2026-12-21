@@ -162,6 +162,11 @@ export function PrivacyPage() {
             from getting the card and is not ticked for you. Without the tick, nothing you typed is kept.
           </li>
           <li>Why: staff see your first name when they stamp your card; your birthday lets the shop add a birthday stamp or treat; your email lets the shop reach you about your card. Legal basis: your consent, which you can withdraw at any time by deleting your card or asking the shop.</li>
+          <li>
+            <strong>Only if you tick &quot;Send me offers&quot;:</strong> the time you agreed and which wording you agreed to, so the shop may send offers and messages to your card. This is a
+            second box, separate from getting the card and from keeping your details, never ticked for you. Legal basis: your consent, which you can withdraw at any time from your card page
+            (&quot;Offers and messages&quot;) without losing your card.
+          </li>
           <li>Your visits and rewards: when a staff member confirmed a paid visit, stamps or points added, and when a reward was used or undone.</li>
           <li>Taps on the shop&apos;s booking link, if the shop added one (counted, not linked to a booking).</li>
           <li>If you save the card to Google Wallet, Google receives the shop&apos;s name, the card code and your balance. Google&apos;s own privacy policy applies to Google Wallet.</li>
@@ -199,6 +204,11 @@ const CREDITS: { name: string; by: string; url: string; licence: string; use: st
   { name: 'Astryx design system', by: 'Meta (meta/astryx)', url: 'https://github.com/meta/astryx', licence: 'MIT', use: 'Components and tokens behind the forms and dialogs.' },
   { name: 'Figtree typeface', by: 'The Figtree Project Authors (Erik Kennedy)', url: 'https://github.com/erikdkennedy/figtree', licence: 'SIL Open Font License 1.1', use: 'The type across HuhPerks. Licence text: /fonts/figtree-OFL.txt' },
   { name: 'unslop', by: 'Damir Sokolovsky (@heydamir)', url: 'https://github.com/heydamir/unslop', licence: 'CC BY 4.0', use: 'The design review checklist we follow. Not changed.' },
+  { name: 'lottie-web 5.13.0', by: 'Bodymovin (Hernan Torrisi) and contributors', url: 'https://github.com/airbnb/lottie-web', licence: 'MIT', use: 'Plays the short celebration animations, loaded only when one plays.' },
+  { name: 'violet stamp (animation)', by: '주현 이', url: 'https://lottiefiles.com/free-animation/violetstamp-0YqiE6oeX7', licence: 'Lottie Simple License', use: 'The stamp press when a stamp is added. Changed: text bubble removed, recoloured. Licence: /lottie/LICENCE.txt' },
+  { name: 'Gift Box Opening Animation', by: 'Goodeisgn', url: 'https://lottiefiles.com/free-animation/gift-box-opening-animation-unvQpnOiEv', licence: 'Lottie Simple License', use: 'The gift that opens when a reward is ready. Recoloured.' },
+  { name: 'Success Checkmark (animation)', by: 'Pipzen', url: 'https://lottiefiles.com/free-animation/success-checkmark-jN6a1IDXvg', licence: 'Lottie Simple License', use: 'The tick on a redeemed reward. Recoloured.' },
+  { name: 'Confetti Burst (animation)', by: 'Ann Sniechowski', url: 'https://lottiefiles.com/free-animation/confetti-burst-4zag06zOt1', licence: 'Lottie Simple License', use: 'Extra confetti for the Arcade Finale reward moment. Recoloured.' },
   { name: 'Trail of Bits skills and Semgrep rules', by: 'Trail of Bits', url: 'https://github.com/trailofbits/skills', licence: 'CC BY-SA 4.0', use: 'Security review guidance and the supply-chain report in our docs. Not changed.' },
 ];
 
@@ -219,16 +229,6 @@ export function CreditsPage() {
         <p>Licence texts: <a href="https://opensource.org/license/mit" target="_blank" rel="noreferrer">MIT</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>, <a href="https://openfontlicense.org" target="_blank" rel="noreferrer">SIL OFL 1.1</a>.</p>
         <p>Card artwork, illustrations and the landing page design are HuhPerks&apos; own.</p>
       </article>
-    </Page>
-  );
-}
-
-export function NotFound() {
-  useTitle('Not found');
-  return (
-    <Page narrow>
-      <Heading level={1}>We couldn't find that page</Heading>
-      <Button label="Go home" onClick={() => navigate('/')} />
     </Page>
   );
 }

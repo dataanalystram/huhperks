@@ -3,6 +3,7 @@
  * Every handler resolves the caller's role for :tid first (requireRole) and passes tenantId into
  * every query, so a foreign or unknown id is always a 404 and never touches another shop's rows.
  */
+import { expireWithRetry } from '../services/wallet-expire';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -23,8 +24,14 @@ import {
   type RevisionV2,
 } from '../services/programs';
 import { momentFor } from '../services/programs';
-import { PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
-import { parseDesign } from '../../shared/schemas/design';
+import { TICKET_POLICY_MS, normaliseReference, redemptionReference } from '../../shared/studio';
+import { COUNTER_READY_KINDS, MAX_CARD_STAMPS, MIN_CARD_STAMPS, PROGRAM_KINDS, parseKindConfig, stampsRequiredFor, type ProgramKind, type KindConfig } from '../../shared/schemas/programs';
+import { CARD_NAME_MAX, CARD_NAME_MIN, cardNameOf, parseDesign } from '../../shared/schemas/design';
+import type { KindDesigns } from '../../shared/schemas/kind-designs';
+import { kindDesignStatement, loadKindDesigns } from '../services/kind-designs';
+import { kickWalletRefresh, objectSignature, startWalletRefresh, walletRefreshStatus } from '../services/wallet-refresh';
+import { carriesAcross, readyChallengeRuns, stampImpact, switchCarry, type StampImpact } from '../services/card-switch';
+import { loadProgramSnapshot, shopNameOf, type RevisionRow } from '../services/programs';
 import type { ProgramInput } from '../../shared/program';
 import { processOutbox, requeueDead } from '../services/outbox';
 import { storeLogo, MAX_LOGO_BYTES } from '../services/assets';
@@ -32,8 +39,11 @@ import { walletProvider, walletModeOf } from '../wallet';
 import { myShops } from './auth';
 import { exportTenant } from '../services/export';
 import { loadSettings, shopZone } from './v2';
-import { effectiveCooldownMinutes } from '../../shared/schemas/v5';
+import { counterSection, effectiveCooldownMinutes } from '../../shared/schemas/v5';
+import { MAX_BILL_CENTS, stampsForBill } from '../../shared/stamp-earning';
 import { zoneParts } from '../../shared/tz';
+import { hourInQuiet } from '../../shared/challenge';
+import { challengeState, claimChallenge, recordCheckIn } from '../services/challenge';
 
 /** Per-person staff permissions set on the Team page (defaults: may redeem and sell, no bonus stamps, no reports). */
 async function staffPerms(c: Context<AppEnv>): Promise<{ redeem: boolean; bonus: boolean; sell: boolean; reports: boolean }> {
@@ -59,6 +69,9 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
   const cls = await c.env.DB.prepare(`SELECT verified_at FROM wallet_classes WHERE program_id = ? AND provider = 'google' AND tenant_id = ?`).bind(p.id, tenantId).first<{ verified_at: number | null }>();
   const loc = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM locations WHERE tenant_id = ? AND archived_at IS NULL`).bind(tenantId).first<{ n: number }>();
   const base = { hasRevision: Boolean(rev), hasLocation: (loc?.n ?? 0) > 0, walletMode: walletModeOf(c.env), issuerVerified: Boolean(provider?.mode === 'google' && cls?.verified_at) };
+  const tenant = await c.env.DB.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(tenantId).first<{ name: string | null }>();
+  const shopName = shopNameOf(tenant?.name, rev?.shop_name ?? '');
+  const kindDesigns = await loadKindDesigns(c.env.DB, tenantId);
   return {
     id: p.id,
     status: p.status,
@@ -66,9 +79,28 @@ async function programState(c: Context<AppEnv>, tenantId: string) {
     joinUrl: `${c.env.APP_ORIGIN}${await joinPath(c.env.DB, p)}`,
     joinSlug: await currentSlug(c.env.DB, p.id),
     joinCode: p.join_code,
-    revision: rev ? { id: rev.id, number: rev.revision, ...revisionToInput(rev), ...revisionV2(rev), logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id } : null,
+    revision: rev ? revisionView(c, rev, shopName, kindDesigns) : null,
+    // card-section (19 Dec 2026): the saved design of every kind the owner has saved (design-only kinds live only
+    // here while a counter-ready card is active), and the progress of the Wallet refresh started by the last publish.
+    kindDesigns,
+    walletRefresh: await walletRefreshStatus(c.env.DB, tenantId),
     checks: { test: publishChecks({ ...base, target: 'test' }), live: publishChecks({ ...base, target: 'live' }) },
     wallet: { mode: provider?.mode ?? 'off', label: provider?.label ?? 'Wallet not configured' },
+  };
+}
+
+/**
+ * The revision as the app sees it. `shopName` is the SHOP (tenants.name); `cardName` is the name on the card
+ * (design.cardName, else the shop name). `kindDesigns` repeats program.kindDesigns so the designer's draft helpers,
+ * which only receive the revision, can restore a kind's saved config.
+ */
+function revisionView(c: Context<AppEnv>, rev: RevisionRow, shopName: string, kindDesigns: KindDesigns) {
+  const v2 = revisionV2(rev);
+  return {
+    id: rev.id, number: rev.revision, ...revisionToInput(rev), ...v2,
+    shopName, cardName: cardNameOf(v2.design, shopName),
+    logoUrl: rev.logo_asset_id ? `${c.env.APP_ORIGIN}/media/${rev.logo_asset_id}` : null, logoAssetId: rev.logo_asset_id,
+    kindDesigns,
   };
 }
 
@@ -145,6 +177,24 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (!p) throw notFound('Program not found');
     return c.json({ program: p, role: actor(c).role });
   })
+  /**
+   * card-section fix 4 (N6): what saving a new stamp count would do to existing cards, before the owner saves.
+   * ?stamps=N (4..12). Read-only; stamp kinds only (other kinds answer applies: false).
+   */
+  .get('/program/impact', requireRole('owner'), async (c) => {
+    const n = Number(c.req.query('stamps'));
+    if (!Number.isInteger(n) || n < MIN_CARD_STAMPS || n > MAX_CARD_STAMPS) {
+      throw new ApiError(400, 'VALIDATION_FAILED', `Pick ${MIN_CARD_STAMPS} to ${MAX_CARD_STAMPS} stamps`, [{ field: 'stamps', message: `Use ${MIN_CARD_STAMPS} to ${MAX_CARD_STAMPS}` }]);
+    }
+    const t = actor(c).tenantId;
+    const p = await getProgramForTenant(c.env.DB, t);
+    const cur = p?.current_revision_id ? await getRevision(c.env.DB, p.current_revision_id) : null;
+    if (!p || !cur) throw notFound('Program not found');
+    const v = revisionV2(cur);
+    if (v.kind !== 'stamps' && v.kind !== 'spin') return c.json({ impact: { applies: false, kind: v.kind } });
+    const impact = await stampImpact(c.env.DB, { tenantId: t, programId: p.id, currentStamps: cur.stamps_required, proposedStamps: n });
+    return c.json({ impact: { applies: true, kind: v.kind, ...impact, message: impactMessage(impact) } });
+  })
   .put('/program', requireRole('owner'), idempotent({ required: false }), async (c) => {
     const b = await readJson(c.req.raw, 32_768);
     const v2 = b.v2 === undefined ? null : parseV2(b.v2);
@@ -152,9 +202,90 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (v2) applyV2ToInput(raw, v2);
     const v = validateProgram(raw);
     if (!v.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', v.errors);
+    const t = actor(c).tenantId;
+    const now = Date.now();
+    const current = await getProgramForTenant(c.env.DB, t);
+    const curRev = current?.current_revision_id ? await getRevision(c.env.DB, current.current_revision_id) : null;
+    const curV2 = curRev ? revisionV2(curRev) : null;
+    const activeCounterKind = curV2 && COUNTER_READY_KINDS.includes(curV2.kind) ? curV2.kind : null;
+    /**
+     * card-section fix 2: a design-only kind saved while a counter-ready card is active is stored as that kind's saved
+     * design (tenant_settings `kind_designs`) and never replaces the active revision, whatever the shop's status. Only
+     * a shop with NO counter-ready card yet (a first card, or older data) still saves it as the active revision.
+     */
+    if (v2 && !COUNTER_READY_KINDS.includes(v2.kind) && activeCounterKind) {
+      await c.env.DB.batch([
+        kindDesignStatement(c.env.DB, { tenantId: t, userId: actor(c).userId, v2, now }),
+        c.env.DB.prepare(
+          `INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
+           VALUES (?, ?, ?, ?, 'program.design_saved', 'program', ?, ?, ?)`,
+        ).bind(newId('aud'), t, actor(c).userId, actor(c).role, current!.id, JSON.stringify({ kind: v2.kind }), now),
+      ]);
+      c.set('skipClassResync', true);
+      return c.json({
+        program: await programState(c, t),
+        savedAs: 'design',
+        activeKind: activeCounterKind,
+        message: `Saved as a design. Your active card is still ${KIND_NAME[activeCounterKind]}.`,
+      });
+    }
+    if (v2?.kind === 'challenge') {
+      // design-2: the evening reminder must sit outside the shop's quiet hours (Messages > Never too much)
+      const hour = (v2.config as KindConfig['challenge']).reminderHour;
+      const q = (await loadSettings(c.env.DB, t)).messaging;
+      if (hour != null && hourInQuiet(hour, q)) throw new ApiError(400, 'VALIDATION_FAILED', 'That reminder time is inside your quiet hours', [{ field: 'config.reminderHour', message: 'Pick an earlier time or change your quiet hours in Messages' }]);
+    }
+    let counter: { cooldownMinutes: number | null } | undefined;
+    if (b.counter !== undefined) {
+      const parsed = counterSection.safeParse(b.counter);
+      if (!parsed.success || (v2?.kind !== 'stamps' && v2?.kind !== 'spin')) {
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Use a valid stamp cooldown.');
+      }
+      counter = parsed.data;
+    }
+    const nextKind = v2?.kind ?? curV2?.kind ?? 'stamps';
+    // fix 4: the stamp-count change, measured before the save (the designer asks first via GET /program/impact)
+    const impact = current && curRev && (curV2?.kind === 'stamps' || curV2?.kind === 'spin') && (nextKind === 'stamps' || nextKind === 'spin') && v.value.stampsRequired !== curRev.stamps_required
+      ? await stampImpact(c.env.DB, { tenantId: t, programId: current.id, currentStamps: curRev.stamps_required, proposedStamps: v.value.stampsRequired })
+      : null;
+    // fix 5: a ready Challenge reward is read while the card is still a Challenge
+    const carry = carriesAcross(curV2?.kind ?? null, nextKind);
+    const readyRuns = carry && curV2?.kind === 'challenge' ? await readyChallengeRuns(c.env.DB, t, now) : undefined;
+    const provider = walletProvider(c.env);
+    const before = current && provider ? await loadProgramSnapshot(c.env.DB, t, current.id, c.env.APP_ORIGIN) : null;
     const logo = b.logoAssetId === null ? null : typeof b.logoAssetId === 'string' ? b.logoAssetId : (await currentLogo(c));
-    await saveRevision(c.env.DB, { tenantId: actor(c).tenantId, userId: actor(c).userId, input: v.value, logoAssetId: logo, v2 });
-    return c.json({ program: await programState(c, actor(c).tenantId) });
+    const saved = await saveRevision(c.env.DB, { tenantId: t, userId: actor(c).userId, input: v.value, logoAssetId: logo, v2, counter, now });
+    // fix 6: every save also keeps this kind's config, so switching kinds and back restores it
+    const savedV2 = revisionV2(saved.revision);
+    await kindDesignStatement(c.env.DB, { tenantId: t, userId: actor(c).userId, v2: savedV2, now }).run();
+    let carried = 0;
+    if (carry && curV2 && curRev) {
+      const r = await switchCarry(c.env.DB, {
+        tenantId: t, programId: saved.program.id, from: curV2.kind, to: nextKind, toRevisionId: saved.revision.id, now,
+        oldRequired: curRev.stamps_required, oldReward: curRev.reward_text,
+        readyRuns, challengeReward: curV2.kind === 'challenge' ? (curV2.config as KindConfig['challenge']).reward : undefined,
+      });
+      carried = r.offers;
+    }
+    // fix 1: passes already saved get the new look/title/balance too (bounded, resumable, versioned; see wallet-refresh.ts)
+    let walletRefresh: { total: number } | null = null;
+    if (provider && COUNTER_READY_KINDS.includes(nextKind)) {
+      const after = await loadProgramSnapshot(c.env.DB, t, saved.program.id, c.env.APP_ORIGIN);
+      if (carried > 0 || objectSignature(before) !== objectSignature(after)) {
+        walletRefresh = await startWalletRefresh(c.env.DB, { tenantId: t, revisionId: saved.revision.id, providerMode: provider.mode, now });
+        if (walletRefresh.total > 0) c.executionCtx.waitUntil(kickWalletRefresh(c.env.DB, provider, c.env.APP_ORIGIN, t).catch(() => undefined));
+      }
+    }
+    if (!COUNTER_READY_KINDS.includes(nextKind)) c.set('skipClassResync', true); // N9: design-only text never reaches saved passes
+    return c.json({
+      program: await programState(c, t),
+      savedAs: 'card',
+      activeKind: nextKind,
+      ...(counter ? { counter } : {}),
+      ...(impact ? { impact: { ...impact, message: impactMessage(impact) } } : {}),
+      ...(carried ? { carriedRewards: carried } : {}),
+      walletRefresh: walletRefresh ?? { total: 0 },
+    });
   })
   .post('/program/logo', requireRole('owner'), async (c) => {
     const len = Number(c.req.header('content-length') ?? '0');
@@ -169,6 +300,9 @@ export const tenantRoutes = new Hono<AppEnv>()
     if (target !== 'test' && target !== 'live' && target !== 'paused') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be test, live or paused');
     const st = await programState(c, actor(c).tenantId);
     if (!st) throw notFound('Program not found');
+    if (target === 'live' && st.revision && !COUNTER_READY_KINDS.includes(st.revision.kind)) {
+      throw new ApiError(409, 'CONFLICT', 'This card type is not enabled at the counter yet.');
+    }
     if (target === 'live' && walletModeOf(c.env) === 'google') {
       // Verify the issuer for real before allowing live (no issuer settings are changed).
       const provider = walletProvider(c.env);
@@ -184,6 +318,23 @@ export const tenantRoutes = new Hono<AppEnv>()
     const checks = target === 'paused' ? undefined : fresh.checks[target];
     await setStatus(c.env.DB, { tenantId: actor(c).tenantId, userId: actor(c).userId, status: target, checks });
     return c.json({ program: await programState(c, actor(c).tenantId) });
+  })
+  /**
+   * card-section (19 Dec 2026): the shop's own name, changed only here (Shop settings). Saving the card never renames
+   * the shop any more; the card has its own name (design.cardName). Owner or manager; re-pushes the Wallet class
+   * (issuer name) through CLASS_INPUTS.
+   */
+  .put('/shop/name', requireRole('owner'), rateLimit(LIMITS.staffWrite), async (c) => {
+    const b = await readJson(c.req.raw, 2_048);
+    const name = typeof b.name === 'string' ? b.name.trim().replace(/\s+/g, ' ') : '';
+    if (name.length < 2 || name.length > 40 || /[<>]/.test(name)) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Use 2 to 40 characters for the shop name', [{ field: 'name', message: 'Use 2 to 40 characters, no angle brackets' }]);
+    }
+    const t = actor(c).tenantId;
+    const r = await c.env.DB.prepare(`UPDATE tenants SET name = ? WHERE id = ? AND deleted_at IS NULL`).bind(name, t).run();
+    if (r.meta.changes === 0) throw notFound('Shop not found');
+    await audit(c.env.DB, { tenantId: t, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'shop.renamed', subjectType: 'tenant', subjectId: t });
+    return c.json({ shop: { id: t, name } });
   })
   // ------------------------------------------------------------ locations + staff (owner)
   .get('/locations', requireRole('owner', 'staff'), async (c) => {
@@ -259,7 +410,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, m.program_id);
     const last = await c.env.DB.prepare(`SELECT id, created_at, status FROM visits WHERE tenant_id = ? AND member_id = ? ORDER BY created_at DESC LIMIT 1`).bind(actor(c).tenantId, m.id).first();
     const cu = await c.env.DB.prepare(`SELECT cu.first_name, m.visit_count FROM members m LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id WHERE m.id = ? AND m.tenant_id = ?`).bind(m.id, actor(c).tenantId).first<{ first_name: string | null; visit_count: number }>();
-    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id) } });
+    return c.json({ member: { ...memberJson(m as unknown as MemberState, required), memberCode: m.member_code, lastVisit: last ?? null, firstName: cu?.first_name ?? null, visitCount: cu?.visit_count ?? 0, gift: await openGift(c.env.DB, actor(c).tenantId, m.id), challenge: await challengeState(c.env.DB, actor(c).tenantId, m.id), kind: await cardKindOf(c.env.DB, actor(c).tenantId, m.id) } });
   })
   // v3.2 custom join link: /j/<slug>; every slug used keeps working
   .put('/join-link', requireRole('owner'), rateLimit(LIMITS.staffWrite), async (c) => {
@@ -299,22 +450,60 @@ export const tenantRoutes = new Hono<AppEnv>()
     const id = c.req.param('id');
     const b = await readJson(c.req.raw);
     const giftId = str(b.giftId, 'giftId', { max: 64, pattern: /^gft_[A-Za-z0-9_-]{10,40}$/ });
+    if (actor(c).role === 'staff' && !(await staffPerms(c)).redeem) throw new ApiError(403, 'FORBIDDEN', 'You cannot give gifts. Ask the owner or a manager.');
     if (!(await useGift(c.env.DB, actor(c).tenantId, id, giftId, actor(c).userId))) throw notFound('No gift waiting on this card');
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'gift.given', subjectType: 'member', subjectId: id, detail: { gift: giftId } });
-    return c.json({ ok: true });
+    return c.json({ ok: true, gift: await openGift(c.env.DB, actor(c).tenantId, id) });
+  })
+  // ------------------------------------------------------------ design-2: Challenge cards at the counter
+  .post('/members/:id/checkin', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id');
+    const own = await c.env.DB.prepare(`SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'active'`).bind(id, actor(c).tenantId).first();
+    if (!own) throw notFound('No card with that id at this shop');
+    const r = await recordCheckIn(c.env.DB, { tenantId: actor(c).tenantId, memberId: id, actorUserId: actor(c).userId });
+    if (r.outcome !== 'closed' && r.outcome !== 'already' && r.outcome !== 'ready') kickOutbox(c, id);
+    return c.json({ outcome: r.outcome, restarted: r.restarted, challenge: r.state }, r.outcome === 'started' || r.outcome === 'counted' || r.outcome === 'pending' ? 201 : 200);
+  })
+  .post('/members/:id/claim', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), async (c) => {
+    const id = c.req.param('id');
+    const own = await c.env.DB.prepare(`SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'active'`).bind(id, actor(c).tenantId).first();
+    if (!own) throw notFound('No card with that id at this shop');
+    if (actor(c).role === 'staff' && !(await staffPerms(c)).redeem) throw new ApiError(403, 'FORBIDDEN', 'You cannot give rewards. Ask the owner or a manager.');
+    const state = await claimChallenge(c.env.DB, { tenantId: actor(c).tenantId, memberId: id, actorUserId: actor(c).userId });
+    kickOutbox(c, id);
+    return c.json({ challenge: state });
   })
   .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const checkoutRef = str(b.checkoutRef, 'checkoutRef', { max: 64, pattern: REF_RE });
     const locationId = await resolveLocation(c, b.locationId);
-    const asked = b.quantity === undefined ? 1 : b.quantity;
+    let asked = b.quantity === undefined ? 1 : b.quantity;
     if (asked !== 1 && asked !== 2 && asked !== 3) throw new ApiError(400, 'VALIDATION_FAILED', 'quantity must be 1, 2 or 3', [{ field: 'quantity', message: '1, 2 or 3' }]);
+    // B6 (real Wallet test): only stamp-taking cards (stamps, spin) take a stamp here. Any other kind would bump the
+    // hidden stamp count and the card JSON would show stamp progress the pass does not. A Challenge card has its own
+    // check-in (POST /members/{id}/checkin); the error names it so a client can route there.
+    const kind = await cardKindOf(c.env.DB, actor(c).tenantId, memberId);
+    if (kind && !STAMP_KINDS.has(kind)) {
+      throw new ApiError(409, 'CARD_KIND_NO_STAMPS', kind === 'challenge' ? 'This is a challenge card: check them in instead of stamping.' : 'This card does not collect stamps.', [
+        { field: 'kind', message: kind },
+        ...(kind === 'challenge' ? [{ field: 'checkinPath', message: `/api/t/${actor(c).tenantId}/members/${memberId}/checkin` }] : []),
+      ]);
+    }
     const rules = await earnFor(c.env.DB, actor(c).tenantId, memberId);
     // Cooldown (D2): the shop's wait between stamps (Shop details > Counter; 0 = off), else the card's own. A second
     // stamp inside it needs an explicit "Stamp again" from someone allowed to; every override is audited.
     // The checkout-ref replay guard below runs whatever the cooldown is: a retried checkout never stamps twice.
     const replay = await c.env.DB.prepare(`SELECT 1 FROM visits WHERE tenant_id = ? AND location_id = ? AND checkout_ref = ?`).bind(actor(c).tenantId, locationId, checkoutRef).first();
+    if (!replay && rules?.model === 'per_amount') {
+      const spend = b.spendCents;
+      if (typeof spend !== 'number' || !Number.isInteger(spend) || spend < rules.amountPerStampCents || spend > MAX_BILL_CENTS) {
+        throw new ApiError(400, 'VALIDATION_FAILED', 'Enter a bill amount that qualifies for at least one stamp.', [{ field: 'spendCents', message: 'Bill amount does not qualify' }]);
+      }
+      asked = stampsForBill(spend, rules.amountPerStampCents);
+    } else if (!replay && b.spendCents !== undefined) {
+      throw new ApiError(409, 'CONFLICT', 'The earning rules changed. Reload the counter before stamping.');
+    }
     let reason: 'double_day' | 'override_cooldown' | null = null;
     const coolMin = rules ? effectiveCooldownMinutes((await loadSettings(c.env.DB, actor(c).tenantId)).counter, rules) : 0;
     let overrideOf: number | null = null;
@@ -338,7 +527,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const shopDay = zoneParts(await shopZone(c.env.DB, actor(c).tenantId), Date.now()).weekday;
     const doubled = Boolean(rules?.doubleDays.includes(shopDay));
     if (doubled) reason = reason ?? 'double_day';
-    const quantity = asked * (doubled ? 2 : 1);
+    const quantity = Number(asked) * (doubled ? 2 : 1);
     const r = await recordVisit(c.env.DB, { tenantId: actor(c).tenantId, locationId, memberId, checkoutRef, staffUserId: actor(c).userId, actorRole: actor(c).role, quantity, reason });
     if (!r.duplicate && overrideOf !== null) {
       await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'visit.cooldown_override', subjectType: 'visit', subjectId: r.visit.id, detail: { member: memberId, cooldownMinutes: coolMin, lastStampAt: overrideOf } });
@@ -375,7 +564,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const r = await reverseVisit(c.env.DB, { tenantId: a.tenantId, id: c.req.param('id'), actorUserId: a.userId, actorRole: a.role, reason, locationScope: a.role === 'staff' ? a.locationId : null });
     kickOutbox(c, r.member.id);
     const required = await requiredFor(c.env.DB, a.tenantId, r.member.program_id);
-    return c.json({ visit: { id: r.visit.id, status: 'reversed' }, member: memberJson(r.member, required) });
+    return c.json({ gift: await openGift(c.env.DB, a.tenantId, r.member.id), visit: { id: r.visit.id, status: 'reversed' }, member: memberJson(r.member, required) });
   })
   .post('/redemptions', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
     const b = await readJson(c.req.raw);
@@ -398,12 +587,31 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, actor(c).tenantId, r.member.program_id);
     return c.json({ redemption: { id: r.redemption.id, status: 'reversed' }, member: memberJson(r.member, required) });
   })
+  /**
+   * Reward Studio: staff check the reference on a customer's live metal card (src/shared/studio.ts
+   * redemptionReference). Tenant-scoped; another shop's reference is a 404. Read-only.
+   */
+  .get('/redemptions/by-ref/:ref', requireRole('owner', 'staff'), rateLimit(LIMITS.lookup), async (c) => {
+    const want = normaliseReference(c.req.param('ref'));
+    if (!want) throw notFound('No reward with that reference');
+    // references are derived (sha-256 of the id), so check this shop's rewards of the last day; tickets live 15 minutes
+    const rows = await c.env.DB.prepare(
+      `SELECT r.id, r.reward_text, r.status, r.created_at, r.source, substr(m.member_code, -4) AS card_tail
+       FROM redemptions r JOIN members m ON m.id = r.member_id AND m.tenant_id = r.tenant_id
+       WHERE r.tenant_id = ? AND r.created_at > ? ORDER BY r.created_at DESC LIMIT 500`,
+    ).bind(actor(c).tenantId, Date.now() - 24 * 3600_000).all<{ id: string; reward_text: string; status: string; created_at: number; source: string | null; card_tail: string }>();
+    let r: (typeof rows.results)[number] | undefined;
+    for (const row of rows.results) if ((await redemptionReference(row.id)) === want) { r = row; break; }
+    if (!r) throw notFound('No reward with that reference');
+    const expiresAt = r.created_at + TICKET_POLICY_MS;
+    return c.json({ redemption: { reference: want, reward: r.reward_text, status: r.status, source: r.source === 'customer' ? 'customer' : 'staff', redeemedAtIso: new Date(r.created_at).toISOString(), expiresAt, live: r.status === 'redeemed' && Date.now() < expiresAt, cardTail: r.card_tail } });
+  })
   // ------------------------------------------------------------ dashboard (owner)
   .get('/activity', requireRole('owner', 'staff'), async (c) => {
     const a = actor(c);
     const loc = a.role === 'staff' ? a.locationId : null;
     const visits = await c.env.DB.prepare(
-      `SELECT v.id, v.member_id, v.location_id, v.checkout_ref, v.status, v.created_at, v.reversed_at, u.display_name AS staff_name,
+      `SELECT v.id, v.member_id, v.location_id, v.checkout_ref, v.status, v.created_at, v.reversed_at, v.reason, u.display_name AS staff_name,
               substr(m.member_code, -4) AS card_tail
        FROM visits v JOIN users u ON u.id = v.staff_user_id JOIN members m ON m.id = v.member_id
        WHERE v.tenant_id = ? AND (? IS NULL OR v.location_id = ?) ORDER BY v.created_at DESC LIMIT 50`,
@@ -452,8 +660,9 @@ export const tenantRoutes = new Hono<AppEnv>()
     const data = await exportTenant(c.env.DB, actor(c).tenantId);
     await audit(c.env.DB, { tenantId: actor(c).tenantId, actorUserId: actor(c).userId, actorRole: actor(c).role, action: 'tenant.exported', subjectType: 'tenant', subjectId: actor(c).tenantId });
     if (c.req.query('format') === 'csv') {
-      const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc']];
-      for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString()]);
+      // ROADMAP-2 Phase 1: each row says whether that card's customer currently agrees to offers (separate consent)
+      const rows = [['visit_id', 'card', 'location_id', 'checkout_ref', 'status', 'created_at_utc', 'marketing_consent', 'marketing_consent_at_utc', 'marketing_consent_version']];
+      for (const v of data.visits) rows.push([v.id, String(v.member_code_tail), v.location_id, v.checkout_ref, v.status, new Date(v.created_at).toISOString(), v.marketing_consent_at ? 'yes' : 'no', v.marketing_consent_at ? new Date(v.marketing_consent_at).toISOString() : '', v.marketing_consent_at ? (v.marketing_consent_version ?? '') : '']);
       const csv = rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`).join(',')).join('\n');
       return new Response(csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="huhperks-visits.csv"' } });
     }
@@ -462,7 +671,8 @@ export const tenantRoutes = new Hono<AppEnv>()
   .post('/members/:id/delete', requireRole('owner'), async (c) => {
     await deleteMember(c.env.DB, { tenantId: actor(c).tenantId, memberId: c.req.param('id'), actorRole: actor(c).role as 'owner' | 'manager', actorUserId: actor(c).userId });
     const provider = walletProvider(c.env);
-    if (provider) c.executionCtx.waitUntil(provider.expireObject({ memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
+    // B2: bounded retry with backoff now; a durable pending row (written with the delete) is retried by the cron.
+    if (provider) c.executionCtx.waitUntil(expireWithRetry(c.env.DB, provider, { memberId: c.req.param('id'), tenantId: actor(c).tenantId }).then(() => undefined));
     return c.json({ deleted: true });
   })
   .post('/wallet/retry', requireRole('owner'), async (c) => {
@@ -485,6 +695,10 @@ function parseV2(raw: unknown): RevisionV2 {
   const cfg = parseKindConfig(kind, r.config);
   const des = parseDesign(r.design);
   const errors = [...(cfg.ok ? [] : cfg.errors), ...(des.ok ? [] : des.errors)];
+  const askedName = (r.design as { cardName?: unknown } | undefined)?.cardName;
+  if (typeof askedName === 'string' && askedName.trim().length > 0 && askedName.trim().length < CARD_NAME_MIN) {
+    errors.push({ field: 'design.cardName', message: `Use ${CARD_NAME_MIN} to ${CARD_NAME_MAX} characters for the card name` });
+  }
   if (errors.length || !cfg.ok || !des.ok) throw new ApiError(400, 'VALIDATION_FAILED', 'Some card details need fixing', errors);
   const placeType = typeof r.placeType === 'string' && /^[a-z_]{2,20}$/.test(r.placeType) ? r.placeType : null;
   return { kind, config: cfg.value, design: des.value, placeType };
@@ -496,9 +710,34 @@ function applyV2ToInput(input: Record<string, unknown>, v2: RevisionV2) {
   if (v2.kind === 'stamps' || v2.kind === 'spin') input.rewardText = (v2.config as KindConfig['stamps']).reward;
   if (v2.kind === 'spin') input.rewardText = (v2.config as KindConfig['spin']).line;
   if (v2.kind === 'coupon') input.rewardText = (v2.config as KindConfig['coupon']).offer;
+  if (v2.kind === 'challenge') input.rewardText = (v2.config as KindConfig['challenge']).reward;
   if (typeof input.rewardText === 'string' && input.rewardText.length < 3) input.rewardText = `${input.rewardText}   `.slice(0, 3);
   if (/^#[0-9a-fA-F]{6}$/.test(v2.design.stampColor)) input.accent = v2.design.stampColor;
-  if (v2.design.cardName && v2.design.cardName.length >= 2) input.shopName = v2.design.cardName;
+}
+
+/** Plain names for the save message ("Your active card is still Stamp card."). */
+const KIND_NAME: Record<ProgramKind, string> = {
+  stamps: 'the stamp card', challenge: 'the challenge', spin: 'the spin card', points: 'the points card', levels: 'the levels card',
+  prepaid: 'the prepaid card', membership: 'the membership', visit_pack: 'the visit pack', coupon: 'the coupon',
+};
+
+/** One sentence the designer can show before (GET /program/impact) or after (PUT /program) a stamp-count change. */
+export function impactMessage(i: StampImpact): string {
+  if (i.proposedStamps >= i.currentStamps) return i.proposedStamps === i.currentStamps ? 'No change to anyone\'s card.' : 'Nobody loses stamps. Cards that were full stay ready.';
+  if (!i.becomeReady) return 'Nobody becomes reward-ready from this change. Everyone keeps their stamps.';
+  return `${i.becomeReady} ${i.becomeReady === 1 ? 'customer becomes' : 'customers become'} reward-ready straight away. Everyone keeps their stamps; extra stamps count toward the next card.`;
+}
+
+/** Card kinds that take a stamp at POST /visits (the counter's stamp). */
+export const STAMP_KINDS: ReadonlySet<string> = new Set(['stamps', 'spin']);
+
+/** The kind of the card's program (current revision), or null when there is no such card at this shop. */
+export async function cardKindOf(db: D1Database, tenantId: string, memberId: string): Promise<string | null> {
+  const row = await db.prepare(
+    `SELECT pr.* FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id JOIN program_revisions pr ON pr.id = p.current_revision_id
+     WHERE m.id = ? AND m.tenant_id = ?`,
+  ).bind(memberId, tenantId).first();
+  return row ? revisionV2(row as never).kind : null;
 }
 
 export async function earnFor(db: D1Database, tenantId: string, memberId: string) {

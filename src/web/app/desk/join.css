@@ -1,0 +1,14 @@
+/* The join page port (app/desk/protoJoin.ts): the editor at /app/join-page and the customer join screen at /j/<code>.
+   The prototype CSS itself is desk/proto.css (scoped under .hp-desk). On the customer screen, like the owner's studio
+   pages (studio.css), the prototype's system-ui stack reaches every element: the app theme's Figtree stays off it. */
+.hp-desk.hp-join-public :is(p, h1, h2, h3, h4, span, strong, b, i, em, small, dt, dd, dl, label, legend, button, input, select, textarea, summary, a, li, output, code) { font-family: inherit; }
+.hp-desk.hp-join-public { min-height: 100vh; min-height: 100svh; }
+/* ours: the "already joined on this phone" actions and the second (test card) button sit where the form does */
+.hp-desk .hp-customer-join .join-existing { display: grid; gap: 12px; }
+.hp-desk .hp-customer-join .join-secondary { min-height: 48px; border: 1px solid #c9d1c3; border-radius: 999px; background: #fff; color: #192840; font-weight: 800; padding: 10px 16px; }
+/* The app's reset gives <small> its own line height (:where(small)); the prototype's small inherits it unless a
+   prototype rule sets one (zero class specificity here, so those rules win). */
+:where(.hp-desk .join-manager, .hp-desk .hp-customer-join) small { line-height: inherit; }
+/* The app's reset takes the browser's link underline away (:where(a)); the prototype's links keep it unless a
+   prototype rule removes it. Zero class specificity here, so every prototype rule still wins. */
+:where(.hp-desk .join-manager, .hp-desk .hp-customer-join) a:where(:any-link) { text-decoration: underline; }

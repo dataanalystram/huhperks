@@ -1,0 +1,83 @@
+import { expect, test } from '@playwright/test';
+import { Api, seedShop, signIn, BASE } from './v2-seed';
+
+test('spend rules persist and drive the staff, database and customer card', async ({ context, page }) => {
+  const shop = await seedShop({ customers: [{ name: 'Aoife', visits: 0 }] });
+  const path = '/api/t/' + shop.tid;
+  await shop.api.call('PUT', path + '/settings/counter', { value: { cooldownMinutes: 30 } });
+  await signIn(context, shop.api);
+  await page.goto('/app/programs');
+  await page.locator('[data-hp-id="programs.stamps.model-per-amount"]').click();
+  await expect(page.getByRole('group', { name: 'Wait between stamps in hours' })).toContainText('30 minutes');
+  const today = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date().getUTCDay()]!;
+  await shop.api.call('PUT', path + '/settings/money', { value: { timezone: 'UTC', currency: 'EUR' } });
+  await page.getByRole('group', { name: 'Double stamp days' }).getByRole('button', { name: today }).click();
+  await page.getByRole('button', { name: 'Add a pass' }).click();
+  await page.getByLabel('Pass name', { exact: true }).fill('Swim plan');
+  await page.getByLabel('Price (EUR)').fill('12.50');
+  const save = page.locator('[data-hp-id="programs.actions.save"]');
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  expect((await shop.api.call('GET', path + '/settings')).settings.counter.cooldownMinutes).toBe(30);
+  await page.reload();
+  await expect(page.locator('[data-hp-id="programs.stamps.model-per-amount"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByLabel('Price (EUR)')).toHaveValue('12.50');
+  await expect(page.locator('.hp-earn-summary')).toContainText('Prepaid passes are plans only');
+  await page.getByRole('button', { name: 'More: Wait between stamps in hours' }).click();
+  await save.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  expect((await shop.api.call('GET', path + '/settings')).settings.counter.cooldownMinutes).toBe(90);
+
+  const member = shop.members[0]!;
+  const counter = await shop.api.call('POST', path + '/stations', { label: 'Receipt test' });
+  const code = await new Api().call('GET', '/api/station/code', undefined, { 'x-station-token': counter.stationToken });
+  expect(code).toMatchObject({ accepting: false, counterOnly: true });
+
+  await page.goto('/app/stamp');
+  await page.getByRole('button', { name: /^Aoife, 0 of 8 stamps/ }).click();
+  const amount = page.getByRole('textbox', { name: 'Bill amount (EUR)' });
+  const confirm = page.getByRole('button', { name: 'Confirm bill and give stamps' });
+  await amount.fill('9.99');
+  await expect(confirm).toBeDisabled();
+  await amount.fill('25.95');
+  await expect(page.getByText('2 stamps before any double-day bonus.')).toBeVisible();
+  const response = page.waitForResponse(r => r.url().endsWith(path + '/visits') && r.status() === 201);
+  await confirm.click();
+  const receipt = await response;
+  expect(await receipt.json()).toMatchObject({ visit: { quantity: 4, doubled: true }, member: { stamps: 4 } });
+  const replay = await shop.api.call('POST', path + '/visits', receipt.request().postDataJSON(), { 'idempotency-key': 'program-qa-replay' });
+  expect(replay).toMatchObject({ duplicate: true, member: { stamps: 4 } });
+  const customerPage = await context.newPage();
+  await customerPage.goto('/card#' + member.token);
+  await customerPage.getByText('How you earn stamps', { exact: true }).click();
+  await expect(customerPage.getByText('1 stamp per €10 spent', { exact: true })).toBeVisible();
+  await expect(customerPage.getByText(/Double stamps on/)).toBeVisible();
+  await customerPage.close();
+  await expect(page.getByRole('group', { name: 'Wallet', exact: true })).toHaveCount(0);
+  await amount.fill('85.00');
+  await expect(page.getByText('3 stamps before any double-day bonus.')).toBeVisible();
+  await confirm.click();
+  await expect(page.getByRole('status').filter({ hasText: /waits 1 hour 30 minutes/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Stamp again' }).click();
+  await expect(page.getByRole('status').filter({ hasText: /reward is ready/ })).toBeVisible();
+  const card = await new Api().call('POST', '/api/public/card', { cardToken: member.token });
+  expect(card.card).toMatchObject({ stamps: 10 });
+
+});
+
+test('Spin per-item mode awards the selected item count for one visit', async ({ context, page }) => {
+  const shop = await seedShop({ kind: 'spin', customers: [{ name: 'Niamh', visits: 0 }] });
+  await signIn(context, shop.api);
+  await page.goto('/app/programs');
+  await page.locator('[data-hp-id="programs.spin.model-per-item"]').click();
+  await page.locator('[data-hp-id="programs.actions.save"]').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Saved.' })).toBeVisible();
+  await page.goto('/app/stamp');
+  await page.getByRole('button', { name: /^Niamh, 0 of 8 stamps/ }).click();
+  const response = page.waitForResponse(r => r.url() === BASE + '/api/t/' + shop.tid + '/visits' && r.status() === 201);
+  await page.getByRole('button', { name: '3 items', exact: true }).click();
+  expect(await (await response).json()).toMatchObject({ visit: { quantity: 3 }, member: { stamps: 3 } });
+  const card = await new Api().call('POST', '/api/public/card', { cardToken: shop.members[0]!.token });
+  expect(card.card).toMatchObject({ stamps: 3 });
+  expect(card.card.visits).toBe(1);
+});

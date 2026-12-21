@@ -161,7 +161,7 @@ const CASES = [
 ];
 for (const c of CASES) {
   const cardToken = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-  const details = c.consent ? { firstName: `Proof ${c.key}`, consent: true, ...(c.birthday ? { birthdayMonth: today.month, birthdayDay: today.day } : {}) } : {};
+  const details = c.consent ? { firstName: `Proof ${c.key}`, consent: true, marketing: true, ...(c.birthday ? { birthdayMonth: today.month, birthdayDay: today.day } : {}) } : {};
   const join = await call('POST', `/api/public/join/${st.program.joinCode}`, { cardToken, turnstileToken: TT, details }, {}, false);
   await call('POST', '/api/public/card/save', { cardToken, turnstileToken: TT }, {}, false);
   const m = (await call('POST', `/api/t/${tid}/lookup`, { code: join.card.memberCode })).member;

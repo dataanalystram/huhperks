@@ -103,6 +103,59 @@ describe('ledger + outbox (D1)', () => {
     expect(await stamps(m.memberId)).toBe(0);
   });
 
+  it('keeps Points revisions out of the stamp ledger, even with an existing stamp balance', async () => {
+    const shop = await makeShop({ stampsRequired: 4 });
+    const m = await makeMember(shop);
+    for (let i = 0; i < 4; i++) await visit(shop, m.memberId, 'old-stamp-' + i);
+    await db().prepare("UPDATE program_revisions SET kind = 'points' WHERE id = (SELECT current_revision_id FROM programs WHERE id = ?)").bind(shop.programId).run();
+    await expect(visit(shop, m.memberId, 'points-checkout')).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+    await expect(redeemReward(db(), {tenantId: shop.tenantId, locationId: shop.locationId, memberId: m.memberId,
+      redemptionRef: 'points-reward', staffUserId: shop.staffId, actorRole: 'staff' })).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+    expect(await stamps(m.memberId)).toBe(4);
+    expect((await db().prepare("SELECT COUNT(*) AS n FROM outbox WHERE member_id = ?").bind(m.memberId).first<{n:number}>())?.n).toBe(4);
+  });
+
+  it.each(['levels','prepaid','membership','visit_pack','coupon'])('keeps %s out of the stamp ledger, including existing balances and automations', async (kind) => {
+    const shop = await makeShop({ stampsRequired: 4 });
+    const m = await makeMember(shop);
+    for (let i=0; i<4; i++) await visit(shop,m.memberId,'before-levels-'+i);
+    await db().prepare("UPDATE program_revisions SET kind = ? WHERE id = (SELECT current_revision_id FROM programs WHERE id = ?)").bind(kind,shop.programId).run();
+    await expect(visit(shop,m.memberId,'levels-checkout')).rejects.toMatchObject({ status:409,code:'CONFLICT' });
+    await expect(redeemReward(db(), {tenantId:shop.tenantId,locationId:shop.locationId,memberId:m.memberId,redemptionRef:'levels-reward',staffUserId:shop.staffId,actorRole:'staff'})).rejects.toMatchObject({status:409,code:'CONFLICT'});
+    const {grantBonus,grantBirthdayBonus} = await import('../../src/worker/services/auto-run');
+    const customer = await db().prepare('SELECT customer_id FROM members WHERE id = ?').bind(m.memberId).first<{customer_id:string}>();
+    expect(customer?.customer_id).toBeTruthy();
+    await db().prepare('UPDATE customers SET consent_at = ? WHERE id = ? AND tenant_id = ?').bind(Date.now(),customer!.customer_id,shop.tenantId).run();
+    expect(await grantBonus(db(),{tenantId:shop.tenantId,memberId:m.memberId,quantity:1,ref:'levels-bonus',reason:'test',sourceId:'test',now:Date.now()})).toBe(false);
+    expect(await grantBirthdayBonus(db(),{tenantId:shop.tenantId,memberId:m.memberId,customerId:customer!.customer_id,year:2026,now:Date.now()})).toBe(false);
+    expect(await stamps(m.memberId)).toBe(4);
+    expect((await db().prepare('SELECT COUNT(*) AS n FROM outbox WHERE member_id = ?').bind(m.memberId).first<{n:number}>())?.n).toBe(4);
+  });
+
+  it('stores the Spin prize once and returns the original prize after the rules change', async () => {
+    const shop = await makeShop({ stampsRequired: 4 });
+    const m = await makeMember(shop);
+    const setPrizes = async (label: string) => {
+      const current = await db().prepare('SELECT current_revision_id FROM programs WHERE id = ?').bind(shop.programId).first<{current_revision_id:string}>();
+      await db().prepare("UPDATE program_revisions SET kind = 'spin', config_json = ? WHERE id = ?")
+        .bind(JSON.stringify({stamps:4,prizes:[{title:label+' tea',odds:'often'},{title:label+' coffee',odds:'rarely'}]}),current!.current_revision_id).run();
+    };
+    await setPrizes('Original');
+    for (let i=0;i<4;i++) await visit(shop,m.memberId,'spin-checkout-'+i);
+    const settle = (ref: string) => redeemReward(db(), {tenantId:shop.tenantId, locationId:shop.locationId,memberId:m.memberId,redemptionRef:ref,staffUserId:shop.staffId,actorRole:'staff'});
+    const results = await Promise.all([settle('same-spin-press'), settle('same-spin-press')]);
+    expect(results.filter(x=>!x.duplicate)).toHaveLength(1);
+    expect(results[0]!.redemption.reward_text).toMatch(/^Original (tea|coffee)$/);
+    expect(results[1]!.redemption.reward_text).toBe(results[0]!.redemption.reward_text);
+    await setPrizes('New');
+    const retry = await settle('same-spin-press');
+    expect(retry.redemption.reward_text).toBe(results[0]!.redemption.reward_text);
+    expect(retry.redemption.id).toBe(results[0]!.redemption.id);
+    expect(await stamps(m.memberId)).toBe(0);
+    const history = await db().prepare("SELECT json_extract(meta_json,'$.reward') AS reward FROM ledger_events WHERE member_id = ? AND kind = 'redeem'").bind(m.memberId).all();
+    expect(history.results).toEqual([{reward:retry.redemption.reward_text}]);
+  });
+
   it('undo a visit reverts the stamp; undo twice is refused', async () => {
     const shop = await makeShop();
     const m = await makeMember(shop);

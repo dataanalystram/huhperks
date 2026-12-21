@@ -1,9 +1,11 @@
 import { cardView } from '../../shared/rules';
 import { ApiError } from '../lib/errors';
-import type { WalletProvider } from '../wallet/provider';
+import type { MemberSnapshot, WalletProvider } from '../wallet/provider';
+import { challengeState } from './challenge';
 import { consentedFirstName, loadProgramSnapshot, type CardRow } from './programs';
 import { syncClass } from './wallet-class';
-import { sendAutoMessages } from './wallet-auto';
+import { logAutoFailure, logAutoReport, sendAutoMessages } from './wallet-auto';
+import { drainMember } from './outbox';
 
 /**
  * Prepare a member's pass and return the provider's save URL.
@@ -29,19 +31,29 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
     .run();
   // Push current state under the same lease the outbox uses, so this never races a newer job.
   const fresh = await db.prepare(`SELECT stamps, version FROM members WHERE id = ?`).bind(m.id).first<{ stamps: number; version: number }>();
-  const snap = { tenantId: m.tenant_id, memberId: m.id, memberCode: m.member_code, firstName: await consentedFirstName(db, m.tenant_id, m.id), stamps: fresh!.stamps, version: fresh!.version, view: cardView(fresh!.stamps, program.stampsRequired) };
+  const snap: MemberSnapshot = { tenantId: m.tenant_id, memberId: m.id, memberCode: m.member_code, firstName: await consentedFirstName(db, m.tenant_id, m.id), stamps: fresh!.stamps, version: fresh!.version, view: cardView(fresh!.stamps, program.stampsRequired) };
   const now = Date.now();
+  // design-2 fix: a Challenge pass gets its day layout hero from the first save (the outbox adds the same fields on
+  // every later sync); without it the first object showed the generic badge hero until the first check-in.
+  if (program.wallet?.kind === 'challenge') {
+    const ch = await challengeState(db, m.tenant_id, m.id, now).catch(() => null);
+    if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, startWeekday: ch.startWeekday, toGo: ch.toGo };
+  }
   const lease = await db.prepare(`UPDATE members SET wallet_lock_until = ? WHERE id = ? AND wallet_lock_until <= ?`).bind(now + 30_000, m.id, now).run();
   if (lease.meta.changes > 0) {
     try {
       const r = await provider.upsertObject(program, snap);
       if (!r.ok) throw new ApiError(503, 'WALLET_UNAVAILABLE', `${provider.mode === 'google' ? 'Google Wallet' : 'The simulated wallet'} is not reachable right now. Your card still works — show this page at the counter.`, undefined, r.retryable);
       await db.prepare(`UPDATE members SET wallet_synced_version = ? WHERE id = ? AND wallet_synced_version < ?`).bind(snap.version, m.id, snap.version).run();
+      // N14: the pass exists at the provider and the customer has the save link: mark it saved (mock and google alike)
+      await db.prepare(`UPDATE wallet_refs SET saved_at = COALESCE(saved_at, ?) WHERE member_id = ? AND tenant_id = ? AND provider = ?`).bind(now, m.id, m.tenant_id, provider.mode).run();
       // Welcome message on the first save (and reward-ready if the card is already full); de-duplicated by id.
-      await sendAutoMessages(db, provider, program, snap, { welcome: true, now }).catch(() => undefined);
+      await sendAutoMessages(db, provider, program, snap, { welcome: true, now }).then(logAutoReport, (e: unknown) => logAutoFailure('save', e));
     } finally {
       await db.prepare(`UPDATE members SET wallet_lock_until = 0 WHERE id = ? AND wallet_lock_until = ?`).bind(m.id, now + 30_000).run();
     }
   }
+  // #12: a stamp that arrived while this save held the lease is pushed now, not at the next cron
+  if (lease.meta.changes > 0) await drainMember(db, provider, origin, m.tenant_id, m.id).catch((e: unknown) => logAutoFailure('drain', e));
   return provider.saveUrl(program, snap);
 }

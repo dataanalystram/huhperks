@@ -1,3 +1,25 @@
+# design-2 (branch build/design-2) — 14 Dec 2026
+
+PR `build/design-2` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com`, DNS and `main` untouched.
+
+Scope:
+- [x] P7 card-type setup stepper `/app/card/setup/<kind>/<step>` for every kind but Stamps; a numbered step (`/1`) opens the named step at that position (route table, app router and page)
+- [x] P8 Challenge kind (migration 0014): config, rules engine, counter check-in / claim API, nightly pass (rest days, broken streaks) and evening reminder
+- [x] P9/P11/P12 five Challenge day layouts on the pass hero, counter and customer card; first Google save carries the day-layout hero
+- [x] P10/P13 desktop viewport fit for the card hub, studio, kind picker and stepper; brotli embedded assets
+- [x] Kind picker: nine kinds round the ring (a fixed 8 put Coupon over Stamps in the middle once the Challenge was added); on desktop fit the shop name gets the head's whole row
+
+## design-2 verification (14 Dec 2026, final gates 18:10–19:45 GMT)
+- CI cause and fix: the last three integration files failed on CI with "Maximum call stack size exceeded" in workerd. `@cloudflare/vitest-pool-workers` 0.10.x wraps the SELF entrypoint wrapper's prototype in one more Proxy on every `SELF.fetch` (`createProxyPrototypeClass`); with `singleWorker` the chain grows over the whole run, and `challenge.test.ts` pushed the request count past the stack limit. `tests/integration/client.ts` now calls the Worker's `fetch` handler directly with `createExecutionContext` + `waitOnExecutionContext` (same handler, waitUntil work finishes before the next call). Integration run 687 s → ~30 s; no test skipped
+- Vitest **404/404** locally (401 + 3 new stepper URL tests); CI green on the final head (typecheck + unit + integration + build, Playwright desktop + phone)
+- Playwright local against the final build: design-2 spec desktop **4/4**, Pixel 7 **3 + 1 skip**, iPhone 14 **3 + 1 skip**; v2 + design-1 specs desktop **28/28**, Pixel 7 **27 + 1 skip**, iPhone 14 **27 + 1 skip**; v5 deep links 3/3 on each project
+- Staging: deployed from the final app code, **2955.17 KiB gzip** (under 3 MiB); check-theme-urls **42/42**; staging-e2e-v3 **17/17**; live security suite run alone **43/43**
+- sloplint owner group **0 FAIL** over 22 URLs (adds `/app/card/design/kind` and the stepper). Fixed on the way: 73 on the kind picker (two cards in the middle; the shop name cut under the figure), 49a wallet toggle labels wrapping at 320 px
+- tapaudit at **360 and 390** over 15 app routes incl. the stepper: wallet toggle buttons now 44 px; remaining: the coverflow's aria-hidden side card shows a 38×189 px sliver at 360 (decorative, prev/next buttons are the controls). The audit now reads `color(srgb …)` colours (two false contrast hits before)
+- Ram's barber pass HPEXAMPLE001: unchanged after the redeploys (read-only: 1 stamp, hero 200 PNG)
+- Screenshots 1280×800, 1440×900, 390×844 (outside the repo, `work/design-2/shots/final/`): no page scroll on the hub, designer, kind picker or steppers on desktop, no sideways overflow, no "after 0", no nested phone frame in the studio
+- [ ] Open: counter list shows "0/7 stamps" for a Challenge card (should read the day); customer card says "finishing on 2026-12-20" (ISO date); the counter's selected-customer pass sits in a phone frame on phones; counter and customer card still scroll on desktop (outside the fit scope)
+
 # v5 foundations (branch build/v5-foundations) — 14 Dec 2026
 
 PR `build/v5-foundations` → `build/v1`. Staging only; production Worker, production D1, `perks.huhbyteai.com`, DNS and `main` untouched.
@@ -113,7 +135,7 @@ Built in v3.2:
 - sloplint: hallmark render tier, 14 URLs (landing, join, card, invite, staff counter, 9 app routes incl. Messages): **0 FAIL**, 19 REFLEX, 20 WARN
 - Staging: version **`d4e7b91b-addd-4119-aa6f-a608331d09ac`**, Worker upload 4626.35 KiB / **gzip 2190.91 KiB** (Free limit 3 MB). With the artwork embedded and Clerk still in, the bundle measured 3002.13 KiB gzip, so the embed script now leaves out the unused Clerk chunk (`EMBED_CLERK=1` puts it back).
 - Live staging smoke (`scripts/staging-wallet-smoke.mjs`, synthetic coffee shop, test data): class `programName="Free coffee after 9"`, template present, 2 text modules; object hero `huhperks-rings-00.png` → stamp → `1/9` + `huhperks-rings-01.png` (Google GET); same-key retry + double-tap: still 1, no wallet job, barcode unchanged; 9/9 shows `Rewards 1`, redeem → `0/9`, Rewards absent, hero 00, barcode unchanged.
-- Ram's pass (`…_mbr_syyYloij4cse7Lv7fxJ9CA`), Google GET after the re-patch: `Stamps 1/8`, hero `barber-navy-8-69726b81/huhperks-rings-01.png`, no accountName (no consented name), accountId = barcode = alternateText = card code, no object text modules, no Rewards field; class `programName="Free cut after 8"`, `issuerName="HuhPerks Test Barbers"`, `#1b2a41`, badge logo, text modules Reward + Terms, links Find Us + Privacy, `classTemplateInfo` with card/details/list overrides, no `accountIdLabel`.
+- Ram's pass (`…_mbr_EXAMPLE`), Google GET after the re-patch: `Stamps 1/8`, hero `barber-navy-8-69726b81/huhperks-rings-01.png`, no accountName (no consented name), accountId = barcode = alternateText = card code, no object text modules, no Rewards field; class `programName="Free cut after 8"`, `issuerName="HuhPerks Test Barbers"`, `#1b2a41`, badge logo, text modules Reward + Terms, links Find Us + Privacy, `classTemplateInfo` with card/details/list overrides, no `accountIdLabel`.
 
 ## v3.1 finish verification (12 Dec 2026, 16:15–17:30 GMT)
 - Fixes in this round: the 15 semgrep findings from CI (crypto RNG instead of `Math.random` for the spin and synthetic ids; the 11 `huhperks-sql-template-interpolation` hits in v2 routes / wallet messages / mock adapter were reviewed: only constant SQL fragments are interpolated and every value is a `?` binding, so each carries a reasoned `nosemgrep`), the Wizard save race (a pending debounced draft write could put the draft back after save; seen in CI `edges.spec.ts`), stable Wallet artwork URLs (Worker serves `/brand/wallet/themes/*` first, older theme folders answer from the current one), zod 3.25.76 → 4.6.7 (GHSA-mrhx-c7xc-m3w5, blocking `npm audit --omit=dev`), and the phone card-designer tiles (gift/kind icon no longer runs into the tile title at ≤ 420 px).

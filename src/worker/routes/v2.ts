@@ -3,8 +3,14 @@
  * sections, automations, campaign drafts, locations, feedback, team permissions.
  * Same rules as merchant.ts: requireRole first, tenant_id in every statement, foreign ids are 404.
  */
+import { openGift } from '../services/gifts';
 import { BIRTHDAY_BONUS_MAX } from '../../shared/schemas/settings';
 import { dayStartIn, isCurrency, isTimeZone } from '../../shared/tz';
+import { customRange, lastDays } from '../../shared/report';
+import { dayKeyIn, periodReport } from '../services/report';
+import { challengeDays, challengeState } from '../services/challenge';
+import { getProgramForTenant, getRevision, revisionV2 } from '../services/programs';
+import type { KindConfig, ProgramKind } from '../../shared/schemas/programs';
 import { Hono, type Context } from 'hono';
 import type { AppEnv } from '../http/types';
 import { ApiError, notFound } from '../lib/errors';
@@ -13,11 +19,13 @@ import { requireRole } from '../http/session';
 import { readJson, str } from '../http/security';
 import { audit } from '../services/ledger';
 import { walletProvider } from '../wallet';
+import { memberWallet, savedPassCount } from '../services/wallet-status';
 import { MESSAGE_CONSENT_SQL, sendCampaign, serviceNoticeWindow, withdrawBatch } from '../services/wallet-messages';
 import { audienceSql, MEMBER_FROM, REGULAR_AFTER } from '../services/audience';
 export { REGULAR_AFTER };
 import { loadAutomations } from '../services/wallet-auto';
-import { AUDIENCES, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
+import { memberActivity, memberMessages, pageLimit, parseCursor } from '../services/member-history';
+import { AUDIENCES, AUTOMATION_KINDS, SETTINGS_SECTIONS, automationConfig, campaignDraftChecked, defaultSettings, joinPageSave, parseSection, type Audience, type Settings, type SettingsSection } from '../../shared/schemas/settings';
 
 const DAY = 86400_000;
 const actor = (c: Context<AppEnv>) => c.get('actor');
@@ -78,6 +86,45 @@ function segmentOf(visits: number, last: number | null, now: number): 'regular' 
   return 'new';
 }
 
+/** The kind of the shop's active card (stamps when there is none yet). */
+async function activeKind(db: D1Database, tenantId: string): Promise<ProgramKind> {
+  const p = await getProgramForTenant(db, tenantId);
+  const r = p?.current_revision_id ? await getRevision(db, p.current_revision_id) : null;
+  return r ? revisionV2(r).kind : 'stamps';
+}
+
+/** Rewards carried over from an earlier card kind (card-switch.ts), still open, per card. */
+async function carriedCounts(db: D1Database, tenantId: string, ids: string[], now: number): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += 50) {
+    const slice = ids.slice(i, i + 50);
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only "?, ?, ..." placeholders are interpolated; every value is a ? binding
+    const r = await db.prepare(`SELECT member_id, COUNT(*) AS n FROM customer_rewards WHERE tenant_id = ? AND source_type = 'rule' AND status = 'issued' AND (expires_at IS NULL OR expires_at >= ?) AND member_id IN (${slice.map(() => '?').join(', ')}) GROUP BY member_id`)
+      .bind(tenantId, now, ...slice).all<{ member_id: string; n: number }>();
+    for (const x of r.results) out.set(x.member_id, x.n);
+  }
+  return out;
+}
+
+/**
+ * Kind-correct progress for a card (card-section N7): "Day 12 of 30" on a Challenge, "3 of 8 stamps" on stamp
+ * kinds, visits on design-only kinds. `rewardsReady` counts what staff can hand over now, including rewards carried
+ * over from an earlier card kind, so a kind switch never makes an earned reward vanish from the list.
+ */
+export function progressOf(kind: ProgramKind, r: { stamps: number; stamps_required: number; visit_count: number }, ch: { done: number; days: number; status: string } | null, carried: number) {
+  if (kind === 'challenge') {
+    const done = ch?.done ?? 0, days = ch?.days ?? r.stamps_required;
+    const ready = ch?.status === 'ready' ? 1 : 0;
+    return { unit: 'days' as const, done, total: days, rewardsReady: ready + carried, label: ready ? 'Reward ready' : `Day ${done} of ${days}` };
+  }
+  if (kind === 'stamps' || kind === 'spin') {
+    const req = Math.max(1, r.stamps_required);
+    const ready = Math.floor(r.stamps / req);
+    return { unit: 'stamps' as const, done: ready > 0 ? req : r.stamps, total: req, rewardsReady: ready + carried, label: ready > 0 ? (kind === 'spin' ? 'Spin ready' : 'Reward ready') : `${r.stamps} of ${req} stamps` };
+  }
+  return { unit: 'visits' as const, done: r.visit_count, total: null, rewardsReady: carried, label: `${r.visit_count} visit${r.visit_count === 1 ? '' : 's'}` };
+}
+
 export const v2Routes = new Hono<AppEnv>()
   // ------------------------------------------------------------ settings + automations
   .get('/settings', requireRole('owner', 'staff'), async (c) => {
@@ -111,6 +158,32 @@ export const v2Routes = new Hono<AppEnv>()
     }
     return c.json({ section, value: p.value });
   })
+  .put('/join-page', requireRole('owner'), async (c) => {
+    const p = joinPageSave.safeParse(await readJson(c.req.raw));
+    if (!p.success) throw zodFail(p.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
+    const a = actor(c);
+    const db = c.env.DB;
+    const now = Date.now();
+    const { join_page, details } = p.data;
+    const upsert = (section: 'join_page' | 'details', value: object) => db.prepare(
+      `INSERT INTO tenant_settings (tenant_id, section, json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(tenant_id, section) DO UPDATE SET json = json_patch(tenant_settings.json, excluded.json),
+       version = version + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+    ).bind(a.tenantId, section, JSON.stringify(value), a.userId, now);
+    // One transaction: a customer's live page must never see half of a save.
+    await db.batch([
+      upsert('join_page', join_page),
+      upsert('details', details),
+      db.prepare(`UPDATE locations SET address = ?, hours_text = ? WHERE id = (SELECT id FROM locations
+        WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 1) AND tenant_id = ?`)
+        .bind(details.address || null, details.hours || null, a.tenantId, a.tenantId),
+      db.prepare(`INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
+        VALUES (?, ?, ?, ?, 'settings.saved', 'settings', 'join-page', '{}', ?)`)
+        .bind(newId('aud'), a.tenantId, a.userId, a.role, now),
+    ]);
+    const saved = await loadSettings(db, a.tenantId);
+    return c.json({ join_page: saved.join_page, details: saved.details });
+  })
   .put('/automations/:kind', requireRole('owner'), async (c) => {
     const kind = c.req.param('kind') as (typeof AUTOMATION_KINDS)[number];
     if (!AUTOMATION_KINDS.includes(kind)) throw notFound('Unknown automation');
@@ -119,6 +192,8 @@ export const v2Routes = new Hono<AppEnv>()
     if (!cfg.success) throw zodFail(cfg.error.issues.map((i) => ({ field: i.path.join('.'), message: i.message })));
     // D3: one birthday bonus stamp per customer per year, at most.
     if (kind === 'birthday' && cfg.data.bonusStamps > BIRTHDAY_BONUS_MAX) throw zodFail([{ field: 'config.bonusStamps', message: `A birthday adds at most ${BIRTHDAY_BONUS_MAX} bonus stamp` }]);
+    // ROADMAP-2 Phase 1: never reward a review (Google forbids incentives); the review ask carries no bonus stamps.
+    if (kind === 'review_request' && cfg.data.bonusStamps > 0) throw zodFail([{ field: 'config.bonusStamps', message: 'A review ask cannot add stamps: reviews must never be rewarded' }]);
     const t = actor(c).tenantId;
     await c.env.DB.prepare(
       `INSERT INTO automations (id, tenant_id, kind, enabled, config_json, updated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -154,7 +229,7 @@ export const v2Routes = new Hono<AppEnv>()
       rewards: await cnt(`SELECT COUNT(*) AS n FROM redemptions WHERE tenant_id = ? AND status = 'redeemed' AND created_at >= ?`),
     };
     const feed = await c.env.DB.prepare(
-      `SELECT le.id, le.kind, le.quantity, le.created_at, le.member_id, cu.first_name, substr(m.member_code, -4) AS tail FROM ledger_events le
+      `SELECT le.id, le.kind, le.quantity, le.created_at, le.member_id, cu.first_name, substr(m.member_code, -4) AS tail, json_extract(le.meta_json, '$.reason') AS reason FROM ledger_events le
        JOIN members m ON m.id = le.member_id AND m.tenant_id = le.tenant_id LEFT JOIN customers cu ON cu.id = m.customer_id AND cu.tenant_id = m.tenant_id
        WHERE le.tenant_id = ? AND le.created_at >= ? ORDER BY le.created_at DESC, le.rowid DESC LIMIT 15`,
     ).bind(t, day - 6 * DAY).all();
@@ -164,15 +239,43 @@ export const v2Routes = new Hono<AppEnv>()
               (SELECT COUNT(*) FROM members WHERE tenant_id = ?1 AND status = 'active' AND visit_count >= 2) AS repeats,
               (SELECT COUNT(*) FROM redemptions WHERE tenant_id = ?1 AND status = 'redeemed') AS rewards`,
     ).bind(t).first<{ members: number; repeats: number; rewards: number }>();
-    return c.json({ totals: totals ?? { members: 0, repeats: 0, rewards: 0 }, counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
+    const inWallet = await savedPassCount(c.env.DB, t, walletProvider(c.env)?.mode ?? null);
+    return c.json({ totals: { ...(totals ?? { members: 0, repeats: 0, rewards: 0 }), inWallet }, counter, feed: feed.results, inToday: inTodayCount, inTodayPeople: inToday.results.map((r) => ({ id: r.id, name: r.first_name, tail: r.member_code.slice(-4) })), last7: days, visits7: days.reduce((a, d) => a + d.visits, 0), latest: latest ?? null });
   })
   // ------------------------------------------------------------ Customers
+  .get('/programs/vip-counts', requireRole('owner'), async (c) => {
+    const tenantId = actor(c).tenantId;
+    const db = c.env.DB;
+    const program = await getProgramForTenant(db, tenantId);
+    const revision = program?.current_revision_id ? await getRevision(db, program.current_revision_id) : null;
+    const saved = revision ? revisionV2(revision) : null;
+    const vip = (saved?.kind === 'stamps' || saved?.kind === 'spin') ? (saved.config as KindConfig['stamps']).earn.vip : null;
+    if (!program || !revision || !vip?.on) return c.json({ revisionId: revision?.id ?? null, enabled: false, silver: 0, gold: 0 });
+    const counts = await db.prepare(`SELECT
+      COUNT(CASE WHEN visit_count >= ? AND visit_count < ? THEN 1 END) AS silver,
+      COUNT(CASE WHEN visit_count >= ? THEN 1 END) AS gold
+      FROM members WHERE tenant_id = ? AND program_id = ? AND status = 'active'`)
+      .bind(vip.silverAfter, vip.goldAfter, vip.goldAfter, tenantId, program.id)
+      .first<{ silver: number; gold: number }>();
+    return c.json({ revisionId: revision.id, enabled: true, silver: counts?.silver ?? 0, gold: counts?.gold ?? 0 });
+  })
   .get('/members', requireRole('owner', 'staff'), async (c) => {
     const t = actor(c).tenantId;
     const now = Date.now();
     const day = dayStartIn(await shopZone(c.env.DB, t), now);
     const status = c.req.query('status') ?? 'everyone';
     const q = (c.req.query('q') ?? '').trim().slice(0, 40);
+    const sort = c.req.query('sort') ?? 'recent';
+    const visitStatus = c.req.query('visitStatus') ?? 'all';
+    const requestedPage = c.req.query('page');
+    if (!['recent', 'name', 'stamps'].includes(sort) || !['all', 'ready', 'today', 'repeat', 'vip'].includes(visitStatus) || (requestedPage !== undefined && (!/^\d+$/.test(requestedPage) || !Number.isSafeInteger(Number(requestedPage)) || Number(requestedPage) < 1))) {
+      throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid customer sort, visit or reward status, or page');
+    }
+    const pageSize = requestedPage === undefined ? 200 : 25;
+    const readyRule = 'pr.stamps_required > 0 AND m.stamps >= pr.stamps_required';
+    const todayRule = 'm.last_visit_at >= ?';
+    const repeatRule = 'm.visit_count >= 2';
+    const vipRule = 'm.visit_count >= 10';
     let where = '1=1';
     const binds: unknown[] = [];
     if (status === 'today') { where = 'm.last_visit_at >= ?'; binds.push(day); }
@@ -185,18 +288,48 @@ export const v2Routes = new Hono<AppEnv>()
     else if (status !== 'everyone') throw new ApiError(400, 'VALIDATION_FAILED', 'status must be everyone, today, regular, coming_back, new, slipping or quiet');
     if (q) {
       const code = q.toUpperCase().replace(/[\s-]/g, '');
-      where += ` AND (cu.first_name LIKE ? ESCAPE '\\' OR m.member_code LIKE ?)`;
-      binds.push(`%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`, `%${code.replace(/[^A-Z0-9]/g, '')}%`);
+      const name = `%${q.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+      if (/^[A-Z0-9]+$/.test(code)) {
+        where += ` AND (cu.first_name LIKE ? ESCAPE '\\' OR m.member_code LIKE ?)`;
+        binds.push(name, `%${code}%`);
+      } else {
+        where += ` AND cu.first_name LIKE ? ESCAPE '\\'`;
+        binds.push(name);
+      }
     }
-    const settings = await loadSettings(c.env.DB, t);
-    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
+    const groupWhere = where;
+    const groupBinds = [...binds];
+    if (visitStatus === 'ready') where += ` AND ${readyRule}`;
+    if (visitStatus === 'today') { where += ` AND ${todayRule}`; binds.push(day); }
+    if (visitStatus === 'repeat') where += ` AND ${repeatRule}`;
+    if (visitStatus === 'vip') where += ` AND ${vipRule}`;
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments; all user values are bound
+    const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
+    const visitCounts = async () => {
+      // nosemgrep: huhperks-sql-template-interpolation -- reviewed: all predicates are fixed fragments; group and time values are bound
+      const result = await c.env.DB.prepare(`SELECT COUNT(CASE WHEN ${readyRule} THEN 1 END) AS ready,
+        COUNT(CASE WHEN ${todayRule} THEN 1 END) AS today, COUNT(CASE WHEN ${repeatRule} THEN 1 END) AS repeat,
+        COUNT(CASE WHEN ${vipRule} THEN 1 END) AS vip ${MEMBER_FROM} AND ${groupWhere}`)
+        .bind(day, t, ...groupBinds).first<{ ready: number; today: number; repeat: number; vip: number }>();
+      return result ?? { ready: 0, today: 0, repeat: 0, vip: 0 };
+    };
+    const [settings, total, statusCounts] = await Promise.all([
+      loadSettings(c.env.DB, t), count(where, ...binds), requestedPage === undefined ? null : visitCounts(),
+    ]);
+    const page = Math.min(Number(requestedPage ?? 1), Math.max(1, Math.ceil(total / pageSize)));
+    const recent = 'COALESCE(m.last_visit_at, m.created_at) DESC, m.id ASC';
+    const order = sort === 'name' ? `COALESCE(NULLIF(TRIM(cu.first_name), ''), 'Card ' || SUBSTR(m.member_code, -4)) COLLATE NOCASE ASC, ${recent}`
+      : sort === 'stamps' ? `MIN(m.stamps, pr.stamps_required) DESC, ${recent}` : recent;
+    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: where/order are fixed SQL fragments; all user values are bound
     const rows = await c.env.DB.prepare(
       `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, cu.first_name, pr.stamps_required ${MEMBER_FROM} AND ${where}
-       ORDER BY COALESCE(m.last_visit_at, m.created_at) DESC LIMIT 200`,
-    ).bind(t, ...binds).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
-    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    const count = async (w: string, ...b: unknown[]) => (await c.env.DB.prepare(`SELECT COUNT(*) AS n ${MEMBER_FROM} AND ${w}`).bind(t, ...b).first<{ n: number }>())?.n ?? 0;
+       ORDER BY ${order} LIMIT ? OFFSET ?`,
+    ).bind(t, ...binds, pageSize, (page - 1) * pageSize).all<{ id: string; member_code: string; stamps: number; visit_count: number; last_visit_at: number | null; created_at: number; first_name: string | null; stamps_required: number }>();
+    const challenge = await challengeDays(c.env.DB, t, rows.results.map((r) => r.id), now);
+    const kind = await activeKind(c.env.DB, t);
+    const carried = await carriedCounts(c.env.DB, t, rows.results.map((r) => r.id), now);
     return c.json({
+      kind,
       counts: {
         everyone: await count('1=1'), today: await count('m.last_visit_at >= ?', day), regular: await count(`m.visit_count >= ${REGULAR_AFTER}`),
         coming_back: await count(`m.visit_count >= 2 AND m.visit_count < ${REGULAR_AFTER} AND (m.last_visit_at IS NULL OR m.last_visit_at >= ?)`, now - 21 * DAY),
@@ -205,10 +338,15 @@ export const v2Routes = new Hono<AppEnv>()
         quiet: await count('m.last_visit_at IS NOT NULL AND m.last_visit_at < ?', now - 60 * DAY),
       },
       avgSpendCents: settings.money.avgSpendCents,
+      ...(requestedPage !== undefined ? { total, page, pageSize, statusCounts } : {}),
       members: rows.results.map((r) => ({
         id: r.id, name: r.first_name, code: r.member_code.slice(-6), visits: r.visit_count, lastVisitAt: r.last_visit_at, joinedAt: r.created_at,
-        stamps: Math.min(r.stamps, r.stamps_required), required: r.stamps_required, rewardsReady: Math.floor(r.stamps / r.stamps_required),
+        stamps: Math.min(r.stamps, r.stamps_required), required: r.stamps_required,
+        rewardsReady: progressOf(kind, r, challenge.get(r.id) ?? null, carried.get(r.id) ?? 0).rewardsReady,
         spendCents: r.visit_count * settings.money.avgSpendCents, segment: segmentOf(r.visit_count, r.last_visit_at, now),
+        ...(challenge.has(r.id) ? { challenge: challenge.get(r.id) } : {}),
+        carriedRewards: carried.get(r.id) ?? 0,
+        progress: progressOf(kind, r, challenge.get(r.id) ?? null, carried.get(r.id) ?? 0),
       })),
     });
   })
@@ -217,34 +355,68 @@ export const v2Routes = new Hono<AppEnv>()
     const id = c.req.param('id');
     // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
     const m = await c.env.DB.prepare(
-      `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required
+      `SELECT m.id, m.member_code, m.stamps, m.visit_count, m.last_visit_at, m.created_at, m.customer_id, cu.first_name, cu.birthday_month, cu.birthday_day, pr.stamps_required,
+              cu.consent_at, cu.marketing_consent_at, cu.marketing_consent_version
        ${MEMBER_FROM} AND m.id = ?`,
     ).bind(t, id).first<Record<string, any>>();
     if (!m) throw notFound('Customer not found');
     const settings = await loadSettings(c.env.DB, t);
-    const wallet = await c.env.DB.prepare(`SELECT provider, saved_at FROM wallet_refs WHERE member_id = ? AND tenant_id = ?`).bind(id, t).first<{ provider: string; saved_at: number | null }>();
+    const wallet = await memberWallet(c.env.DB, t, id, walletProvider(c.env)?.mode ?? null);
     const rewards = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE tenant_id = ? AND member_id = ? AND status = 'redeemed'`).bind(t, id).first<{ n: number }>())?.n ?? 0;
     const tl = await c.env.DB.prepare(
       `SELECT le.id, le.kind, le.quantity, le.meta_json, le.source_id, le.created_at, u.display_name AS actor FROM ledger_events le LEFT JOIN users u ON u.id = le.actor_user_id
        WHERE le.tenant_id = ? AND le.member_id = ? ORDER BY le.created_at DESC, le.rowid DESC LIMIT 60`,
     ).bind(t, id).all<{ id: string; kind: string; quantity: number; meta_json: string; source_id: string | null; created_at: number; actor: string | null }>();
+    const chState = await challengeState(c.env.DB, t, id);
+    const memberKind = await activeKind(c.env.DB, t);
+    const carriedOne = (await carriedCounts(c.env.DB, t, [id], Date.now())).get(id) ?? 0;
     const lastMsg = await c.env.DB.prepare(`SELECT c.message FROM campaign_deliveries d JOIN campaigns c ON c.id = d.campaign_id WHERE d.tenant_id = ? AND d.customer_id = ? AND d.sent_at IS NOT NULL ORDER BY d.sent_at DESC LIMIT 1`).bind(t, m.customer_id).first<{ message: string }>();
     return c.json({
       customer: {
         id: m.id, name: m.first_name, code: m.member_code.slice(-6), fullCode: m.member_code, visits: m.visit_count, lastVisitAt: m.last_visit_at, joinedAt: m.created_at,
         birthday: m.birthday_month ? { month: m.birthday_month, day: m.birthday_day } : null, stamps: m.stamps, required: m.stamps_required,
-        rewardsUsed: rewards, spendCents: m.visit_count * settings.money.avgSpendCents, wallet: wallet ? { provider: wallet.provider, saved: Boolean(wallet.saved_at) } : null,
+        rewardsUsed: rewards, spendCents: m.visit_count * settings.money.avgSpendCents, wallet,
         lastMessage: lastMsg?.message ?? null, segment: segmentOf(m.visit_count, m.last_visit_at, Date.now()),
+        challenge: chState,
+        kind: memberKind,
+        carriedRewards: carriedOne,
+        progress: progressOf(memberKind, { stamps: m.stamps, stamps_required: m.stamps_required, visit_count: m.visit_count }, chState, carriedOne),
+        gift: await openGift(c.env.DB, t, id),
+        // ROADMAP-2 Phase 1: the two separate consents, as ISO times (null = not given / withdrawn)
+        consent: {
+          details: m.consent_at ? new Date(m.consent_at).toISOString() : null,
+          marketing: m.marketing_consent_at ? new Date(m.marketing_consent_at).toISOString() : null,
+          marketingVersion: m.marketing_consent_at ? (m.marketing_consent_version ?? null) : null,
+        },
       },
       timeline: tl.results.map((e) => ({ id: e.id, kind: e.kind, quantity: e.quantity, sourceId: e.source_id, at: e.created_at, by: e.actor, meta: JSON.parse(e.meta_json) })),
     });
   })
+  // feat/customer-detail: the messages this card was sent and its stamp/visit history, newest first, a page at a time
+  // (?limit 1..50, ?cursor from the previous page). Tenant-scoped, one bounded index range per source.
+  .get('/members/:id/messages', requireRole('owner'), async (c) => {
+    const q = (k: string) => c.req.query(k);
+    return c.json(await memberMessages(c.env.DB, actor(c).tenantId, c.req.param('id'), { limit: pageLimit(q('limit')), cursor: parseCursor(q('cursor')) }));
+  })
+  .get('/members/:id/activity', requireRole('owner', 'staff'), async (c) => {
+    const q = (k: string) => c.req.query(k);
+    const filter = q('filter') ?? 'all';
+    if (filter !== 'all' && filter !== 'visits' && filter !== 'rewards') throw new ApiError(400, 'VALIDATION_FAILED', 'Invalid activity filter');
+    return c.json(await memberActivity(c.env.DB, actor(c).tenantId, c.req.param('id'), { limit: pageLimit(q('limit')), cursor: parseCursor(q('cursor')), filter }));
+  })
   // ------------------------------------------------------------ Numbers
   .get('/numbers', requireRole('owner'), async (c) => {
     const t = actor(c).tenantId;
-    const days = Number(c.req.query('days') ?? '30');
-    if (![7, 30, 90].includes(days)) throw new ApiError(400, 'VALIDATION_FAILED', 'days must be 7, 30 or 90');
+    const tz = await shopZone(c.env.DB, t);
     const now = Date.now();
+    const todayKey = dayKeyIn(tz, now);
+    // design-3: 7/30/90 days, or a custom inclusive range (?from=&to=, shop-local days; Ram's hpOpsRange rules)
+    const custom = c.req.query('from') !== undefined || c.req.query('to') !== undefined;
+    const range = custom ? customRange(c.req.query('from'), c.req.query('to'), todayKey) : null;
+    if (custom && !range) throw new ApiError(400, 'VALIDATION_FAILED', 'from and to must be days (YYYY-MM-DD), from on or before to, and to not after today');
+    const days = custom ? range!.days : Number(c.req.query('days') ?? '30');
+    if (!custom && ![7, 30, 90].includes(days)) throw new ApiError(400, 'VALIDATION_FAILED', 'days must be 7, 30 or 90');
+    const report = await periodReport(c.env.DB, t, tz, range ?? lastDays(days, todayKey), todayKey, now);
     const since = now - days * DAY;
     const prev = since - days * DAY;
     const one = async (sql: string, ...b: unknown[]) => (await c.env.DB.prepare(sql).bind(...b).first<{ n: number }>())?.n ?? 0;
@@ -269,12 +441,13 @@ export const v2Routes = new Hono<AppEnv>()
     const all = await c.env.DB.prepare(`SELECT visit_count, last_visit_at FROM members WHERE tenant_id = ? AND status = 'active'`).bind(t).all<{ visit_count: number; last_visit_at: number | null }>();
     const segments = { regular: 0, coming_back: 0, new: 0, slipping: 0, quiet: 0 };
     for (const r of all.results) segments[segmentOf(r.visit_count, r.last_visit_at, now)]++;
-    const inWallet = await one(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active' AND w.saved_at IS NOT NULL`, t);
+    const inWallet = await savedPassCount(c.env.DB, t, walletProvider(c.env)?.mode ?? null);
     const visitsInPeriod = weeks.reduce((a, w) => a + w.visits, 0);
     return c.json({
+      report,
       days, newRegulars, broughtBack, broughtBackCents: broughtBack * settings.money.avgSpendCents,
       comeAgainPct: people ? Math.round((returning / people) * 100) : 0, people, peopleDelta: people - peoplePrev,
-      weeks, visitsInPeriod, segments, cards: all.results.length, inWalletPct: all.results.length ? Math.round((inWallet / all.results.length) * 100) : 0,
+      weeks, visitsInPeriod, segments, cards: all.results.length, inWallet, inWalletPct: all.results.length ? Math.round((inWallet / all.results.length) * 100) : 0,
       avgSpendCents: settings.money.avgSpendCents, estimatedCents: visitsInPeriod * settings.money.avgSpendCents,
       note: 'Estimates use your average spend per visit. Staff-confirmed visits, not till data.',
     });
@@ -293,8 +466,7 @@ export const v2Routes = new Hono<AppEnv>()
        FROM campaigns c WHERE c.tenant_id = ? ORDER BY c.updated_at DESC, c.id DESC LIMIT ? OFFSET ?`,
     ).bind(t, PAGE, (page - 1) * PAGE).all<Record<string, any>>();
     const provider = walletProvider(c.env);
-    // nosemgrep: huhperks-sql-template-interpolation -- reviewed: only constant SQL fragments from code are interpolated; every value is a ? binding
-    const saved = (await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM wallet_refs w JOIN members m ON m.id = w.member_id WHERE w.tenant_id = ? AND m.status = 'active'${provider ? ' AND w.provider = ?' : ''}`).bind(t, ...(provider ? [provider.mode] : [])).first<{ n: number }>())?.n ?? 0;
+    const saved = provider ? await savedPassCount(c.env.DB, t, provider.mode) : 0;
     return c.json({
       audiences: await audienceCounts(c.env.DB, t),
       campaigns: rows.results.map((r) => ({ id: r.id, status: r.status, kind: r.kind ?? 'marketing', audience: r.audience, message: r.message, offer: r.offer_json ? JSON.parse(r.offer_json) : null, sendAt: r.send_at, keepDays: r.keep_days, repeatRule: r.repeat_rule, updatedAt: r.updated_at, sentAt: r.sent_at, withdrawnAt: r.withdrawn_at ?? null, delivered: r.delivered, offersUsed: r.offers_used })),

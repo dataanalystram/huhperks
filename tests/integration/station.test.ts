@@ -29,10 +29,59 @@ describe('counter tablet', () => {
     expect([200, 409]).toContain(s2.status);
     const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded'`).bind(o.tid).first<{ n: number }>();
     expect(n!.n).toBe(1);
-    // a different customer, same code: their own stamp
+    // ROADMAP-2 Phase 1: a different customer with the SAME code is refused (one code = one stamp on one card) ...
     const c2 = await joinedCustomer(o.joinCode);
     const s3 = await c2.cust.post('/api/public/station/stamp', { code: codeOf(t.code.stampUrl), cardTokens: [c2.token] });
-    expect(s3.status).toBe(201);
+    expect(s3.status).toBe(409);
+    expect(s3.json.error.code).toBe('CODE_USED');
+    // ... and gets their own stamp with the next code the tablet shows
+    const next = await t.dev.req('GET', '/api/station/code', undefined, { 'x-station-token': t.token });
+    expect(next.json.stampUrl).not.toBe(t.code.stampUrl);
+    expect(next.json.pollMs).toBeLessThanOrEqual(5000);
+    const s4 = await c2.cust.post('/api/public/station/stamp', { code: codeOf(next.json.stampUrl), cardTokens: [c2.token] });
+    expect(s4.status).toBe(201);
+  });
+
+  it('ROADMAP-2 Phase 1 (security High): a relayed code gives ONE stamp, whoever is first; the reuse is audited', async () => {
+    const o = await ownerWithShop('Tablet Relay');
+    const t = await tablet(o);
+    const code = codeOf(t.code.stampUrl);
+    // a photo of the code forwarded to five friends outside the shop
+    const friends = await Promise.all(Array.from({ length: 5 }, () => joinedCustomer(o.joinCode)));
+    const rs = [];
+    for (const f of friends) rs.push(await f.cust.post('/api/public/station/stamp', { code, cardTokens: [f.token] }));
+    expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(rs.filter((r) => r.status === 409 && r.json.error.code === 'CODE_USED')).toHaveLength(4);
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded'`).bind(o.tid).first<{ n: number }>();
+    expect(n!.n).toBe(1);
+    const reused = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE tenant_id = ? AND action = 'station.code_reused'`).bind(o.tid).first<{ n: number }>();
+    expect(reused!.n).toBe(4);
+    // concurrent relay: ten phones at once with a fresh code still give at most one stamp
+    const fresh = codeOf((await t.dev.req('GET', '/api/station/code', undefined, { 'x-station-token': t.token })).json.stampUrl);
+    const crowd = await Promise.all(Array.from({ length: 10 }, () => joinedCustomer(o.joinCode)));
+    const burst = await Promise.all(crowd.map((f) => f.cust.post('/api/public/station/stamp', { code: fresh, cardTokens: [f.token] })));
+    expect(burst.filter((r) => r.status === 201).length).toBeLessThanOrEqual(1);
+    const n2 = await env.DB.prepare(`SELECT COUNT(*) AS n FROM visits WHERE tenant_id = ? AND status = 'recorded'`).bind(o.tid).first<{ n: number }>();
+    expect(n2!.n).toBeLessThanOrEqual(2);
+  });
+
+  it('a code is bound to its station: a valid code from tablet A with a sequence number it never showed is refused', async () => {
+    const o = await ownerWithShop('Tablet Bound');
+    const t = await tablet(o);
+    const cust = await joinedCustomer(o.joinCode);
+    // re-sign the same window with another seq using the wrong (no) secret: the signature check fails
+    const parts = codeOf(t.code.stampUrl).split('.');
+    expect(parts).toHaveLength(4);
+    const bumped = [parts[0], parts[1], String(Number(parts[2]) + 1), parts[3]].join('.');
+    expect((await cust.cust.post('/api/public/station/stamp', { code: bumped, cardTokens: [cust.token] })).status).toBe(410);
+    // the old three-part format is no longer accepted
+    expect((await cust.cust.post('/api/public/station/stamp', { code: [parts[0], parts[1], parts[3]].join('.'), cardTokens: [cust.token] })).status).toBe(400);
+    // a second tablet of another shop never claims this shop's code space
+    const other = await ownerWithShop('Tablet Other');
+    const t2 = await tablet(other);
+    expect(t2.code.stampUrl.split('#')[1]!.split('.')[0]).not.toBe(parts[0]);
+    const rows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM station_code_uses WHERE tenant_id = ?`).bind(other.tid).first<{ n: number }>();
+    expect(rows!.n).toBe(0);
   });
 
   it('old, forged and foreign codes are refused; a card from another shop is not found', async () => {

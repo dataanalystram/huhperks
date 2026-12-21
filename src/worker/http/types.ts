@@ -12,5 +12,7 @@ export type AppEnv = {
     user: SessionUser | null;
     actor: Actor;
     sessionHash: string | null;
+    /** Set by a route whose write must not re-push the Wallet class (a design-only save, card-section N9). */
+    skipClassResync?: boolean;
   };
 };

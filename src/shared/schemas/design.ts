@@ -1,5 +1,6 @@
 /** Card look (program_revisions.design_json). Pattern line art ported from the prototype's card-design.js. */
 import { z } from 'zod';
+import { humanIssue } from './human-errors';
 import backgroundTable from '../../themes/backgrounds.json' with { type: 'json' };
 
 const hex = z
@@ -28,7 +29,7 @@ export const PHOTO_LABELS: Record<string, string> = Object.fromEntries(BACKGROUN
 export const photoTone = (id: string): string | null => BACKGROUNDS.photos.find((p) => p.id === id)?.tone ?? null;
 export const photoUrl = (id: string) => `/brand/bg/${id}.webp`;
 export const photoHeroPath = (id: string) => `/brand/wallet/hero-${id}.jpg`;
-export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt', 'bag', 'gift', 'cloche', 'car'] as const; // last 4 ported from the chatgpt/ prototype (desk.js studioMarks: Shopping bag, Gift, Cloche, Car)
+export const STAMP_SYMBOLS = ['cup', 'scissors', 'paw', 'heart', 'star', 'leaf', 'sparkle', 'dumbbell', 'croissant', 'drop', 'flower', 'bolt', 'bag', 'gift', 'cloche', 'car', 'tea', 'pizza', 'icecream', 'book', 'camera', 'bike', 'music', 'massage'] as const;
 export type StampSymbol = (typeof STAMP_SYMBOLS)[number];
 
 export const PRESETS = [
@@ -45,6 +46,12 @@ export type PresetId = (typeof PRESETS)[number]['id'];
 export const CARD_SWATCHES = ['#111111', '#1B2A41', '#3B1F4A', '#0F3B2E', '#7A1F1F', '#F6F4EE', '#F3D9B1', '#FCE4EC'] as const;
 export const STAMP_SWATCHES = ['#B8F000', '#E9B44C', '#FF5A1F', '#D6336C', '#3E8E5A', '#2D6BFF', '#C2410C', '#FFFFFF'] as const;
 
+export const CARD_NAME_MIN = 2;
+export const CARD_NAME_MAX = 40;
+
+export const STAMP_EDGES = ['round', 'scalloped', 'rosette'] as const;
+export type StampEdge = (typeof STAMP_EDGES)[number];
+
 export const cardDesign = z.object({
   cardColor: hex.default('#111111'),
   stampColor: hex.default('#B8F000'),
@@ -59,29 +66,45 @@ export const cardDesign = z.object({
   photoShade: z.number().int().min(BACKGROUNDS.photo.shadeMin).max(BACKGROUNDS.photo.shadeMax).default(BACKGROUNDS.photo.shadeDefault),
   photoCrop: z.number().int().refine((n) => BACKGROUNDS.photo.crops.some(([v]) => v === n), 'Pick a crop').default(50),
   stampStyle: z.enum(['logo', 'seal', 'symbol']).default('symbol'),
+  stampEdge: z.enum(STAMP_EDGES).optional(), // older revisions retain the round stamp
   symbol: z.enum(STAMP_SYMBOLS).default('cup'),
+  /**
+   * The card's own name (owner decision 19 Dec 2026), separate from the shop name. 2-40 characters; absent = the shop
+   * name. Reading is lenient: a stored value shorter than 2 characters reads as absent, so an old revision never fails
+   * to parse (the save path, merchant.ts parseV2, refuses 1 character with a message).
+   */
   cardName: z
     .string()
-    .transform((s) => s.trim())
-    .pipe(z.string().max(40).refine((s) => !/[<>]/.test(s)))
+    .transform((s) => s.trim().replace(/\s+/g, ' '))
+    .pipe(z.string().max(CARD_NAME_MAX, `Use ${CARD_NAME_MIN} to ${CARD_NAME_MAX} characters for the card name`).refine((s) => !/[<>]/.test(s), 'Angle brackets are not allowed'))
+    .transform((s) => (s.length >= CARD_NAME_MIN ? s : undefined))
     .optional(),
 });
+
+/** The name customers see on the card: the card's own name, else the shop name. */
+export function cardNameOf(design: { cardName?: string | null } | null | undefined, shopName: string): string {
+  const own = design?.cardName?.trim();
+  return own && own.length >= CARD_NAME_MIN ? own : shopName;
+}
 export type CardDesign = z.infer<typeof cardDesign>;
 
 export function parseDesign(raw: unknown) {
   const r = cardDesign.safeParse(raw ?? {});
-  return r.success ? ({ ok: true, value: r.data } as const) : ({ ok: false, errors: r.error.issues.map((i) => ({ field: `design.${i.path.join('.')}`, message: i.message })) } as const);
+  return r.success ? ({ ok: true, value: r.data } as const) : ({ ok: false, errors: r.error.issues.map((i) => ({ field: `design.${i.path.join('.')}`, message: humanIssue(i) })) } as const);
 }
 
 /** WCAG relative luminance pick of text colour on a card colour (same maths as v1 inkFor). */
-export function inkOn(hexColour: string): '#111111' | '#FFFFFF' {
+export function inkOn(hexColour: string): '#111111' | '#FFFFFF' | '#000000' {
   const rgb = hexColour
     .slice(1)
     .match(/../g)!
     .map((x) => parseInt(x, 16) / 255)
     .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
   const l = rgb[0]! * 0.2126 + rgb[1]! * 0.7152 + rgb[2]! * 0.0722;
-  return l > 0.179 ? '#111111' : '#FFFFFF';
+  if (1.05 / (l + 0.05) >= 4.5) return '#FFFFFF';
+  // Near the crossover, near-black can be too light for normal text. Use true black there.
+  const nearBlack = ((17 / 255 + 0.055) / 1.055) ** 2.4;
+  return (l + 0.05) / (nearBlack + 0.05) >= 4.5 ? '#111111' : '#000000';
 }
 
 /** Mix two #RRGGBB colours (t = share of b). */

@@ -1,0 +1,188 @@
+/* The designer owns the stage dimensions. Programme wrappers provide the
+   artwork's CSS selectors, but must never add a second panel or set its width. */
+.hp-desk .card-editor-bento > #card-editor-live-preview:has(> #studio-frame) {
+  max-height: none;
+  overflow: visible;
+}
+.hp-desk #studio-frame > [data-programme-scope='dashboard'],
+.hp-desk #studio-frame > [data-programme-scope='dashboard'] > .programme-preview,
+.hp-desk #studio-frame > [data-programme-scope='dashboard'] > .programme-preview > .programme-wallet {
+  display: contents;
+}
+.hp-desk #card-editor-live-preview > #studio-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: start center;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+.hp-desk #studio-frame .studio-phone.studio-wallet-preview {
+  box-sizing: border-box;
+  width: min(100%, var(--editor-device-width));
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: none;
+  margin: 0;
+  justify-self: center;
+}
+.hp-desk #studio-frame .studio-phone.wallet-apple {
+  --editor-device-width: 370px;
+}
+.hp-desk #studio-frame .studio-phone.wallet-google {
+  --editor-device-width: 312px;
+  aspect-ratio: 1 / 2;
+}
+.hp-desk #studio-frame .wallet-google-viewport {
+  overflow-x: hidden;
+  overscroll-behavior-y: auto;
+  overflow-anchor: none;
+}
+.hp-desk #studio-frame :is(.studio-pass-head, .wallet-apple-fields, .wallet-google-fields) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hp-desk #studio-frame .wallet-apple .studio-scan-paper { width: min(48%, 160px); }
+.hp-desk #studio-frame .wallet-google .studio-scan-paper { width: min(54%, 166px); }
+
+/* Keep the phone's full outline in sight on laptop displays. Small screens
+   use the available width and scroll the page, not the lime preview tile. */
+@media (min-width: 851px) {
+  .hp-desk #studio-frame .studio-phone.wallet-google {
+    --editor-device-width: clamp(184px, calc((100svh - 236px) / 2), 312px);
+  }
+  .hp-desk #studio-frame .wallet-apple .studio-pass {
+    min-height: clamp(365px, calc(100svh - 282px), 515px);
+  }
+}
+
+
+@media (max-width: 850px) {
+  /* Pair the single-track layout with explicit row placement. Otherwise the
+     legacy desktop position on the settings column creates an implicit track. */
+  .hp-desk .card-editor-bento.studio-shared-layout > #card-editor-live-preview {
+    grid-area: 1 / 1;
+    position: static;
+  }
+  .hp-desk .card-editor-bento.studio-shared-layout > .studio-side {
+    grid-area: 2 / 1;
+  }
+}
+
+
+/* Overview tiles have a stable row size, independent of stored copy and Wallet mode.
+   Use the tile width, not the viewport width, to size its text and artwork. */
+.hp-desk #studio-overview {
+  --studio-overview-row: clamp(142px, calc((100svh - var(--k-chrome-h, 58px) - 113px) / 4), 208px);
+  grid-auto-rows: var(--studio-overview-row);
+}
+.hp-desk #studio-overview > .studio-bento-tile {
+  container-type: inline-size;
+  min-block-size: 0;
+  block-size: 100%;
+  gap: clamp(6px, 1vw, 12px);
+  padding: clamp(10px, 1.65vw, 23px);
+}
+.hp-desk #studio-overview > .studio-bento-tile .studio-tile-label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline-end: 14px;
+  overflow-wrap: anywhere;
+}
+.hp-desk #studio-overview > .studio-bento-tile strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-inline-size: 0;
+  font-size: clamp(.86rem, 10.2cqi, 2.15rem);
+  line-height: 1.08;
+}
+.hp-desk #studio-overview > .studio-bento-tile[data-studio-tile='background'] strong {
+  font-size: clamp(.73rem, 7cqi, 1.22rem);
+}
+.hp-desk #studio-overview > .studio-bento-tile .hp-kind-tile-summary {
+  gap: clamp(3px, 3cqi, 11px);
+}
+.hp-desk #studio-overview > .studio-bento-tile .hp-kind-tile-summary > strong {
+  display: block;
+  white-space: nowrap;
+  font-size: clamp(.72rem, 9.7cqi, 2.05rem);
+  text-overflow: ellipsis;
+}
+.hp-desk #studio-overview > .studio-bento-tile .hp-card-kind-icon {
+  width: clamp(20px, 19cqi, 56px);
+}
+.hp-desk #studio-overview > .studio-bento-tile[data-studio-tile='count'] strong {
+  font-size: clamp(1.7rem, 22cqi, 4rem);
+  line-height: .96;
+  letter-spacing: -.055em;
+  font-variant-numeric: tabular-nums;
+}
+.hp-desk #studio-overview .studio-tile-pips {
+  gap: clamp(2px, 1.55cqi, 7px);
+}
+.hp-desk #studio-overview .studio-tile-pips i {
+  width: clamp(5px, 6cqi, 24px);
+}
+.hp-desk #studio-overview .hp-allowance-summary {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 5px;
+  margin-top: auto;
+}
+.hp-desk #studio-overview .hp-allowance-line {
+  display: flex;
+  align-items: flex-end;
+  gap: clamp(4px, 4cqi, 12px);
+}
+.hp-desk #studio-overview > .studio-bento-tile[data-part='visits'] .hp-allowance-line strong {
+  display: block;
+  font-size: clamp(1.7rem, 19cqi, 3.15rem);
+}
+.hp-desk #studio-overview .hp-allowance-caption {
+  padding-block-end: .12em;
+  font-size: clamp(.74rem, 9cqi, 1.35rem);
+  font-weight: 720;
+  line-height: 1.1;
+}
+.hp-desk #studio-overview .hp-allowance-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: clamp(.69rem, 6cqi, .94rem);
+  line-height: 1.2;
+}
+@media (max-width: 850px) {
+  .hp-desk #studio-overview { --studio-overview-row: clamp(112px, 26vw, 145px); }
+  /* Tablet stacks the workspace but should not restore display-size type. */
+  .hp-desk #studio-overview > .studio-bento-tile[data-studio-tile='count'] strong { font-size: clamp(1.7rem, 20cqi, 3rem); }
+}
+
+/* card-section (earn agent): publish confirmation and the unpublished-draft note on "Change your card" */
+.hp-desk .card-editor-flash { margin: 0 0 12px; padding: 12px 16px; border-radius: 14px; background: #e4f5c4; color: #17210b; font-weight: 700; line-height: 1.4; }
+.hp-desk .card-editor-unpublished { margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-size: .92rem; color: inherit; opacity: .86; }
+.hp-desk .card-editor-unpublished strong { padding: 2px 10px; border-radius: 999px; background: #c6f135; color: #111; font-size: .8rem; opacity: 1; }
+.hp-desk .card-editor-done-hint { margin-top: 8px; }
+
+/* Keep the preview below the workspace header without a nested panel scrollbar. */
+@media (min-width: 851px) and (min-height: 700px) {
+  .hp-desk .card-editor-bento.studio-shared-layout > #card-editor-live-preview {
+    position: sticky;
+    top: calc(var(--k-sticky-top, 58px) + 10px);
+    align-self: start;
+  }
+}
+@media (min-width: 851px) and (min-height: 700px) and (max-height: 850px) {
+  .hp-desk #studio-frame .studio-phone.wallet-google {
+    --editor-device-width: clamp(184px, calc((100svh - 318px) / 2), 312px);
+  }
+}

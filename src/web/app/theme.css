@@ -105,11 +105,22 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-pagehead { display: flex; align-items: end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 8px 0 18px; }
 .k-pagehead h1 { font-size: var(--k-display); font-weight: 900; }
 .k-pagehead p { color: var(--k-ink-2); margin-top: 6px; }
-.k-hero { position: relative; overflow: hidden; border-radius: var(--k-radius); padding: clamp(22px, 3vw, 36px); background: var(--k-dark); color: #fff; min-height: 180px; display: flex; flex-direction: column; justify-content: end; gap: 8px; margin-bottom: var(--k-gap); }
+.k-hero {
+  /* the seal sits whole inside the banner, centred on the right, and the words stop before it (prototype .hp-shop-hero:
+     words at most ~65% wide, the mark beside them); nothing is clipped at the banner edge or spills onto the tiles below */
+  --hero-seal: clamp(84px, 17vw, 210px);
+  --hero-pad: clamp(20px, 3vw, 36px);
+  position: relative; overflow: hidden; isolation: isolate; border-radius: var(--k-radius);
+  padding: var(--hero-pad); padding-inline-end: calc(var(--hero-seal) + var(--hero-pad) * 2);
+  background: var(--k-dark); color: #fff; min-height: clamp(170px, 18vw, 230px);
+  display: flex; flex-direction: column; justify-content: end; gap: 8px; margin-bottom: var(--k-gap); min-width: 0;
+}
+.k-hero h1 { font-size: var(--k-display); font-weight: 900; max-width: 16ch; position: relative; z-index: 1; overflow-wrap: anywhere; }
+.k-hero p { max-width: 54ch; opacity: 0.85; position: relative; z-index: 1; overflow-wrap: anywhere; }
+.k-hero .k-coin { width: var(--hero-seal); height: var(--hero-seal); max-height: calc(100% - var(--hero-pad)); right: var(--hero-pad); top: 50%; bottom: auto; transform: translateY(-50%); }
 .k-hero--navy { background: var(--k-navy); }
-.k-hero h1 { font-size: var(--k-display); font-weight: 900; max-width: 16ch; position: relative; z-index: 1; }
-.k-hero p { max-width: 54ch; opacity: 0.85; position: relative; z-index: 1; }
-.k-hero .k-coin { width: 240px; height: 240px; right: -36px; bottom: -60px; }
+/* the tiles right under a banner: plain ones get an edge so they read as cards on the white page, not cut-off text */
+.k-hero ~ .k-bento > .k-tile { box-shadow: inset 0 0 0 1px var(--k-line); }
 .k-back { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; text-decoration: none; opacity: 0.85; position: relative; z-index: 1; align-self: flex-start; margin-bottom: auto; padding: 4px 0; }
 .k-back:hover { opacity: 1; text-decoration: underline; }
 
@@ -182,10 +193,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-stepper output, .k-stepper input { min-width: 56px; text-align: center; font-weight: 800; border: 0; background: none; font: inherit; font-weight: 800; width: 64px; }
 
 /* slider with ticks */
-.k-slider { display: flex; flex-direction: column; gap: 6px; }
-.k-slider input[type='range'] { width: 100%; accent-color: var(--k-ink); height: 32px; }
-.k-ticks { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--k-ink-3); padding: 0 6px; }
-.k-ticks span[data-on='true'] { color: var(--k-ink); font-weight: 900; }
 .k-readout { font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 900; letter-spacing: -0.05em; line-height: 1; }
 .k-readout small { font-size: 0.4em; letter-spacing: -0.01em; margin-left: 8px; font-weight: 800; }
 
@@ -329,7 +336,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-flow { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 8px 0 24px; }
 .k-flow h1 { text-align: center; font-size: clamp(1.8rem, 4.4vw, 3.4rem); font-weight: 500; letter-spacing: -0.03em; text-transform: uppercase; }
 .k-flow h1 b { font-weight: 900; }
-.k-flow-stage { position: relative; width: 100%; height: clamp(360px, 52vh, 470px); perspective: 1200px; overflow: hidden; touch-action: pan-y; }
+.k-flow-stage { position: relative; width: 100%; height: clamp(420px, 62vh, 590px); perspective: 1200px; overflow: hidden; touch-action: pan-y; }
 .k-flow-card { position: absolute; left: 50%; top: 10px; width: min(78vw, 330px); transform-origin: center; transition: transform 380ms var(--k-ease), opacity 380ms var(--k-ease), filter 380ms; cursor: pointer; background: none; border: 0; padding: 0; }
 .k-flow-card .k-pass { width: 100%; -webkit-box-reflect: below 6px linear-gradient(transparent 70%, rgba(255, 255, 255, 0.18)); }
 .k-flow-meta { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 520px; }
@@ -397,7 +404,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-public-in { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 16px; }
 .k-public h1 { font-size: clamp(2rem, 8vw, 2.8rem); font-weight: 900; letter-spacing: -0.04em; line-height: 1.02; margin: 0; }
 .k-public .k-form { background: #fff; color: #111; border-radius: var(--k-radius); padding: 20px; display: flex; flex-direction: column; gap: 14px; }
-.k-public .k-foot { font-size: 0.85rem; opacity: 0.75; text-align: center; }
+.k-public .k-foot { font-size: 0.85rem; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
   .k-app *, .k-app *::before, .k-app *::after, .k-public * { animation: none !important; transition: none !important; }
@@ -549,9 +556,11 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-thumb-art img { width: 100%; height: 100%; object-fit: cover; }
 .k-thumb-art .k-pass-art { position: absolute; inset: 0; }
 .k-thumb-art--seal { background: var(--k-bg); display: grid; place-items: center; height: 92px; }
-.k-check-row { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
-.k-check-row input { width: 22px; height: 22px; margin-top: 2px; accent-color: var(--k-ink); }
-.k-check-row > span { display: flex; flex-direction: column; }
+.k-art-colours { display: grid; min-width: 0; gap: 12px; padding-top: 16px; border-top: 1px solid var(--k-line); }
+.hp-desk .k-art-colours > #art-colours-h { color: #192840; font-size: 1.125rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.3; }
+.k-art-colours .k-switchrow { min-height: 44px; padding: 6px 0; }
+.k-art-colours .k-switchrow > span { min-width: 0; }
+.k-art-colours .k-colorwell { min-height: 44px; }
 .k-symbols { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .k-symbol { aspect-ratio: 1; border-radius: 14px; border: 2px solid var(--k-line); background: var(--k-paper); display: grid; place-items: center; cursor: pointer; }
 .k-symbol svg { width: 55%; height: 55%; }
@@ -581,12 +590,8 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-postergrid { display: grid; grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.6fr); gap: var(--k-gap); align-items: start; }
 .k-posterstage { grid-row: span 3; background: var(--k-mint); border-radius: var(--k-radius); padding: 28px; display: grid; place-items: center; min-height: 560px; }
 .k-poster { margin: 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 28px 24px; border-radius: 16px; box-shadow: 0 16px 40px rgba(17, 17, 17, 0.18); position: relative; overflow: hidden; font-family: var(--k-font); }
-.k-poster--a4 { width: min(100%, 400px); aspect-ratio: 210 / 297; }
-.k-poster--a5 { width: min(100%, 320px); aspect-ratio: 148 / 210; }
-.k-poster--tent { width: min(100%, 440px); aspect-ratio: 4 / 3; padding: 18px; }
 .k-poster-shop { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .k-poster-h { font-size: clamp(1.4rem, 3vw, 2.1rem); font-weight: 900; letter-spacing: -0.03em; line-height: 1.05; }
-.k-poster--tent .k-poster-h { font-size: 1.3rem; }
 .k-poster-line { font-size: 0.95rem; opacity: 0.85; }
 .k-poster-qr { background: #fff; padding: 10px; border-radius: 14px; margin-top: auto; }
 .k-poster-foot { font-size: 0.7rem; opacity: 0.75; margin-top: auto; }
@@ -626,12 +631,34 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-public-more details { border-top: 1px solid var(--k-line, rgba(0,0,0,.1)); padding: 10px 0; }
 .k-public-more details:first-child { border-top: 0; padding-top: 0; }
 .k-public-more summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
-.k-public-more p { margin: 6px 0 10px; color: var(--k-ink-2); }
-.k-public .k-banner:not(.k-banner--err) { background: rgba(255,255,255,0.92); color: #111; }
+/* Paint text with the ink for the surface it sits on, not the shop's colour for the outer page. */
+.k-public {
+  --public-page-ink: var(--shop-ink, #fff);
+  --public-panel-ink: #17191e;
+  --public-panel-muted: #50564f;
+}
+.k-public :is(.k-form, .k-banner:not(.k-banner--err)) { color: var(--public-panel-ink); }
+.k-public .k-form :is(h2,h3,p,strong,summary,dt,dd):not(.k-banner,.k-help,.k-public-more p) { color: inherit; }
+.k-public .k-form :is(small,.k-help,.hp-note-from), .k-public-more p { color: var(--public-panel-muted); }
+.k-public .k-form [role='alert'] { color: var(--k-danger); }
+.k-public .k-form .k-input { color: var(--public-panel-ink); background: #fff; }
+.k-public .k-form .k-input::placeholder { color: var(--public-panel-muted); opacity: 1; }
+.k-public .k-form button[type='submit']:disabled { background: #e4e6e3; color: #464b44; opacity: 1; }
+.k-public-more p { margin: 6px 0 10px; }
+.k-public .k-banner:not(.k-banner--err) { background: #fff; }
 .k-public a { color: inherit; }
-.k-public .k-form a { color: #111; }
-.k-public-in > h1, .k-public-in > p, .k-public-in > section h2, .k-public-in .k-dl dt, .k-public-in .k-dl dd, .k-public-in > .k-actions strong, .k-public .k-foot { color: var(--shop-ink, #fff); }
-.k-public .k-form { color: #111; }
+.k-public .k-form a:not(.k-btn), .k-public .k-foot a { text-decoration: underline; text-underline-offset: .17em; }
+.k-public-in > :is(h1, p:not(.k-form,.k-banner), section.hp-public-visit), .k-public-in > .k-actions strong, .k-public .k-foot {
+  color: var(--public-page-ink);
+}
+.k-public .hp-public-visit :is(h2,dt,dd) { color: inherit; }
+.k-public .hp-public-visit a { text-decoration: underline; text-underline-offset: .17em; }
+.k-public .hp-note-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.k-public .hp-note-from { opacity: 1; }
+.k-public[data-photo]:not(.hp-public-challenge) .k-public-in > :is(h1,small,p:not(.k-form,.k-banner),section.hp-public-visit),
+.k-public[data-photo]:not(.hp-public-challenge) .k-public-in > .k-actions strong {
+  background: var(--shop-bg, #111); border-radius: 10px; padding: 5px 9px;
+}
 
 .k-wheel li[data-far] { visibility: hidden; }
 .k-app [tabindex='-1']:focus:not(:focus-visible), .k-app h1[tabindex='-1']:focus { outline: none; }
@@ -673,7 +700,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-app .k-tile--navy { background-image: var(--k-photo, none); background-size: cover; background-position: center; background-blend-mode: soft-light; }
 /* card page: the shop's photo behind everything, faint, on top of the card colour */
 .k-public[data-photo] { position: relative; isolation: isolate; }
-.k-public[data-photo]::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--shop-photo) center / cover no-repeat; opacity: 0.22; pointer-events: none; }
+.k-public[data-photo]:not(.hp-public-challenge)::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--shop-photo) center / cover no-repeat; opacity: 0.22; pointer-events: none; }
 
 /* v3.2 Buttons for your website: preview in a plain browser frame, read-only code */
 .k-browser { display: flex; flex-direction: column; border: 1px solid var(--k-line-strong); border-radius: var(--k-radius-sm); overflow: hidden; background: var(--k-paper); }
@@ -691,11 +718,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 .k-pass-tint { position: absolute; inset: 0; pointer-events: none; }
 
 /* v3.2 designer (ported from the prototype): live stamp strip, palettes */
-.k-strip { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--k-radius-sm); aspect-ratio: 480 / 185; display: flex; align-items: center; padding: 0 6%; }
-.k-strip-slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; width: 62%; }
-.k-strip-slots i { aspect-ratio: 1; border-radius: 50%; border: 2px dashed; display: grid; place-items: center; }
-.k-strip-slots i[data-on='true'] { border-style: solid; }
-.k-strip-slots svg { width: 60%; height: 60%; }
 .k-palettes { display: flex; flex-wrap: wrap; gap: 8px; }
 .k-palette-dots { display: inline-flex; margin-right: 6px; }
 .k-palette-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--k-line); margin-left: -4px; }
@@ -723,7 +745,7 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 @media (max-width: 900px) {
   .k-wiz-side .k-pass { width: min(100%, 260px); }
   .k-wiz-side > p { display: none; }
-  .k-flow-stage { height: clamp(300px, 46svh, 420px); }
+  .k-flow-stage { height: clamp(380px, 58svh, 520px); }
 }
 @media (max-width: 520px) {
   .k-wiz-main { padding: 14px 14px 96px; gap: 16px; }
@@ -739,8 +761,6 @@ a.k-tile:hover, button.k-tile:hover { transform: translateY(-2px); box-shadow: 0
 /* v3.2 phone pass (Ram's top complaint). Wide content never widens a column: every grid/flex child may shrink, long
    slider scales collapse (see Slider), and touch targets reach 44px on touch screens. */
 .k-slider, .k-ticks, .k-studio > *, .k-part, .k-preview, .k-field > *, .k-thumbs { min-width: 0; }
-.k-ticks { overflow: hidden; }
-.k-ticks[data-compact] span { flex: none; }
 img, svg, video, canvas { max-width: 100%; }
 @media (pointer: coarse), (max-width: 900px) {
   .k-shopname, .k-back, .k-link, .k-linkbtn, .k-chip, .k-seg button, .k-nav a, .k-btn--sm { min-height: 44px; display: inline-flex; align-items: center; }
@@ -748,7 +768,6 @@ img, svg, video, canvas { max-width: 100%; }
   /* the switch keeps its 52x30 look; its hit area grows to 52x44 */
   .k-switch { height: 30px; margin-block: 7px; }
   .k-switch::before { content: ''; position: absolute; inset: -7px 0; }
-  .k-slider input[type='range'] { height: 44px; }
   .k-colorwell { min-height: 44px; min-width: 48px; }
 }
 /* Pattern thumbnails and the hub's Background tile: the art sat at z-index -1 behind the thumb's own fill, so every
@@ -776,7 +795,7 @@ img, svg, video, canvas { max-width: 100%; }
 .hp-deck-cta:hover { filter: brightness(0.95); }
 .hp-deck-mobile { display: none; }
 .hp-deck-icon { color: #4d5342; font-size: 1rem; line-height: 1; }
-@media (max-width: 860px) {
+@media (max-width: 800px) {
   .hp-deck-in { grid-template-columns: 1fr auto; min-height: 56px; padding: 6px 12px; }
   .hp-deck-nav { display: none; }
   .hp-deck-mobile { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 0 8px 6px; }
@@ -792,6 +811,11 @@ img, svg, video, canvas { max-width: 100%; }
 
 /* v4 Today: the prototype's dark arcade body runs edge to edge under the shared light nav. */
 .k-app[data-tab='today'] .k-main { max-width: none; padding: 0; }
+/* Design pass 1 (P1): the card, card designer, poster and shop pages fill wide screens like the prototype's editorial
+   studio; the shell's 1240px column (--k-max) no longer boxes them. The pages bring their own gutters (proto.css). */
+.k-app[data-layout='bleed'] .k-main { max-width: none; padding: 0; }
+/* Bleed pages that are not prototype studio markup (the kind picker) keep the shell's own gutters. */
+.k-app[data-layout='bleed'] .k-main > .k-flow { max-width: var(--k-max); margin: 0 auto; padding: 20px var(--k-pad) 64px; }
 .hp-today-page .desk-shell { min-height: calc(100svh - var(--k-header)); }
 
 /* v4 Counter (Ram's chatgpt/ prototype dashboard_counter): scan + tablet + today on the left; find + selected customer + Wallet preview on the right */
@@ -812,12 +836,59 @@ img, svg, video, canvas { max-width: 100%; }
 .hp-counter-selected .k-chosen-head { border-bottom: 1px dashed var(--k-line-strong); padding-bottom: 12px; }
 .hp-counter-selected h2 { font-size: clamp(1.9rem, 3.4vw, 2.6rem) !important; letter-spacing: -.04em; line-height: 1.05; }
 .hp-counter-none h2 { font-weight: 900; margin: 4px 0 6px; }
-.hp-counter-wallet { border-top: 1px solid var(--k-line); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; }
-.hp-counter-wallet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.hp-counter-wallet-head h3 { font-size: 1.15rem; font-weight: 850; }
 .hp-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: #eef1ea; border: 1px solid var(--k-line); }
 .hp-seg button { border: 0; background: transparent; border-radius: 999px; padding: 8px 14px; min-height: 44px; font: inherit; font-weight: 800; font-size: .88rem; color: var(--k-ink); cursor: pointer; }
 .hp-seg button[aria-pressed='true'] { background: var(--k-navy); color: var(--k-navy-ink); }
 .hp-counter-phone { display: grid; place-items: center; padding: 22px 12px; border-radius: 20px; background: #e9eee5; border: 1px solid var(--k-line); }
 .hp-counter-phone .k-pass { width: min(100%, 320px); }
 @media (max-width: 900px) { .hp-counter .k-stamp-right { display: contents; } .hp-counter-selected { order: 1; } .hp-counter .k-stamp-find { order: 2; } .hp-counter-tablet { order: 4; } }
+
+/* Customer Stamps: contain the chosen artwork in one band; leave the shop labels and QR on clean ink. */
+.k-pass.k-pass--web-stamps { width: min(100%, 366px); border: 1px solid color-mix(in srgb, var(--pass-ink) 16%, transparent); }
+.k-pass--web-stamps .k-pass-head { padding-block: 15px 13px; }
+.k-pass--web-stamps .k-pass-strip { padding: 0; }
+.k-web-stamp-strip, .k-web-stamp-strip svg.stamp-panel { display: block; width: 100%; height: auto; }
+.k-pass--web-stamps .k-pass-fields { padding-block: 13px 15px; }
+.k-pass--web-stamps .k-pass-code { padding-block: 6px 19px; }
+.k-pass--web-stamps .k-pass-code .k-qrbox { opacity: 1; padding: 10px; }
+.k-public .hp-customer-gift { display: grid; gap: 5px; padding: 13px 15px; }
+.k-public .hp-customer-gift strong { line-height: 1.2; }
+.k-public .hp-customer-gift span { font-size: .9rem; }
+
+.hp-spin-chances > summary { cursor: pointer; font-weight: 750; padding-block: 8px; }
+.hp-spin-chances dl { display: grid; gap: 8px; margin-block: 8px; }
+.hp-spin-chances dl > div { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
+.hp-spin-chances dt { min-width: 0; overflow-wrap: anywhere; }
+.hp-spin-chances dd { font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
+
+/* Customer Challenge: keep the actual scannable pass first; keep support panels off the branded stage. */
+.k-public.hp-public-challenge {
+  --challenge-paper: #f5f5f1;
+  --public-page-ink: #24252a;
+  background: linear-gradient(var(--shop-bg) 0 246px, var(--challenge-paper) 246px);
+  color: #24252a;
+}
+.hp-public-challenge .k-public-in { max-width: 410px; gap: 14px; }
+.k-public.hp-public-challenge h1 {
+  color: var(--shop-ink, #fff);
+  background: var(--shop-bg, #111);
+  border-radius: 12px;
+  padding: 4px 8px;
+  text-align: center;
+  font-size: clamp(1.05rem, 3.8vw, 1.35rem);
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  font-weight: 760;
+}
+.k-public.hp-public-challenge .hp-challenge-customer-instruction {
+  color: #24252a;
+  margin: 0;
+  padding: 14px 16px;
+  background: white;
+  border: 1px solid #e0e0da;
+  border-radius: 14px;
+  font-size: .99rem;
+  line-height: 1.4;
+}
+.k-public.hp-public-challenge .k-foot { color: #41434b; }
+.k-public.hp-public-challenge .k-form { border: 1px solid #e0e0da; }

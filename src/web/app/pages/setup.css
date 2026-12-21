@@ -1,0 +1,195 @@
+/* design-2 (P7): card-type setup stepper. Wide: preview panel left (~37%, full height, the card's accent colour,
+   pinned Publish), the step right. <= 860px: stacked. Only theme tokens; the accent comes from the card design. */
+.hp-setup { display: grid; grid-template-columns: minmax(320px, 37%) minmax(0, 1fr); min-height: calc(100svh - var(--k-header)); background: var(--k-bg); }
+.hp-setup-preview { position: sticky; top: var(--k-header); height: calc(100svh - var(--k-header)); display: flex; flex-direction: column; gap: 12px; padding: 18px clamp(16px, 2vw, 28px); background: var(--setup-accent); color: var(--setup-ink); overflow: auto; }
+.hp-setup-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hp-setup-toggle { display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--k-pill); background: color-mix(in srgb, var(--setup-ink) 14%, transparent); }
+.hp-setup-toggle button { border: 0; background: transparent; color: inherit; min-height: 44px; padding: 0 14px; white-space: nowrap; border-radius: var(--k-pill); font-weight: 800; cursor: pointer; }
+.hp-setup-toggle button[aria-pressed='true'] { background: var(--k-paper); color: var(--k-ink); }
+@media (max-width: 380px) { .hp-setup-toggle button { padding: 0 10px; font-size: 0.8125rem; } }
+.hp-setup-card { flex: 1; display: grid; place-items: start center; min-height: 0; padding: 8px 0; overflow: auto; }
+.hp-setup-card > * { width: min(100%, 380px); }
+/* card port step 5: the ported programme phone is 312 x 624 (Google). On desktop the card area takes the phone's own
+   height and the preview column scrolls, so the phone is never clipped. */
+@media (min-width: 861px) { .hp-setup-card { flex: none; overflow: visible; min-height: auto; } }
+.hp-setup-note { font-size: 0.875rem; font-weight: 650; opacity: 0.86; text-align: center; }
+.hp-setup-publish { flex: none; min-height: 54px; border: 0; border-radius: var(--k-pill); background: var(--k-ink); color: var(--k-paper); font: inherit; font-weight: 900; cursor: pointer; }
+.hp-setup-publish:disabled { opacity: 0.55; cursor: default; }
+.hp-setup-main { display: grid; align-items: center; padding: clamp(16px, 3vw, 40px); min-width: 0; }
+.hp-setup-panel { display: grid; gap: 16px; width: 100%; max-width: 760px; margin: 0 auto; padding: clamp(20px, 3vw, 44px); border-radius: var(--k-radius); background: var(--k-paper); }
+.hp-setup-label { font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.8rem; color: var(--k-ink-2); }
+.hp-setup-kicker { font-weight: 800; color: var(--k-ink-2); margin-top: -10px; }
+.hp-setup-pips { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.hp-setup-pips li { flex: 1; height: 6px; border-radius: var(--k-pill); background: var(--k-line); }
+.hp-setup-pips li[data-on='true'] { background: var(--k-ink); }
+.hp-setup-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.hp-setup-form h1 { font-size: var(--k-h2); }
+.hp-setup[data-step="background"] .hp-setup-form > .k-btn--block { min-width: 0; white-space: normal; }
+.hp-setup-actions { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 4px; }
+/* Done sits beside Next (outlined, the quieter of the two): it publishes what is set and leaves */
+.hp-setup-actions-end { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; min-width: 0; }
+.hp-setup-done-error { margin: 0; }
+.hp-setup-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.hp-setup-chips button, .hp-setup-days button { min-height: 46px; padding: 0 16px; border-radius: var(--k-pill); border: 1px solid var(--k-line-strong); background: var(--k-paper); color: var(--k-ink); font: inherit; font-weight: 750; cursor: pointer; }
+.hp-setup-chips button[aria-pressed='true'], .hp-setup-days button[aria-pressed='true'] { background: var(--k-ink); color: var(--k-paper); border-color: var(--k-ink); }
+.hp-setup-chips button:disabled, .hp-setup-days button:disabled { opacity: 0.42; cursor: not-allowed; }
+.hp-setup-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.hp-setup-days button { padding: 0 4px; }
+.hp-setup-live { font-weight: 750; padding: 10px 14px; border-radius: var(--k-radius-sm); background: color-mix(in srgb, var(--setup-accent) 22%, var(--k-paper)); }
+.hp-setup-layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.hp-setup-layouts button { display: grid; gap: 6px; padding: 6px; border: 2px solid var(--k-line-strong); border-radius: var(--k-radius-sm); background: var(--k-paper); color: var(--k-ink); font: inherit; font-weight: 800; cursor: pointer; }
+.hp-setup-layouts button[aria-pressed='true'] { border-color: var(--k-ink); box-shadow: 0 0 0 2px var(--k-ink); }
+.hp-setup-layouts svg, .hp-setup-layouts img { display: block; width: 100%; height: auto; border-radius: 10px; }
+.hp-setup-review { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 10px 16px; margin: 0; align-items: baseline; }
+.hp-setup-review dt { font-weight: 800; }
+.hp-setup-review dd { margin: 0; overflow-wrap: anywhere; }
+.hp-setup-practice { display: grid; gap: 10px; padding: 16px; border: 1px dashed var(--k-line-strong); border-radius: var(--k-radius-sm); }
+.hp-setup-practice h2 { font-size: 1.15rem; }
+@media (max-width: 860px) {
+  .hp-setup { grid-template-columns: minmax(0, 1fr); }
+  .hp-setup-preview { position: static; height: auto; }
+  .hp-setup-card > * { width: min(100%, 340px); }
+  .hp-setup-review { grid-template-columns: minmax(0, 1fr) max-content; }
+  .hp-setup-review dt { grid-column: 1 / -1; margin-top: 6px; }
+}
+@media (max-width: 480px) { .hp-setup-days { gap: 4px; } .hp-setup-days button { font-size: 0.85rem; padding: 0 2px; min-width: 0; } }
+/* One responsive preview stage for Stamps and every programme skin. */
+.hp-setup { background: #fff; grid-template-columns: minmax(0, .61fr) minmax(0, 1fr); align-items: start; gap: clamp(12px, 1.5vw, 22px); padding: clamp(12px, 2vw, 26px); }
+.hp-setup-preview { min-width: 0; height: auto; overflow: visible; border-radius: 24px; padding: clamp(12px, 1.7vw, 23px); background: #d7f64c; color: #172213; }
+.hp-setup-bar { flex-wrap: wrap; gap: 7px; }
+.hp-setup-toggle { flex-wrap: wrap; background: #fbfcec; color: #19263b; max-width: 100%; }
+.hp-setup-toggle button { padding-inline: clamp(9px, 1.1vw, 13px); font-size: .85rem; }
+.hp-setup-toggle button[aria-pressed='true'] { background: #19263b; color: #fff; }
+#card-setup-live-preview .hp-setup-card { width: 100%; min-width: 0; min-height: 0; flex: none; grid-template-columns: minmax(0, 1fr); padding: 0; overflow: visible; }
+#card-setup-live-preview .hp-setup-card > * { width: 100%; min-width: 0; }
+#card-setup-live-preview .hp-setup-card .hp-desk.hp-setup-stamp-scope,
+#card-setup-live-preview .hp-setup-card .hp-setup-stamp-scope > .studio-workspace,
+#card-setup-live-preview .hp-setup-card .hp-programme-scope,
+#card-setup-live-preview .hp-setup-card .hp-programme-scope > .programme-preview,
+#card-setup-live-preview .hp-setup-card .hp-programme-scope > .programme-preview > .programme-wallet { display: contents; }
+#card-setup-live-preview .hp-setup-card .studio-phone.studio-wallet-preview {
+  box-sizing: border-box; width: min(100%, var(--setup-device-width)); height: auto;
+  min-width: 0; max-width: 100%; min-height: 0; max-height: none; margin: 0; justify-self: center;
+}
+#card-setup-live-preview .hp-setup-card .studio-phone.wallet-apple { --setup-device-width: 370px; border-radius: 17px; }
+#card-setup-live-preview .hp-setup-card .studio-phone.wallet-google {
+  --setup-device-width: 312px; aspect-ratio: 1 / 2; border-radius: 27px; padding: 0;
+  overflow: hidden;
+}
+#card-setup-live-preview .hp-setup-card .wallet-google-viewport { overflow-x: hidden; overscroll-behavior-y: auto; }
+#card-setup-live-preview .hp-setup-card :is(.studio-pass-head,.wallet-apple-fields,.wallet-google-fields) { min-width: 0; overflow-wrap: anywhere; }
+#card-setup-live-preview .hp-setup-card .wallet-apple .studio-scan-paper { width: min(46%, 150px); }
+#card-setup-live-preview .hp-setup-card .wallet-apple .studio-scan { padding-block: 4px 8px; margin-block: 5px 0; }
+.hp-setup .hp-setup-main { padding: 0; align-items: start; }
+.hp-setup .hp-setup-panel { padding: clamp(16px, 3vw, 38px); border: 1px solid #e6e3ed; border-radius: 24px; background: #fff; }
+.hp-setup .hp-setup-form { display: grid; padding: 9px 0 0; background: transparent; gap: 13px; }
+.hp-setup .hp-setup-form h1 { line-height: 1.08; letter-spacing: -.042em; }
+.hp-setup .hp-setup-note { margin: 0; }
+.hp-setup-draft,.hp-setup-preview-only { font-size: .79rem; font-weight: 780; }
+.hp-setup-draft { margin-inline: auto !important; border-radius: 99px; padding: 4px 9px; background: #faffd2; }
+.hp-setup-preview-only { margin: 0; color: #59477e; background: #f1eafb; padding: 8px 11px; border-radius: 9px; }
+.hp-setup .hp-setup-form :is(.k-prizerow,.k-levelrow) { gap: 8px; }
+.hp-setup .k-prizerow > .k-field { min-width: 0; }
+.hp-inline-wheel { display: grid; place-items: center; }
+@media (min-width: 861px) {
+  .hp-setup .hp-setup-preview { top: calc(var(--k-header) + 10px); }
+  #card-setup-live-preview .hp-setup-card .studio-phone.wallet-google { --setup-device-width: clamp(184px, calc((100svh - 220px) / 2), 312px); }
+}
+@media (max-width: 860px) {
+  .hp-setup { grid-template-columns: minmax(0, 1fr); }
+  .hp-setup .hp-setup-panel { max-width: none; }
+}
+
+/* Keep the current allowance prominent and separate from the weekly setting. */
+.hp-setup-rest-total { gap: 8px; padding-block-start: 12px; border-block-start: 1px solid #e6e3ed; }
+.hp-setup-rest-total output.k-readout { display: block; color: var(--k-ink); font-variant-numeric: tabular-nums; }
+.hp-setup-rest-total .k-slider .k-ticks { font-size: .9rem; font-weight: 650; color: var(--hp-range-ink); }
+
+
+/* Coupon and Visit Pack setup: quieter inputs and clear step hierarchy. */
+.hp-setup:is([data-kind='coupon']:is([data-step='offer'], [data-step='days'], [data-step='print']), [data-kind='visit_pack']:is([data-step='pack'], [data-step='price'], [data-step='days']), [data-kind='membership']:is([data-step='visits'], [data-step='price'])) .hp-setup-form h1 {
+  font-size: clamp(1.6rem, 3.2vw, 2.45rem);
+  font-weight: 780;
+}
+.hp-setup:is([data-kind='coupon']:is([data-step='offer'], [data-step='days'], [data-step='print']), [data-kind='visit_pack']:is([data-step='pack'], [data-step='price'], [data-step='days']), [data-kind='membership']:is([data-step='visits'], [data-step='price'])) .hp-setup-form :is(.k-input, .k-textarea) {
+  background: #f0f1eb;
+  border-color: transparent;
+  border-radius: 12px;
+}
+.hp-setup:is([data-kind='coupon']:is([data-step='offer'], [data-step='days'], [data-step='print']), [data-kind='visit_pack']:is([data-step='pack'], [data-step='price'], [data-step='days']), [data-kind='membership']:is([data-step='visits'], [data-step='price'])) .hp-setup-form :is(.k-input, .k-textarea):focus-visible {
+  outline: 2px solid #293953;
+  outline-offset: 2px;
+}
+.hp-setup:is([data-kind='coupon'], [data-kind='visit_pack'])[data-step='days'] .hp-setup-form input[type='number'] { max-width: 13ch; }
+.hp-setup[data-kind='coupon'][data-step='print'] .hp-setup-form textarea { min-height: 100px; }
+@media (min-width: 861px) {
+  .hp-setup:is([data-kind='coupon']:is([data-step='offer'], [data-step='days'], [data-step='print']), [data-kind='visit_pack']:is([data-step='pack'], [data-step='price'], [data-step='days']), [data-kind='membership']:is([data-step='visits'], [data-step='price'])) .hp-setup-main {
+    align-self: stretch;
+  }
+}
+
+/* Shared numeric controls for Visit Pack, Membership and Prepaid. */
+.hp-pack-count, .hp-pack-count label, .hp-pack-steppers {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hp-pack-count { justify-content: space-between; }
+.hp-pack-count input.k-input[type='number'] {
+  width: 3ch;
+  min-height: 48px;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  font-size: clamp(2rem, 3.8vw, 3.3rem);
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.05em;
+  appearance: textfield;
+}
+.hp-pack-count input::-webkit-inner-spin-button { appearance: none; }
+.hp-pack-steppers .k-roundbtn { width: 44px; height: 44px; font-size: 1.25rem; }
+.hp-pack-steppers .k-roundbtn:disabled { opacity: .48; }
+
+/* The setup stage can be a flex container; justify-self alone can't centre its narrower Google device. */
+.hp-setup:is([data-kind='visit_pack'],[data-kind='membership'],[data-kind='prepaid']) #card-setup-live-preview .hp-setup-card .studio-phone.studio-wallet-preview {
+  margin-inline: auto;
+}
+
+/* Levels: dedicated space for perks instead of cramming everything into one row. */
+.hp-setup[data-kind='levels'][data-step='levels'] .k-levelrow {
+  grid-template-columns: minmax(0, 1fr) minmax(95px, .44fr) auto;
+  align-items: end;
+  padding: 10px 12px;
+  border: 1px solid #e6e3ed;
+  border-radius: 14px;
+}
+.hp-setup[data-kind='levels'][data-step='levels'] .k-levelrow > .k-field:last-of-type { grid-column: 1 / -1; grid-row: 2; }
+.hp-setup[data-kind='levels'][data-step='levels'] .k-levelrow > .k-link { grid-column: 3; grid-row: 1; min-height: 44px; }
+.hp-setup[data-kind='levels'][data-step='levels'] .k-levelrow > .k-help { grid-column: 2 / -1; }
+@media (max-width: 500px) {
+  .hp-setup[data-kind='levels'][data-step='levels'] .k-levelrow { grid-template-columns: minmax(0, 1fr) minmax(94px, .68fr); }
+  .hp-setup[data-kind='levels'][data-step='levels'] .k-levelrow > .k-link { grid-column: 1 / -1; grid-row: 3; justify-self: end; }
+}
+
+.hp-level-preview-choice { display: grid; gap: 7px; }
+.hp-level-preview-choice > p { margin: 0; font-weight: 720; font-size: .85rem; }
+.hp-level-preview-choice > .k-options { display: flex; flex-wrap: wrap; }
+.hp-level-preview-choice .k-options button { flex: 0 1 auto; min-width: 0; min-height: 44px; overflow-wrap: anywhere; }
+
+/* Keep reward preview phones centred and their sample notices reachable. */
+.hp-setup:is([data-kind='points'],[data-kind='spin'],[data-kind='challenge']) #card-setup-live-preview .hp-setup-card .studio-phone.studio-wallet-preview { margin-inline: auto; }
+
+.hp-setup:is([data-kind='points'],[data-kind='spin'],[data-kind='challenge']) #card-setup-live-preview { gap: 8px; }
+.hp-setup:is([data-kind='points'],[data-kind='spin'],[data-kind='challenge']) #card-setup-live-preview .hp-setup-note { margin: 0; }
+
+.hp-setup:is([data-kind='points'],[data-kind='spin'],[data-kind='challenge']) #card-setup-live-preview .hp-setup-card .wallet-apple .studio-pass { min-height: min(440px, 61svh); }
+html body .k-app[data-fit] .hp-setup:is([data-kind='points'],[data-kind='spin'],[data-kind='challenge']) #card-setup-live-preview { overflow-y: auto; overscroll-behavior: contain; }
+
+/* Larger comparison tiles make artwork differences readable before picking. */
+.hp-setup[data-step='layout'] .hp-setup-layouts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.hp-setup[data-step='layout'] .hp-setup-layouts button { border-radius: 15px; min-width: 0; gap: 4px; padding: 6px; justify-content: stretch; }
+.hp-setup[data-step='layout'] .hp-setup-layouts button .challenge-art { max-height: 83px; background: #17191c; }
+.hp-layout-caption { display: grid; text-align: left; justify-self: stretch; gap: 2px; padding: 2px 6px 4px; }
+.hp-layout-caption small { color: var(--k-ink-2); font-size: .73rem; font-weight: 580; line-height: 1.15; }
+.hp-setup-done-hint { margin: 0; }

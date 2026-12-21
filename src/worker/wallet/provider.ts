@@ -16,7 +16,12 @@ export interface ProgramSnapshot extends ProgramInput {
 /** Shop-level data shown on the pass: colours, art, links, places. All URLs are https and public. */
 export interface WalletExtras {
   kind: string;
+  /** The name customers see on the card: the card's own name (design.cardName), else the shop name. Never empty. */
   cardName: string | null;
+  /** N12: how stamps are earned (stamp kinds), so the Reward line says visits, items or money spent. */
+  earn?: { model: 'per_visit' | 'per_item' | 'per_amount'; amountPerStampCents: number } | null;
+  /** The shop's currency (ISO 4217), for money in pass text. */
+  currency?: string;
   cardColor: string;
   stampColor: string;
   /** v3.2: base colour of the generated stamp hero: the card colour, or a photo background's own tone. */
@@ -24,8 +29,12 @@ export interface WalletExtras {
   /** v3.2 hero layering: the designer's line pattern (generator id), line colour and intensity for the generated hero.
    *  Absent for photo backgrounds, which keep the v1 hero. */
   heroPattern?: { generator: string; line: string; opacity: number };
+  /** Design pass 1 (P5): the stamp face (design.stampStyle) and the faint watermark, drawn into the generated hero. */
+  heroFace?: { stampStyle: 'symbol' | 'seal' | 'logo'; watermark: boolean };
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
+  /** design-2: Challenge cards: the day layout and closed weekdays the hero draws, the length and the reward. */
+  challenge?: { layout: 'weeks' | 'calendar' | 'count' | 'ring' | 'stamps'; closedWeekdays: number[]; days: number; reward: string };
   /** Square PNG used when the shop has not uploaded a logo. */
   fallbackLogoUrl: string;
   /** Wide banner (JPEG) for the photo backgrounds; null for line-art patterns. */
@@ -60,6 +69,8 @@ export interface MemberSnapshot {
   stamps: number;
   version: number;
   view: CardView;
+  /** design-2: a Challenge card's day state (src/worker/services/challenge.ts stateOf); absent for other kinds. */
+  challenge?: { done: number; days: number; status: string; countsAtText: string | null; startWeekday: number | null; toGo: number };
 }
 
 export interface ProviderResult {

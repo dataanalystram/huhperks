@@ -136,14 +136,15 @@ describe('wallet outbox (D1 + mock provider)', () => {
     await visit('h2'); // v2 written while v1 push is in flight
     release();
     await first;
-    expect(pushed).toEqual([1]);
+    // #12: the lease holder pushes the newer version itself right after its own push (no cron needed), in order
+    expect(pushed).toEqual([1, 2]);
     let mm = (await member())!;
     expect(mm.version).toBe(2);
-    expect(mm.wallet_synced_version).toBe(1); // v2 still pending, visible as "wallet sync pending"
+    expect(mm.wallet_synced_version).toBe(2);
     await processOutbox(db(), slow, ORIGIN, { now: Date.now() + 1 });
     mm = (await member())!;
     expect(mm.wallet_synced_version).toBe(2);
-    expect(pushed).toEqual([1, 2]);
+    expect(pushed).toEqual([1, 2]); // nothing left to push
     void shop;
   });
 

@@ -1,0 +1,9 @@
+# Spin to Win: setup and verification
+
+1. On Card → Change your card, choose **Spin to win**. Set 4–12 stamps, whether the first stamp is free, and the card caption. The join-page welcome-stamp setting must also allow a free stamp.
+2. Enter 2–6 prizes and choose a frequency for each. The preview wheel resizes as you edit; its rounded percentages match the customer web card. The exact relative weights used by HuhPerks are 8 / 4 / 2 / 1 for Very often / Often / Sometimes / Rarely. the reference product displayed different odds for the same labels; the comparison did not change HuhPerks' existing prize economics.
+3. Optionally add a gift before the final stamp. Both Wallet design previews show the milestone. Staff give the halfway gift once at the counter without spending stamps.
+4. Review colours, background, stamp and name/logo. On the last screen, **Review → Publish** activates the revision. **Done** is HuhPerks' publish shortcut and returns to Card Design. The reference product's Done returns to the summary and leaves Publish separate.
+5. The customer joins and can open **Prizes and chances** on the web card. At the threshold, staff can spin at the counter; if customer self-redemption is enabled, customers can reveal the prize themselves at the counter and show the ticket. The server records one prize and spends the stamps together. A lost response retries the saved prize, not a fresh draw.
+
+The local regression suite uses synthetic shops and a local Worker/D1: four stamps with no welcome stamp and counter reveal (including a dropped response); twelve stamps with a welcome stamp, six prizes, halfway gift, publication read-back, and customer reveal. Both cover desktop and narrow phone layouts in Chromium. The Wallet controls are design previews; no physical Apple or Google Wallet delivery or live external notifications are verified.

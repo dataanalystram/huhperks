@@ -1,0 +1,214 @@
+/* Keep the editor controls light and legible against the merchant workspace; the customer card keeps its own colours. */
+.jp {
+  color-scheme: light;
+  --color-text-primary: var(--merchant-ink);
+  --color-text-secondary: var(--merchant-muted);
+  --color-text-success: #31541a;
+  --color-text-error: #a32042;
+  --color-background-body: #fff;
+  --color-background-surface: #fff;
+  --color-background-card: var(--merchant-bento);
+  --color-background-muted: var(--merchant-field);
+  --color-background-inverted: var(--merchant-action);
+  --color-on-dark: #fff;
+  --color-border: var(--merchant-border);
+  --color-border-control: #8191a4;
+  --color-border-emphasized: #65768c;
+  --color-border-error: #ad3452;
+  --color-accent: #2452ba;
+  color: var(--merchant-ink);
+  background: #fff;
+  display: grid; gap: clamp(16px, 1.8vw, 20px); min-width: 0; padding-bottom: var(--spacing-8); }
+.jp > [data-merchant-banner] { margin-bottom: 0; }
+.jp-bento { font-family: var(--merchant-font); }
+.jp .jp-bento { --ed-selected: var(--merchant-action); --ed-ink: var(--merchant-ink); --ed-muted: var(--merchant-muted); --ed-surface: #f9fbfc; --ed-border: #8d9aac; --ed-focus: #2452ba; }
+.jp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: clamp(16px, 2vw, 24px); align-items: start; }
+.jp-bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 1.8vw, 20px); min-width: 0; }
+.jp-preview { position: sticky; top: calc(var(--k-sticky-top, var(--k-header, 60px)) + var(--spacing-4)); display: grid; justify-items: center; min-width: 0; --hp-phone-reserve: 160px; }
+
+.jp-tile {
+  display: grid;
+  align-content: start;
+  gap: var(--spacing-3);
+  min-width: 0;
+  padding: clamp(16px, 2.45vw, 28px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--merchant-panel-radius);
+  background: var(--color-background-card);
+  color: var(--color-text-primary);
+}
+.jp-tile--link, .jp-tile--widgets { background: var(--merchant-bento-strong); }
+.jp .jp-bento .jp-tile__title { font: 850 clamp(1.17rem, 2.2vw, 1.5rem)/1.16 var(--merchant-font); letter-spacing: -.03em; }
+.jp .jp-bento .jp-tile__help { font: 450 1rem/1.45 var(--merchant-font); }
+.jp .jp-bento .editor-action--choice[aria-pressed=false]:hover,
+.jp .jp-bento .editor-action:not([class*="--"]):not(:disabled):hover { background: #e9eff5; border-color: #6983a1; }
+.jp .jp-bento :is(.editor-action--strong:not(:disabled), .editor-action--choice[aria-pressed=true]):hover { background: #234268; border-color: #234268; }
+.jp-tile--wide { grid-column: 1 / -1; }
+.jp-tile__title { margin: 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-bold); line-height: 1.25; letter-spacing: -0.01em; }
+.jp-tile__help { margin: -4px 0 0; color: var(--color-text-secondary); font-size: var(--font-size-base); line-height: 1.45; }
+.jp-tile__title + .jp-tile__help { margin-top: -4px; }
+.jp-field { display: grid; align-content: start; gap: var(--spacing-1-5); min-width: 0; }
+.jp-field label, .jp-field__row label { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); color: var(--color-text-primary); }
+.jp-field small { color: var(--color-text-secondary); font-size: var(--font-size-sm); line-height: 1.4; }
+.jp-field__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-3); }
+.jp-field__row output { color: var(--color-text-secondary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.jp .jp-error { color: var(--color-text-error); font-weight: var(--font-weight-medium); }
+.jp-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: var(--spacing-2) var(--spacing-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-element);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--font-size-base);
+}
+.jp-input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; border-color: var(--color-accent); }
+.jp-input[aria-invalid='true'] { border-color: var(--color-border-error); }
+.jp-input[readonly] { background: var(--color-background-muted); }
+.jp-input--mono { font-family: var(--font-family-code); font-size: var(--font-size-base); }
+.jp-textarea { resize: vertical; min-height: 88px; line-height: 1.45; }
+.jp-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--spacing-4); }
+
+.jp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+  min-height: 44px;
+  padding: 0 var(--spacing-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-element);
+  font: inherit;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+}
+.jp-btn--primary { background: var(--color-background-inverted); color: var(--color-on-dark, #fff); }
+.jp-btn--ghost { border-color: var(--color-border-control); background: var(--color-background-card); color: var(--color-text-primary); }
+.jp-btn:disabled { background: #f2eef6; color: #62596f; border-color: #e1d8e9; cursor: not-allowed; }
+.jp-btn:focus-visible, .jp-textbtn:focus-visible, .jp-textlink:focus-visible, .jp summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.jp-textbtn { justify-self: start; min-height: 32px; padding: 0; border: 0; background: none; color: var(--color-text-secondary); font: inherit; font-size: var(--font-size-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.jp-textlink { color: var(--color-text-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-medium); text-decoration: underline; text-underline-offset: 3px; }
+.jp-feedback { margin: 0; min-height: 0; color: var(--color-text-secondary); font-size: var(--font-size-base); }
+.jp-feedback:empty { display: none; }
+
+/* join link */
+.jp-linkrow .jp-input[readonly] { border-color: var(--merchant-border); }
+.jp-linkrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--spacing-2); }
+.jp-linkmore { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--spacing-3) var(--spacing-6); }
+.jp-slug { flex: 1 1 320px; min-width: 0; }
+.jp summary { min-height: 32px; display: inline-flex; align-items: center; color: var(--color-text-primary); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); cursor: pointer; }
+.jp-slug[open] { display: grid; gap: var(--spacing-2); }
+.jp-slug small { color: var(--color-text-secondary); font-size: var(--font-size-sm); }
+.jp-slug__row { display: flex; flex-wrap: wrap; gap: var(--spacing-2); }
+.jp-affix { display: flex; flex: 1 1 260px; align-items: center; min-width: 0; border: 1px solid var(--color-border-control); border-radius: var(--radius-element); background: var(--color-background-surface); }
+.jp-affix > span { padding-left: var(--spacing-3); color: var(--color-text-secondary); font-size: var(--font-size-base); white-space: nowrap; }
+.jp-affix .jp-input { border: 0; background: transparent; padding-left: var(--spacing-0-5); }
+
+/* switches */
+.jp-switch { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--spacing-4); align-items: center; padding: var(--spacing-3) 0; border-top: 1px solid var(--color-border); cursor: pointer; }
+.jp-switch:first-of-type { border-top: 0; padding-top: 0; }
+.jp-switch__text { display: grid; gap: var(--spacing-0-5); }
+.jp-switch__text strong { font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); }
+.jp-switch__text small { color: var(--color-text-secondary); font-size: var(--font-size-sm); line-height: 1.4; }
+.jp-switch[data-disabled] { cursor: not-allowed; }
+.jp-switch[data-disabled] strong { color: var(--color-text-secondary); }
+.jp-switch input {
+  appearance: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-border-emphasized);
+  cursor: inherit;
+  transition: background-color 150ms ease;
+}
+.jp-switch input::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 150ms ease; }
+.jp-switch input:checked { background: var(--color-accent); }
+.jp-switch input:checked::after { transform: translateX(18px); }
+.jp-switch input:disabled { opacity: 0.45; }
+.jp-switch input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* website buttons */
+.jp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.jp-site { display: block; width: 100%; height: 184px; border: 1px solid var(--merchant-border); border-radius: 12px; background: var(--color-background-surface); }
+.jp-site[data-widget='card'] { height: 280px; }
+.jp-widget-hint { margin: 0; color: var(--color-text-secondary); font-size: .84rem; line-height: 1.4; }
+.jp-export { display: flex; flex-wrap: wrap; align-items: start; gap: var(--spacing-3); }
+.jp-code { flex: 1 1 240px; min-width: 0; display: grid; gap: var(--spacing-2); }
+.jp-code summary { width: fit-content; }
+.jp-code summary::marker { content: ""; }
+.jp-code summary .jp-code-hide, .jp-code[open] summary .jp-code-show { display: none; }
+.jp-code[open] summary .jp-code-hide { display: inline; }
+.jp-code textarea { margin-top: 8px; }
+.jp-code textarea { min-height: 120px; resize: vertical; }
+
+/* save bar: sticks to the bottom of the screen while you scroll the tiles */
+.jp-savebar {
+  grid-column: 1 / -1;
+  position: static;
+  bottom: var(--spacing-4);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  padding: var(--spacing-3) var(--spacing-3) var(--spacing-3) var(--spacing-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-background-card);
+}
+.jp-savebar__status { flex: 1; min-width: 0; margin: 0; color: var(--color-text-secondary); font-size: var(--font-size-base); }
+.jp-savebar__status[data-tone='ok'] { color: var(--color-text-success); }
+.jp-savebar__status[data-tone='error'] { color: var(--color-text-error); }
+.jp-savebar[data-dirty] { position: sticky; border-color: #9cacc1; box-shadow: 0 4px 20px #182b4418; }
+
+/* the page inside the phone, and the controls under it */
+.jp-phone-screen { min-height: 100%; display: grid; }
+.jp-phone-screen > .hpj { min-height: 100%; }
+
+
+@media (max-width: 1099.98px) {
+  .jp-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--spacing-6); }
+  .jp-grid3 { grid-template-columns: 1fr 1fr; }
+  .jp-grid3 > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 899.98px) {
+  .jp-layout { grid-template-columns: minmax(0, 1fr); }
+  .jp-preview { position: static; }
+  /* the "Preview" pill (DevicePhone) sits at the bottom left; the save bar keeps its buttons to the right of it */
+  .jp .hp-phone-bar { left: var(--spacing-4); transform: none; }
+  .jp-savebar {
+    bottom: 0;
+    display: grid;
+    grid-template-columns: 116px minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'status status status' '. discard save';
+    margin-inline: calc(var(--spacing-4) * -1);
+    padding: var(--spacing-2) var(--spacing-4) calc(var(--spacing-3) + env(safe-area-inset-bottom));
+    border-radius: 0;
+    border-inline: 0;
+    border-bottom: 0;
+  }
+  .jp-savebar__status { grid-area: status; font-size: var(--font-size-sm); }
+  .jp-savebar [data-join-reset] { grid-area: discard; }
+  .jp-savebar [type='submit'] { grid-area: save; }
+}
+@media (max-width: 699.98px) {
+  .jp-input { font-size: 16px; } /* iOS does not zoom into 16 px fields */
+  .jp-bento { grid-template-columns: minmax(0, 1fr); }
+  .jp-tile { padding: var(--spacing-5); }
+  .jp-grid3 { grid-template-columns: minmax(0, 1fr); }
+  .jp-linkrow { grid-template-columns: 1fr 1fr; }
+  .jp-linkrow .jp-input { grid-column: 1 / -1; }
+  .jp-site { height: 184px; }
+  .jp-site[data-widget='card'] { height: 280px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jp-switch input, .jp-switch input::after { transition: none; }
+}

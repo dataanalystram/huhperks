@@ -72,8 +72,11 @@ describe('Google Wallet best practice: structured fields', () => {
     expect(obj(member(9)).secondaryLoyaltyPoints).toEqual({ label: 'Rewards', balance: { int: 1 } });
   });
 
-  it('R6 accountName = first name only with consent, otherwise omitted (no generic "Member")', () => {
-    expect(obj(member(1, 'Ram Prasad')).accountName).toBe('Ram');
+  it('R6 accountName = first name + last initial with consent, otherwise omitted (no generic "Member")', () => {
+    expect(obj(member(1, 'Ram Prasad')).accountName).toBe('Ram P.');
+    expect(obj(member(1, 'ram')).accountName).toBe('Ram');
+    expect(obj(member(1, 'ra,')).accountName).toBe('Ra'); // N12: no trailing comma
+    expect(obj(member(1, 'Ana, Byrne')).accountName).toBe('Ana B.');
     expect(present(obj(member(1, null)).accountName)).toBe(false);
     expect(JSON.stringify(obj(member(1, null)))).not.toContain('"Member"');
   });

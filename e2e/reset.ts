@@ -21,7 +21,15 @@ const PY = [
 
 export function resetLocal() {
   if (!isLocal() || !existsSync(DIR)) return;
+  const py = process.platform === 'win32' ? 'python' : 'python3';
   for (const f of readdirSync(DIR).filter((n) => /^[0-9a-f]{64}\.sqlite$/.test(n))) {
-    execFileSync('python3', ['-c', PY, join(DIR, f)], { stdio: 'ignore', timeout: 15_000 });
+    try {
+      execFileSync(py, ['-c', PY, join(DIR, f)], { stdio: 'ignore', timeout: 15_000 });
+    } catch (e) {
+      // No Python on this machine (common on Windows): skip the reset. Short runs (npm run e2e:smoke) stay far
+      // below the local rate limits; long full-suite re-runs may need it (see AGENTS.md).
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw e;
+    }
   }
 }

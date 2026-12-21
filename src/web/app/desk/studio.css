@@ -24,3 +24,212 @@
 .hp-desk #hp-campaign-form .k-help{color:#d8deea}
 .hp-desk .hp-campaign-presets button,.hp-desk .hp-compose-inline,.hp-desk .hp-campaign-audiences button,.hp-desk .hp-auto-switch,.hp-desk .hp-ops-directory-filters button,.hp-desk .hp-ops-period button,.hp-desk .hp-shop-text-button,.hp-desk .hp-num-jump,.hp-desk .hp-remove-offer{min-height:44px}
 .hp-desk p.is-error{color:#b42318}
+/* cards pass: Ram's prototype ships no web font. Everything inside a ported page inherits the prototype's
+   system-ui stack from .hp-desk (SF Pro on his Mac and iPhone); the app theme's Figtree never reaches these surfaces. */
+:is(.hp-desk.hp-studio-page, .hp-desk .studio-phone, .hp-desk .reward-phone) :is(p, h1, h2, h3, h4, span, strong, b, i, em, small, dt, dd, dl, label, legend, button, input, select, textarea, summary, a, li, output, code, figcaption) { font-family: inherit; }
+/* reward phone: the prototype styles no focus ring for the headings it focuses (tabindex -1), so they keep the
+   browser's own ring there; the app theme's rounded 3 px ring (.k-app :focus-visible) must not reach them. */
+.k-app .reward-phone [tabindex="-1"]:focus-visible { outline: revert; outline-offset: revert; border-radius: revert; }
+/* reward phone: the design-system base (:where(p), button reset) must not reach the ported prototype markup; the
+   prototype's p inherits its line-height and its buttons keep the browser's padding unless a prototype rule sets them. */
+:where(.reward-phone) :where(p, small, h1, h2, h3, h4, h5, h6) { line-height: revert; }
+:where(.reward-phone) :where(button) { padding: revert; }
+/* The kind showcase's legend takes focus when the panel opens (as the prototype's studioShowPanel does) so a screen
+   reader lands on the question; it is not a control, so it draws no ring (the prototype's legend draws none either). */
+.k-app .hp-desk #desk-card-form legend[tabindex="-1"]:focus { outline: none; }
+
+/* The same stamp stage sits beside the Wallet in both setup and the designer. */
+.hp-stamp-editor.studio-editorial-page{display:grid;gap:12px;min-width:0;background:transparent;color:#202b23}
+.hp-stamp-editor .studio-mode-switch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:0}
+.hp-desk .hp-stamp-editor .studio-mode-switch button,
+.hp-setup .hp-stamp-editor .studio-mode-switch button{min-width:0;min-height:44px;padding:7px 5px;border:1px solid #c8d2c8;border-radius:10px;background:#f7f9f5;color:#202b23;line-height:1.15;font-size:clamp(.79rem,1.3vw,.98rem);font-weight:750}
+.hp-desk .hp-stamp-editor .studio-mode-switch button[aria-checked=true],
+.hp-setup .hp-stamp-editor .studio-mode-switch button[aria-checked=true]{border-color:#222d27;background:#222d27;color:#fff}
+.hp-stamp-editor .studio-stamp-stage{display:grid;min-width:0;min-height:0;margin:0;padding:clamp(14px,2.4vw,25px);gap:10px;overflow:hidden}
+.hp-stamp-editor .studio-press-angle{min-height:0;padding:6px 0 12px}
+.hp-stamp-editor .studio-press-seal{width:min(70%,clamp(128px,22vw,204px));height:auto;aspect-ratio:1}
+.hp-stamp-editor .studio-press-caption{margin-top:0}
+.hp-stamp-editor .studio-press-relief img{width:100%;height:100%;object-fit:contain;filter:none}
+.hp-stamp-editor [data-logo-pending=true] .studio-press-relief{opacity:.52}
+.hp-stamp-editor .studio-symbol-controls{min-width:0}
+.hp-stamp-editor .studio-symbol-controls[hidden]{display:none}
+.hp-stamp-editor .studio-symbol-rail button{display:grid;place-items:center;align-content:center;gap:5px;min-height:78px;border:1px solid #c8d2c8;border-radius:11px;background:#f7f9f5;color:#202b23;font-size:.78rem;font-weight:700;line-height:1.15;text-align:center;scroll-snap-align:start}
+.hp-stamp-editor .studio-symbol-rail button[aria-pressed=true]{border-color:#253429;box-shadow:inset 0 0 0 1px #253429;background:#e8efdf}
+.hp-stamp-editor .studio-template-heading button{min-width:44px;min-height:44px}
+.hp-stamp-editor .hp-stamp-rail-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:2px 12px;color:#415345}
+.hp-stamp-editor .hp-stamp-rail-footer button{min-height:44px}
+.hp-stamp-editor .hp-stamp-logo-tools{min-width:0;padding:12px;border:1px solid #c8d2c8;border-radius:12px;background:#f7f9f5}
+.hp-stamp-editor :is(button,input):focus-visible{outline:2px solid #234dff;outline-offset:2px}
+
+/* Edge choices only change the stamp's silhouette, never the wallet layout. */
+.hp-stamp-edge-options button { display: grid; justify-items: center; align-content: center; gap: 5px; }
+.hp-stamp-edge-options button svg { width: 25px; height: 25px; }
+.hp-desk .hp-stamp-editor .hp-stamp-edge-options button[aria-pressed=true] { border-color:#222d27; background:#222d27; color:#fff; }
+.hp-stamp-edge-mark { display:block; position:relative; width:100%; line-height:1; }
+/* The SVG defines the box before initials or a logo paint. Do not rely on
+   a contained grid or a percentage height inside the preview. */
+.hp-stamp-edge-mark > svg { width:100%; height:auto; display:block; }
+.hp-stamp-edge-mark > span { position:absolute; inset:28%; display:grid; place-items:center; font-size:clamp(1rem, 3.5vw, 2rem); font-weight:850; }
+.hp-stamp-edge-mark > span :is(img,svg) { display:block; width:100%; height:100%; object-fit:contain; }
+.hp-stamp-editor .studio-press-angle > .hp-stamp-edge-mark { width:clamp(128px,22vw,204px); max-width:70%; margin:auto; filter:drop-shadow(0 10px 12px #20312226); }
+/* Keep the selected shape independent of the legacy decorative ceramic tile,
+   whose oversized disc and descendant SVG rules deliberately crop its art. */
+.hp-desk .hp-stamp-tile-edge {
+  display:block; position:absolute; inset-inline-end:clamp(12px,2.1vw,27px); top:55%; transform:translateY(-50%);
+  width:clamp(52px,8.5vw,108px); max-width:42%; pointer-events:none; filter:drop-shadow(0 5px 8px #273c2738);
+}
+.hp-stamp-editor .studio-press-angle .hp-stamp-edge-mark > span { font-size:clamp(2rem,6vw,3.7rem); }
+
+.hp-desk .hp-kind-tile-summary { display:flex; align-items:center; justify-content:space-between; gap:clamp(4px,1vw,12px); width:100%; min-width:0; margin-top:auto; }
+.hp-desk .hp-kind-tile-summary > strong { min-width:0; margin-top:0; }
+.hp-desk .hp-kind-tile-summary > .hp-card-kind-icon { flex:none; width:clamp(32px,5vw,63px); height:auto; color:#d5f64b; filter:drop-shadow(0 1px 5px #d5f64b25); }
+.hp-desk .hp-kind-chooser-title { display:flex; gap:5px; align-items:center; justify-content:center; }
+.hp-desk .hp-kind-chooser-title > strong { margin-top:0; }
+.hp-desk .hp-kind-chooser-title > svg { flex:none; width:1.55rem; height:1.55rem; color:#405825; }
+
+.hp-desk .studio-kind-pass[data-kind-type='pack'] .kind-member-slots[data-dense] { grid-template-columns: repeat(10,minmax(0,1fr)); gap: 3px; }
+.hp-desk .studio-kind-pass[data-kind-type='pack'] .kind-member-slots[data-dense] i { width: 100%; max-width: 22px; }
+.hp-desk .studio-kind-pass[data-kind-type='coupon'] .kind-member-signal b { max-width: 19ch; font-size: clamp(.85rem, 1.65vw, 1.4rem); overflow-wrap: anywhere; }
+
+
+/* Points: use the card's face for progress, not the generic icon-and-balance strip. */
+.hp-desk .studio-kind-pass[data-kind-type='points'] .kind-pass-face {
+  --kind-points-accent: #d9f57c;
+}
+.hp-desk .studio-kind-pass[data-kind-type='points'] .kind-pass-head > span:last-child,
+.hp-desk .studio-kind-pass[data-kind-type='points'] .kind-art-values small,
+.hp-desk .kind-points-kicker {
+  color: var(--kind-points-accent);
+  opacity: 1;
+}
+.hp-desk .studio-kind-pass[data-kind-type='points'] .kind-pass-head > span:last-child b {
+  color: #faf8ef;
+}
+.hp-desk .kind-member-strip.kind-points-strip {
+  display: grid;
+  align-content: center;
+  align-items: initial;
+  gap: clamp(2px, .34vw, 5px);
+  min-height: 0;
+  padding: clamp(6px, .92vw, 13px) clamp(10px, 1.2vw, 17px);
+  border-color: #ffffff10;
+  background:
+    linear-gradient(90deg, #121f2fdf, #121f3025 100%),
+    radial-gradient(circle, #cdd9e932 .6px, transparent .85px) 0 0 / 4px 4px,
+    #131f31;
+}
+.hp-desk .kind-points-kicker {
+  font-size: .55rem;
+  font-weight: 720;
+  line-height: 1.1;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.hp-desk .kind-points-balance {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: .65rem;
+  line-height: 1;
+}
+.hp-desk .kind-points-balance b {
+  font-size: clamp(1.3rem, 2.45vw, 2.05rem);
+  font-weight: 760;
+  letter-spacing: -.055em;
+  font-variant-numeric: tabular-nums;
+}
+.hp-desk .kind-points-caption {
+  font-size: clamp(.52rem, .69vw, .65rem);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.hp-desk .kind-points-watermark {
+  position: absolute;
+  z-index: -1;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 31%;
+  aspect-ratio: 1;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: .14;
+}
+.hp-desk .kind-points-watermark :is(svg,img) {
+  display: block;
+  width: 58%;
+  height: 58%;
+  object-fit: contain;
+}
+.hp-desk .kind-points-track {
+  position: relative;
+  height: 4px;
+  margin: 3px 4px 3px 0;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--kind-points-accent) var(--kind-points-progress), #5f6e80 var(--kind-points-progress));
+}
+.hp-desk .kind-points-mark {
+  position: absolute;
+  inset: 50% auto auto var(--kind-points-stop);
+  transform: translate(-50%, -50%);
+  width: 8px;
+  aspect-ratio: 1;
+  border: 1px solid #aeb8c2;
+  border-radius: 50%;
+  background: #19273a;
+}
+.hp-desk .kind-points-mark[data-earned] {
+  border-color: var(--kind-points-accent);
+  background: var(--kind-points-accent);
+}
+
+
+/* Preserve the carousel geometry; give its copy the same hierarchy on all nine faces. */
+.hp-desk .studio-kind-pass .kind-art-values {
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr) minmax(0, .82fr);
+  column-gap: clamp(4px, .7vw, 9px);
+}
+.hp-desk .studio-kind-pass .kind-art-values small {
+  color: #e2f5a4;
+  opacity: 1;
+  font-size: clamp(.49rem, .69vw, .61rem);
+  font-weight: 650;
+  letter-spacing: .045em;
+}
+.hp-desk .studio-kind-pass[data-kind-type=stamps] .kind-art-values small { color: inherit; opacity: .84; }
+.hp-desk .studio-kind-pass .kind-art-values strong {
+  font-size: clamp(.62rem, 1.04vw, .88rem);
+  font-weight: 570;
+  line-height: 1.17;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.hp-desk .studio-kind-pass .kind-art-values > span:last-child { text-align: right; }
+.hp-desk .studio-kind-pass:is([data-kind-type=levels],[data-kind-type=prepaid],[data-kind-type=membership]) .kind-pass-head > span:last-child {
+  max-width: none; color: #e2f5a4; font-weight: 650; letter-spacing: .045em;
+}
+.hp-desk .kind-member-strip.kind-ledger-strip {
+  min-height: clamp(63px, 7.7vw, 104px);
+  background:
+    linear-gradient(90deg, var(--kind-ledger-shade, #10171bcf), #10171b05),
+    radial-gradient(circle, #e1ece131 .6px, transparent .85px) 0 0 / 4px 4px,
+    #10171b40;
+}
+.hp-desk [data-kind-type=levels] { --kind-ledger-shade: #0e2018e0; }
+.hp-desk [data-kind-type=prepaid] { --kind-ledger-shade: #1c1824e0; }
+.hp-desk [data-kind-type=membership] { --kind-ledger-shade: #101e29e0; }
+.hp-desk .kind-ledger-strip .kind-points-balance { flex-wrap: wrap; line-height: 1.12; }
+.hp-desk .kind-ledger-strip .kind-points-balance b { overflow-wrap: anywhere; min-width: 0; }
+.hp-desk [data-kind-type=levels] .kind-ledger-strip .kind-points-balance b {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.hp-desk .kind-ledger-strip .hp-preview-meter { margin-top: 2px; }
+
+.hp-desk .kind-coupon-strip { --kind-ledger-shade: #281918e0; }
+
+.hp-desk .studio-kind-pass[data-kind-type='membership'] .kind-points-kicker { min-width: 0; overflow-wrap: anywhere; }

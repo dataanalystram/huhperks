@@ -33,6 +33,8 @@ export async function runRetention(db: D1Database, now = Date.now()): Promise<Re
     db.prepare(`DELETE FROM booking_clicks WHERE created_at < ?`).bind(logCut),
     db.prepare(`DELETE FROM checkout_timings WHERE created_at < ?`).bind(logCut),
     db.prepare(`DELETE FROM wallet_messages WHERE created_at < ? AND status <> 'sent'`).bind(logCut),
+    // ROADMAP-2 Phase 1: a used tablet code only matters for ~40 s; keep a day for support, then drop it
+    db.prepare(`DELETE FROM station_code_uses WHERE created_at < ?`).bind(now - 86400_000),
   ]);
   const logsDeleted = res.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
   const shopsPurged = await purgeClosedShops(db, now);

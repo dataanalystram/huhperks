@@ -1,0 +1,27 @@
+/*
+ * The ported prototype screens inside DevicePhone (card spec §1): /app/reward keeps .reward-phone and /app/join-page
+ * keeps .join-phone-screen as the screen's root, so the prototype CSS still draws everything inside them. Only their old
+ * frame (navy border, radius, fixed height, shadow) is neutralised here: the screen fills the DevicePhone display.
+ */
+.hp-desk .hp-phone .reward-phone,
+.hp-desk .full-reference-device .hp-phone .reward-phone,
+.hp-desk .full-editorial .hp-phone .reward-phone {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.hp-desk .hp-phone .join-phone-screen { position: absolute; inset: 0; height: auto; }
+.hp-desk .hp-phone .join-phone-footer { width: 100%; }
+.hp-desk .hp-phone, .hp-desk .full-reference-device .hp-phone { margin-inline: auto; }
+
+/* "Your card" website button (card spec §4.3): it now carries the real card picture, so the sample site grows to show
+   the whole card instead of cutting it at the prototype's fixed 380 px. */
+.hp-desk .join-widget-demo[data-join-widget-view='card'] { height: auto; grid-template-rows: 40px auto; }
+.hp-desk .join-widget-demo[data-join-widget-view='card'] .join-widget-canvas { padding-block: var(--spacing-6); }
+.hp-desk .join-widget-demo[data-join-widget-view='card'] .join-widget-insert > a { width: min(100%, 360px) !important; }

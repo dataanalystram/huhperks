@@ -2,6 +2,8 @@
  * Tracked offers (v3.2, FV parity: "dated offers marked used by staff with redemption counts"). A message sent with an
  * offer adds it to each card in the audience, for one use, until its last day. It shows on the card page and at the
  * counter; staff mark it used once. Stored in customer_rewards (source_type 'campaign').
+ * A reward that was ready when the shop switched card kind is carried over the same way (source_type 'rule',
+ * services/card-switch.ts), so it shows and is used exactly like an offer.
  */
 import { id as newId } from '../lib/crypto';
 
@@ -19,7 +21,7 @@ export async function issueCampaignOffers(db: D1Database, a: { tenantId: string;
 }
 
 export async function openOffers(db: D1Database, tenantId: string, memberId: string, now = Date.now()): Promise<OpenOffer[]> {
-  const r = await db.prepare(`SELECT id, title, expires_at, issued_at FROM customer_rewards WHERE tenant_id = ? AND member_id = ? AND status = 'issued' AND source_type = 'campaign' AND (expires_at IS NULL OR expires_at >= ?) ORDER BY issued_at DESC LIMIT 10`)
+  const r = await db.prepare(`SELECT id, title, expires_at, issued_at FROM customer_rewards WHERE tenant_id = ? AND member_id = ? AND status = 'issued' AND source_type IN ('campaign', 'rule') AND (expires_at IS NULL OR expires_at >= ?) ORDER BY issued_at DESC LIMIT 10`)
     .bind(tenantId, memberId, now).all<{ id: string; title: string; expires_at: number | null; issued_at: number }>();
   return r.results.map((x) => ({ id: x.id, title: x.title, expiresAt: x.expires_at, issuedAt: x.issued_at }));
 }

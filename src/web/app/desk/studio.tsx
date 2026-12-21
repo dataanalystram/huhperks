@@ -3,18 +3,22 @@
  * studioStampShowcase / studio-stamp-stage), redrawn in React with the prototype's own markup and class names so
  * desk/proto.css (scoped under .hp-desk) draws it. Every value comes from the shop's saved card or the open draft.
  *
- * The Google face shows the SAME hero picture the server puts on the real pass (walletHero: pre-rendered theme or the
- * generated /brand/wallet/gen/v2 PNG), so what the designer shows is what Google Wallet shows. The Apple face (design
- * preview only) and the stamp strip use the prototype's renderStampArt.
+ * Since 9614679 both faces draw the prototype's stamp band (renderStampArt), not the shared card scene; the hero on the
+ * real Google pass is still the card scene (walletHero / hero-gen drawScene), so the two differ until the Worker draws
+ * the band too.
  */
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
-import { inkOn, patternById, photoUrl, type CardDesign, type StampSymbol, STAMP_SYMBOLS, PHOTO_LABELS, PATTERN_LABELS } from '../../../shared/schemas/design';
-import { patternSvg } from '../../../shared/patterns';
+import { photoUrl, type CardDesign, type StampEdge, type StampSymbol, STAMP_EDGES, STAMP_SYMBOLS, PHOTO_LABELS, PATTERN_LABELS } from '../../../shared/schemas/design';
 import { SYMBOLS, SYMBOL_LABEL } from '../pass';
-import { useQr } from '../../components/cards';
+import { ORIGINAL_ART, PROTO_SYMBOLS, cardPatternPaths, cardTextInk as protoInk, esc, protoDesign, renderStampArt, safeImageUrl, studioSampleQR, type PreviewStampGift } from '../../../shared/proto-card';
+import type { ProgramKind } from '../../../shared/schemas/programs';
+import { stampEdgePath } from '../../../shared/stamp-edge';
+import { CardKindIcon } from './CardKindIcon';
+import { previewVector } from './preview-artwork';
+import './preview-artwork.css';
 
 /** Prototype cardTextInk (WCAG luminance pick), lower-case like the prototype. */
-export const cardTextInk = (hex: string) => (inkOn(hex) === '#111111' ? '#08080c' : '#ffffff');
+export const cardTextInk = protoInk;
 /** Prototype cardInitials: first letters of the first two words, upper case. */
 export function cardInitials(v: string): string {
   return ((String(v || '').trim().match(/[\p{L}\p{N}]+/gu) || []).slice(0, 2).map((s) => Array.from(s)[0]).join('').toUpperCase().slice(0, 4)) || 'HP';
@@ -31,109 +35,10 @@ function Glyph24({ s, stroke = 'currentColor', width = 1.45 }: { s: keyof typeof
   );
 }
 
-/** Card backdrop layers (prototype cardBackdropMarkup): base, photo + tint or line pattern, optional initials watermark. */
-function Backdrop({ design, label }: { design: CardDesign; label: string }) {
-  const pat = patternById(design.pattern);
-  const base = design.background === 'photo' ? design.cardColor : pat.fixed?.base ?? design.cardColor;
-  const tint = pat.fixed?.line ?? (design.lineSame || !design.lineColor ? design.stampColor : design.lineColor);
-  const pos = design.photoCrop < 34 ? 'xMinYMin' : design.photoCrop > 66 ? 'xMaxYMax' : 'xMidYMid';
-  return (
-    <>
-      <rect width="480" height="185" fill={base} />
-      {design.background === 'photo' ? (
-        <>
-          <image data-artwork-photo href={photoUrl(design.photo)} width="480" height="185" preserveAspectRatio={`${pos} slice`} />
-          <rect width="480" height="185" fill={design.cardColor} opacity={design.photoShade / 100} />
-        </>
-      ) : (
-        // patternSvg builds markup from constants only (src/shared/patterns.ts), never from user input
-        <g data-linework={pat.id} fill="none" stroke={tint} color={tint} strokeWidth="1.25" opacity={design.lineOpacity / 100} dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator) }} />
-      )}
-      {design.watermark && (
-        <text x="452" y="175" textAnchor="end" fontFamily="system-ui,sans-serif" fontWeight="850" fontSize="142" fill={cardTextInk(base)} opacity=".055">
-          {cardInitials(label)}
-        </text>
-      )}
-    </>
-  );
-}
-
-export interface StampArtProps {
-  design: CardDesign;
-  label: string;
-  logoUrl?: string | null;
-  n: number;
-  count: number;
-  redeemed?: boolean;
-  /** Tap a slot to preview that balance (designer only; never adds a stamp). */
-  onSlot?: (n: number) => void;
-}
-
-/** Prototype renderStampArt: two rows of round slots on the card's own backdrop, the last slot is the reward. */
-export function StampArt({ design, label, logoUrl, n, count, redeemed, onSlot }: StampArtProps) {
-  const photo = design.background === 'photo';
-  const pat = patternById(design.pattern);
-  const base = photo ? '#111116' : pat.fixed?.base ?? design.cardColor;
-  const ink = photo ? '#f3f5ff' : cardTextInk(base);
-  const brand = design.stampColor;
-  const fillInk = cardTextInk(brand);
-  const cols = Math.ceil(count / 2), gap = Math.min(122, Math.floor(432 / cols)), radius = Math.min(28, Math.round(gap * 0.34));
-  const interactive = !!onSlot;
-  const key = (e: KeyboardEvent, i: number) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSlot?.(i);
-    }
-  };
-  return (
-    <svg className="stamp-panel" viewBox="0 0 480 185" role={interactive ? 'group' : 'img'} aria-label={`${n} of ${count} stamps${redeemed ? ', reward redeemed' : ''}`}>
-      <Backdrop design={design} label={label} />
-      <line x1="20" y1="167" x2="460" y2="167" stroke={ink} opacity=".22" />
-      {Array.from({ length: count }, (_, i) => {
-        const row = i < cols ? 0 : 1, j = row ? i - cols : i, rowCount = row ? count - cols : cols;
-        const x = 240 + (j - (rowCount - 1) / 2) * gap, y = row ? 127 : 57, last = i === count - 1, on = i < n;
-        const stroke = on ? brand : last ? brand : ink, opacity = on || last || photo ? 1 : 0.52;
-        const custom = on && !last && design.stampStyle !== 'symbol'
-          ? design.stampStyle === 'logo' && logoUrl
-            ? <image x="-12" y="-12" width="24" height="24" href={logoUrl} />
-            : <text x="0" y="5" textAnchor="middle" fill={fillInk} fontSize="13" fontWeight="850">{cardInitials(label)}</text>
-          : null;
-        const icon = custom ?? (on || last
-          ? <svg x="-14" y="-14" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke={on ? fillInk : ink} strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[last ? 'gift' : design.symbol]}</svg>
-          : <text x="0" y="6" textAnchor="middle" fill={ink} fillOpacity=".72" fontSize="17" fontWeight="700">{i + 1}</text>);
-        const slot = i + 1;
-        return (
-          <g
-            key={i}
-            data-slot={slot}
-            data-state={on ? 'filled' : last ? 'reward' : 'empty'}
-            transform={`translate(${x} ${y})`}
-            {...(interactive ? { role: 'button', tabIndex: 0, 'aria-label': `Preview ${slot} of ${count} stamps`, 'data-studio-slot': slot, onClick: () => onSlot!(slot), onKeyDown: (e: KeyboardEvent) => key(e, slot) } : {})}
-          >
-            <circle cx="0" cy="0" r={radius} fill={on ? brand : base} fillOpacity={on ? 1 : photo ? 0.78 : 0.38} stroke={stroke} strokeWidth={on ? 2 : 1.75} strokeDasharray={on ? undefined : '4 4'} opacity={opacity} />
-            {on && <circle cx="0" cy="0" r={radius - 5} fill="none" stroke={fillInk} strokeOpacity=".46" />}
-            {icon}
-            {interactive && <circle r={radius + 8} fill="transparent" />}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function StudioQr({ value, code, note }: { value: string; code: string; note?: string }) {
-  const svg = useQr(value, 132);
-  return (
-    <div className="studio-scan wallet-google-code" aria-label={note ?? 'Preview code'}>
-      <div className="studio-scan-paper">{svg ? <img alt="" width={132} height={132} src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} /> : <span style={{ display: 'block', width: 132, height: 132 }} />}</div>
-      <span>{code}</span>
-      {note && <small>{note}</small>}
-    </div>
-  );
-}
-
 export interface StudioFrameProps {
   platform: 'apple' | 'google';
+  /** Card kind (stamp-like kinds only draw the stamp band). */
+  kind?: ProgramKind;
   design: CardDesign;
   shopName: string;
   title: string;
@@ -145,81 +50,78 @@ export interface StudioFrameProps {
   redeemed?: boolean;
   member: string;
   code: string;
-  /** Google face: the real pass hero for this design and balance (walletHero). */
-  hero?: { png: string; alt: string } | null;
   onSlot?: (n: number) => void;
-  /** Extra Google pass rows (messages) under the fields, as the details screen lists them. */
-  notices?: ReactNode;
-  /** Non-stamp kinds: a ready pass drawn by the shared pass preview instead of the stamp art. */
-  body?: ReactNode;
+  /** Prototype rewardEmbedded: the compact face inside the reward-moment phone (no status bar, "Stamp card" title). */
   compact?: boolean;
+  /** Prototype googleViewport: the scrolling Google viewport of the card studio. Also used by the Card hub; off for the compact Today tile. */
+  inStudio?: boolean;
+  /** fullTicketCard: the final slot shows the stamp once it is filled. */
+  finishWithStamp?: boolean;
+  previewGift?: PreviewStampGift;
+  /**
+   * Prototype studioFrame `notices` (merchant-messaging.js huhWalletUpdates -> walletCurrent): the Wallet messages on the
+   * pass, as .hp-pass-updates articles after the Google details (after the QR on Apple). Plain text; escaped here.
+   */
+  updates?: { kicker: string; title: string; text: string }[];
 }
 
-/** Prototype studioFrame (editor:true, googleViewport:true): Apple and Google Wallet phones around the live pass. */
+/**
+ * Prototype studioFrame(p, {editor:true}) — desk.js, PORTED: the same markup, class names and order, with the
+ * prototype's illustrative QR (studioSampleQR, "PREVIEW · NOT SCANNABLE") because every studio face is a sample.
+ * The stamp band is the ported renderStampArt (src/shared/proto-card.ts); the Wallet hero is still the card scene.
+ */
+export function studioFrameParts(p: StudioFrameProps): { cls: string; device: 'apple' | 'android'; style: Record<string, string>; inner: string } {
+  const apple = p.platform === 'apple', n = Math.max(0, Math.min(p.count, p.n));
+  const remain = p.count - n, ready = remain === 0 && !p.redeemed;
+  const pd = protoDesign(p.design);
+  const artFull = renderStampArt({ design: p.design, n, count: p.count, shopName: p.shopName, logoUrl: p.logoUrl, redeemed: p.redeemed, finishWithStamp: p.finishWithStamp, previewGift: p.previewGift }, { interactive: !!p.onSlot });
+  const art = p.compact ? artFull : previewVector(artFull);
+  const logo = safeImageUrl(p.logoUrl);
+  const logoHTML = logo ? `<img alt="" src="${esc(logo)}">` : `<span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">${PROTO_SYMBOLS[p.design.symbol] ?? PROTO_SYMBOLS.custom}</svg></span>`;
+  const nLabel = `${n} of ${p.count} stamps`;
+  const code = esc(p.code);
+  const qrLabel = 'Illustrative QR, not scannable', qrNote = 'PREVIEW · NOT SCANNABLE';
+  const qr = `<div class="studio-scan" aria-label="${qrLabel}"><div class="studio-scan-paper">${studioSampleQR}${apple ? `<span>${code}</span>` : ''}</div>${!apple ? `<span>${code}</span>` : ''}<small>${qrNote}</small></div>`;
+  const badge = `<div class="studio-logo">${logoHTML}</div>`;
+  const score = `<div class="studio-balance"><span>Stamps</span><b class="studio-score" aria-label="${nLabel}">${n}<span> / ${p.count}</span></b></div>`;
+  const member = esc(p.member), remaining = p.redeemed ? 'Redeemed' : ready ? 'Reward ready' : `${remain} to go`;
+  const reward = `<div class="studio-reward" data-ready="${ready}"><span>Reward</span><strong>${esc(p.reward)}</strong></div>`;
+  const data = (title: string, value: string) => `<div><dt>${title}</dt><dd>${value}</dd></div>`;
+  const giftInfo = p.previewGift ? data('Halfway gift', `${esc(p.previewGift.text)} · Stamp ${p.previewGift.at}`) : '';
+  const details = `<dl class="wallet-google-fields">${data('Member name', member)}${data('Member ID', code)}<div><dt>Reward</dt><dd>${reward.replace('<span>Reward</span>', '')}</dd></div>${data('To go', remaining)}${giftInfo}</dl>`;
+  const custom = pd.mode !== 'legacy';
+  const style: Record<string, string> = { '--merchant-ink': pd.fill, ...(custom ? { '--wallet-base': pd.base, '--wallet-text': cardTextInk(pd.base) } : {}) };
+  const notices = p.updates?.length ? `<div class="hp-pass-updates" aria-label="Current updates">${p.updates.map((u) => `<article><small>${esc(u.kicker)}</small><strong>${esc(u.title)}</strong><p>${esc(u.text)}</p></article>`).join('')}</div>` : '';
+  const title = `<strong>${esc(p.shopName)}</strong>`;
+  const label = `${esc(p.shopName)} loyalty card`;
+  if (apple) return { cls: 'studio-phone studio-wallet-preview wallet-apple', device: 'apple', style, inner: `<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}${score}</div>${art}<div class="wallet-apple-fields">${reward}<div><span>To go</span><b>${remaining}</b></div><div><span>Member</span><b>${member}</b></div></div>${p.previewGift ? `<p class="hp-halfway-pass-note">Halfway gift · ${esc(p.previewGift.text)} · stamp ${p.previewGift.at}</p>` : ''}${qr}${notices}</article>` };
+  const inStudio = !!p.inStudio;
+  const displayQr = inStudio ? `<div class="studio-scan wallet-google-code" aria-label="${qrLabel}"><div class="studio-scan-paper">${studioSampleQR}</div><span>${code}</span></div>` : qr;
+  const info = inStudio ? `<details class="wallet-google-how"><summary data-hp-id="card.preview.how">How it works</summary><p>${esc(p.rule)}</p></details>` : '';
+  const compact = !!p.compact;
+  const chrome = compact ? '' : '<div class="studio-status" aria-hidden="true"><span>9:41</span><i></i><span>◢ ▰ ▮</span></div><div class="wallet-google-nav" aria-hidden="true"><span>←</span><span>☆</span></div>';
+  const face = `${chrome}<article class="studio-pass" aria-label="${label}"><div class="studio-pass-head">${badge}${title}<p>${compact ? 'Stamp card' : esc(p.title)}</p></div>${displayQr}${score}${art}${details}${notices}${info}</article>`;
+  return { cls: `studio-phone studio-wallet-preview wallet-google${inStudio ? ' wallet-google-editor' : ''}`, device: 'android', style, inner: inStudio ? `<div class="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabindex="0" data-hp-id="card.preview.viewport">${face}</div>` : face };
+}
+
+/** React host for the ported frame: the studio phone element itself (no wrapper, so the prototype's child selectors hold); taps on a slot preview that balance. */
 export function StudioFrame(p: StudioFrameProps) {
-  const ready = p.n >= p.count && !p.redeemed;
-  const remaining = p.redeemed ? 'Redeemed' : ready ? 'Reward ready' : `${p.count - p.n} to go`;
-  const pat = patternById(p.design.pattern);
-  const base = p.design.background === 'photo' ? p.design.cardColor : pat.fixed?.base ?? p.design.cardColor;
-  const css = { ['--merchant-ink' as string]: p.design.stampColor, ['--wallet-base' as string]: base, ['--wallet-text' as string]: cardTextInk(base) } as CSSProperties;
-  const badge = <div className="studio-logo">{p.logoUrl ? <img alt="" src={p.logoUrl} /> : <span aria-hidden="true"><Glyph24 s={p.design.symbol} width={1.6} /></span>}</div>;
-  const score = <div className="studio-balance"><span>Stamps</span><b className="studio-score" aria-label={`${p.n} of ${p.count} stamps`}>{p.n}<span> / {p.count}</span></b></div>;
-  const reward = <div className="studio-reward" data-ready={String(ready)}><span>Reward</span><strong>{p.reward}</strong></div>;
-  const art = p.body ?? <StampArt design={p.design} label={p.shopName} logoUrl={p.logoUrl} n={p.n} count={p.count} redeemed={p.redeemed} onSlot={p.onSlot} />;
-  const label = `${p.shopName} loyalty card`;
-  const qrValue = `HUHPERKS-PREVIEW-${p.code}`;
-  if (p.platform === 'apple') {
-    return (
-      <div className="studio-phone studio-wallet-preview wallet-apple" data-device="apple" style={css}>
-        <article className="studio-pass" aria-label={label}>
-          <div className="studio-pass-head">{badge}<strong>{p.shopName}</strong>{!p.body && score}</div>
-          {art}
-          {!p.body && <div className="wallet-apple-fields">{reward}<div><span>To go</span><b>{remaining}</b></div><div><span>Member</span><b>{p.member}</b></div></div>}
-          <StudioQr value={qrValue} code={p.code} note="Design preview · not a real card" />
-        </article>
-      </div>
-    );
-  }
-  const step = () => p.onSlot?.(p.n >= p.count ? 0 : p.n + 1);
-  const hero = p.body ? null : p.hero ? (
-    p.onSlot ? (
-      <button type="button" className="hp-studio-hero" onClick={step} aria-label={`${p.hero.alt}. Preview the next stamp`}>
-        <img src={p.hero.png} alt="" width={1032} height={812} />
-      </button>
-    ) : (
-      <span className="hp-studio-hero"><img src={p.hero.png} alt={p.hero.alt} width={1032} height={812} /></span>
-    )
-  ) : art;
-  const face = (
-    <>
-      {!p.compact && (
-        <>
-          <div className="studio-status" aria-hidden="true"><span>9:41</span><i /><span>◢ ▰ ▮</span></div>
-          <div className="wallet-google-nav" aria-hidden="true"><span>←</span><span>☆</span></div>
-        </>
-      )}
-      <article className="studio-pass" aria-label={label}>
-        <div className="studio-pass-head">{badge}<strong>{p.shopName}</strong><p>{p.title}</p></div>
-        <StudioQr value={qrValue} code={p.code} />
-        {!p.body && score}
-        {p.body ?? hero}
-        {!p.body && (
-          <dl className="wallet-google-fields">
-            <div><dt>Member name</dt><dd>{p.member}</dd></div>
-            <div><dt>Member ID</dt><dd>{p.code}</dd></div>
-            <div><dt>Reward</dt><dd><div className="studio-reward" data-ready={String(ready)}><strong>{p.reward}</strong></div></dd></div>
-            <div><dt>To go</dt><dd>{remaining}</dd></div>
-          </dl>
-        )}
-        {p.notices}
-        {!p.compact && <details className="wallet-google-how"><summary>How it works</summary><p>{p.rule}</p></details>}
-      </article>
-    </>
-  );
+  const f = studioFrameParts(p);
+  const onSlot = p.onSlot;
+  const pick = (e: { target: EventTarget | null; preventDefault(): void }) => {
+    const g = (e.target as Element | null)?.closest?.('[data-studio-slot]');
+    if (!g || !onSlot) return;
+    e.preventDefault();
+    onSlot(Number(g.getAttribute('data-studio-slot')));
+  };
   return (
-    <div className="studio-phone studio-wallet-preview wallet-google wallet-google-editor" data-device="android" style={css}>
-      <div className="wallet-google-viewport" role="region" aria-label="Google Wallet preview, scroll for card details" tabIndex={0}>{face}</div>
-    </div>
+    <div
+      className={f.cls} data-device={f.device} style={f.style as CSSProperties}
+      onClick={onSlot ? pick : undefined}
+      onKeyDown={onSlot ? (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') pick(e); } : undefined}
+      // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: studioFrameParts() escapes every shop value (esc), passes every URL through safeImageUrl (https: or same-site only) and builds the rest from constants; proven by tests/unit/proto-markup-xss.test.ts
+      dangerouslySetInnerHTML={{ __html: f.inner }}
+    />
   );
 }
 
@@ -229,15 +131,37 @@ export function stampFace(design: CardDesign, shopName: string, logoUrl?: string
   const face: 'symbol' | 'initials' | 'logo' = s === 'logo' ? (logoUrl ? 'logo' : 'initials') : s === 'seal' ? 'initials' : 'symbol';
   const html = face === 'logo' ? <img src={logoUrl!} alt="" /> : face === 'initials' ? <span>{cardInitials(shopName)}</span> : <Glyph24 s={design.symbol} />;
   const title = s === 'seal' ? 'Name initials' : s === 'logo' ? 'Shop logo' : SYMBOL_LABEL[design.symbol];
-  const mode = s === 'seal' ? 'Pressed name seal' : s === 'logo' ? (logoUrl ? 'Your uploaded mark' : 'Initials until you add a logo') : 'Embossed symbol';
+  const mode = s === 'seal' ? 'Pressed name seal' : s === 'logo' ? (logoUrl ? 'Your uploaded mark' : 'Add a logo to see it here') : 'Embossed symbol';
   const index = STAMP_SYMBOLS.indexOf(design.symbol);
   const more = s !== 'symbol' ? '' : `${String(index + 1).padStart(2, '0')} / ${String(STAMP_SYMBOLS.length).padStart(2, '0')}`;
   return { face, html, title, mode, more, symbol: protoMark(design.symbol) };
 }
 
+const EDGE_LABELS: Record<StampEdge, string> = { round: 'Round', scalloped: 'Scalloped', rosette: 'Rosette' };
+function StampEdgeArt({ edge, colour }: { edge: StampEdge; colour: string }) {
+  const shape = stampEdgePath(edge, 21);
+  const ink = protoInk(colour);
+  return <svg viewBox="-23 -23 46 46" width="46" height="46" aria-hidden="true">
+    {shape ? <path d={shape} fill={colour} stroke={ink} strokeOpacity=".65" strokeLinejoin="round" />
+      : <circle r="21" fill={colour} stroke={ink} strokeOpacity=".65" />}
+    <circle r="15.3" fill="none" stroke={ink} strokeOpacity=".62" />
+  </svg>;
+}
+function StampEdgeMark({ edge, colour, children }: { edge: StampEdge; colour: string; children: ReactNode }) {
+  return <span className="hp-stamp-edge-mark" data-stamp-edge-art={edge} style={{ color: protoInk(colour) }} aria-hidden="true">
+    <StampEdgeArt edge={edge} colour={colour} />
+    <span>{children}</span>
+  </span>;
+}
+
 /** The ceramic medal used on the Stamp tile (prototype studio-ceramic-medal). */
 export function CeramicMedal({ design, shopName, logoUrl }: { design: CardDesign; shopName: string; logoUrl?: string | null }) {
   const x = stampFace(design, shopName, logoUrl);
+  if (design.stampEdge && design.stampEdge !== 'round') {
+    return <span className="hp-stamp-tile-edge" data-stamp-face={x.face} data-stamp-symbol={x.symbol} aria-hidden="true">
+      <StampEdgeMark edge={design.stampEdge} colour={design.stampColor}>{x.html}</StampEdgeMark>
+    </span>;
+  }
   if (x.face === 'symbol' && design.symbol === 'cup') return <img className="studio-tile-ceramic" src="/brand/proto/studio-coffee-ceramic.webp" alt="" aria-hidden="true" data-stamp-face="symbol" data-stamp-symbol="cafe" />;
   return (
     <span className="studio-tile-stamp studio-ceramic-medal" aria-hidden="true" data-stamp-face={x.face} data-stamp-symbol={x.symbol}>
@@ -247,8 +171,9 @@ export function CeramicMedal({ design, shopName, logoUrl }: { design: CardDesign
 }
 
 /** Embossed stamp stage with tilt light and the symbol rail (prototype studioStampFields + studioUpdateStampStage). */
-export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAddLogo }: { design: CardDesign; shopName: string; logoUrl?: string | null; onSymbol: (s: StampSymbol) => void; onStyle: (s: CardDesign['stampStyle']) => void; onAddLogo: () => void }) {
+export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onEdge, logoTools, businessSymbol }: { design: CardDesign; shopName: string; logoUrl?: string | null; onSymbol: (s: StampSymbol) => void; onStyle: (s: CardDesign['stampStyle']) => void; onEdge: (e: StampEdge) => void; logoTools?: ReactNode; businessSymbol: StampSymbol }) {
   const x = stampFace(design, shopName, logoUrl);
+  const edge = design.stampEdge ?? 'round';
   const stage = useRef<HTMLDivElement>(null);
   const relief = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
@@ -265,7 +190,7 @@ export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAdd
     if (!r || !b) return;
     const rr = r.getBoundingClientRect(), bb = b.getBoundingClientRect();
     r.scrollTo({ left: r.scrollLeft + bb.left - rr.left - (rr.width - bb.width) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }, [design.symbol]);
+  }, [design.symbol, design.stampStyle]);
   const tilt = (e: React.PointerEvent) => {
     const el = stage.current;
     if (!el || e.pointerType !== 'mouse' || !matchMedia('(hover: hover) and (pointer: fine)').matches || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -285,18 +210,37 @@ export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAdd
     requestAnimationFrame(() => rail.current?.querySelector<HTMLElement>(`[data-studio-symbol="${next}"]`)?.focus({ preventScroll: true }));
   };
   return (
-    <>
-      <p>Try a design and see it on the Wallet preview.</p>
-      <div className="studio-mode-switch" role="group" aria-label="Stamp style">
+    <div className="hp-desk studio-editorial-page hp-stamp-editor">
+      <div className="studio-mode-switch" role="radiogroup" aria-label="Stamp style" onKeyDown={(e) => {
+        const styles = ['symbol', 'seal', 'logo'] as const;
+        const key = e.key;
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+        e.preventDefault();
+        const index = styles.indexOf(design.stampStyle);
+        const next = styles[key === 'Home' ? 0 : key === 'End' ? 2 : (index + (key === 'ArrowRight' || key === 'ArrowDown' ? 1 : 2)) % styles.length]!;
+        e.currentTarget.querySelector<HTMLButtonElement>(`[data-studio-badge=${next}]`)?.focus();
+        onStyle(next);
+      }}>
         {([['symbol', 'Symbol'], ['seal', 'Name initials'], ['logo', 'Shop logo']] as const).map(([k, t]) => (
-          <button key={k} type="button" data-studio-badge={k} aria-pressed={design.stampStyle === k} onClick={() => onStyle(k)}>{t}</button>
+          <button key={k} type="button" role="radio" data-studio-badge={k} aria-checked={design.stampStyle === k} tabIndex={design.stampStyle === k ? 0 : -1} onClick={() => onStyle(k)}>{t}</button>
         ))}
       </div>
-      <div id="studio-stamp-stage" ref={stage} className="studio-stamp-stage" data-stamp-face={x.face} data-stamp-symbol={x.symbol} style={{ ['--press-colour' as string]: design.stampColor }} onPointerMove={tilt} onPointerLeave={untilt}>
+      <div id="studio-stamp-stage" data-testid="stamp-stage" data-stamp-edge={edge} ref={stage} className="studio-stamp-stage" data-stamp-face={x.face} data-stamp-symbol={x.symbol} data-logo-pending={design.stampStyle === 'logo' && !logoUrl ? 'true' : undefined} style={{ ['--press-colour' as string]: design.stampColor }} onPointerMove={tilt} onPointerLeave={untilt}>
         <span className="studio-press-kicker">STAMP PREVIEW</span>
         <div className="studio-press-light" aria-hidden="true" />
-        <div className="studio-press-angle" aria-hidden="true"><div className="studio-press-seal"><div className="studio-press-relief" ref={relief}>{x.html}</div></div></div>
+        <div className="studio-press-angle" aria-hidden="true">
+          {edge === 'round' ? <div className="studio-press-seal"><div className="studio-press-relief" ref={relief}>{x.html}</div></div>
+            : <StampEdgeMark edge={edge} colour={design.stampColor}>{x.html}</StampEdgeMark>}
+        </div>
         <div className="studio-press-caption"><div><strong id="studio-press-label" aria-live="polite">{x.title}</strong><small id="studio-press-mode">{x.mode}</small></div><span id="studio-press-index">{x.more}</span></div>
+      </div>
+      <div className="k-field">
+        <span id="studio-edge-label">Stamp edge</span>
+        <div className="studio-mode-switch hp-stamp-edge-options" role="group" aria-labelledby="studio-edge-label">
+          {STAMP_EDGES.map((variant) => <button key={variant} type="button" aria-pressed={edge === variant} onClick={() => onEdge(variant)}>
+            <StampEdgeArt edge={variant} colour={design.stampColor} />{EDGE_LABELS[variant]}
+          </button>)}
+        </div>
       </div>
       <div className="studio-symbol-controls" hidden={design.stampStyle !== 'symbol'}>
         <div className="studio-template-heading">
@@ -313,40 +257,53 @@ export function StampStage({ design, shopName, logoUrl, onSymbol, onStyle, onAdd
             </button>
           ))}
         </div>
-        <small>Swipe the templates or use the arrow keys to browse.</small>
+        <div className="hp-stamp-rail-footer">
+          <small>Swipe or use the arrow keys to browse.</small>
+          <button type="button" className="k-link" onClick={() => onSymbol(businessSymbol)}>Match business type</button>
+        </div>
       </div>
-      {design.stampStyle === 'logo' && !logoUrl && (
-        <div id="studio-press-logo-cta" className="studio-option-info"><span>Add a logo to preview it on your stamp.</span><button type="button" className="desk-btn desk-btn-alt" onClick={onAddLogo}>Add a logo</button></div>
-      )}
-    </>
+      {logoTools}
+    </div>
   );
 }
 
 /** Bento tile summaries (prototype studioBentoSummaries) for the parts this kind of card has. */
-export function bentoSummary(part: string, d: { design: CardDesign; shopName: string; logoUrl?: string | null; count: number; value: string }): ReactNode {
+export function bentoSummary(part: string, d: {
+  kind: ProgramKind; design: CardDesign; shopName: string; logoUrl?: string | null; count: number; value: string;
+  allowance?: { period: 'week' | 'month'; name: string };
+}): ReactNode {
   const { design } = d;
-  const pat = patternById(design.pattern);
-  const base = design.background === 'photo' ? design.cardColor : pat.fixed?.base ?? design.cardColor;
-  const line = pat.fixed?.line ?? (design.lineSame || !design.lineColor ? design.stampColor : design.lineColor);
+  // Prototype studioBentoSummaries (desk.js): the original artwork keeps its navy card; patterns use the card colour.
+  const pd = protoDesign(design);
+  const origin = pd.mode === 'legacy';
+  const stamp = pd.fill, ink = pd.same ? stamp : pd.line;
+  const base = origin ? ORIGINAL_ART.bg : pd.base;
   switch (part) {
     case 'kind':
-      return <><strong>{d.value}</strong><span className="studio-dash-seal" aria-hidden="true" /></>;
+      return <div className="hp-kind-tile-summary"><strong>{d.value}</strong><CardKindIcon kind={d.kind} /></div>;
+    case 'visits':
+      return d.allowance ? (
+        <div className="hp-allowance-summary">
+          <div className="hp-allowance-line"><strong>{d.count}</strong><span className="hp-allowance-caption">a {d.allowance.period}</span></div>
+          <span className="hp-allowance-name">{d.allowance.name || 'Unnamed plan'}</span>
+        </div>
+      ) : <strong>{d.value}</strong>;
     case 'stamps':
     case 'pack':
       return <><strong>{d.count}</strong><span className="studio-tile-pips" aria-hidden="true">{Array.from({ length: d.count }, (_, i) => <i key={i} />)}</span></>;
     case 'gift':
       return <><strong>{d.value}</strong><span className="studio-tile-gift" aria-hidden="true"><Glyph24 s="gift" width={1.25} /></span></>;
     case 'colours':
-      return <span className="studio-tile-swatches" aria-hidden="true"><i style={{ background: base }} /><i style={{ background: design.stampColor }} /><i style={{ background: line }} /></span>;
+      return <span className="studio-tile-swatches" aria-hidden="true"><i style={{ background: base }} /><i style={{ background: stamp }} /><i style={{ background: ink }} /></span>;
     case 'background':
       return (
         <>
           {design.background === 'photo'
             ? <img className="studio-tile-photo" alt="" src={photoUrl(design.photo)} />
             : <svg className="studio-tile-art" viewBox="0 0 480 185" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g
-                fill="none" stroke={line} color={line} opacity=".65" strokeWidth="2.4"
-                // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: patternSvg() builds markup only from constants in src/shared/patterns.ts (no user input)
-                dangerouslySetInnerHTML={{ __html: patternSvg(pat.generator === 'none' ? 'rings' : pat.generator) }} /></svg>}
+                fill="none" stroke={origin ? '#9b95ab' : ink} color={ink} opacity=".65" strokeWidth="2.4"
+                // nosemgrep: react-dangerouslysetinnerhtml -- reviewed: cardPatternPaths() builds markup only from constants (src/shared/proto-card.ts)
+                dangerouslySetInnerHTML={{ __html: cardPatternPaths(origin ? 'rings' : pd.mode) }} /></svg>}
           <strong>{design.background === 'photo' ? PHOTO_LABELS[design.photo] : PATTERN_LABELS[design.pattern]}</strong>
         </>
       );

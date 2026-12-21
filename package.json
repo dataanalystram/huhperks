@@ -6,9 +6,14 @@
   "description": "HuhPerks by Huhbyte: Android-first Google Wallet stamp cards for independent shops",
   "license": "UNLICENSED",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
   },
   "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev:local": "node scripts/dev-local.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "proto": "node scripts/serve-proto.mjs",
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -19,7 +24,15 @@
     "test:int": "vitest run --project integration",
     "e2e": "playwright test",
     "openapi": "tsx scripts/openapi.ts",
-    "deploy:staging": "npm run build && wrangler deploy --env staging"
+    "deploy:staging": "npm run build && wrangler deploy --env staging",
+    "deploy:staging:sandbox": "npm run build && node scripts/assets-preupload.mjs --script=huhperks-staging && wrangler deploy --env staging",
+    "deploy:staging:embedded": "npm run build && node scripts/embed-assets.mjs && wrangler deploy -c wrangler.embedded.jsonc --env staging",
+    "e2e:smoke": "playwright test e2e/smoke.spec.ts --project=desktop --project=phone --project=iphone",
+    "size": "node scripts/worker-size.mjs",
+    "parity": "node scripts/card-parity.mjs",
+    "agents:sync": "node scripts/sync-agent-docs.mjs",
+    "size:worker": "node scripts/worker-size.mjs",
+    "size:embedded": "node scripts/worker-size.mjs --mode=embedded"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.23",
@@ -28,6 +41,7 @@
     "@stylexjs/stylex": "^0.19.0",
     "hono": "^4.10.0",
     "jsqr": "1.4.0",
+    "lottie-web": "5.13.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -43,6 +57,9 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.1.0",
+    "blake3-wasm": "2.1.5",
+    "pixelmatch": "^7.2.0",
+    "pngjs": "^7.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
     "vite": "^7.1.0",

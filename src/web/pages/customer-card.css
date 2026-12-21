@@ -1,0 +1,109 @@
+/* Only the public card's page chrome. CardFace, its branded artwork, and reward overlays keep their own styles. */
+.k-public.hp-public-card {
+  --public-page-ink: #211d28;
+  --public-panel-ink: #211d28;
+  --public-panel-muted: #56515e;
+  --hp-card-line: #ded8dd;
+  color: var(--public-page-ink);
+  color-scheme: light;
+  background:
+    radial-gradient(ellipse 29rem 27rem at 50% 4rem, color-mix(in srgb, var(--shop-bg, #25202f) 12%, transparent), transparent 100%),
+    #f6f4f0;
+  padding: clamp(18px, 4vw, 36px) 14px max(26px, env(safe-area-inset-bottom));
+}
+.hp-public-card .k-public-in {
+  max-width: 432px;
+  min-width: 0;
+  gap: 12px;
+}
+.hp-public-card__intro {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 2px 6px 6px;
+}
+.hp-public-card__shop { justify-content: center; gap: 8px; margin-bottom: 4px; overflow-wrap: anywhere; }
+.hp-public-card__intro .hp-public-card__eyebrow { color: #56515e; font-weight: 650; }
+.k-public.hp-public-card h1 {
+  font-size: clamp(1.7rem, 6vw, 2.45rem);
+  font-weight: 800;
+  line-height: 1.04;
+}
+.k-public.hp-public-card .hp-public-card__intro[data-challenge] h1 { font-size: clamp(1.3rem, 5vw, 1.8rem); }
+.hp-public-card__intro p { color: #56515e; font-size: .92rem; margin: 0; max-width: 34ch; }
+.k-public.hp-public-card .k-form,
+.k-public.hp-public-card .hp-public-visit {
+  background: #fffdfa;
+  border: 1px solid var(--hp-card-line);
+  border-radius: 17px;
+  padding: 14px 16px;
+  box-shadow: 0 2px 4px #23172906;
+  gap: 8px;
+}
+.k-public.hp-public-card .k-public-more,
+.k-public.hp-public-card .hp-public-card__details { gap: 0; padding-block: 4px; }
+.hp-public-card__details :is(.hp-spin-chances,.hp-public-card__invite) + details { border-top: 1px solid var(--hp-card-line); }
+.hp-public-card .k-form details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  gap: 10px;
+  line-height: 1.25;
+  padding: 0;
+  font-size: .92rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+.hp-public-card .k-form details > summary::-webkit-details-marker { display: none; }
+.hp-public-card .k-form details > summary::after {
+  content: '';
+  border: solid #62536e;
+  border-width: 0 1.5px 1.5px 0;
+  width: 7px;
+  height: 7px;
+  translate: 0 -2px;
+  rotate: 45deg;
+  flex: none;
+  margin-right: 3px;
+}
+.hp-public-card .k-form details[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+.hp-public-card .hp-spin-chances :is(ul,dl) { margin: 0 0 8px; }
+.hp-public-card .hp-spin-chances > small { display: block; margin-bottom: 10px; }
+.hp-public-card .k-public-more details { padding: 0; border-top-color: var(--hp-card-line); }
+.hp-public-card__invite-body { display: grid; gap: 8px; padding: 0 0 12px; }
+.hp-public-card__invite-body input { width: 100%; min-width: 0; }
+.hp-public-card__share { justify-self: start; }
+
+.k-public.hp-public-card .hp-public-card__rating {
+  background: linear-gradient(155deg, #fffdfa 58%, #f6effb);
+  border-color: #dacfe3;
+  gap: 8px;
+}
+.hp-public-card__rating h2 { font-size: 1.16rem; line-height: 1.2; margin: 0; font-weight: 800; letter-spacing: -.025em; }
+.hp-public-card__rating .hp-stars { justify-content: flex-start; margin-block: 2px; }
+.hp-public-card__rating .k-btn { border-radius: 12px; }
+.hp-public-card__rating .hp-stars button { flex: 0 1 44px; }
+.hp-public-wallet { display: grid; gap: 7px; justify-items: stretch; text-align: center; min-width: 0; }
+.hp-public-wallet .hp-gwallet { justify-self: center; }
+.hp-public-wallet .hp-gwallet img { max-width: 100%; height: auto; }
+.hp-public-wallet :is(p,.k-help,small) { margin: 0; color: var(--public-panel-muted); font-size: .83rem; line-height: 1.4; }
+.hp-public-wallet .hp-public-wallet__apple { border-radius: 12px; }
+.hp-public-wallet__demo { display: grid; gap: 6px; }
+.hp-public-wallet .hp-public-wallet__preview {
+  background: #eee6f6;
+  color: #352341;
+  border: 1px solid #c6b5d3;
+  border-radius: 12px;
+}
+.hp-public-card .hp-challenge-customer-instruction { margin: 0; text-align: center; color: #56515e; font-size: .9rem; }
+.hp-public-card .k-foot { margin: 0; font-size: .79rem; }
+.hp-public-card .k-foot .k-linkbtn { color: inherit; }
+.hp-public-card :is(button,a,summary,input,textarea):focus-visible { outline: 2px solid #65428b; outline-offset: 3px; }
+
+@media (max-width: 360px) {
+  .k-public.hp-public-card { padding-inline: 12px; }
+  .k-public.hp-public-card :is(.k-form,.hp-public-visit) { padding-inline: 12px; }
+}

@@ -1,4 +1,5 @@
 /** The prototype's arcade loyalty card (chatgpt/dist app.js labArt, legacy look), shared by the landing and Today. */
+import type { ReactNode } from 'react';
 import type { StampSymbol } from '../../shared/schemas/design';
 import { SYMBOLS } from '../app/pass';
 
@@ -40,11 +41,12 @@ export function StampPanel({ symbol, color, n, count }: { symbol: StampSymbol; c
   );
 }
 
-export function ArcadeCard({ name, reward, color, symbol, n, count, note }: { name: string; reward: string; color: string; symbol: StampSymbol; n: number; count: number; note?: string }) {
+/** `art` replaces the legacy strip with the shop's real card picture (<CardScene>, design pass 1); the landing keeps the strip. */
+export function ArcadeCard({ name, reward, color, symbol, n, count, note, art }: { name: string; reward: string; color: string; symbol: StampSymbol; n: number; count: number; note?: string; art?: ReactNode }) {
   return (
     <article className="lab-pass">
       <div className="pass-head"><span className="pass-shop">{name}</span><span className="pass-counter"><small>STAMPS</small>{n}/{count}</span></div>
-      <StampPanel symbol={symbol} color={color} n={n} count={count} />
+      {art ?? <StampPanel symbol={symbol} color={color} n={n} count={count} />}
       <div className="pass-metadata"><div><small>REWARD</small><p className="pass-rule">{reward}</p></div><div><small>TO GO</small><p className="pass-rule">{count - n}</p></div></div>
       <span className="lab-footnote">{note ?? (n === count ? 'Reward unlocked · illustration' : 'Illustrative card · no Wallet pass issued')}</span>
     </article>

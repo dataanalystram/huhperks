@@ -16,6 +16,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import './celebrate.css';
 import { celebrationColours, inkOn } from '../../shared/schemas/design';
+import { LottieMoment } from './LottieMoment';
+import { lottieFor } from '../lib/lottie-manifest';
 
 export type Effect = 'confetti' | 'stamp_rain' | 'fireworks' | 'sparkle' | 'burst' | 'finale' | 'foil' | 'arcade' | 'quiet';
 /** Gold used by the prototype's Arcade Finale and Foil stamp (desk.css --gold family). */
@@ -229,6 +231,7 @@ export interface MomentView { effect: Effect; headline: string; message: string;
 export function RewardMoment(p: {
   shopName: string;
   reward: string;
+  spin?: boolean;
   name: string | null;
   visits: number;
   moment: MomentView;
@@ -258,15 +261,17 @@ export function RewardMoment(p: {
       <div className="hp-moment-in">
         <span className="hp-seal" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="46" height="46" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h16v11H4zM3 6h18v4H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z" /></svg>
+          {/* celebration-lottie: the gift opens over the seal (Foil: the stamp presses; Finale: plus confetti), once, with the particles */}
+          <LottieMoment names={lottieFor('ready', p.moment.effect)} play={play} hpId="customer-card.lottie.reward" prefetch={p.celebrate !== false} className="hp-lottie--seal" />
         </span>
         <small className="hp-moment-shop">{p.shopName}</small>
         <h2 id="hp-moment-h">{fillMoment(p.moment.headline, v)}</h2>
         <p>{fillMoment(p.moment.message, v)}</p>
         {p.moment.thankYouStamps > 0 && <p className="hp-moment-bonus">Plus {p.moment.thankYouStamps} thank-you stamp{p.moment.thankYouStamps === 1 ? '' : 's'} on your next card.</p>}
         {p.moment.selfRedeem ? (
-          <SwipeToRedeem label={`Swipe to use ${reward}`} busy={p.busy} onComplete={p.onRedeem} colours={{ track: 'color-mix(in srgb, var(--m-ink) 14%, transparent)', knob: p.colours.accent, knobInk: p.colours.accentInk, text: p.colours.ink }} />
+          <SwipeToRedeem label={p.spin ? 'Swipe to reveal your prize' : `Swipe to use ${reward}`} busy={p.busy} onComplete={p.onRedeem} colours={{ track: 'color-mix(in srgb, var(--m-ink) 14%, transparent)', knob: p.colours.accent, knobInk: p.colours.accentInk, text: p.colours.ink }} />
         ) : (
-          <p className="hp-moment-note" role="status">Show this card at the counter and the staff will hand it over.</p>
+          <p className="hp-moment-note" role="status">{p.spin ? 'Show this card at the counter and staff will spin for you.' : 'Show this card at the counter and the staff will hand it over.'}</p>
         )}
         {p.moment.selfRedeem && <small className="hp-moment-hint">Swipe at the counter, when you are ready to receive it.</small>}
         {p.error && <p className="hp-moment-err" role="alert">{p.error}</p>}

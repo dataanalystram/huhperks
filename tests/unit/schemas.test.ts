@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROGRAM_KINDS, defaultKindConfig, parseKindConfig, prizeChances, stampsRequiredFor } from '../../src/shared/schemas/programs';
+import { contrast } from '../../src/shared/logoColours';
 import { inkOn, parseDesign } from '../../src/shared/schemas/design';
 import { campaignDraft, defaultSettings, joinDetails, linkInput, menuItem, parseModule, parseSection } from '../../src/shared/schemas/settings';
 
@@ -19,11 +20,12 @@ describe('program kind configs', () => {
     expect(parseKindConfig('stamps', { earn: { doubleDays: [7] } }).ok).toBe(false);
     expect(parseKindConfig('stamps', { earn: { cooldownHours: 100 } }).ok).toBe(false);
   });
-  it('spin: 2..6 prizes with chances that add to ~100', () => {
+  it('spin: 2..6 prizes and displayed chances reflect the exact draw weights', () => {
     expect(parseKindConfig('spin', { prizes: [{ title: 'One' }] }).ok).toBe(false);
     const c = defaultKindConfig('spin');
     const p = prizeChances(c.prizes);
-    expect(p.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(99);
+    expect(p).toEqual([72.7, 18.2, 9.1]);
+    expect(prizeChances(Array.from({ length: 6 }, (_, index) => ({ title: String(index), odds: 'sometimes' })))).toEqual(Array(6).fill(16.7));
   });
   it('levels must climb; first level starts at 0', () => {
     expect(parseKindConfig('levels', { levels: [{ name: 'A', after: 0 }, { name: 'B', after: 0 }] }).ok).toBe(false);
@@ -55,6 +57,12 @@ describe('design', () => {
   it('picks readable ink', () => {
     expect(inkOn('#111111')).toBe('#FFFFFF');
     expect(inkOn('#F6F4EE')).toBe('#111111');
+    expect(inkOn('#777777')).toBe('#000000');
+    for (let channel = 0; channel < 256; channel++) {
+      const pair = channel.toString(16).padStart(2, '0');
+      const background = `#${pair.repeat(3)}`;
+      expect(contrast(background, inkOn(background)), background).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
 

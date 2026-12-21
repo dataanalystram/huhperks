@@ -1,0 +1,38 @@
+/* One artwork frame for every card editor. No QR, pass shell or live Wallet sizing. */
+.hp-desk .studio-wallet-preview [data-preview-artwork],
+.hp-desk.hp-live-artwork-visual [data-preview-artwork] {
+  --hp-artwork-depth: 118px;
+  --hp-artwork-block-pad: 6px;
+  box-sizing: border-box;
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.hp-desk .studio-wallet-preview [data-preview-artwork='vector'],
+.hp-desk.hp-live-artwork-visual [data-preview-artwork='vector'] {
+  block-size: auto;
+  padding: 0;
+}
+.hp-desk .studio-wallet-preview .programme-art-strip[data-preview-artwork='content'],
+.hp-desk.hp-live-artwork-visual .programme-art-strip[data-preview-artwork='content'] {
+  display: grid;
+  align-items: center;
+  container-type: inline-size;
+  min-block-size: var(--hp-artwork-depth);
+  padding-block: var(--hp-artwork-block-pad);
+  padding-inline: clamp(12px, 5%, 20px);
+}
+.hp-desk .programme-art-strip[data-preview-artwork='content'] > :is(.programme-feature, .programme-points-meter) {
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+/* Fit long offers to the card's width, not the desktop viewport around the phone. */
+.hp-desk .programme-art-strip[data-preview-artwork='content'] .programme-feature.programme-coupon-feature .programme-offer-text {
+  max-inline-size: 100%;
+  font-size: clamp(1.05rem, 7cqi, 1.65rem);
+}

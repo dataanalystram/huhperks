@@ -6,7 +6,9 @@
  */
 export interface PageRoute { key: string; pattern: RegExp; example: string; auth: 'public' | 'signed-in' }
 
-const CARD_PARTS = 'kind|stamps|reward|prizes|gift|earn|rewards|levels|topups|bonus|visits|price|pack|offer|days|print|colours|background|stamp|name';
+const CARD_PARTS = 'kind|stamps|reward|prizes|gift|earn|rewards|levels|topups|bonus|visits|price|pack|offer|days|print|colours|background|stamp|name|length|link|timer|rest|closed|reminder|layout|points-welcome|points-expiry';
+/** design-2: setup stepper kinds and steps (src/shared/card-model.ts setupSteps). */
+const SETUP_KINDS = 'stamps|challenge|spin|points|levels|prepaid|membership|visit_pack|coupon';
 const WIZARD_STEPS = '[a-z_]+';
 export const SETTINGS_SECTIONS_URL = ['shop', 'money', 'counter', 'photos', 'data', 'close'] as const;
 
@@ -36,8 +38,10 @@ export const PAGE_ROUTES: PageRoute[] = [
   { key: 'card-hub', pattern: /^\/app\/card$/, example: '/app/card', auth: 'signed-in' },
   { key: 'card-design', pattern: /^\/app\/card\/design$/, example: '/app/card/design', auth: 'signed-in' },
   { key: 'card-design-part', pattern: new RegExp(`^/app/card/design/(${CARD_PARTS})$`), example: '/app/card/design/stamps', auth: 'signed-in' },
+  { key: 'card-setup', pattern: new RegExp(`^/app/card/setup/(${SETUP_KINDS})(?:/(${CARD_PARTS}|review|[1-9][0-9]?))?$`), example: '/app/card/setup/challenge/length', auth: 'signed-in' },
   { key: 'programs', pattern: /^\/app\/programs$/, example: '/app/programs', auth: 'signed-in' },
   { key: 'reward', pattern: /^\/app\/reward$/, example: '/app/reward', auth: 'signed-in' },
+  { key: 'reward-studio', pattern: /^\/app\/reward\/studio$/, example: '/app/reward/studio', auth: 'signed-in' },
   { key: 'join-page', pattern: /^\/app\/join-page$/, example: '/app/join-page', auth: 'signed-in' },
   { key: 'poster', pattern: /^\/app\/poster$/, example: '/app/poster', auth: 'signed-in' },
   { key: 'numbers', pattern: /^\/app\/numbers$/, example: '/app/numbers', auth: 'signed-in' },

@@ -34,6 +34,11 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: worker size (Static Assets deploy, Worker code only, < 1 MiB gzip)
+        run: node scripts/worker-size.mjs --no-build --mode=assets
+      - name: worker size (embedded sandbox fallback, < 3 MiB gzip; report only)
+        continue-on-error: true
+        run: node scripts/worker-size.mjs --no-build --mode=embedded
 
   e2e:
     name: playwright (desktop + phone, local wrangler + local D1)
@@ -56,6 +61,8 @@ jobs:
         run: npm ci && npx playwright install --with-deps chromium
       - if: steps.has.outputs.e2e == 'true'
         run: npx playwright test
+        env:
+          E2E_SKIP_AUDIT: '1' # button audit runs locally per device; it alone is ~25 min per device
       - if: failure() && steps.has.outputs.e2e == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

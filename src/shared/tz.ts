@@ -27,3 +27,22 @@ export function dayStartIn(tz: string, now = Date.now()): number {
 
 /** Currency codes are ISO 4217 (three capital letters). */
 export const isCurrency = (c: string) => /^[A-Z]{3}$/.test(c);
+
+/**
+ * A calendar day (YYYY-MM-DD, as stored) written for people: "19 Dec 2026". Data, APIs and logs keep ISO; owner-facing
+ * text uses this (AGENTS.md hard rule 4). An invalid input is returned unchanged.
+ */
+export function peopleDay(iso: string, locale = 'en-IE'): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** Today's (or `ms`'s) calendar day in a shop's time zone, for people: "19 Dec 2026". */
+export function peopleDayIn(tz: string, ms: number, locale = 'en-IE'): string {
+  try {
+    return new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: tz });
+  } catch {
+    return new Date(ms).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+}

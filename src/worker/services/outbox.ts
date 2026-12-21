@@ -11,8 +11,10 @@
 import { syncClass } from './wallet-class';
 import { cardView } from '../../shared/rules';
 import type { MemberSnapshot, ProgramSnapshot, WalletProvider } from '../wallet/provider';
+import { challengeState } from './challenge';
 import { consentedFirstName, loadProgramSnapshot } from './programs';
-import { sendAutoMessages } from './wallet-auto';
+import { logAutoFailure, logAutoReport, sendAutoMessages } from './wallet-auto';
+import { blocksStampFallback } from '../../shared/schemas/programs';
 
 export const MAX_ATTEMPTS = 8;
 export const LEASE_MS = 30_000;
@@ -66,7 +68,42 @@ export async function processOutbox(
 
 type Outcome = 'done' | 'superseded' | 'retried' | 'dead' | 'skipped';
 
+/** How many newer versions the lock holder pushes itself after its own push (bounded; the cron catches the rest). */
+export const DRAIN_ROUNDS = 3;
+
+/**
+ * #12 (real Wallet test): a job that finds the member's lease held is put back "in 5 seconds", but only the 5-minute
+ * cron picked it up again, so 4 stamps in a second left the pass at 1/4. Now the lease HOLDER, after releasing, looks
+ * for a pending job of the same member at a version newer than what it pushed and pushes it straight away (ignoring
+ * that job's backoff), up to DRAIN_ROUNDS times. The skipper's job is always written before its lease attempt, and the
+ * holder looks only after it released, so the newest version always reaches the provider promptly. Still versioned:
+ * every push reads the member's CURRENT state, so only the newest balance wins.
+ */
 async function processOne(db: D1Database, provider: WalletProvider, origin: string, job: Job, now: number): Promise<Outcome> {
+  const outcome = await processOnce(db, provider, origin, job, now);
+  if (outcome === 'done') await drainMember(db, provider, origin, job.tenant_id, job.member_id, now);
+  return outcome;
+}
+
+/** Push this member's newest pending version now, if one is newer than what the pass holds (see processOne). */
+export async function drainMember(db: D1Database, provider: WalletProvider, origin: string, tenantId: string, memberId: string, now = Date.now()): Promise<void> {
+  const job = { tenant_id: tenantId, member_id: memberId };
+  for (let round = 0; round < DRAIN_ROUNDS; round++) {
+    const next = await db
+      .prepare(
+        `SELECT o.id, o.tenant_id, o.member_id, o.target_version, o.attempts FROM outbox o JOIN members m ON m.id = o.member_id AND m.tenant_id = o.tenant_id
+         WHERE o.member_id = ? AND o.tenant_id = ? AND o.status = 'pending' AND o.target_version > m.wallet_synced_version
+         ORDER BY o.target_version DESC LIMIT 1`,
+      )
+      .bind(job.member_id, job.tenant_id)
+      .first<Job>();
+    if (!next) break;
+    const t = Date.now();
+    if ((await processOnce(db, provider, origin, next, Math.max(t, now))) !== 'done') break;
+  }
+}
+
+async function processOnce(db: D1Database, provider: WalletProvider, origin: string, job: Job, now: number): Promise<Outcome> {
   // 1. Supersede cheaply if a newer push already landed.
   const sup = await db
     .prepare(
@@ -127,6 +164,11 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
     }
     const program = await loadProgramSnapshot(db, m.tenant_id, m.program_id, origin);
     if (!program) throw new Error('program missing');
+    if (blocksStampFallback(program.wallet?.kind)) {
+      // N9: a design-only kind is never pushed to a saved pass (its text and balance do not exist at the counter)
+      await db.prepare(`UPDATE outbox SET status = 'done', last_error = ?, updated_at = ? WHERE id = ?`).bind('design-only card: pass left as it was', now, job.id).run();
+      return 'done';
+    }
     const snap: MemberSnapshot = {
       tenantId: m.tenant_id,
       memberId: m.id,
@@ -136,6 +178,10 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
       version: m.version,
       view: cardView(m.stamps, program.stampsRequired),
     };
+    if (program.wallet?.kind === 'challenge') {
+      const ch = await challengeState(db, m.tenant_id, m.id, now).catch(() => null);
+      if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, startWeekday: ch.startWeekday, toGo: ch.toGo };
+    }
     // The class must exist before the object can be written (Google answers 404 otherwise). Cheap: no API call
     // when the stored class hash is unchanged.
     const cls = await syncClass(db, provider, program, { now });
@@ -153,7 +199,7 @@ async function processOne(db: D1Database, provider: WalletProvider, origin: stri
           .bind(job.id, now, m.id, snap.version),
       ]);
       // Reward-ready message when this push filled the card (once per reward cycle; never fails the sync).
-      await sendAutoMessages(db, provider, program, snap, { now }).catch(() => undefined);
+      await sendAutoMessages(db, provider, program, snap, { now }).then(logAutoReport, (e: unknown) => logAutoFailure('sync', e));
       return 'done';
     }
     return await fail(db, job, now, r.retryable, r.detail);

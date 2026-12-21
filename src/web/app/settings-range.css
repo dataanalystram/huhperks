@@ -1,0 +1,87 @@
+/* ChatGPT Site settings range, shared by every merchant numeric slider.
+   Keep the native input for focus, keyboard and touch. The customer's reward
+   swipe is an action, not a setting, and deliberately uses its own styling. */
+.k-slider {
+  --hp-range-accent: #c9f43a;
+  --hp-range-ink: #192840;
+  --hp-range-track: #d9e0db;
+  --hp-range-focus: #3354d5;
+  --hp-range-thumb: 28px;
+  --hp-range-track-size: 8px;
+  display: grid;
+  gap: 2px;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+.k-slider input[type="range"][data-hp-settings-range] {
+  --hp-range-direction: to right;
+  --hp-range-gradient: linear-gradient(var(--hp-range-direction), var(--hp-range-ink) 0 var(--hp-settings-fill, 0%), var(--hp-range-track) var(--hp-settings-fill, 0%) 100%);
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  touch-action: pan-y;
+  cursor: grab;
+  accent-color: var(--hp-range-accent);
+}
+.k-slider input[data-hp-settings-range]:dir(rtl) { --hp-range-direction: to left; }
+.k-slider input[data-hp-settings-range]::-webkit-slider-runnable-track {
+  height: var(--hp-range-track-size);
+  border-radius: 999px;
+  background: var(--hp-range-gradient);
+}
+.k-slider input[data-hp-settings-range]::-moz-range-track {
+  height: var(--hp-range-track-size);
+  border-radius: 999px;
+  background: var(--hp-range-gradient);
+}
+.k-slider input[data-hp-settings-range]::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: var(--hp-range-thumb);
+  height: var(--hp-range-thumb);
+  margin-top: calc((var(--hp-range-track-size) - var(--hp-range-thumb)) / 2);
+  border-radius: 50%;
+  border: 3px solid var(--hp-range-ink);
+  background: var(--hp-range-accent);
+  box-shadow: 0 2px 6px #15253d26;
+}
+.k-slider input[data-hp-settings-range]::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--hp-range-thumb);
+  height: var(--hp-range-thumb);
+  border-radius: 50%;
+  border: 3px solid var(--hp-range-ink);
+  background: var(--hp-range-accent);
+  box-shadow: 0 2px 6px #15253d26;
+}
+.k-slider input[data-hp-settings-range]:focus-visible { outline: 2px solid var(--hp-range-focus); outline-offset: 3px; }
+.k-slider input[data-hp-settings-range]:active { cursor: grabbing; }
+.k-slider input[data-hp-settings-range]:disabled { opacity: .55; cursor: not-allowed; }
+.k-slider .k-ticks {
+  position: relative;
+  min-width: 0;
+  margin-inline: calc(var(--hp-range-thumb) / 2);
+  min-height: 1.35em;
+  color: #516067;
+  font-size: .82rem;
+  font-variant-numeric: tabular-nums;
+}
+.k-slider .k-ticks > span { position: absolute; inset-inline-start: var(--hp-range-tick); transform: translateX(-50%); white-space: nowrap; }
+.k-slider .k-ticks:dir(rtl) > span { transform: translateX(50%); }
+.k-slider .k-ticks > span[data-on="true"] { color: var(--hp-range-ink); font-weight: 800; }
+.k-slider .k-ticks[data-compact] { display: flex; justify-content: space-between; gap: .5em; }
+.k-slider .k-ticks[data-compact] > span { position: static; transform: none; }
+@media (forced-colors: active) {
+  .k-slider { --hp-range-ink: CanvasText; --hp-range-track: GrayText; --hp-range-accent: Highlight; --hp-range-focus: Highlight; }
+  .k-slider input[data-hp-settings-range] { forced-color-adjust: none; }
+}

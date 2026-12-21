@@ -35,12 +35,13 @@ async function groomer(o: { thankYouStamps?: number; selfRedeem?: boolean; coold
   const shop = await a.call('POST', '/api/shops', { program, v2: { kind, config: kind === 'stamps' ? config : {}, design: { cardColor: preset.card, stampColor: preset.stamp, background: 'pattern', pattern: 'rings', symbol: o.symbol ?? 'paw' }, placeType: 'pet' } }, { 'idempotency-key': `k-${rnd()}` });
   const tid = shop.tenantId as string;
   const st = await a.call('POST', `/api/t/${tid}/program/status`, { status: 'test' });
+  await a.call('PUT', `/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0 (no join welcome stamp)
   return { a, tid, joinCode: st.program.joinCode as string };
 }
 async function customer(joinCode: string, name: string) {
   const c = new Api();
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url');
-  const j = await c.call('POST', `/api/public/join/${joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: name, consent: true } });
+  const j = await c.call('POST', `/api/public/join/${joinCode}`, { cardToken: token, turnstileToken: TT, details: { firstName: name, consent: true, marketing: true } });
   return { c, token, code: j.card.memberCode as string };
 }
 const lookup = async (s: { a: Api; tid: string }, code: string) => (await s.a.call('POST', `/api/t/${s.tid}/lookup`, { code })).member.id as string;
@@ -111,7 +112,7 @@ test('(b) counter: a cooldown refusal never blocks the next customers (scan/type
 });
 
 // ------------------------------------------------------------------------------------------------ (c)
-test('(c) card fills while the page is open -> reward moment once; swipe -> live ticket ticks; thank-you stamp', async ({ page }, info) => {
+test('(c) card fills while the page is open -> studio celebration once; swipe -> live metal ticket ticks; thank-you stamp', async ({ page }, info) => {
   const s = await groomer({ thankYouStamps: 1, vip: true });
   const p = await customer(s.joinCode, 'Lena');
   const id = await lookup(s, p.code);
@@ -127,51 +128,51 @@ test('(c) card fills while the page is open -> reward moment once; swipe -> live
   // a stamp at the counter shows up on its own (polling) with a toast
   await give(s, id);
   await expect(page.getByTestId('stamp-toast')).toContainText('One more and it is yours', { timeout: 9000 });
-  // the last stamp: the moment appears by itself, with the particle layer playing
+  // the last stamp: the studio celebration appears by itself (owner decision 2026-12-19: every stamp card plays one;
+  // this shop never published a studio look, so it plays its saved effect's studio twin), with the particles playing
   await give(s, id);
-  const moment = page.getByTestId('reward-moment');
-  await expect(moment).toBeVisible({ timeout: 9000 });
-  await expect(moment).toHaveAttribute('data-celebrate', 'true');
-  await expect(moment.getByRole('heading')).toHaveText('Lena, the card is full!');
-  await expect(moment).toContainText('Plus 1 thank-you stamp on your next card.');
-  await expect(page.locator('canvas.hp-burst')).toHaveAttribute('data-playing', 'true', { timeout: 3000 });
+  const flow = page.getByTestId('reward-flow');
+  await expect(flow).toHaveAttribute('data-state', 'celebrating', { timeout: 9000 });
+  await expect(flow.getByRole('heading')).toHaveText('Lena, the card is full!');
+  await expect(page.locator('[data-hp-id="customer-card.studio.particles"] canvas')).toHaveCount(1, { timeout: 3000 });
   await page.waitForTimeout(500);
   await shot(page, 'celebration-full', info.project.name);
-  await expect(page.locator('canvas.hp-burst')).toHaveAttribute('data-playing', 'false', { timeout: 6000 });
-  await moment.getByRole('button', { name: 'Not now, back to my card' }).click();
-  await expect(moment).toBeHidden();
+  await page.locator('[data-hp-id="customer-card.studio.continue"]').click();
+  await expect(flow).toHaveAttribute('data-state', 'swipe');
+  await expect(flow).toContainText('Plus 1 thank-you stamp on your next card.');
+  await page.locator('[data-hp-id="customer-card.studio.keep"]').click();
+  await expect(flow).toHaveCount(0);
   // once per reward: a reload does not replay it
   await page.reload();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your reward is ready.');
   await page.waitForTimeout(5000);
-  await expect(page.getByTestId('reward-moment')).toBeHidden();
-  // reopening by hand shows the sheet without replaying the burst
+  await expect(flow).toHaveCount(0);
+  // reopening by hand goes straight to the reward, without replaying the celebration
   await page.getByRole('button', { name: 'Use my reward' }).click();
-  await expect(page.getByTestId('reward-moment')).toHaveAttribute('data-celebrate', 'false');
-  // swipe (keyboard: focus + Enter) -> live ticket
-  await page.getByRole('slider', { name: /Swipe to use a free nail trim/ }).focus();
+  await expect(flow).toHaveAttribute('data-state', 'swipe');
+  // swipe (keyboard: focus the knob + Enter) -> the server's live ticket on the metal card
+  await page.locator('[data-hp-id="customer-card.studio.swipe"] .hp-sw-knob, .hp-sw-knob').first().focus();
   await page.keyboard.press('Enter');
-  const ticket = page.getByTestId('live-ticket');
-  await expect(ticket).toBeVisible();
-  await expect(ticket).toContainText('A free nail trim');
-  await expect(ticket).toContainText('LIVE');
-  await expect(ticket).toContainText('+1 thank-you stamp on your new card');
-  const c1 = await page.getByTestId('ticket-clock').textContent();
+  await expect(flow).toHaveAttribute('data-state', 'redeemed', { timeout: 9000 });
+  const card = flow.locator('.hp-mc');
+  await expect(card).toContainText('A free nail trim');
+  await expect(card.locator('[data-testid="metal-status"]')).toHaveText(/Live/);
+  const c1 = await card.locator('[data-testid="metal-clock"]').textContent();
   await page.waitForTimeout(1300);
-  const c2 = await page.getByTestId('ticket-clock').textContent();
+  const c2 = await card.locator('[data-testid="metal-clock"]').textContent();
   expect(c1).toMatch(/^\d\d:\d\d:\d\d$/);
   expect(c2).not.toBe(c1); // the clock ticks
   await shot(page, 'live-ticket', info.project.name);
-  await ticket.getByRole('button', { name: 'Done' }).click();
+  await page.locator('[data-hp-id="customer-card.studio.done"]').click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('5 to go.'); // 6 used, 1 thank-you stamp
   await expect(page.getByRole('button', { name: 'Show my reward ticket again' })).toBeVisible();
   // the next full card celebrates again (new reward cycle)
   for (let i = 0; i < 5; i++) await give(s, id);
-  await expect(page.getByTestId('reward-moment')).toBeVisible({ timeout: 9000 });
+  await expect(flow).toHaveAttribute('data-state', 'celebrating', { timeout: 9000 });
   expect(errors).toEqual([]);
 });
 
-test('(c) reduced motion: the moment and ticket appear, but no particles, no drift; the clock still ticks', async ({ browser }, info) => {
+test('(c) reduced motion: the celebration and ticket appear, but no particles; the clock still ticks', async ({ browser }, info) => {
   const ctx = await browser.newContext({ ...(info.project.use as object), reducedMotion: 'reduce', baseURL: BASE });
   await stubTurnstile(ctx);
   const page = await ctx.newPage();
@@ -180,20 +181,20 @@ test('(c) reduced motion: the moment and ticket appear, but no particles, no dri
   const id = await lookup(s, p.code);
   for (let i = 0; i < 6; i++) await give(s, id);
   await page.goto(`/card#${p.token}`);
-  const moment = page.getByTestId('reward-moment');
-  await expect(moment).toBeVisible();
+  const flow = page.getByTestId('reward-flow');
+  await expect(flow).toBeVisible();
   await page.waitForTimeout(800);
-  await expect(page.locator('canvas.hp-burst')).not.toHaveAttribute('data-playing', 'true');
-  expect(await page.locator('.hp-seal').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
-  await page.getByRole('slider').focus();
+  await expect(page.locator('canvas[data-hp-celebration]')).toHaveCount(0);
+  // with nothing to watch the celebration moves on to the reward by itself
+  await expect(flow).toHaveAttribute('data-state', 'swipe', { timeout: 5000 });
+  await page.locator('.hp-sw-knob').focus();
   await page.keyboard.press('Enter');
-  const ticket = page.getByTestId('live-ticket');
-  await expect(ticket).toBeVisible();
-  await expect(ticket).not.toContainText('thank-you');
-  expect(await page.locator('.hp-ticket').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
-  const c1 = await page.getByTestId('ticket-clock').textContent();
+  await expect(flow).toHaveAttribute('data-state', 'redeemed', { timeout: 9000 });
+  await expect(flow).not.toContainText('thank-you');
+  const clock = flow.locator('[data-testid="metal-clock"]');
+  const c1 = await clock.textContent();
   await page.waitForTimeout(1300);
-  expect(await page.getByTestId('ticket-clock').textContent()).not.toBe(c1);
+  expect(await clock.textContent()).not.toBe(c1);
   await ctx.close();
 });
 
@@ -218,11 +219,14 @@ test('(c) a shop that keeps rewards at the counter shows no swipe; rating goes t
   const id = await lookup(s, p.code);
   for (let i = 0; i < 6; i++) await give(s, id);
   await page.goto(`/card#${p.token}`);
-  const moment = page.getByTestId('reward-moment');
-  await expect(moment).toBeVisible();
-  await expect(moment.getByRole('slider')).toHaveCount(0);
-  await expect(moment).toContainText('Show this card at the counter');
-  await moment.getByRole('button', { name: 'Not now, back to my card' }).click();
+  const flow = page.getByTestId('reward-flow');
+  await expect(flow).toBeVisible();
+  await page.locator('[data-hp-id="customer-card.studio.continue"]').click();
+  await expect(flow).toHaveAttribute('data-state', 'swipe');
+  await expect(flow.locator('.hp-sw-knob')).toHaveCount(0);
+  await expect(flow).toContainText('Show this screen at the counter');
+  await page.locator('[data-hp-id="customer-card.studio.keep"]').click();
+  await expect(flow).toHaveCount(0);
   await page.getByRole('button', { name: '4 stars' }).click();
   await page.getByRole('button', { name: 'Send to Waggy Tails E2E' }).click();
   await expect(page.getByText('Only Waggy Tails E2E sees your rating.')).toBeVisible();

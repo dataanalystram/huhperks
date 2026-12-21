@@ -17,7 +17,8 @@ import { AuthPanel } from '../components/AuthPanel';
 import { Glyph, Pass, Seal } from './pass';
 import { Icon, Options } from './ui';
 import { KindPicker, PartEditor } from './pages/Card';
-import { kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
+import { DONE_TARGET, kindDefaults, presetDesign, pushLogo, type CardDraft } from './cardState';
+import { UI } from '../../shared/ui-ids';
 import { KIND_META, PARTS, PART_LABEL, PLACES, SEGMENTS, placeById, type PartId } from '../../shared/card-model';
 import { PRESETS, inkOn, parseDesign, type CardDesign } from '../../shared/schemas/design';
 import type { ProgramKind } from '../../shared/schemas/programs';
@@ -95,6 +96,11 @@ export function Wizard({ step }: { step: string }) {
   const sampleFilled = cur === 'reward' ? (d.config as any).stamps - 1 : undefined;
   const msgs = walkMessages(d);
   const canNext = cur === 'name' ? d.shopName.trim().length >= 2 : cur === 'goal' ? Boolean(d.goal) : true;
+  // Done (every question once the kind is picked): the rest keeps the defaults the place and kind gave it, and the card
+  // goes straight on to "Designing your card…" and the save step. Only the name has no default.
+  const doneSteps = list.slice(list.indexOf('name'), list.indexOf('designing'));
+  const canDone = doneSteps.includes(cur) && d.shopName.trim().length >= 2;
+  const done = () => { if (!saved.current) localStorage.setItem(KEY, JSON.stringify(d)); go('designing'); };
 
   let body: React.ReactNode;
   if (cur === 'kind') {
@@ -212,6 +218,9 @@ export function Wizard({ step }: { step: string }) {
             <div className="q-actions">
               <button type="button" className="text-btn" onClick={back} aria-label={i === 0 ? 'Back to the home page' : 'Back'}>{i === 0 ? 'Back to home' : 'Back'}</button>
               <button type="button" className="text-btn k-wiz-exit" onClick={exit} aria-label={user ? 'Save and go to your dashboard' : 'Save and go to the home page'}>Save &amp; exit</button>
+              {doneSteps.includes(cur) && (
+                <button type="button" className="btn k-wiz-done" disabled={!canDone} onClick={done} aria-label="Done: keep the suggested settings for the rest and make my card" data-hp-id={UI.wizard.done}>Done</button>
+              )}
               {!['place', 'kind', 'designing', 'save'].includes(cur) && (
                 <button type="button" className="btn lime" disabled={!canNext} onClick={next}>{nextLabel}</button>
               )}
@@ -250,7 +259,7 @@ function WizardPreview({ d, lock, msg, filled }: { d: WDraft; lock: boolean; msg
       <div className="handset">
         <div className="device"><span>9:41</span><b aria-hidden="true" /><span aria-hidden="true">● ▰</span></div>
         <div className="screen-title">{shown === 'wallet' ? 'Google Wallet' : shown === 'join' ? 'Customer join' : shown === 'checkout' ? 'Staff checkout' : 'Lock screen'}</div>
-        {shown === 'wallet' && <Pass kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoDataUrl} member="Ana R." filled={filled} />}
+        {shown === 'wallet' && <Pass scene kind={d.kind} config={d.config} design={d.design} shopName={shop} logoUrl={d.logoDataUrl} member="Ana R." filled={filled} />}
         {shown === 'join' && (
           <div className="pass-body" style={{ ['--accent' as string]: d.design.stampColor }}>
             <div className="pass-head">{shop}</div>
@@ -278,38 +287,31 @@ function WizardPreview({ d, lock, msg, filled }: { d: WDraft; lock: boolean; msg
   );
 }
 
-/** 01 Template (the chatgpt/ prototype's sticker gallery): filter chips + sticker tiles; trades without sticker art get the icon tile. */
-type Sticker = { place: string; art?: [number, number, number, number] };
-const STICKERS = new Map((landing.templates as Sticker[]).filter((x) => x.art).map((x) => [x.place, x.art!]));
+/**
+ * 01 Template: Ram's gallery (chatgpt/dist app.js `templates`, quiz view): the same 11 templates, names, hints, colours
+ * and sticker art, from src/themes/landing.json. Each seeds its HuhPerks place type (data-testid tpl-<place>).
+ */
+type Template = { id: string; place: string; name: string; hint: string; art?: [number, number, number, number]; colour: string };
+const TEMPLATES = landing.templates as Template[];
 function TemplateGallery({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
-  const [seg, setSeg] = useState<string>('all');
-  const shown = PLACES.filter((p) => seg === 'all' || p.group === seg);
   return (
-    <>
-      <div className="preset-row filters" role="group" aria-label="Kinds of shop">
-        {SEGMENTS.map(([id, label]) => (
-          <button key={id} type="button" className="filter" aria-pressed={seg === id} onClick={() => setSeg(id)}>{label}</button>
-        ))}
-      </div>
-      <ul className="gallery wiz-gallery" aria-label="Templates">
-        {shown.map((p) => {
-          const pr = PRESETS.find((x) => x.id === p.preset)!;
-          const art = STICKERS.get(p.id);
-          return (
-            <li key={p.id}>
-              <button type="button" className="tile" data-testid={`tpl-${p.id}`} aria-pressed={value === p.id} aria-label={`${p.label}: ${p.hint}`} onClick={() => onPick(p.id)}>
-                {art ? (
-                  <svg viewBox={art.join(' ')} width={art[2]} height={art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
-                ) : (
-                  <><span className="tile-new" style={{ ['--tile-accent' as string]: pr.stamp }}><Glyph s={p.symbol} /></span><strong className="tile-name">{p.label}</strong></>
-                )}
-                <small>{p.hint}</small>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </>
+    <ul className="gallery wiz-gallery" aria-label="Templates">
+      {TEMPLATES.map((t) => {
+        const p = placeById(t.place);
+        return (
+          <li key={t.id}>
+            <button type="button" className="tile" data-testid={`tpl-${t.place}`} data-template={t.id} aria-pressed={value === t.place} aria-label={`${t.name} template: ${t.hint}`} onClick={() => onPick(t.place)}>
+              {t.art ? (
+                <svg viewBox={t.art.join(' ')} width={t.art[2]} height={t.art[3]} aria-hidden="true"><image href="/brand/proto/templates.webp" width="1586" height="992" /></svg>
+              ) : (
+                <><span className={`tile-new${t.colour === '#234dff' ? ' cobalt' : ''}`} style={{ ['--tile-accent' as string]: t.colour }}><Glyph s={p.symbol} /></span><strong className="tile-name">{t.name}</strong></>
+              )}
+              <small>{t.hint}</small>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -397,7 +399,8 @@ function SaveGate({ d, setD, headingRef, markSaved }: { d: WDraft; setD: (fn: (x
       markSaved();
       localStorage.removeItem(KEY);
       await refresh();
-      navigate('/app');
+      // Done and Save both land on the card hub, the same place Done on the signed-in setup steps goes
+      navigate(DONE_TARGET);
     } catch (e) {
       setErr((e as Error).message);
     } finally {

@@ -3,6 +3,9 @@
 
 /* ---------------- full-card sheet ---------------- */
 .hp-moment { position: fixed; inset: 0; z-index: 60; overflow-y: auto; background: var(--m-bg); color: var(--m-ink); animation: hp-fade 0.24s ease-out both; }
+/* The design system's base styles colour headings, p and small with :where() (zero specificity), which beat inheritance
+   and drew the headline dark on dark cards. Take the moment's own ink instead (still below .hp-moment-err). */
+.hp-moment :where(h1, h2, h3, p, small) { color: inherit; }
 .hp-moment-in { position: relative; z-index: 2; min-height: 100%; max-width: 440px; margin: 0 auto; padding: 56px 22px 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 14px; }
 .hp-moment h2 { font-size: clamp(2rem, 9vw, 2.7rem); line-height: 1.04; letter-spacing: -0.035em; font-weight: 900; margin: 0; animation: hp-rise 0.5s 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .hp-moment p { margin: 0; font-size: 1.05rem; line-height: 1.45; opacity: 0.92; animation: hp-rise 0.5s 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
@@ -65,8 +68,9 @@
 .hp-toast { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 50; background: #111; color: #fff; border-radius: 999px; padding: 12px 18px; font-weight: 700; box-shadow: 0 12px 30px rgba(0,0,0,0.3); animation: hp-toast 3.2s ease both; max-width: calc(100vw - 32px); text-align: center; }
 .hp-level { align-self: center; display: inline-flex; gap: 6px; align-items: center; background: color-mix(in srgb, var(--shop-ink, #fff) 14%, transparent); border-radius: 999px; padding: 7px 14px; font-size: 0.9rem; font-weight: 700; }
 .hp-stars { display: flex; gap: 6px; }
-.hp-stars button { width: 44px; height: 44px; border: 0; background: none; padding: 0; cursor: pointer; color: #c9c4b8; display: grid; place-items: center; border-radius: 10px; }
-.hp-stars button[aria-pressed='true'] { color: #f5b400; }
+.hp-stars button { width: 44px; height: 44px; border: 0; background: none; padding: 0; cursor: pointer; color: #6a655b; display: grid; place-items: center; border-radius: 10px; }
+.hp-stars button[aria-pressed='true'] { color: #8a5700; }
+.hp-stars button[aria-pressed='false'] svg { fill: none; stroke: currentColor; stroke-width: 1.5; }
 .hp-stars button:focus-visible { outline: 3px solid #111; outline-offset: 2px; }
 .hp-note-from { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 800; opacity: 0.65; }
 .hp-card-pass-bump { animation: hp-bump 0.5s cubic-bezier(0.3, 1.4, 0.5, 1); }

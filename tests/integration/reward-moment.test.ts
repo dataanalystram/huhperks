@@ -21,6 +21,7 @@ async function groomer(overrides: Record<string, unknown> = {}) {
   const shop = await c.post('/api/shops', { program: GROOMER.program, v2 }, idem());
   expect(shop.status).toBe(201);
   const tid = shop.json.tenantId as string;
+  await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } }); // these count paid stamps from 0
   const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
   return { c, tid, joinCode: st.json.program.joinCode as string };
 }
@@ -118,6 +119,51 @@ describe('reward moment: card page extras, own redeem + live ticket, thank-you s
     expect((await p2.cust.post('/api/public/card/redeem', { cardToken: cardToken(), ref })).status).toBe(404);
   });
 
+  it('ROADMAP-2 Phase 1 (security High): a NEW card has self-redeem OFF unless the owner turns it on; the swipe is refused', async () => {
+    // a card saved without any selfRedeem value (what the wizard and older clients send)
+    const c = new Client();
+    await c.post('/api/auth/signup', { email: `sr.${crypto.randomUUID().slice(0, 8)}@example.test`, password: 'correct-horse-9', displayName: 'Owner' });
+    const config = { ...GROOMER.v2.config, moment: { effect: 'confetti', thankYouStamps: 0 } };
+    const shop = await c.post('/api/shops', { program: GROOMER.program, v2: { ...GROOMER.v2, config } }, idem());
+    expect(shop.status).toBe(201);
+    const tid = shop.json.tenantId as string;
+    await c.put(`/api/t/${tid}/settings/join_page`, { value: { welcomeStamp: false } });
+    const st = await c.post(`/api/t/${tid}/program/status`, { status: 'test' });
+    const o = { c, tid, joinCode: st.json.program.joinCode as string };
+    const p = await join(o.joinCode);
+    const id = await memberId(o, p.code);
+    for (let i = 0; i < 6; i++) await stamp(o, id, `sr-off-${i}`, { stampAgain: true });
+    const card = (await p.cust.post('/api/public/card', { cardToken: p.token })).json.card;
+    expect(card.view.rewardsReady).toBe(1);
+    expect(card.moment.selfRedeem).toBe(false);
+    const r = await p.cust.post('/api/public/card/redeem', { cardToken: p.token, ref: `cr-${crypto.randomUUID().replace(/-/g, '')}` });
+    expect(r.status).toBe(403);
+    expect(r.json.error.code).toBe('COUNTER_ONLY');
+    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM redemptions WHERE member_id = ?`).bind(id).first<{ n: number }>();
+    expect(n!.n).toBe(0);
+    // the program API reports the stored default as off
+    const prog = await c.get(`/api/t/${tid}/program`);
+    expect(JSON.stringify(prog.json)).toContain('"selfRedeem":false');
+  });
+
+  it('ROADMAP-2 Phase 1: migration 0017 keeps an EXISTING card\'s implicit self-redeem on, leaves saved values alone, and is idempotent', async () => {
+    const o = await groomer();
+    const p = await join(o.joinCode);
+    const row = await env.DB.prepare(`SELECT pr.id, pr.config_json FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.tenant_id = ?`).bind(o.tid).first<{ id: string; config_json: string }>();
+    // simulate a revision saved before this release: no selfRedeem at all (old default = on)
+    await env.DB.prepare(`UPDATE program_revisions SET config_json = json_remove(config_json, '$.moment.selfRedeem') WHERE id = ?`).bind(row!.id).run();
+    // and another shop that had explicitly switched it off
+    const off = await groomer({ selfRedeem: false });
+    const mig = (env.TEST_MIGRATIONS as unknown as { name: string; queries: string[] }[]).find((m) => m.name.startsWith('0017_'));
+    expect(mig).toBeTruthy();
+    for (let run = 0; run < 2; run++) for (const q of mig!.queries) await env.DB.prepare(q).run();
+    const cfg = await env.DB.prepare(`SELECT json_extract(config_json, '$.moment.selfRedeem') AS v FROM program_revisions WHERE id = ?`).bind(row!.id).first<{ v: number }>();
+    expect(cfg!.v).toBe(1);
+    expect((await p.cust.post('/api/public/card', { cardToken: p.token })).json.card.moment.selfRedeem).toBe(true);
+    const offCfg = await env.DB.prepare(`SELECT json_extract(pr.config_json, '$.moment.selfRedeem') AS v FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.tenant_id = ?`).bind(off.tid).first<{ v: number }>();
+    expect(offCfg!.v).toBe(0);
+  });
+
   it('staff redeem also adds the thank-you stamps and reports them; reversing takes them back', async () => {
     const o = await groomer({ thankYouStamps: 2 });
     const p = await join(o.joinCode);
@@ -156,41 +202,63 @@ describe('rate your visit (private to the shop)', () => {
     expect(rv.json.reviews[0]).toMatchObject({ rating: 5, comment: 'Lovely groom', first_name: 'Rae' });
   });
 
-  it('G10: a happy regular is asked once for a Google review; unhappy, new or off shops are never asked', async () => {
+  it('ROADMAP-2 Phase 1: the Google ask is NOT gated on the rating: a 1-star regular is asked too, once; new or off shops are not', async () => {
     const o = await groomer();
     const link = 'https://g.page/r/synthetic-g10/review';
-    expect((await o.c.put(`/api/t/${o.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 2, happyFrom: 4, googleLink: link } })).status).toBe(200);
+    // an old client still sending happyFrom: accepted, but the key is dropped (nothing can gate on it any more)
+    const put = await o.c.put(`/api/t/${o.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 2, happyFrom: 4, googleLink: link } });
+    expect(put.status).toBe(200);
+    expect(put.json.value).toEqual({ askGoogle: true, afterVisits: 2, googleLink: link });
     const back = async (memberId: string) => env.DB.prepare(`UPDATE feedback SET created_at = created_at - 13 * 3600000 WHERE member_id = ?`).bind(memberId).run();
     const p = await join(o.joinCode, 'Gus');
     const id = await memberId(o, p.code);
     await stamp(o, id, 'g10-a');
-    // too new: 1 visit, 5 stars -> no ask
+    // too new: 1 visit, 5 stars -> no ask, and no review link on the card yet
     let r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5 });
     expect(r.status).toBe(201);
     expect(r.json.google).toBeUndefined();
+    expect((await p.cust.post('/api/public/card', { cardToken: p.token })).json.card.googleReview).toBeNull();
     await back(id);
     await stamp(o, id, 'g10-b', { stampAgain: true });
-    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 3 });
-    expect(r.json.google).toBeUndefined();
-    await back(id);
-    // happy regular -> asked, with the shop's own https link
-    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 4, comment: 'Great' });
+    // a regular who never rated sees the plain review link on their card (no rating step in front of it)
+    expect((await p.cust.post('/api/public/card', { cardToken: p.token })).json.card.googleReview).toEqual({ url: link });
+    // ONE star, regular -> asked all the same (no gating), with the shop's own https link
+    r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 1, comment: 'Late and rushed' });
     expect(r.status).toBe(201);
     expect(r.json.google).toEqual({ url: link });
     await back(id);
-    // only once per card
+    // only once per card, whatever the next rating
     r = await p.cust.post('/api/public/card/feedback', { cardToken: p.token, rating: 5 });
     expect(r.json.google).toBeUndefined();
     const fb = await o.c.get(`/api/t/${o.tid}/feedback`);
     expect(fb.json.askedGoogleThisMonth).toBe(1);
     expect(fb.json.avgReplyMs).toBeNull();
-    // switched off -> never asked, even for a happy regular
+    // the private rating stays private: the public card JSON never carries ratings or comments
+    const cardText = JSON.stringify((await p.cust.post('/api/public/card', { cardToken: p.token })).json);
+    expect(cardText).not.toContain('Late and rushed');
+    // a 1-star and a 5-star regular are treated the same (second customer, 5 stars)
+    const q = await join(o.joinCode);
+    const qid = await memberId(o, q.code);
+    await stamp(o, qid, 'g10-q1');
+    await stamp(o, qid, 'g10-q2', { stampAgain: true });
+    expect((await q.cust.post('/api/public/card/feedback', { cardToken: q.token, rating: 5 })).json.google).toEqual({ url: link });
+    // switched off -> never asked and no link
     const o2 = await groomer();
-    await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: false, afterVisits: 1, happyFrom: 1, googleLink: link } });
+    await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: false, afterVisits: 1, googleLink: link } });
     const p2 = await join(o2.joinCode);
     await stamp(o2, await memberId(o2, p2.code), 'g10-off');
     expect((await p2.cust.post('/api/public/card/feedback', { cardToken: p2.token, rating: 5 })).json.google).toBeUndefined();
+    expect((await p2.cust.post('/api/public/card', { cardToken: p2.token })).json.card.googleReview).toBeNull();
     // a link that is not https is refused by the settings schema
-    expect((await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 1, happyFrom: 4, googleLink: 'http://g.page/x' } })).status).toBe(400);
+    expect((await o2.c.put(`/api/t/${o2.tid}/settings/reviews`, { value: { askGoogle: true, afterVisits: 1, googleLink: 'http://g.page/x' } })).status).toBe(400);
+  });
+
+  it('ROADMAP-2 Phase 1: a review is never rewarded: the review ask refuses bonus stamps', async () => {
+    const o = await groomer();
+    const bad = await o.c.put(`/api/t/${o.tid}/automations/review_request`, { enabled: true, config: { message: 'How was your visit?', bonusStamps: 1, afterDays: 1 } });
+    expect(bad.status).toBe(400);
+    expect(bad.json.error.fields[0].field).toBe('config.bonusStamps');
+    const ok = await o.c.put(`/api/t/${o.tid}/automations/review_request`, { enabled: true, config: { message: 'How was your visit?', bonusStamps: 0, afterDays: 1 } });
+    expect(ok.status).toBe(200);
   });
 });

@@ -9,8 +9,9 @@
  *                   the response is pinned only as "a JSON object". Tightening these is tracked in OPEN-ISSUES (Z1).
  */
 import { z } from 'zod';
-import { campaignDraft, automationConfig } from '../shared/schemas/settings';
-import { webhookCreate, eventsResponse, webhookEndpoint, mediaMeta, eventsQuery } from '../shared/schemas/v5';
+import { campaignDraft, automationConfig, joinPageSave, detailsSection, joinPageSection } from '../shared/schemas/settings';
+import { MAX_BILL_CENTS } from '../shared/stamp-earning';
+import { counterSection, webhookCreate, eventsResponse, webhookEndpoint, mediaMeta, eventsQuery } from '../shared/schemas/v5';
 
 export const errorEnvelope = z.object({
   error: z.object({ code: z.string(), message: z.string(), retryable: z.boolean(), fields: z.array(z.object({ field: z.string(), message: z.string() })).optional() }),
@@ -24,6 +25,12 @@ const ok = z.object({ ok: z.literal(true) }).loose();
 const user = z.object({ id: z.string(), email: z.string(), displayName: z.string() });
 const shopRef = z.object({ tenantId: z.string(), role: z.string(), locationId: z.string().nullable(), name: z.string() });
 const memberJson = z.object({ id: z.string(), stamps: z.number().int() }).loose();
+/** design-2: a Challenge card's state (src/worker/services/challenge.ts stateOf). */
+const challengeJson = z.object({
+  status: z.enum(['none', 'active', 'pending', 'ready', 'broken', 'redeemed', 'closed']), day: z.number().int(), done: z.number().int(), days: z.number().int(), toGo: z.number().int(),
+  todayDone: z.boolean(), countsAt: z.number().nullable(), countsAtText: z.string().nullable(), restLeft: z.number().int(), endsTonight: z.boolean(), lastDay: z.string().nullable(),
+  layout: z.string(), reward: z.string(), closedWeekdays: z.array(z.number().int()), startWeekday: z.number().int().nullable(),
+}).loose();
 
 export interface Contract { request: z.ZodType; response: z.ZodType; strict: boolean }
 const legacy = (request: z.ZodType = obj): Contract => ({ request, response: obj, strict: false });
@@ -51,14 +58,22 @@ export const CONTRACTS: Record<string, Contract> = {
   'POST /api/public/card/redeem': legacy(cardToken),
   'POST /api/public/card/feedback': legacy(cardToken),
   'POST /api/public/card/booking': legacy(cardToken),
+  'POST /api/public/card/marketing': strict(cardToken.extend({ on: z.boolean() }), z.object({ marketing: z.object({ on: z.boolean(), at: z.string().nullable() }) })),
   'POST /api/public/card/delete': legacy(cardToken),
   'GET /api/public/mock-wallet/{objectId}': legacy(none),
   'POST /api/public/station/stamp': legacy(),
   'GET /api/station/code': legacy(none),
   'POST /api/shops': legacy(),
   'GET /api/t/{tid}/program': legacy(none),
-  'PUT /api/t/{tid}/program': legacy(),
+  'PUT /api/t/{tid}/program': legacy(z.looseObject({ counter: counterSection.optional() })),
+  'GET /api/t/{tid}/programs/vip-counts': strict(none, z.object({ revisionId: z.string().nullable(), enabled: z.boolean(), silver: z.number().int().nonnegative(), gold: z.number().int().nonnegative() })),
   'POST /api/t/{tid}/program/logo': legacy(raw),
+  // card-section (19 Dec 2026): stamp-count preflight (query ?stamps=4..12) and the shop's own name
+  'GET /api/t/{tid}/program/impact': strict(none, z.object({ impact: z.union([
+    z.object({ applies: z.literal(false), kind: z.string() }),
+    z.object({ applies: z.literal(true), kind: z.enum(['stamps', 'spin']), currentStamps: z.number().int(), proposedStamps: z.number().int(), members: z.number().int(), readyNow: z.number().int(), becomeReady: z.number().int(), aboveNew: z.number().int(), rule: z.literal('keep'), message: z.string() }),
+  ]) })),
+  'PUT /api/t/{tid}/shop/name': strict(z.object({ name: z.string().min(2).max(40) }), z.object({ shop: z.object({ id: z.string(), name: z.string() }) })),
   'POST /api/t/{tid}/program/status': strict(z.object({ status: z.enum(['test', 'live', 'paused']) }), z.object({ program: z.object({ status: z.string(), joinCode: z.string().nullable() }).loose() })),
   'GET /api/t/{tid}/locations': strict(none, z.object({ locations: z.array(z.object({ id: z.string(), name: z.string() }).loose()) })),
   'POST /api/t/{tid}/locations': strict(z.object({ name: z.string(), address: z.string().nullable().optional() }).loose(), z.object({ id: z.string(), name: z.string(), address: z.string().nullable() })),
@@ -67,18 +82,22 @@ export const CONTRACTS: Record<string, Contract> = {
   'POST /api/t/{tid}/invites/{id}/revoke': strict(obj, ok),
   'POST /api/t/{tid}/staff/{userId}/revoke': strict(obj, ok),
   'POST /api/t/{tid}/lookup': strict(z.object({ code: z.string() }).loose(), z.object({ member: memberJson.extend({ memberCode: z.string(), visitCount: z.number().int() }) })),
+  'PUT /api/t/{tid}/join-page': strict(joinPageSave, z.object({ join_page: joinPageSection, details: detailsSection })),
   'PUT /api/t/{tid}/join-link': strict(z.object({ slug: z.string() }), z.object({ joinUrl: z.string(), slug: z.string() })),
   'GET /api/t/{tid}/members/{id}/offers': strict(none, z.object({ offers: z.array(obj) })),
   'POST /api/t/{tid}/members/{id}/offers/{oid}/use': strict(obj, ok),
   'GET /api/t/{tid}/members/{id}/gift': strict(none, z.object({ gift: z.unknown() })),
   'POST /api/t/{tid}/members/{id}/gift/use': strict(z.object({ giftId: z.string() }), ok),
+  'POST /api/t/{tid}/members/{id}/checkin': strict(obj, z.object({ outcome: z.enum(['started', 'counted', 'pending', 'already', 'closed', 'ready']), restarted: z.boolean(), challenge: challengeJson })),
+  'POST /api/t/{tid}/members/{id}/claim': strict(obj, z.object({ challenge: challengeJson })),
   'POST /api/t/{tid}/visits': strict(
-    z.object({ memberId: z.string(), checkoutRef: z.string(), locationId: z.string().optional(), quantity: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), stampAgain: z.boolean().optional(), timing: obj.optional() }).loose(),
+    z.object({ memberId: z.string(), checkoutRef: z.string(), locationId: z.string().optional(), quantity: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional(), spendCents: z.number().int().min(0).max(MAX_BILL_CENTS).optional().describe('Required for per-amount earning; the server computes the award'), stampAgain: z.boolean().optional(), timing: obj.optional() }).loose(),
     z.object({ visit: z.object({ id: z.string(), status: z.string(), createdAt: z.number(), checkoutRef: z.string(), quantity: z.number().int(), doubled: z.boolean() }), duplicate: z.boolean(), member: memberJson, friendBonus: z.boolean(), gift: z.unknown(), giftEarnedNow: z.boolean() }),
   ),
   'POST /api/t/{tid}/visits/{id}/reverse': strict(z.object({ reason: z.string() }), z.object({ visit: z.object({ id: z.string(), status: z.literal('reversed') }), member: memberJson })),
   'POST /api/t/{tid}/redemptions': strict(z.object({ memberId: z.string(), redemptionRef: z.string() }).loose(), z.object({ redemption: z.object({ id: z.string(), rewardText: z.string(), stampsUsed: z.number().int(), bonusStamps: z.number().int(), createdAt: z.number() }), duplicate: z.boolean(), member: memberJson })),
   'POST /api/t/{tid}/redemptions/{id}/reverse': strict(z.object({ reason: z.string() }), z.object({ redemption: z.object({ id: z.string(), status: z.literal('reversed') }), member: memberJson })),
+  'GET /api/t/{tid}/redemptions/by-ref/{ref}': strict(none, z.object({ redemption: z.object({ reference: z.string(), reward: z.string(), status: z.enum(['redeemed', 'reversed']), source: z.enum(['customer', 'staff']), redeemedAtIso: z.string(), expiresAt: z.number(), live: z.boolean(), cardTail: z.string() }) })),
   'GET /api/t/{tid}/activity': strict(none, z.object({ visits: z.array(obj), redemptions: z.array(obj) })),
   'GET /api/t/{tid}/dashboard': legacy(none),
   'GET /api/t/{tid}/audit': strict(none, z.object({ events: z.array(obj) })),
@@ -91,6 +110,14 @@ export const CONTRACTS: Record<string, Contract> = {
   'GET /api/t/{tid}/today': legacy(none),
   'GET /api/t/{tid}/members': legacy(none),
   'GET /api/t/{tid}/members/{id}': legacy(none),
+  'GET /api/t/{tid}/members/{id}/messages': strict(none, z.object({ limit: z.number().int().min(1).max(50), nextCursor: z.string().nullable(), messages: z.array(z.object({
+    id: z.string(), at: z.number(), atIso: z.string(), sentAt: z.string().nullable(), channel: z.literal('wallet'),
+    type: z.enum(['message', 'everyone', 'notice', 'welcome', 'birthday', 'slipping_away', 'win_back', 'review_request', 'reward_alert', 'streak_reminder', 'automatic']),
+    text: z.string().nullable(), status: z.enum(['queued', 'sent', 'failed', 'skipped', 'withdrawn']), alert: z.boolean(), reason: z.string().nullable(),
+  })) })),
+  'GET /api/t/{tid}/members/{id}/activity': strict(none, z.object({ limit: z.number().int().min(1).max(50), nextCursor: z.string().nullable(), activity: z.array(z.object({
+    id: z.string(), kind: z.string(), quantity: z.number().int(), at: z.number(), atIso: z.string(), by: z.string().nullable(), sourceId: z.string().nullable(), meta: obj,
+  })) })),
   'GET /api/t/{tid}/numbers': legacy(none),
   'GET /api/t/{tid}/campaigns': legacy(none),
   'POST /api/t/{tid}/campaigns': legacy(campaignDraft.extend({ send: z.boolean().optional() })),

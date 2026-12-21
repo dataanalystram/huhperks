@@ -1,18 +1,23 @@
 /** App shell for signed-in pages: shop context, sticky top nav, phone bottom nav with the Stamp button. */
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import './theme.css';
 import './tap-targets.css';
 import './a11y-floor.css';
+import './fit.css';
+import './rail.css';
+import { fitsScreen } from './fit';
 import { A, navigate, useLocation, useTitle } from '../lib/router';
 import { api } from '../lib/api';
 import { useSession } from '../lib/session';
 import { AuthPanel } from '../components/AuthPanel';
 import { money } from './ui';
+import { SYMBOLS } from './pass';
 import { NEW_SHOP_CURRENCY } from '../../shared/locale-defaults';
 import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
 import type { CardDesign } from '../../shared/schemas/design';
 import { inkOn, photoTone, photoUrl } from '../../shared/schemas/design';
 import type { Settings } from '../../shared/schemas/settings';
+import type { KindDesigns } from '../../shared/schemas/kind-designs';
 
 export interface Revision {
   id: string;
@@ -31,6 +36,10 @@ export interface Revision {
   config: AnyKindConfig;
   design: CardDesign;
   placeType: string | null;
+  /** The name on the card (design.cardName, else the shop name). `shopName` is the shop itself. */
+  cardName?: string;
+  /** Saved design per kind (tenant_settings kind_designs), repeated from ProgramView.kindDesigns for the draft helpers. */
+  kindDesigns?: KindDesigns;
 }
 export interface ProgramView {
   id: string;
@@ -41,6 +50,9 @@ export interface ProgramView {
   joinCode: string;
   revision: Revision | null;
   wallet: { mode: string; label: string };
+  kindDesigns?: KindDesigns;
+  /** Progress of the saved-pass refresh started by the last publish (null when none is pending). */
+  walletRefresh?: { total: number; queued: number; startedAt: string } | null;
 }
 interface ShopCtx {
   tid: string;
@@ -83,6 +95,36 @@ function activeFor(path: string): string {
   if (SHOP_PAGES.some((p) => path.startsWith(p))) return '/app/shop';
   if (path.startsWith('/app/stamp')) return '/app/stamp';
   return '/app';
+}
+
+/**
+ * Pages that run edge to edge like the prototype's light editorial studio (chatgpt/ desk.css .studio-editorial-page:
+ * desk-content max-width none, padding 0). Every other page keeps the shell's centred column (--k-max).
+ */
+const BLEED = [/^\/app\/card(\/|$)/, /^\/app\/poster$/, /^\/app\/shop$/];
+export const layoutFor = (path: string): 'bleed' | 'boxed' => (BLEED.some((r) => r.test(path.replace(/\/$/, ''))) ? 'bleed' : 'boxed');
+
+/**
+ * Measure the chrome above the page instead of assuming the prototype's 58px nav: --k-sticky-top is the sticky nav's
+ * height (what a sticky column must clear) and --k-chrome-h what a full-height column must leave free (design-2: the
+ * test-mode ribbon is no longer drawn, so both are the nav height; the mode stays on .k-app as data attributes). proto.css reads both (scripts/port-proto-css.py chrome_offsets).
+ */
+function useChromeOffsets(app: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = app.current;
+    if (!el) return;
+    const head = el.querySelector<HTMLElement>('.hp-deck');
+    const apply = () => {
+      const h = Math.round(head?.getBoundingClientRect().height ?? 0);
+      el.style.setProperty('--k-sticky-top', `${h}px`);
+      el.style.setProperty('--k-chrome-h', `${h}px`);
+    };
+    apply();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(apply);
+    if (head) ro.observe(head);
+    return () => ro.disconnect();
+  });
 }
 
 /** The arcade HuhPerks wordmark (prototype `sameHuhPerksWordmark`), same on the landing and in the workspace. */
@@ -158,33 +200,138 @@ function ShopProvider({ tid, role, name, children }: { tid: string; role: 'owner
   );
 }
 
+/** Rail icons (prototype desk.js deskRailIcons, 24-unit strokes). */
+const RAIL_ICON: Record<string, ReactNode> = {
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  today: <><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M9 21v-7h6v7" /></>,
+  customers: <><path d="M15.5 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m18 0v-2a4 4 0 0 0-3-3.9M16 3.2a4 4 0 0 1 0 7.6" /><circle cx="9.3" cy="7" r="4" /></>,
+  messages: <><path d="M20 5H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3v3l4-3h9a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z" /><path d="M7 11h10" /></>,
+  card: <><rect x="2.5" y="5" width="19" height="14" rx="3" /><path d="M3 10h18M7 15h4" /></>,
+  numbers: <path d="M3 21h18M6 17v-6m6 6V7m6 10V3" />,
+  shop: <path d="M4 11v9h16v-9M9 20v-6h6v6M3 10l2-6h14l2 6a2.3 2.3 0 0 1-4.6 0 2.2 2.2 0 0 1-4.4 0 2.2 2.2 0 0 1-4.4 0A2.3 2.3 0 0 1 3 10Z" />,
+  counter: <path d="M8 3H5a2 2 0 0 0-2 2v3m13-5h3a2 2 0 0 1 2 2v3m0 8v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 12h10" />,
+  exit: <path d="M11 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h6m-2-8h12m-5-5 5 5-5 5" />,
+};
+const RailIcon = ({ k }: { k: string }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{RAIL_ICON[k]}</svg>;
+/** Nav links point at the page's own URL: Messages lives at /app/messages (the older /app/campaigns still opens it). */
+const canonicalHref = (href: string) => (href === '/app/campaigns' ? '/app/messages' : href);
+const RAIL_KEY: Record<string, string> = { '/app': 'today', '/app/customers': 'customers', '/app/campaigns': 'messages', '/app/card': 'card', '/app/numbers': 'numbers', '/app/shop': 'shop' };
+const RAIL_STORE = 'huhperks.sidebar.expanded';
+const RAIL_STEP = 46;
+
+/**
+ * design-3: the prototype's curved workspace rail (chatgpt/dist desk.js deskRailMarkup/deskRailBind, desk.css
+ * .desk-rail-*): a dark rail whose outline is carved round the current tab, the raised lilac tile sliding to it
+ * (245 ms, none under reduced motion), a toggle that shows labels (remembered in localStorage), then Open counter
+ * and Sign out. Desktop only (>800 px); phones keep the mast's quick row + More.
+ */
+function Rail({ items, active, expanded, onToggle, onSignOut }: { items: (typeof NAV)[number][]; active: string; expanded: boolean; onToggle: () => void; onSignOut: () => void }) {
+  const rail = useRef<HTMLElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const path = useRef<SVGPathElement>(null);
+  const prev = useRef<number | null>(null);
+  const index = items.findIndex((n) => n.href === active);
+  useEffect(() => {
+    const el = rail.current, list = nav.current, shape = path.current;
+    if (!el || !list || !shape) return;
+    let offset = RAIL_STEP * Math.max(prev.current ?? index, 0);
+    const paint = () => {
+      const w = el.clientWidth - 1, h = el.clientHeight - 1;
+      if (w < 1 || h < 1) return;
+      const y = list.offsetTop + offset + 23, r = 21;
+      const edge = index < 0 ? [] : ['V', y - 37, 'C', w, y - 20, w - 37, y - 21, w - 37, y, 'C', w - 37, y + 21, w, y + 20, w, y + 37];
+      shape.setAttribute('d', ['M', r, 0.5, 'H', w - r, 'Q', w, 0.5, w, r, ...edge, 'V', h - r, 'Q', w, h, w - r, h, 'H', r, 'Q', 0.5, h, 0.5, h - r, 'V', r, 'Q', 0.5, 0.5, r, 0.5, 'Z'].join(' '));
+      list.style.setProperty('--rail-offset', `${offset}px`);
+    };
+    const from = prev.current;
+    prev.current = index;
+    let raf = 0;
+    if (index >= 0 && from !== null && from >= 0 && from !== index && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const start = performance.now(), a = offset;
+      const slide = (now: number) => {
+        const t = Math.max(0, Math.min(1, (now - start) / 245));
+        offset = a + (index * RAIL_STEP - a) * (1 - (1 - t) ** 3);
+        paint();
+        if (t < 1) raf = requestAnimationFrame(slide);
+      };
+      raf = requestAnimationFrame(slide);
+    } else {
+      offset = Math.max(index, 0) * RAIL_STEP;
+      paint();
+    }
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(paint) : null;
+    ro?.observe(el);
+    return () => { cancelAnimationFrame(raf); ro?.disconnect(); };
+  }, [index, expanded]);
+  const key = RAIL_KEY[active];
+  return (
+    <aside className="hp-rail" ref={rail} data-testid="workspace-rail" data-hp-page="nav">
+      <svg className="hp-rail-shape" aria-hidden="true"><path ref={path} /></svg>
+      <button className="hp-rail-toggle" type="button" data-hp-id="nav.rail.toggle" aria-controls="hp-rail-nav" aria-expanded={expanded} aria-label={expanded ? 'Collapse sidebar' : 'Expand sidebar'} onClick={onToggle}>
+        <RailIcon k="menu" /><span className="hp-rail-label">Collapse sidebar</span>
+      </button>
+      <nav id="hp-rail-nav" className="hp-rail-nav" aria-label="Workspace" ref={nav} data-selected={index >= 0 || undefined}>
+        <span className="hp-rail-selection" aria-hidden="true">{key && <RailIcon k={key} />}</span>
+        {items.map((n) => (
+          <A key={n.href} className="hp-rail-item" href={canonicalHref(n.href)} data-hp-id={`nav.rail.${RAIL_KEY[n.href]}`} aria-label={n.label} title={expanded ? undefined : n.label} aria-current={active === n.href ? 'page' : undefined}>
+            <RailIcon k={RAIL_KEY[n.href]!} /><span className="hp-rail-label">{n.label}</span>
+          </A>
+        ))}
+        <div className="hp-rail-actions" style={{ gridRow: items.length + 1 }}>
+          <A className="hp-rail-item hp-rail-counter" href="/app/stamp" data-hp-id="nav.rail.counter" aria-label="Open counter" title={expanded ? undefined : 'Open counter'} aria-current={active === '/app/stamp' ? 'page' : undefined}>
+            <RailIcon k="counter" /><span className="hp-rail-label">Open counter</span>
+          </A>
+          <button type="button" className="hp-rail-item hp-rail-exit" data-hp-id="nav.rail.sign-out" aria-label="Sign out" title={expanded ? undefined : 'Sign out'} onClick={onSignOut}>
+            <RailIcon k="exit" /><span className="hp-rail-label">Sign out</span>
+          </button>
+        </div>
+      </nav>
+    </aside>
+  );
+}
+
+/** The shop's mark next to its name in the mast (prototype hpMerchantBranding): its logo, else its stamp symbol. */
+function ShopMark({ program }: { program: ProgramView | null }) {
+  const rev = program?.revision;
+  return (
+    <span className="hp-deck-mark" aria-hidden="true">
+      {rev?.logoUrl ? <img alt="" src={rev.logoUrl} /> : rev ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{SYMBOLS[rev.design.symbol]}</svg> : null}
+    </span>
+  );
+}
+
 function Shell({ children }: { children: ReactNode }) {
   const { path } = useLocation();
   const { shopName, program, role } = useShop();
+  const { setMe } = useSession();
   const active = activeFor(path);
   const nav = NAV.filter((n) => role !== 'staff' || n.staff);
   const quick = nav.filter((n) => n.quick);
   const more = nav.filter((n) => !n.quick);
+  const railItems = nav.filter((n) => n.href !== '/app/stamp');
   const moreRef = useRef<HTMLDetailsElement>(null);
+  const appRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(() => { try { return localStorage.getItem(RAIL_STORE) === '1'; } catch { return false; } });
+  useChromeOffsets(appRef);
+  // design-2: no test-mode banner; the environment is still known (data attributes on .k-app and one console line)
+  useEffect(() => { if (program) console.info(`HuhPerks: card ${program.status}, wallet ${program.wallet.mode}`); }, [program?.status, program?.wallet.mode]);
   useEffect(() => { if (moreRef.current) moreRef.current.open = false; }, [path]);
+  const toggle = () => setExpanded((v) => { const next = !v; try { localStorage.setItem(RAIL_STORE, next ? '1' : '0'); } catch { /* private mode */ } return next; });
+  const signOut = async () => {
+    await api('POST', '/api/auth/logout').catch(() => undefined);
+    setMe({ user: null, shops: [] });
+    navigate('/');
+  };
   const link = (n: (typeof NAV)[number], compact = false) => (
-    <A key={n.href} href={n.href} aria-current={active === n.href ? 'page' : undefined}>
+    <A key={n.href} href={canonicalHref(n.href)} aria-current={active === n.href ? 'page' : undefined}>
       <span className="hp-deck-icon" aria-hidden="true">{n.glyph}</span><span>{compact && n.short ? n.short : n.label}</span>
     </A>
   );
   return (
-    <div className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} style={appTheme(program?.revision?.design ?? null)}>
-      {program?.status === 'test' && (
-        <p className="k-test-ribbon">
-          {program.wallet.mode === 'google'
-            ? 'Test mode: real Google Wallet passes, only for the test accounts on your Google issuer.'
-            : 'Test mode: simulated Wallet, no real passes are issued.'}
-        </p>
-      )}
+    <div ref={appRef} className="k-app" data-tab={active.replace('/app', '').replace('/', '') || 'today'} data-layout={layoutFor(path)} data-fit={fitsScreen(path) || undefined} data-rail-expanded={expanded || undefined} data-program-status={program?.status} data-wallet-mode={program?.wallet.mode} style={appTheme(program?.revision?.design ?? null)}>
       <header className="hp-deck" data-testid="workspace-nav" data-hp-page="nav">
         <div className="hp-deck-in">
-          <div className="hp-deck-brand"><HuhWord /><span className="hp-deck-shop" title={shopName}>{shopName}</span></div>
-          <nav className="hp-deck-nav" aria-label="Workspace">{nav.map((n) => link(n))}</nav>
+          <div className="hp-deck-brand"><HuhWord /><span className="hp-deck-identity"><ShopMark program={program} /><span className="hp-deck-shop" title={shopName}>{shopName}</span></span></div>
           <div className="hp-deck-meta"><A className="hp-deck-cta" href="/app/stamp">Open counter</A></div>
         </div>
         <nav className="hp-deck-mobile" aria-label="Workspace (phone)">
@@ -197,9 +344,12 @@ function Shell({ children }: { children: ReactNode }) {
           )}
         </nav>
       </header>
-      <main className="k-main" id="main" tabIndex={-1}>
-        {program ? children : <p aria-busy="true">Loading your shop…</p>}
-      </main>
+      <div className="hp-rail-layout">
+        <Rail items={railItems} active={active} expanded={expanded} onToggle={toggle} onSignOut={() => void signOut()} />
+        <main className="k-main" id="main" tabIndex={-1}>
+          {program ? children : <p aria-busy="true">Loading your shop…</p>}
+        </main>
+      </div>
     </div>
   );
 }

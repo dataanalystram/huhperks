@@ -1,0 +1,26 @@
+// GitHub Codespaces / VS Code Dev Containers: one click gives a ready HuhPerks.
+//  - postCreateCommand runs `npm run setup` once (install, local secrets, build, local D1, demo shop).
+//  - postAttachCommand starts the app (`npm run dev:local`) every time you open the codespace; the app's links use the
+//    forwarded https URL automatically (scripts/lib/local.mjs appOrigin reads CODESPACE_NAME).
+// Free: Codespaces gives personal accounts a monthly free quota; stop the codespace when you are done.
+{
+  "name": "HuhPerks",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "forwardPorts": [8788, 4173],
+  "portsAttributes": {
+    "8788": { "label": "HuhPerks app", "onAutoForward": "openBrowser" },
+    "4173": { "label": "chatgpt/ prototype (npm run proto)", "onAutoForward": "silent" },
+    "8787": { "label": "not used by HuhPerks", "onAutoForward": "ignore" }
+  },
+  "postCreateCommand": "npm run setup",
+  "postAttachCommand": { "app": "npm run dev:local -- --no-build" },
+  "containerEnv": { "WRANGLER_SEND_METRICS": "false" },
+  "customizations": {
+    "codespaces": { "openFiles": ["AGENTS.md", "README.md"] },
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint", "ms-playwright.playwright"],
+      "settings": { "typescript.tsdk": "node_modules/typescript/lib" }
+    }
+  }
+}

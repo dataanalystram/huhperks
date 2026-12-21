@@ -23,13 +23,15 @@ function at(hour: number, base = Date.now()) {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), hour, 0, 0);
 }
 
-async function card(o: { consent?: boolean; birthday?: [number, number] | null; visits?: number; lastVisitDaysAgo?: number; now: number }) {
+/** consent: the "keep my details" tick; marketing (ROADMAP-2 Phase 1): the separate offers tick, defaults to `consent`. */
+async function card(o: { consent?: boolean; marketing?: boolean; birthday?: [number, number] | null; visits?: number; lastVisitDaysAgo?: number; now: number }) {
   const shop = await makeShop();
   const m = await makeMember(shop);
   const cid = `cus_${m.memberId.slice(4)}`;
-  await db().prepare(`INSERT INTO customers (id, tenant_id, first_name, birthday_month, birthday_day, consent_at, first_seen_at, last_seen_at, created_at) VALUES (?, ?, 'Kim', ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET birthday_month = excluded.birthday_month, birthday_day = excluded.birthday_day, consent_at = excluded.consent_at`)
-    .bind(cid, shop.tenantId, o.birthday?.[0] ?? null, o.birthday?.[1] ?? null, o.consent === false ? null : o.now - DAY, o.now, o.now, o.now).run();
+  const marketing = o.marketing ?? o.consent !== false;
+  await db().prepare(`INSERT INTO customers (id, tenant_id, first_name, birthday_month, birthday_day, consent_at, marketing_consent_at, marketing_consent_version, first_seen_at, last_seen_at, created_at) VALUES (?, ?, 'Kim', ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET birthday_month = excluded.birthday_month, birthday_day = excluded.birthday_day, consent_at = excluded.consent_at, marketing_consent_at = excluded.marketing_consent_at, marketing_consent_version = excluded.marketing_consent_version`)
+    .bind(cid, shop.tenantId, o.birthday?.[0] ?? null, o.birthday?.[1] ?? null, o.consent === false ? null : o.now - DAY, marketing ? o.now - DAY : null, marketing ? 'mkt-test' : null, o.now, o.now, o.now).run();
   await db().prepare(`UPDATE members SET customer_id = ?, visit_count = ?, last_visit_at = ? WHERE id = ?`)
     .bind(cid, o.visits ?? 0, o.lastVisitDaysAgo === undefined ? null : o.now - o.lastVisitDaysAgo * DAY, m.memberId).run();
   await db().prepare(`INSERT INTO wallet_refs (member_id, tenant_id, provider, class_id, object_id, created_at) VALUES (?, ?, 'mock', ?, ?, ?)`)
@@ -61,6 +63,16 @@ describe('scheduled automatic messages', () => {
     expect(ev!.n).toBe(1);
     const job = await db().prepare(`SELECT COUNT(*) AS n FROM outbox WHERE member_id = ? AND status = 'pending'`).bind(yes.m.memberId).first<{ n: number }>();
     expect(job!.n).toBeGreaterThan(0);
+  });
+
+  it('ROADMAP-2 Phase 1: the details tick alone sends nothing; only the separate offers tick does (birthday, slipping away, review ask)', async () => {
+    const now = at(SEND_FROM_HOUR + 1);
+    const detailsOnly = await card({ birthday: today(now), visits: 3, lastVisitDaysAgo: 30, consent: true, marketing: false, now });
+    const offersOnly = await card({ birthday: today(now), visits: 3, lastVisitDaysAgo: 30, consent: true, marketing: true, now });
+    const { p, sent } = fakeProvider();
+    await runAutomations(db(), p, now);
+    expect(sent.some((s) => s.id.includes(detailsOnly.m.memberId))).toBe(false);
+    expect(sent.some((s) => s.id.includes(offersOnly.m.memberId))).toBe(true);
   });
 
   it('slipping away: regulars 21-60 days away get one message per absence; recent visitors do not', async () => {

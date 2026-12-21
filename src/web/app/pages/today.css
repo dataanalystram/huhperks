@@ -1,0 +1,63 @@
+/* Today is a sheet of two independent tiles. A Wallet preview must not set the counter print’s height. */
+.hp-today-page [data-desk-page='today'] .arcade-workbench { align-items: start; }
+.hp-today-page [data-desk-page='today'] .arcade-workbench-side { grid-auto-rows: max-content; }
+@media (min-width: 851px) {
+  .hp-today-page [data-desk-page='today'] .arcade-workbench-side { grid-template-rows: auto auto; }
+}
+.hp-today-page [data-desk-page='today'] .arcade-ticket-scan { gap: 8px; padding-block: clamp(16px, 2vw, 26px); }
+.hp-today-page [data-desk-page='today'] .arcade-ticket-scan .desk-actions { flex-wrap: wrap; }
+.hp-today-page [data-desk-page='today'] .arcade-ticket .hp-brand-art-frame .counter-arcade-drawing {
+  width: min(100%, 300px);
+  height: auto;
+}
+/* The reference is one full-width card face, not the Wallet app's status, navigation and detail screens. */
+.hp-today-page .hp-today-card { min-width: 0; color: inherit; }
+.hp-today-page .hp-today-card > .studio-wallet-preview.wallet-apple {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: none;
+}
+.hp-today-page .hp-today-card > .k-pass { display: grid; width: 100%; max-width: none; }
+.hp-today-page .hp-today-card .studio-pass-head > strong,
+.hp-today-page .hp-today-card .wallet-apple-fields :is(b, strong) { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .hp-today-page [data-desk-page='today'] .arcade-ticket { grid-template-columns: minmax(0, 1fr); }
+  .hp-today-page [data-desk-page='today'] .arcade-cover { padding: 14px; }
+  .hp-today-page [data-desk-page='today'] .arcade-ticket .hp-brand-art-frame .counter-arcade-drawing { width: min(64%, 170px); }
+  .hp-today-page [data-desk-page='today'] .arcade-ticket-scan { padding: 16px; }
+  .hp-today-page [data-desk-page='today'] .arcade-ticket-scan .qr-spray-stage { justify-self: center; }
+  .hp-today-page [data-desk-page='today'] .arcade-ticket :is(.desk-btn, .hp-brand-motion-tools button) { min-height: 44px; }
+}
+
+/* The Challenge SVG owns its backdrop and may scale as a unit, never as a small
+   scene floating on top of a second, stretched pass background. */
+.hp-today-page .hp-today-card [data-today-face='challenge'] .challenge-art {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-block: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.hp-today-page .hp-today-card [data-today-face='challenge'] .challenge-preview-reward {
+  margin: 0;
+  padding: 10px 13px 0;
+  font-size: .79rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.hp-today-page .hp-today-card [data-today-face='challenge'] .wallet-apple-fields dd {
+  overflow-wrap: anywhere;
+}
+.hp-today-page .hp-today-preview-caption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  padding: 8px 2px 0;
+  color: #394953;
+  font-size: .79rem;
+  line-height: 1.4;
+}
+.hp-today-page .hp-today-card:is(:hover, :focus-visible) .hp-today-preview-caption strong { text-decoration: underline; }

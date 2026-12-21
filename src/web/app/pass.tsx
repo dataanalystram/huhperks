@@ -4,15 +4,19 @@
  * card-design.js cardPatternPaths) and redrawn as React SVG.
  */
 import type { ReactNode } from 'react';
-import type { ProgramKind, AnyKindConfig } from '../../shared/schemas/programs';
+import type { ProgramKind, AnyKindConfig, ChallengeLayout } from '../../shared/schemas/programs';
+import { stampsRequiredFor } from '../../shared/schemas/programs';
 import type { CardDesign, StampSymbol } from '../../shared/schemas/design';
 import { inkOn, patternById, photoHeroPath, photoUrl } from '../../shared/schemas/design';
 import { patternSvg } from '../../shared/patterns';
 import { passModel } from '../../shared/card-model';
+import { renderStampArt, type PreviewStampGift } from '../../shared/proto-card';
 import { useQr } from '../components/cards';
-import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, walletBackground } from '../../shared/wallet-rules';
+import { CardScene } from '../components/CardScene';
+import { HERO_MOTION_CONFIRMED_ON_DEVICE, programTitle, rewardLine, walletBackground } from '../../shared/wallet-rules';
 import { heroFile, stripFile, themeFor } from '../../worker/wallet/artwork';
-import { genSpecFor, genUrl } from '../../worker/wallet/hero-gen';
+import { genSpecFor, genUrl, STAMP_LIKE } from '../../worker/wallet/hero-gen';
+import { logoAssetOf, plainHero, type GenSpec } from '../../shared/card-scene';
 import { heroColorOf, heroPatternOf } from '../../shared/schemas/design';
 
 export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
@@ -32,9 +36,17 @@ export const SYMBOLS: Record<StampSymbol | 'gift' | 'wheel', ReactNode> = {
   cloche: <path d="M3 16h18v2H3zM5 15a7 7 0 1 1 14 0M12 6V3" />,
   car: <path d="M3 17v3m18-3v3M5 10l2-5h10l2 5M3 11h18v6H3zM6 14h2m8 0h2" />,
   gift: <path d="M4 10h16v11H4zM3 6h18v4H3zM12 6v15M12 6C7 7 5 2 8 2c2 0 4 4 4 4ZM12 6c5 1 7-4 4-4-2 0-4 4-4 4Z" />,
+  tea: <path d="M5 8h13l-1.6 12H6.6L5 8Zm-1 0h15M6 4h11v4m-4 4 2-2m-5 5 2-2"/>,
+  pizza: <><path d="M3 5a18 18 0 0 1 18 0l-9 16L3 5Zm2 3a14 14 0 0 1 14 0"/><circle cx="10" cy="10" r="1"/><circle cx="14" cy="12" r="1"/></>,
+  icecream: <path d="M7 12a5 5 0 1 1 10 0H7Zm0 0 5 9 5-9m-9 3 4 2 4-2"/>,
+  book: <path d="M12 6C9 3 6 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 2Zm0 0v15"/>,
+  camera: <><rect x="3" y="6" width="18" height="14" rx="2"/><circle cx="12" cy="13" r="3.1"/><path d="M8 6l1-2h6l1 2m2 3h.1"/></>,
+  bike: <><circle cx="5.5" cy="16.5" r="3.8"/><circle cx="18.5" cy="16.5" r="3.8"/><path d="m5.5 16.5 4-7h5l4 7m-13 0h7l4-11h3M8 7h3"/></>,
+  music: <><path d="M9 17V5l12-2v12M9 9l12-2"/><ellipse cx="6" cy="17" rx="3" ry="2.3"/><ellipse cx="18" cy="15" rx="3" ry="2.3"/></>,
+  massage: <path d="M12 19c-6 0-9-3-9-8 4 0 7 2 9 5 2-3 5-5 9-5 0 5-3 8-9 8Zm0-3c-3-2-4-7 0-11 4 4 3 9 0 11Z"/>,
   wheel: <><circle cx="12" cy="12" r="9" /><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4" /></>,
 };
-export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt', bag: 'Shopping bag', gift: 'Gift', cloche: 'Cloche', car: 'Car' };
+export const SYMBOL_LABEL: Record<StampSymbol, string> = { cup: 'Coffee cup', scissors: 'Scissors', paw: 'Paw', heart: 'Heart', star: 'Star', leaf: 'Leaf', sparkle: 'Sparkle', dumbbell: 'Dumbbell', croissant: 'Croissant', drop: 'Drop', flower: 'Flower', bolt: 'Bolt', bag: 'Shopping bag', gift: 'Gift', cloche: 'Cloche', car: 'Car', tea: 'Tea & boba', pizza: 'Pizza', icecream: 'Ice cream', book: 'Open book', camera: 'Camera', bike: 'Bicycle', music: 'Music note', massage: 'Lotus' };
 
 export function Glyph({ s, size }: { s: keyof typeof SYMBOLS; size?: number }) {
   return (
@@ -116,6 +128,9 @@ export function MiniQr({ value, size = 92 }: { value: string; size?: number }) {
 }
 
 export interface PassProps {
+  /** Customer web card: use the same stamp strip as the merchant's preview, not the native Wallet hero. */
+  webStampCard?: boolean;
+  stampGift?: PreviewStampGift;
   kind: ProgramKind;
   config: AnyKindConfig;
   design: CardDesign;
@@ -123,6 +138,8 @@ export interface PassProps {
   logoUrl?: string | null;
   member?: string;
   code?: string;
+  /** design-2: a design preview; the QR caption says it is a sample that cannot be scanned. */
+  sample?: boolean;
   filled?: number;
   wallet?: 'apple' | 'google';
   qrValue?: string;
@@ -131,6 +148,12 @@ export interface PassProps {
   details?: { terms?: string; messages?: { header: string; body: string }[]; links?: string[] };
   /** Google Wallet layout only: the consented first name shown on row 2 (hidden when absent, like the real pass). */
   firstName?: string | null;
+  /** Design pass 1: draw the card picture with the shared card scene (<CardScene>, the Wallet hero model) on both faces. */
+  scene?: boolean;
+  /** design-2: Challenge previews: weekday of day 1 (Monday = 0) in the shop's zone. */
+  startWeekday?: number;
+  /** The shop's currency, for the Reward line of a per-amount stamp card (default EUR). */
+  currency?: string;
 }
 
 /**
@@ -139,20 +162,40 @@ export interface PassProps {
  * so the preview shows none either. The animated GIF is only used once it has been confirmed on a device
  * (HERO_MOTION_CONFIRMED_ON_DEVICE), and never with prefers-reduced-motion.
  */
-export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null): { png: string; gif: string | null; alt: string } | null {
-  if (design.background === 'photo') return { png: photoHeroPath(design.photo), gif: null, alt: '' };
-  if (total == null || filled == null) return null;
-  const theme = themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total);
-  if (!theme) {
-    // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2/…
-    const hp = heroPatternOf(design);
-    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity }, total, filled);
-    if (!spec) return null;
-    return { png: genUrl('', spec), gif: null, alt: spec.mode === 's' ? `${spec.filled} of ${spec.total} stamps` : '' };
-  }
-  const f = Math.max(0, Math.min(filled, total));
+export function walletHero(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null, who: HeroWho = {}): { png: string; gif: string | null; alt: string } | null {
+  const r = heroRoute(kind, design, total, filled, who);
+  if (!r) return null;
+  if (r.photo) return { png: r.photo, gif: null, alt: '' };
+  if (r.spec) return { png: genUrl('', r.spec), gif: null, alt: r.spec.mode === 's' ? `${r.spec.filled} of ${r.spec.total} stamps` : '' };
+  const theme = r.theme!, f = Math.max(0, Math.min(filled!, total!));
   const motion = HERO_MOTION_CONFIRMED_ON_DEVICE && heroFile(theme, f, true) !== stripFile(f);
   return { png: `${theme.path}/${stripFile(f)}`, gif: motion ? `${theme.path}/${heroFile(theme, f, true)}` : null, alt: `${f} of ${total} ${theme.unit}` };
+}
+
+/** Who the card belongs to, for the stamp face: the shop name (initials) and its logo URL (/media/<asset>). */
+export interface HeroWho { shopName?: string; logoUrl?: string | null; challenge?: { layout: ChallengeLayout; startWeekday: number; closedWeekdays: readonly number[] } }
+/** design-2: a Challenge card draws its days (mode 'c') when the day layout is known, even on a photo background. */
+const drawsDays = (kind: ProgramKind, who: HeroWho) => kind === 'challenge' && !!who.challenge;
+
+/**
+ * Which picture the pass carries for this design + balance, the same decision google.ts makes: a photo banner
+ * (photo backgrounds; the server keeps it for non-stamp kinds), a pre-rendered theme (plain symbol stamps only), or the
+ * generated scene (src/shared/card-scene.ts) that <CardScene> draws on screen.
+ */
+export function heroRoute(kind: ProgramKind, design: CardDesign, total: number | null, filled: number | null, who: HeroWho = {}): { photo?: string; theme?: NonNullable<ReturnType<typeof themeFor>>; spec?: GenSpec } | null {
+  const photo = design.background === 'photo';
+  // Photo cards: non-stamp kinds show the class photo banner; stamp kinds carry the stamps hero in the photo's tone.
+  if (photo && !STAMP_LIKE.has(kind) && !drawsDays(kind, who)) return { photo: photoHeroPath(design.photo) };
+  if (total == null || filled == null) return null;
+  const face = { stampStyle: design.stampStyle, watermark: design.watermark, shopName: who.shopName, logoAsset: logoAssetOf(who.logoUrl), ...(drawsDays(kind, who) ? { challenge: who.challenge } : {}) };
+  const theme = plainHero(face) && kind !== 'challenge' ? themeFor({ kind, symbol: design.symbol, cardColor: design.cardColor, stampColor: design.stampColor }, total) : null;
+  if (theme) return { theme };
+  {
+    // Same generated picture the server puts on the pass (google.ts genHero): /brand/wallet/gen/v2|v3/…
+    const hp = photo ? null : heroPatternOf(design);
+    const spec = genSpecFor({ kind, cardColor: heroColorOf(design), stampColor: design.stampColor, symbol: design.symbol, ...(hp ? { pattern: hp.generator, lineColor: hp.line, lineOpacity: hp.opacity } : {}), ...face }, total, filled);
+    return spec ? { spec } : null;
+  }
 }
 
 function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code: string }) {
@@ -164,8 +207,9 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
   const total = stampKind ? m.slots?.total ?? null : null;
   const filled = stampKind ? m.slots?.filled ?? null : null;
   const ready = stampKind && total != null && filled != null && filled >= total ? 1 : 0;
-  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? 0, shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind } });
-  const hero = walletHero(p.kind, p.design, total, filled);
+  const title = programTitle({ rewardText: cfg.reward ?? m.fields[0]?.value ?? '', stampsRequired: total ?? cfg.stamps ?? stampsRequiredFor(p.kind, p.config), shopName: p.shopName, wallet: { cardName: p.design.cardName ?? null, kind: p.kind, ...(m.days ? { challenge: { days: m.days.total } } : {}) } });
+  const days = m.days ?? null;
+  const hero = days ? walletHero(p.kind, p.design, days.total, days.done, { shopName: p.shopName, logoUrl: p.logoUrl, challenge: days }) : walletHero(p.kind, p.design, total, filled, { shopName: p.shopName, logoUrl: p.logoUrl });
   const d = p.details;
   return (
     <figure className="k-gphone" aria-label={`${title} in Google Wallet, ${m.headLabel}: ${m.headValue}${ready ? ', reward ready' : ''}`} style={{ margin: 0 }}>
@@ -181,7 +225,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
           {!p.hideCode && (
             <span className="k-gw-code">
               <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${p.code}`} size={104} />
-              <span>{p.code}</span>
+              <span>{p.sample ? 'Sample · not scannable' : p.code}</span>
             </span>
           )}
           <span className="k-gw-row">
@@ -189,7 +233,15 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
             {ready > 0 && <span style={{ textAlign: 'right' }}><small>{p.kind === 'spin' ? 'Spins' : 'Rewards'}</small><b>{ready}</b></span>}
           </span>
           {p.firstName && <span className="k-gw-row"><span><b>{p.firstName}</b></span></span>}
-          {hero ? (
+          {p.stampGift && total != null ? (
+            <span className="k-web-stamp-strip"
+              // nosemgrep: react-dangerouslysetinnerhtml -- Shared artwork escapes labels and sanitizes logo URLs.
+              dangerouslySetInnerHTML={{ __html: renderStampArt({ design: p.design, n: filled ?? 0, count: total, shopName: p.shopName, logoUrl: p.logoUrl, endMark: p.kind === 'spin' ? 'wheel' : 'gift', previewGift: p.stampGift }) }} />
+          ) : p.scene && days ? (
+            <span className="k-gw-hero"><CardScene kind={p.kind} design={p.design} total={days.total} filled={days.done} shopName={p.shopName} logoUrl={p.logoUrl} challenge={days} /></span>
+          ) : p.scene && stampKind && total != null ? (
+            <span className="k-gw-hero"><CardScene kind={p.kind} design={p.design} total={total} filled={filled ?? undefined} shopName={p.shopName} logoUrl={p.logoUrl} /></span>
+          ) : hero ? (
             <span className="k-gw-hero">
               {hero.gif ? (
                 <picture>
@@ -215,7 +267,7 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
             {(d.messages ?? []).map((x, i) => (
               <span key={i} className="k-gw-tile"><b>{x.header}</b><span>{x.body}</span></span>
             ))}
-            {stampKind && <span className="k-gw-tile"><b>{p.kind === 'spin' ? 'Prizes' : 'Reward'}</b><span>{`${cfg.reward ?? cfg.line ?? ''} after ${total} paid visits`}</span></span>}
+            {stampKind && <span className="k-gw-tile"><b>{p.kind === 'spin' ? 'Prizes' : 'Reward'}</b><span>{rewardLine({ kind: p.kind, rewardText: (p.kind === 'spin' ? cfg.line : cfg.reward) ?? cfg.reward ?? '', stampsRequired: total ?? cfg.stamps ?? 0, earn: (p.config as { earn?: { model: 'per_visit' | 'per_item' | 'per_amount'; amountPerStampCents: number } }).earn ?? null, currency: p.currency ?? null })}</span></span>}
             {d.terms && <span className="k-gw-tile"><b>Terms</b><span>{d.terms}</span></span>}
             {(d.links ?? []).map((l) => <span key={l} className="k-gw-tile k-gw-link">{l}</span>)}
           </span>
@@ -228,16 +280,31 @@ function GoogleWalletPass(p: PassProps & { m: ReturnType<typeof passModel>; code
 export function Pass(p: PassProps) {
   const member = p.member ?? 'Lena M.';
   const code = p.code ?? 'Q7K2ZD';
-  const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled });
+  const m = passModel(p.kind, p.config, { shopName: p.shopName, member, filled: p.filled, startWeekday: p.startWeekday });
+  const webStampCard = p.webStampCard && p.kind === 'stamps' && p.wallet !== 'google';
+  const passFields = webStampCard ? m.fields.filter((f) => f.label !== 'Gift on the way') : m.fields;
   const style = { ['--pass-bg' as string]: p.design.cardColor, ['--pass-ink' as string]: inkOn(p.design.cardColor), ['--pass-stamp' as string]: p.design.stampColor, ['--pass-stamp-ink' as string]: inkOn(p.design.stampColor) };
   const body = (
     <>
       {m.slots && (
         <span className="k-pass-strip">
-          <Slots m={m.slots} design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
+          {webStampCard || p.stampGift ? (
+            <span className="k-web-stamp-strip"
+              // nosemgrep: react-dangerouslysetinnerhtml -- Shared stamp artwork escapes all shop names and sanitizes logo URLs.
+              dangerouslySetInnerHTML={{ __html: renderStampArt({ design: p.design, n: m.slots.filled, count: m.slots.total, shopName: p.shopName, logoUrl: p.logoUrl, endMark: p.kind === 'spin' ? 'wheel' : 'gift', previewGift: p.stampGift }) }} />
+          ) : p.scene ? (
+            <CardScene className="k-pass-scene" kind={p.kind} design={p.design} total={m.slots.total} filled={m.slots.filled} shopName={p.shopName} logoUrl={p.logoUrl} />
+          ) : (
+            <Slots m={m.slots} design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
+          )}
         </span>
       )}
-      {m.block && (
+      {m.days && (
+        <span className="k-pass-strip">
+          <CardScene className="k-pass-scene" kind={p.kind} design={p.design} total={m.days.total} filled={m.days.done} shopName={p.shopName} logoUrl={p.logoUrl} challenge={m.days} />
+        </span>
+      )}
+      {m.block && !m.days && (
         <span className="k-pass-block" role="img" aria-label={m.alt}>
           <small>{m.block.eyebrow}</small>
           <b>{m.block.big}</b>
@@ -253,8 +320,8 @@ export function Pass(p: PassProps) {
   );
   if (p.wallet === 'google') return <GoogleWalletPass {...p} m={m} code={code} />;
   return (
-    <figure className={`k-pass${m.fields.length > 3 ? ' k-pass--four' : ''}`} style={{ ...style, margin: 0 }} aria-label={`${m.passName} in Apple Wallet, ${m.headLabel}: ${m.headValue}`}>
-      <CardArt design={p.design} tall />
+    <figure className={`k-pass${passFields.length > 3 ? ' k-pass--four' : ''}${webStampCard ? ' k-pass--web-stamps' : ''}`} style={{ ...style, margin: 0 }} aria-label={`${m.passName}${webStampCard ? '' : ' in Apple Wallet'}, ${m.headLabel}: ${m.headValue}`}>
+      {!webStampCard && <CardArt design={p.design} tall />}
       <span className="k-pass-head">
         <Seal design={p.design} shopName={p.shopName} logoUrl={p.logoUrl} />
         <strong>{p.shopName}</strong>
@@ -265,7 +332,7 @@ export function Pass(p: PassProps) {
       </span>
       {body}
       <span className="k-pass-fields">
-        {m.fields.map((f) => (
+        {passFields.map((f) => (
           <span key={f.label} style={{ minWidth: 0 }}>
             <small>{f.label}</small>
             <b title={f.value}>{f.value}</b>
@@ -274,7 +341,7 @@ export function Pass(p: PassProps) {
       </span>
       {!p.hideCode && (
         <span className="k-pass-code">
-          <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} />
+          <MiniQr value={p.qrValue ?? `HUHPERKS-PREVIEW-${code}`} size={webStampCard ? 132 : undefined} />
           <span>{code}</span>
         </span>
       )}

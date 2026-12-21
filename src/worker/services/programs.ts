@@ -5,7 +5,9 @@ import type { ProgramSnapshot, WalletExtras } from '../wallet/provider';
 import { parseSection } from '../../shared/schemas/settings';
 import { parseKindConfig, type ProgramKind, type AnyKindConfig } from '../../shared/schemas/programs';
 import { parseDesign, type CardDesign } from '../../shared/schemas/design';
-import { heroColorOf, heroPatternOf, photoHeroPath } from '../../shared/schemas/design';
+import { parseStudio } from '../../shared/schemas/studio';
+import type { StudioConfig } from '../../shared/studio';
+import { cardNameOf, heroColorOf, heroPatternOf, photoHeroPath } from '../../shared/schemas/design';
 
 export { heroPatternOf } from '../../shared/schemas/design';
 
@@ -116,10 +118,15 @@ export async function getRevision(db: D1Database, revisionId: string): Promise<R
 /**
  * Save a new immutable revision of the tenant's program (creating the program on first save).
  * Changing stamps_required never changes anyone's stamp count; it changes when the next reward is ready.
+ *
+ * Card name vs shop name (19 Dec 2026): a save never renames the shop (tenants.name changes only through
+ * PUT /shop/name). The revision's shop_name column records the shop's name at the time; the card's own name is
+ * design.cardName (absent = the shop name). A `program.shopName` that differs from the shop name is the client's
+ * "Name on the card" and becomes design.cardName when the v2 block does not carry one.
  */
 export async function saveRevision(
   db: D1Database,
-  a: { tenantId: string; userId: string; input: ProgramInput; logoAssetId?: string | null; v2?: RevisionV2 | null; now?: number },
+  a: { tenantId: string; userId: string; input: ProgramInput; logoAssetId?: string | null; v2?: RevisionV2 | null; counter?: { cooldownMinutes: number | null }; now?: number },
 ): Promise<{ program: ProgramRow; revision: RevisionRow }> {
   const now = a.now ?? Date.now();
   let program = await getProgramForTenant(db, a.tenantId);
@@ -151,7 +158,18 @@ export async function saveRevision(
     if (!ok) throw notFound('Logo not found');
   }
   const revId = newId('rev');
-  const i = a.input;
+  const tenantName = (await db.prepare(`SELECT name FROM tenants WHERE id = ?`).bind(a.tenantId).first<{ name: string | null }>())?.name ?? null;
+  const shopName = shopNameOf(tenantName, a.input.shopName);
+  const i = { ...a.input, shopName };
+  if (v2) {
+    const same = (x: string, y: string) => x.trim().toLowerCase().replace(/\s+/g, ' ') === y.trim().toLowerCase().replace(/\s+/g, ' ');
+    const asked = v2.design.cardName ?? (a.input.shopName && !same(a.input.shopName, shopName) ? a.input.shopName : undefined);
+    const design = { ...v2.design };
+    // The same as the shop name = "use the shop name": stored as absent so a later shop rename carries over.
+    if (asked && asked.trim().length >= 2 && !same(asked, shopName)) design.cardName = asked.trim().replace(/\s+/g, ' ').slice(0, 40);
+    else delete design.cardName;
+    v2 = { ...v2, design };
+  }
   stmts.push(
     db
       .prepare(
@@ -172,7 +190,6 @@ export async function saveRevision(
     db
       .prepare(`UPDATE programs SET current_revision_id = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
       .bind(revId, now, program.id, a.tenantId),
-    db.prepare(`UPDATE tenants SET name = ? WHERE id = ?`).bind(i.shopName, a.tenantId),
     db
       .prepare(
         `INSERT INTO audit_events (id, tenant_id, actor_user_id, actor_role, action, subject_type, subject_id, detail_json, created_at)
@@ -180,6 +197,11 @@ export async function saveRevision(
       )
       .bind(newId('aud'), a.tenantId, a.userId, program.id, JSON.stringify({ revision_id: revId }), now),
   );
+  if (a.counter) {
+    stmts.push(db.prepare(`INSERT INTO tenant_settings (tenant_id, section, json, updated_by, updated_at) VALUES (?, 'counter', ?, ?, ?)
+      ON CONFLICT(tenant_id, section) DO UPDATE SET json = excluded.json, version = version + 1, updated_by = excluded.updated_by, updated_at = excluded.updated_at`)
+      .bind(a.tenantId, JSON.stringify(a.counter), a.userId, now));
+  }
   await db.batch(stmts);
   const p = (await getProgramForTenant(db, a.tenantId))!;
   const r = (await getRevision(db, revId))!;
@@ -256,23 +278,35 @@ export async function loadProgramSnapshot(
 ): Promise<ProgramSnapshot | null> {
   const row = await db
     .prepare(
-      `SELECT p.id AS program_id, p.tenant_id, r.* FROM programs p JOIN program_revisions r ON r.id = p.current_revision_id
+      `SELECT p.id AS program_id, p.tenant_id, r.*, t.name AS tenant_name FROM programs p JOIN program_revisions r ON r.id = p.current_revision_id
+       JOIN tenants t ON t.id = p.tenant_id
        WHERE p.id = ? AND p.tenant_id = ?`,
     )
     .bind(programId, tenantId)
-    .first<RevisionRow & { tenant_id: string }>();
+    .first<RevisionRow & { tenant_id: string; tenant_name: string | null }>();
   if (!row) return null;
   const v2 = revisionV2(row);
+  // Card name vs shop name (19 Dec 2026): the pass issuer is the SHOP (tenants.name, changed only in Shop settings);
+  // the card's own name rides in wallet.cardName. Older revisions stored the card name in shop_name and renamed the
+  // shop to match, so for them tenants.name == shop_name and nothing changes (read-time migration, no backfill).
+  const shopName = shopNameOf(row.tenant_name, row.shop_name);
   return {
     ...revisionToInput(row),
+    shopName,
     tenantId,
     programId,
     revisionId: row.id,
     revision: row.revision,
     logoUrl: row.logo_asset_id ? `${origin}/media/${row.logo_asset_id}` : null,
     privacyUrl: `${origin}/privacy`,
-    wallet: await loadWalletExtras(db, tenantId, v2, origin),
+    wallet: { ...(await loadWalletExtras(db, tenantId, v2, origin)), cardName: cardNameOf(v2.design, shopName) },
   };
+}
+
+/** The shop's own name (tenants.name); a revision's shop_name only when the shop row has none. */
+export function shopNameOf(tenantName: string | null | undefined, revisionShopName: string): string {
+  const t = (tenantName ?? '').trim();
+  return t.length >= 2 ? t : revisionShopName;
 }
 
 /** https-only public link, or null (a bare domain gets https:// in front). */
@@ -304,28 +338,41 @@ export function walletDesignFields(kind: ProgramKind, d: CardDesign, origin: str
     heroImageUrl: d.background === 'photo' ? `${origin}${photoHeroPath(d.photo)}` : null,
     heroColor: heroColorOf(d),
     heroPattern: d.background === 'photo' ? undefined : heroPatternOf(d),
+    heroFace: { stampStyle: d.stampStyle, watermark: d.watermark },
   };
+}
+/** design-2: the Challenge part of the Wallet snapshot (layout, closed days, length, reward). */
+export function walletChallengeFields(v2: RevisionV2) {
+  if (v2.kind !== 'challenge') return {};
+  const c = v2.config as import('../../shared/schemas/programs').KindConfig['challenge'];
+  return { challenge: { layout: c.layout, closedWeekdays: c.closedWeekdays, days: c.days, reward: c.reward } };
 }
 
 /** Shop settings, design and locations that the Wallet class shows (Shop settings -> class modules). */
 export async function loadWalletExtras(db: D1Database, tenantId: string, v2: RevisionV2, origin: string): Promise<WalletExtras> {
   const sections = await db
-    .prepare(`SELECT section, json FROM tenant_settings WHERE tenant_id = ? AND section IN ('details', 'reviews')`)
+    .prepare(`SELECT section, json FROM tenant_settings WHERE tenant_id = ? AND section IN ('details', 'reviews', 'money')`)
     .bind(tenantId)
     .all<{ section: string; json: string }>();
-  const get = (k: 'details' | 'reviews') => {
+  const get = (k: 'details' | 'reviews' | 'money') => {
     const r = sections.results.find((x) => x.section === k);
     const p = parseSection(k, r ? JSON.parse(r.json) : {});
     return p.ok ? (p.value as Record<string, unknown>) : {};
   };
   const details = get('details') as { address?: string; hours?: string; website?: string };
   const reviews = get('reviews') as { askGoogle?: boolean; googleLink?: string | null };
+  let currency = (get('money') as { currency?: string }).currency || '';
+  if (!currency) currency = (await db.prepare(`SELECT currency FROM tenants WHERE id = ?`).bind(tenantId).first<{ currency: string | null }>())?.currency || 'EUR';
+  const earn = v2.kind === 'stamps' || v2.kind === 'spin' ? (v2.config as import('../../shared/schemas/programs').KindConfig['stamps']).earn : null;
   const locs = await db
     .prepare(`SELECT lat, lng, address, hours_text FROM locations WHERE tenant_id = ? AND archived_at IS NULL ORDER BY position, created_at LIMIT 10`)
     .bind(tenantId)
     .all<{ lat: number | null; lng: number | null; address: string | null; hours_text: string | null }>();
   return {
     ...walletDesignFields(v2.kind, v2.design, origin),
+    ...walletChallengeFields(v2),
+    earn: earn ? { model: earn.model, amountPerStampCents: earn.amountPerStampCents } : null,
+    currency,
     website: httpsLink(details.website),
     reviewUrl: reviews.askGoogle ? httpsLink(reviews.googleLink ?? null) : null,
     address: details.address || locs.results[0]?.address || null,
@@ -448,12 +495,22 @@ export async function deleteMember(db: D1Database, a: { tenantId: string; member
          WHERE EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)`,
       )
       .bind(newId('aud'), a.tenantId, a.actorUserId, a.actorRole, a.memberId, now, a.memberId, a.tenantId, now),
+    // B2: a card with a Wallet pass gets a durable pending expire, in the same batch as the delete, so the pass is
+    // expired at the wallet even if the request's own attempt fails (services/wallet-expire.ts; the cron retries).
+    db
+      .prepare(
+        `INSERT INTO wallet_expiries (member_id, tenant_id, attempts, next_attempt_at, created_at, updated_at)
+         SELECT member_id, tenant_id, 0, ?, ?, ? FROM wallet_refs WHERE member_id = ? AND tenant_id = ?
+           AND EXISTS (SELECT 1 FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
+         ON CONFLICT(member_id) DO NOTHING`,
+      )
+      .bind(now, now, now, a.memberId, a.tenantId, a.memberId, a.tenantId, now),
     // Personal details given at join (first name, birthday, email, notes) go with the card, unless the same
     // customer still holds another active card at this shop.
     db
       .prepare(
         `UPDATE customers SET first_name = NULL, email = NULL, birthday_month = NULL, birthday_day = NULL, notes = NULL,
-           consent_at = NULL, marketing_consent_at = NULL, deleted_at = ?
+           consent_at = NULL, marketing_consent_at = NULL, marketing_consent_version = NULL, deleted_at = ?
          WHERE tenant_id = ? AND id = (SELECT customer_id FROM members WHERE id = ? AND tenant_id = ? AND status = 'deleted' AND deleted_at = ?)
            AND NOT EXISTS (SELECT 1 FROM members m2 WHERE m2.customer_id = customers.id AND m2.tenant_id = ? AND m2.status = 'active')`,
       )
@@ -475,7 +532,7 @@ export async function consentedFirstName(db: D1Database, tenantId: string, membe
 }
 
 /** v3.2: the "When it is full" settings of a program's current revision (stamp-like kinds only; others get none). */
-export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean }
+export interface MomentSettings { effect: string; headline: string; message: string; thankYouStamps: number; selfRedeem: boolean; studio: StudioConfig | null }
 export async function momentFor(db: D1Database, tenantId: string, programId: string): Promise<MomentSettings | null> {
   const row = await db
     .prepare(`SELECT pr.* FROM programs p JOIN program_revisions pr ON pr.id = p.current_revision_id WHERE p.id = ? AND p.tenant_id = ?`)
@@ -490,6 +547,9 @@ export async function momentFor(db: D1Database, tenantId: string, programId: str
     headline: m.headline ?? '{name}, the card is full!',
     message: m.message ?? '{visits} visits, thank you. {reward} is ready for you.',
     thankYouStamps: Math.max(0, Math.min(5, m.thankYouStamps ?? 0)),
-    selfRedeem: m.selfRedeem ?? true,
+    // ROADMAP-2 Phase 1: off unless the shop turned it on (migration 0017 kept older cards' implicit `true`)
+    selfRedeem: m.selfRedeem ?? false,
+    // Reward Studio: the published look (null = never published: the card page keeps the legacy celebration)
+    studio: m.studio ? parseStudio(m.studio) : null,
   };
 }

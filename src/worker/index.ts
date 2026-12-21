@@ -12,6 +12,7 @@ import { stationAdminRoutes, stationDeviceRoutes, stationPublicRoutes } from './
 import { walletProvider, googleConfigured, walletModeOf } from './wallet';
 import { processOutbox } from './services/outbox';
 import { resyncTenantClasses } from './services/wallet-class';
+import { runWalletRefresh } from './services/wallet-refresh';
 import { sendDueCampaigns, withdrawBatch } from './services/wallet-messages';
 import { openapi } from './openapi';
 import { LIMITS, rateLimit } from './http/ratelimit';
@@ -24,9 +25,12 @@ import { resolveThemeAsset } from './wallet/artwork';
 import { v5Routes } from './routes/v5';
 import { appleRoutes } from './routes/apple';
 import { SCHEMA_VERSION, dbSchemaVersion } from './services/schema';
+import { runChallengeJobs } from './services/challenge-jobs';
 import { deliverWebhooks, fanOutEvents } from './services/webhooks';
 import { runRetention } from './services/retention';
+import { retryPendingExpiries } from './services/wallet-expire';
 import { internalisePath } from '../shared/ids';
+import { isKnownPage } from '../shared/routes';
 
 export const app = new Hono<AppEnv>();
 
@@ -71,10 +75,10 @@ app.route('/api/shops', shopRoutes);
  * Shop edits that change what the Wallet class shows (card design/program, logo, locations, Shop details,
  * review prompt) re-push the classes of passes already out there, after the response is sent.
  */
-const CLASS_INPUTS = /^\/api\/t\/[^/]+\/(program|program\/logo|locations(\/[^/]+)?|settings\/(details|reviews))$/;
+const CLASS_INPUTS = /^\/api\/t\/[^/]+\/(program|program\/logo|shop\/name|locations(\/[^/]+)?|settings\/(details|reviews|money))$/;
 app.use('/api/t/:tid/*', async (c, next) => {
   await next();
-  if (c.req.method === 'GET' || c.res.status >= 300 || !CLASS_INPUTS.test(c.req.path)) return;
+  if (c.req.method === 'GET' || c.res.status >= 300 || !CLASS_INPUTS.test(c.req.path) || c.get('skipClassResync')) return;
   const provider = walletProvider(c.env);
   const a = c.get('actor');
   if (!provider || !a) return;
@@ -171,7 +175,11 @@ app.get('/brand/wallet/gen/*', async (c) => {
   const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
   const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
   if (hit) return new Response(hit.body, hit); // mutable copy: the security-header middleware sets headers on it
-  const r = await genHeroResponse(new URL(c.req.url).pathname);
+  const r = await genHeroResponse(new URL(c.req.url).pathname, async (id) => {
+    // v3 "Your logo" stamps: the same public bytes /media/<id> serves; only PNGs are drawn (png-decode.ts)
+    const a = await c.env.DB.prepare(`SELECT mime, bytes FROM assets WHERE id = ?`).bind(id).first<{ mime: string; bytes: ArrayBuffer }>();
+    return a && a.mime === 'image/png' ? new Uint8Array(a.bytes as ArrayBuffer) : null;
+  });
   if (!r) return c.notFound();
   if (cache) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));
   return r;
@@ -193,6 +201,21 @@ app.get('/media/:id', async (c) => {
       'content-disposition': 'inline',
     },
   });
+});
+
+/**
+ * SPA page URLs (Static Assets deploy, `not_found_handling: "none"`). Cloudflare serves real files from ASSETS before
+ * the Worker runs; anything else lands here. A known page (src/shared/routes.ts) gets the app shell with 200, any other
+ * path gets the shell with HTTP 404 (it draws the not-found page), and a missing /assets/ or /brand/ file is a plain
+ * 404, never HTML posing as a script. Same answers as the embedded entry (src/worker/embedded-entry.ts).
+ */
+app.on(['GET', 'HEAD'], '*', async (c, next) => {
+  const path = c.req.path;
+  if (!c.env.ASSETS || /^\/(api|apple|media|assets|brand)\//.test(path) || path === '/openapi.json' || path === '/healthz') return next();
+  const shell = await c.env.ASSETS.fetch(new Request(new URL('/', c.req.url).toString(), { method: 'GET' }));
+  if (!shell.ok) return next();
+  const headers = new Headers({ 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+  return new Response(c.req.method === 'HEAD' ? null : shell.body, { status: isKnownPage(path) ? 200 : 404, headers });
 });
 
 app.notFound((c) => (c.req.path.startsWith('/api/') ? sendError(c, new ApiError(404, 'NOT_FOUND', 'Not found')) : errorPage(404, c.req.method)));
@@ -230,7 +253,17 @@ export default {
 
 export async function runMaintenance(env: Env, now = Date.now()) {
   const provider = walletProvider(env);
+  // card-section fix 1: queue the next slice of any publish's saved-pass refresh first, within this run's budget
+  if (provider) {
+    const rf = await runWalletRefresh(env.DB, provider.mode, now).catch((e) => (console.error('wallet refresh', e instanceof Error ? e.message : 'error'), null));
+    if (rf && rf.queued) console.log(JSON.stringify({ evt: 'wallet-refresh', ...rf }));
+  }
   const report = provider ? await processOutbox(env.DB, provider, env.APP_ORIGIN, { now, limit: 20 }) : null;
+  // B2: expire the passes of deleted cards whose first expire did not get through (bounded, backoff, until confirmed)
+  if (provider) {
+    const ex = await retryPendingExpiries(env.DB, provider, now).catch((e) => (console.error('wallet expire', e instanceof Error ? e.message : 'error'), null));
+    if (ex && ex.picked) console.log(JSON.stringify({ evt: 'wallet-expire', ...ex }));
+  }
   if (provider) await sendDueCampaigns(env.DB, provider, env.APP_ORIGIN, now).catch(() => undefined);
   if (provider) await withdrawBatch(env.DB, provider).catch(() => undefined); // Y2: finish capped withdrawals
   // v3.2: birthday, slipping-away and win-back messages (consent, quiet hours, weekly cap, de-duplicated)
@@ -239,6 +272,9 @@ export async function runMaintenance(env: Env, now = Date.now()) {
     // Counts only (no ids): lets `wrangler tail` show what each cron run did with the automatic messages.
     if (auto) console.log(JSON.stringify({ evt: 'auto-run', considered: auto.considered, sent: auto.sent, skipped: auto.skipped }));
   }
+  // design-2: Challenge cards: settle finished days (rest days, broken streaks) and send due evening reminders
+  const ch = await runChallengeJobs(env.DB, provider, now).catch((e) => (console.error('challenge', e instanceof Error ? e.message : 'error'), null));
+  if (ch && (ch.settle.runs || ch.reminders.due)) console.log(JSON.stringify({ evt: 'challenge', ...ch.settle, reminders: ch.reminders.sent, due: ch.reminders.due }));
   // v5: domain events -> webhook deliveries (idempotent), then deliver what is due (bounded, backoff, dead letter)
   await fanOutEvents(env.DB, now).catch((e) => console.error('webhook fan-out', e instanceof Error ? e.message : 'error'));
   const hooks = await deliverWebhooks(env.DB, env.WEBHOOK_SIGNING_MASTER, { now }).catch(() => null);

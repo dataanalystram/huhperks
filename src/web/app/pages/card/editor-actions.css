@@ -1,0 +1,102 @@
+/* Shared merchant-editor chrome. Never apply these styles to a customer card or phone viewport. */
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) {
+  --ed-type: var(--merchant-font, var(--k-font, Figtree, system-ui, sans-serif));
+  --ed-title: clamp(1.75rem, 3.2vw, 2.25rem);
+  --ed-section: 1.25rem;
+  --ed-body: 1rem;
+  --ed-label: .875rem;
+  --ed-radius: 10px;
+  --ed-hit: 44px;
+  --ed-gap: 8px;
+  --ed-ink: #242030;
+  --ed-muted: #51495e;
+  --ed-surface: #fff;
+  --ed-border: #8d819a;
+  --ed-selected: #221b30;
+  --ed-focus: #6445aa;
+  --ed-lime: #d3f384;
+}
+:is(.rw .rw-head h1, .hp-earn .hp-earn-head h1,
+    .hp-card-editor .hp-studio-part h1, .hp-setup .hp-setup-form h1) {
+  font: 800 var(--ed-title)/1.14 var(--ed-type); letter-spacing: -.032em;
+}
+:is(.jp .jp-tile__title, .rw .rw-tile__head h2, .rw .rw-advanced > h2, .hp-earn .hp-earn-label) {
+  font: 750 var(--ed-section)/1.25 var(--ed-type); letter-spacing: -.018em;
+}
+:is(.jp .jp-tile__help, .jp .jp-field small:not(.jp-error), .rw .rw-help,
+    .rw .rw-tile__head p, .hp-earn .hp-earn-note,
+    .hp-setup .hp-setup-main .k-help, .hp-card-editor .hp-studio-part .k-help) {
+  font: 400 var(--ed-label)/1.5 var(--ed-type); color: var(--ed-muted);
+}
+:is(.jp .jp-field label, .rw .rw-label, .rw .rw-field__top label, .rw .rw-preview-label,
+    .hp-earn .hp-earn-field > span:first-child, .hp-setup .hp-setup-form .k-field > span:first-child,
+    .hp-card-editor .hp-studio-part .k-field > span:first-child) {
+  font: 650 var(--ed-label)/1.35 var(--ed-type);
+}
+:is(.jp .jp-input, .rw .rw-input, .hp-earn .hp-earn-field :is(.k-input, .k-select, .k-textarea),
+    .hp-setup .hp-setup-form :is(.k-input, .k-select, .k-textarea),
+    .hp-card-editor .hp-studio-part :is(.k-input, .k-select, .k-textarea)) {
+  font: 400 var(--ed-body)/1.45 var(--ed-type);
+  border-radius: var(--ed-radius);
+}
+:is(.jp .jp-input, .rw .rw-input, .editor-control, .hp-earn .hp-earn-field :is(.k-input, .k-select, .k-textarea),
+    .hp-setup .hp-setup-form :is(.k-input, .k-select, .k-textarea),
+    .hp-card-editor .hp-studio-part :is(.k-input, .k-select, .k-textarea)):focus-visible {
+  outline: 2px solid var(--ed-focus); outline-offset: 3px;
+}
+.editor-control {
+  width: 100%; min-width: 0; min-height: var(--ed-hit);
+  padding: .5rem 1.6rem .5rem .75rem; border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius); background: var(--ed-surface); color: var(--ed-ink);
+  font: 650 var(--ed-label)/1.2 var(--ed-type); cursor: pointer;
+}
+.editor-control:hover { border-color: var(--ed-selected); }
+@media (max-width: 899.98px) { .editor-control { font-size: var(--ed-body); } }
+
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  min-height: var(--ed-hit);
+  min-width: 0;
+  padding: .5rem .85rem;
+  border: 1px solid var(--ed-border);
+  border-radius: var(--ed-radius);
+  background: var(--ed-surface);
+  color: var(--ed-ink);
+  font: 650 var(--ed-label)/1.2 var(--ed-type);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action:not(:disabled):not([aria-disabled="true"]):hover { background: #f0ebf8; border-color: #786889; }
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action:focus-visible { outline: 2px solid var(--ed-focus); outline-offset: 3px; }
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--strong,
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--choice[aria-pressed='true'] {
+  background: var(--ed-selected);
+  border-color: var(--ed-selected);
+  color: #fff;
+}
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--strong:not(:disabled):not([aria-disabled="true"]):hover,
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--choice[aria-pressed='true']:hover { background: #3a2a4d; border-color: #3a2a4d; }
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--soft { background: #f2ecfa; border-color: #a68bbf; }
+:is(.rw, .jp, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--publish { background: var(--ed-lime); border-color: #697d36; color: #1d270c; }
+:is(.rw, .jp, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--publish:not(:disabled):not([aria-disabled="true"]):hover { background: #c7e880; border-color: #53642c; }
+:is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action:is(:disabled, [aria-disabled="true"]) {
+  opacity: 1;
+  background: #f3f0f6;
+  color: #62596f;
+  border-color: #dad3e3;
+  cursor: not-allowed;
+}
+@media (forced-colors: active) {
+  :is(.jp, .rw, .hp-earn, .hp-setup, .hp-card-editor) .editor-action--choice[aria-pressed='true'] {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+  }
+}
+
+.rw-wallet-toggle .editor-action[aria-pressed="true"]::before { content: ""; width: .44rem; height: .25rem; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg); flex: none; }

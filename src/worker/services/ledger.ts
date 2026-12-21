@@ -7,8 +7,10 @@
  * fails (duplicate checkout, no reward, already reversed) leaves the whole batch a no-op.
  * Unique constraints turn concurrent duplicates into a constraint error that rolls the batch back.
  */
+import { settleGift } from './gifts';
 import { ApiError, notFound } from '../lib/errors';
 import { id as newId } from '../lib/crypto';
+import { blocksStampFallback, ODDS_WEIGHT, parseKindConfig } from '../../shared/schemas/programs';
 
 export interface VisitInput {
   tenantId: string;
@@ -116,7 +118,9 @@ export async function recordVisit(db: D1Database, v: VisitInput): Promise<Record
           `INSERT INTO visits (id, tenant_id, location_id, member_id, checkout_ref, staff_user_id, status, member_version, created_at, quantity, reason)
            SELECT ?, m.tenant_id, l.id, m.id, ?, ?, 'recorded', m.version + 1, ?, ?, ?
            FROM members m JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = ? AND l.archived_at IS NULL
-           WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'`,
+           JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
+           JOIN program_revisions pr ON pr.id = p.current_revision_id AND pr.tenant_id = p.tenant_id
+           WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND pr.kind NOT IN ('points','levels','prepaid','membership','visit_pack','coupon')`,
         )
         .bind(visitId, v.checkoutRef, v.staffUserId, now, qty, v.reason ?? null, v.locationId, v.memberId, v.tenantId),
       db
@@ -135,7 +139,13 @@ export async function recordVisit(db: D1Database, v: VisitInput): Promise<Record
         now,
       ),
     ]);
-    if ((res[0]?.meta.changes ?? 0) === 0) throw notFound('Card not found for this shop');
+    if ((res[0]?.meta.changes ?? 0) === 0) {
+      const current = await db.prepare(`SELECT pr.kind FROM members m JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
+        JOIN program_revisions pr ON pr.id = p.current_revision_id AND pr.tenant_id = p.tenant_id
+        WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'`).bind(v.memberId, v.tenantId).first<{ kind: string }>();
+      if (current && blocksStampFallback(current.kind)) throw new ApiError(409, 'CONFLICT', 'This card is design-only. This checkout did not add any stamps.');
+      throw notFound('Card not found for this shop');
+    }
   } catch (e) {
     if (!isUnique(e, 'visits')) throw e;
     const existing = await db
@@ -227,6 +237,25 @@ export interface RedeemInput {
 /** staff_user_id of a redemption the customer made themselves (card page swipe); there is no users row for it. */
 export const CUSTOMER_ACTOR = 'customer';
 
+/** An unbiased draw from the published prize weights, held entirely on the server. */
+function pickSpinPrize(raw: string | null): string {
+  let input: unknown;
+  try { input = JSON.parse(raw ?? '{}'); } catch { input = null; }
+  const config = input == null ? null : parseKindConfig('spin', input);
+  if (!config || !config.ok) throw new ApiError(409, 'CONFLICT', 'The published prize list could not be read. Ask the owner to review it.');
+  const prizes = config.value.prizes;
+  const total = prizes.reduce((sum, p) => sum + ODDS_WEIGHT[p.odds], 0);
+  const ceiling = Math.floor(2 ** 32 / total) * total;
+  const sample = new Uint32Array(1);
+  do { crypto.getRandomValues(sample); } while (sample[0]! >= ceiling);
+  let ticket = sample[0]! % total;
+  for (const prize of prizes) {
+    ticket -= ODDS_WEIGHT[prize.odds];
+    if (ticket < 0) return prize.title;
+  }
+  throw new Error('Invalid published spin weights');
+}
+
 /** Spend `stamps_required` stamps on one reward (plus the shop's thank-you stamps on the next card). Same redemption_ref twice = one redemption. */
 export async function redeemReward(
   db: D1Database,
@@ -234,19 +263,28 @@ export async function redeemReward(
 ): Promise<{ redemption: RedemptionRow; duplicate: boolean; member: MemberState }> {
   const now = r.now ?? Date.now();
   const rid = newId('red');
+  const current = await db.prepare(
+    `SELECT pr.id, pr.kind, pr.config_json FROM members m
+     JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
+     JOIN program_revisions pr ON pr.id = p.current_revision_id AND pr.tenant_id = p.tenant_id AND pr.program_id = p.id
+     WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active'`,
+  ).bind(r.memberId, r.tenantId).first<{ id: string; kind: string; config_json: string | null }>();
+  // The prize and the stamp deduction commit in the same batch. The revision
+  // condition prevents applying a draw from rules that changed before commit.
+  const prize = current?.kind === 'spin' ? pickSpinPrize(current.config_json) : null;
   try {
     const res = await db.batch([
       db
         .prepare(
           `INSERT INTO redemptions (id, tenant_id, location_id, member_id, redemption_ref, stamps_used, reward_text, staff_user_id, status, member_version, created_at, bonus_stamps, source)
-           SELECT ?, m.tenant_id, l.id, m.id, ?, pr.stamps_required, pr.reward_text, ?, 'redeemed', m.version + 1, ?, MIN(?, pr.stamps_required - 1), ?
+           SELECT ?, m.tenant_id, l.id, m.id, ?, pr.stamps_required, COALESCE(?, pr.reward_text), ?, 'redeemed', m.version + 1, ?, MIN(?, pr.stamps_required - 1), ?
            FROM members m
            JOIN programs p ON p.id = m.program_id AND p.tenant_id = m.tenant_id
            JOIN program_revisions pr ON pr.id = p.current_revision_id
            JOIN locations l ON l.tenant_id = m.tenant_id AND l.id = ? AND l.archived_at IS NULL
-           WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND m.stamps >= pr.stamps_required`,
+           WHERE m.id = ? AND m.tenant_id = ? AND m.status = 'active' AND pr.id = ? AND pr.kind NOT IN ('points','levels','prepaid','membership','visit_pack','coupon') AND m.stamps >= pr.stamps_required`,
         )
-        .bind(rid, r.redemptionRef, r.staffUserId, now, Math.max(0, Math.min(5, Math.floor(r.bonusStamps ?? 0))), r.actorRole === 'customer' ? 'customer' : 'staff', r.locationId, r.memberId, r.tenantId),
+        .bind(rid, r.redemptionRef, prize, r.staffUserId, now, Math.max(0, Math.min(5, Math.floor(r.bonusStamps ?? 0))), r.actorRole === 'customer' ? 'customer' : 'staff', r.locationId, r.memberId, r.tenantId, current?.id ?? null),
       db
         .prepare(
           `UPDATE members SET stamps = stamps - (SELECT stamps_used - bonus_stamps FROM redemptions WHERE id = ?), version = version + 1
@@ -274,6 +312,7 @@ export async function redeemReward(
         if (prior.member_id !== r.memberId) throw new ApiError(409, 'CONFLICT', 'This redemption reference belongs to a different card.');
         return { redemption: prior, duplicate: true, member: (await getMember(db, r.tenantId, r.memberId))! };
       }
+      if (current && blocksStampFallback(current.kind)) throw new ApiError(409, 'CONFLICT', 'This card is design-only. No reward was redeemed.');
       const m = await getMember(db, r.tenantId, r.memberId);
       if (!m || m.status !== 'active') throw notFound('Card not found for this shop');
       const loc = await db
@@ -281,6 +320,11 @@ export async function redeemReward(
         .bind(r.locationId, r.tenantId)
         .first();
       if (!loc) throw notFound('Location not found');
+      const latest = await db.prepare('SELECT current_revision_id FROM programs WHERE id = ? AND tenant_id = ?')
+        .bind(m.program_id, r.tenantId).first<{ current_revision_id: string }>();
+      if (latest?.current_revision_id !== current?.id) {
+        throw new ApiError(409, 'CONFLICT', 'The shop changed its card. Check the latest settings before trying again.');
+      }
       throw new ApiError(409, 'NO_REWARD_AVAILABLE', 'No reward is ready on this card yet.');
     }
   } catch (e) {
@@ -296,7 +340,14 @@ export async function redeemReward(
     return { redemption: existing, duplicate: true, member: (await getMember(db, r.tenantId, r.memberId))! };
   }
   const redemption = (await db.prepare(`SELECT * FROM redemptions WHERE id = ?`).bind(rid).first<RedemptionRow>())!;
-  return { redemption, duplicate: false, member: (await getMember(db, r.tenantId, r.memberId))! };
+  const member = (await getMember(db, r.tenantId, r.memberId))!;
+  // Claiming the main reward starts the next gift cycle. Carried stamps may
+  // already meet its milestone, even when no thank-you stamps were added.
+  // settleGift checks the active member, current rules and unique cycle again.
+  if ((current?.kind === 'stamps' || current?.kind === 'spin') && member.stamps >= 2) {
+    await settleGift(db, r.tenantId, r.memberId, now).catch(() => null);
+  }
+  return { redemption, duplicate: false, member };
 }
 
 /** Owner-only: put a mistaken redemption's stamps back. */
