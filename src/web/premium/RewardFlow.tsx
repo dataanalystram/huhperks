@@ -168,6 +168,11 @@ export function RewardFlow(p: RewardFlowProps) {
         )}
         {p.state === 'swipe' && (
           <section className="hp-rf-screen hp-rf-info" aria-labelledby={`${p.hpPrefix}-h-swipe`}>
+            <span className="hp-rf-medal hp-rf-reward-mark" aria-hidden="true">
+              {p.logoUrl ? <img src={p.logoUrl} alt="" /> : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                {spin ? <path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18ZM12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/> : <path d="M4 10h16v11H4zM3 6h18v4H3zm9 0v15m0-15C8 6 6 4 7 3c1.8-2 5 1 5 3Zm0 0c4 0 6-2 5-3-1.8-2-5 1-5 3Z"/>}
+              </svg>}
+            </span>
             <p className="hp-rf-kicker">{p.shopName} · {spin ? 'Spin ready' : 'Reward ready'}</p>
             <h2 id={`${p.hpPrefix}-h-swipe`} ref={focusRef as React.RefObject<HTMLHeadingElement>} tabIndex={-1}>{p.reward}</h2>
             <p className="hp-rf-line">{spin

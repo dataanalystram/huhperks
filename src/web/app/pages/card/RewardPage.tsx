@@ -30,6 +30,9 @@ import { NotifyCounter } from '../Messages';
 import { notificationTitle } from '../../../../shared/wallet-rules';
 import { draftFrom, publish, type StampCfg } from '../../cardState';
 import { KIND_META } from '../../../../shared/card-model';
+import { ProgrammeFrame } from '../../desk/ProgrammeFrame';
+import { ProgrammeScope } from '../../desk/ProgrammeScope';
+import { CARD_SAMPLE_MEMBER } from '../../desk/protoKinds';
 import { rewardMoment, type KindConfig, type RewardMoment } from '../../../../shared/schemas/programs';
 import type { MomentDraft, PassDraft } from '../../../../shared/schemas/studio';
 import { usePreviewPlatform } from '../../previewPlatform';
@@ -44,7 +47,7 @@ import { EffectGallery } from './reward/EffectGallery';
 import { PointsRewardPreview } from './reward/PointsRewardPreview';
 import { RewardPreview } from './reward/RewardPreview';
 import {
-  EMPTY_DRAFT, PASS_MAX, TOKENS, draftEdit, draftValue, insertToken, kindPage, liveEdit, passPart, previewStates, problems, publishedMoment, same,
+  EMPTY_DRAFT, PASS_MAX, TOKENS, draftEdit, draftValue, insertToken, liveEdit, passPart, previewStates, problems, publishedMoment, same,
   type PreviewState, type RewardEdit,
 } from './reward/model';
 import './reward/reward-page.css';
@@ -72,33 +75,63 @@ export function RewardPage() {
   const { program } = useShop();
   const rev = program!.revision!;
   if (rev.kind === 'points') return <PointsRewardPreview key={rev.id} />;
-  const page = kindPage(rev.kind);
-  if (page === 'challenge' || page === 'design-only') return <NoMoment kind={rev.kind} challenge={page === 'challenge'} />;
-  return <RewardEditor />;
+  if (rev.kind === 'stamps' || rev.kind === 'spin') return <RewardEditor key={rev.kind} />;
+  return <ProgrammeRewardPage kind={rev.kind} />;
 }
 
-/** Kinds without a full card (spec §2.7): an honest page instead of controls that would do nothing. */
-function NoMoment({ kind, challenge }: { kind: string; challenge: boolean }) {
-  const name = KIND_META[kind as keyof typeof KIND_META]?.name ?? 'This';
+const PROGRAMME_REWARD = {
+  challenge: ['When they finish', 'What customers see when their last challenge day counts.', 'Set the finish reward or customer link in What they earn. This is a sample completed card, not a check-in.'],
+  levels: ['When they reach a level', 'Preview the tier and perk on a Levels card.', 'Levels is design-only for now. This preview does not move customers between tiers.'],
+  prepaid: ['When they use prepaid credit', 'Preview how a balance appears on a Prepaid card.', 'Prepaid is design-only for now. This preview does not sell, load or spend credit.'],
+  membership: ['What members see', 'Preview the plan and visits left on a Membership card.', 'Membership is design-only for now. This preview does not bill customers or use visits.'],
+  visit_pack: ['When they use a visit', 'Preview the remaining visits and validity on a Visit Pack.', 'Visit Packs are design-only for now. This preview does not issue a pack or use a visit.'],
+  coupon: ['When they use a coupon', 'Preview the offer and terms on a Coupon card.', 'Coupons are design-only for now. This preview does not issue or redeem an offer.'],
+} as const;
+
+/** Non-stamp cards show their own sample and an honest action, not the stamp reward editor. */
+function ProgrammeRewardPage({ kind }: { kind: keyof typeof PROGRAMME_REWARD }) {
+  const { program, shopName } = useShop();
+  const rev = program!.revision!;
+  const [wallet, setWallet] = usePreviewPlatform();
+  const [title, lede, note] = PROGRAMME_REWARD[kind];
+  const challenge = kind === 'challenge';
+  const days = challenge ? (rev.config as KindConfig['challenge']).days : undefined;
   return (
     <div className="rw" data-hp-id="reward.page.root" data-kind={kind}>
-      <header className="rw-head">
-        <div className="rw-head__text">
-          <A className="rw-back" href="/app/card" data-hp-id="reward.header.back">‹ Your card</A>
-          <h1 id="rw-title" tabIndex={-1}>{challenge ? 'When they finish' : 'When it’s full'}</h1>
-          <p className="rw-lede">{challenge ? 'What your customers see on the day they complete the challenge.' : 'What your customers see the moment the last stamp lands.'}</p>
+      <div className="rw-layout rw-points">
+        <div className="rw-points__settings">
+          <header className="rw-head">
+            <div className="rw-head__text">
+              <A className="rw-back" href="/app/card" data-hp-id="reward.header.back">‹ Your card</A>
+              <h1 id="rw-title" tabIndex={-1}>{title}</h1>
+              <p className="rw-lede">{lede}</p>
+            </div>
+          </header>
+          <section className="rw-tile" aria-labelledby="rw-empty-h" data-hp-id="reward.empty.panel">
+            <h2 id="rw-empty-h">{challenge ? 'Challenge completion' : `${KIND_META[kind].name} card preview`}</h2>
+            <p className="rw-banner" data-tone="warning">{note}</p>
+            <div className="k-actions">
+              <A className="editor-action editor-action--choice" href={challenge ? '/app/programs' : `/app/card/setup/${kind}`}>{challenge ? 'What they earn' : `Edit ${KIND_META[kind].name} design`}</A>
+              <A className="editor-action editor-action--choice" href="/app/join-page">Join page</A>
+            </div>
+          </section>
         </div>
-      </header>
-      <section className="rw-tile rw-tile--empty" aria-labelledby="rw-empty-h" data-hp-id="reward.empty.panel">
-        <h2 id="rw-empty-h">{challenge ? 'Challenge cards finish on their card page' : `${name} cards aren’t at the counter yet`}</h2>
-        <p>{challenge
-          ? 'When someone checks in on every day, their card page says the reward is ready and asks them to show it at the counter. You set the reward and the link they get at the end on What they earn. Challenge cards don’t have a celebration to choose yet, so there’s nothing to set here.'
-          : `${name} cards don’t fill up at the counter yet, so there is no reward moment to choose. Your stamp settings stay saved and come back if you switch to a Stamps or Spin card.`}</p>
-        <div className="rw-next">
-          <NextLink href="/app/programs" label="What they earn" />
-          <NextLink href="/app/join-page" label="The page they join on" />
-        </div>
-      </section>
+        <aside className="rw-phone-col rw-points__preview" aria-label="Sample card preview">
+          <div className="rw-phone-foot">
+            <div className="rw-preview-label"><strong>Wallet preview</strong><span>Sample</span></div>
+            <div className="rw-wallet-toggle" role="group" aria-label="Wallet preview">
+              <button type="button" className="editor-action editor-action--choice" aria-pressed={wallet === 'google'} onClick={() => setWallet('google')}>Google Wallet</button>
+              <button type="button" className="editor-action editor-action--choice" aria-pressed={wallet === 'apple'} onClick={() => setWallet('apple')}>Apple Wallet</button>
+            </div>
+          </div>
+          <div className="hp-desk rw-points__frame">
+            <ProgrammeScope kind={kind} variant="hub">
+              <ProgrammeFrame kind={kind} config={rev.config} design={rev.design} shopName={rev.cardName ?? rev.design.cardName ?? shopName}
+                logoUrl={rev.logoUrl} member={CARD_SAMPLE_MEMBER} platform={wallet} mode="setup" practice={days} />
+            </ProgrammeScope>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }
@@ -140,6 +173,7 @@ function RewardEditor() {
   // ------------------------------------------------------------------ preview
   const [wallet, setWallet] = usePreviewPlatform();
   const [pstate, setPstate] = useState<PreviewState>('available');
+  const [sampleSwipe, setSampleSwipe] = useState(false);
   const [playKey, setPlayKey] = useState(1);
   const [hover, setHover] = useState<StudioEffect | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -163,10 +197,13 @@ function RewardEditor() {
     if (now) go(); else hoverTimer.current = setTimeout(go, 300);
   };
   useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); if (replayTimer.current) clearTimeout(replayTimer.current); }, []);
-  const states = previewStates(edit?.selfRedeem ?? false, edit?.studio.celebration.mode !== 'none');
+  const states = previewStates(Boolean(edit?.selfRedeem || sampleSwipe), edit?.studio.celebration.mode !== 'none');
   useEffect(() => { if (edit && !states.includes(pstate)) setPstate(pstate === 'celebrating' ? 'message' : pstate === 'message' ? 'celebrating' : 'swipe'); }, [states.join(), pstate, edit]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** the ticket screen when customers can swipe, else the counter screen */
-  const ticketState = (selfRedeem: boolean): PreviewState => (selfRedeem ? 'redeemed' : 'swipe');
+  /** Inspect a finish without allowing customer swipe or dirtying the saved redemption setting. */
+  const showTicket = () => {
+    if (!edit?.selfRedeem) setSampleSwipe(true);
+    showState('redeemed');
+  };
 
   // ------------------------------------------------------------------ editing
   const change = (fn: (e: RewardEdit) => void) => {
@@ -248,7 +285,7 @@ function RewardEditor() {
     setError(null);
     const ok = await saver.run(async () => { if (hasDraft) await writeSection(EMPTY_DRAFT); setEdit(live); }, 'Back to what customers see now.');
     if (!ok) setError('Couldn’t discard the draft. Try again.');
-    else { setPstate(live.studio.celebration.mode === 'none' ? 'message' : 'celebrating'); replay(); }
+    else { setSampleSwipe(false); setPstate(live.studio.celebration.mode === 'none' ? 'message' : 'celebrating'); replay(); }
   };
 
   // leaving with unsaved changes asks first (tab close, reload, and links inside the app)
@@ -394,7 +431,7 @@ function RewardEditor() {
           <Tile area="redeem" id="redeem" title="Redemption" sub={spin ? 'Who spins the wheel.' : 'How the reward is handed over.'}>
             <Switch label={spin ? 'Customers can swipe to spin' : 'Customers can swipe to use it'} shown={spin ? 'Customers can swipe to spin' : 'Customers can swipe to use it'}
               sub={edit.selfRedeem ? (spin ? 'They swipe on their phone, the wheel lands on a prize, and they show the ticket.' : 'They swipe on their phone and show a live ticket.') : (spin ? 'Off: staff spin for them at the counter.' : 'Off: staff hand it over at the counter.')}
-              checked={edit.selfRedeem} onChange={(v) => { change((e) => { e.selfRedeem = v; }); setPstate('swipe'); }} hpId={UI.reward.selfRedeem.toggle} />
+              checked={edit.selfRedeem} onChange={(v) => { change((e) => { e.selfRedeem = v; }); setSampleSwipe(false); showState('swipe'); }} hpId={UI.reward.selfRedeem.toggle} />
             {edit.selfRedeem && (
               <p className="rw-banner" data-tone="warning" role="note" data-hp-id={UI.reward.selfRedeem.warning}>
                 Anyone with the card link can {spin ? 'spin' : 'use the reward'} without staff seeing the card. Keep this off unless you trust it.
@@ -428,16 +465,16 @@ function RewardEditor() {
             <div className="rw-finishes" role="radiogroup" aria-labelledby="rw-ticket-h">
               {FINISHES.map((f) => (
                 <button key={f} type="button" role="radio" aria-checked={edit.studio.card.finish === f} className="rw-finish" data-hp-id={`reward.ticket.finish-${f}`}
-                  onClick={() => { studioChange((s) => { s.card.finish = f; }); setPstate(ticketState(edit.selfRedeem)); }}>
+                  onClick={() => { studioChange((s) => { s.card.finish = f; }); showTicket(); }}>
                   <span className="rw-finish__card" aria-hidden="true"><MetalCard variant="thumb" finish={f} shopName={cardName} reward={rewardText} seal={edit.studio.card.seal} pattern={edit.studio.card.pattern} patternSeed={shopName} logoUrl={rev.logoUrl} /></span>
                   <span className="rw-finish__name">{FINISH_META[f].label}</span>
                   {f === rec.finish && <span className="rw-finish__tag">Suits your card</span>}
                 </button>
               ))}
             </div>
-            <Switch label="Seal" shown="Seal" sub={rev.logoUrl ? 'Your logo, embossed.' : 'Your initials, embossed. Add a logo on Your card to use it instead.'} checked={edit.studio.card.seal} onChange={(v) => { studioChange((s) => { s.card.seal = v; }); setPstate(ticketState(edit.selfRedeem)); }} hpId="reward.ticket.seal" />
-            <Switch label="Engraved pattern" shown="Engraved pattern" sub="A fine pattern made from your shop name." checked={edit.studio.card.pattern} onChange={(v) => { studioChange((s) => { s.card.pattern = v; }); setPstate(ticketState(edit.selfRedeem)); }} hpId="reward.ticket.pattern" />
-            {!edit.selfRedeem && <p className="rw-help">Customers only see the ticket after a swipe. Switch on swipe under Redemption to use it.</p>}
+            <Switch label="Seal" shown="Seal" sub={rev.logoUrl ? 'Your logo, embossed.' : 'Your initials, embossed. Add a logo on Your card to use it instead.'} checked={edit.studio.card.seal} onChange={(v) => { studioChange((s) => { s.card.seal = v; }); showTicket(); }} hpId="reward.ticket.seal" />
+            <Switch label="Engraved pattern" shown="Engraved pattern" sub="A fine pattern made from your shop name." checked={edit.studio.card.pattern} onChange={(v) => { studioChange((s) => { s.card.pattern = v; }); showTicket(); }} hpId="reward.ticket.pattern" />
+            {!edit.selfRedeem && <p className="rw-help">You can preview the ticket here. Customers still redeem with staff at the counter.</p>}
           </Tile>
 
           <Tile area="colours" id="colours" disclosure hint={PALETTES.find(([mode]) => mode === edit.studio.palette.mode)?.[1]} title="Colours" sub="Colours too close to the screen behind them are lifted so they show.">
@@ -512,6 +549,8 @@ function RewardEditor() {
           <RewardPreview
             edit={edit}
             state={pstate}
+            sampleSwipe={sampleSwipe && !edit.selfRedeem}
+            onSampleSwipe={(on) => { setSampleSwipe(on); showState('swipe'); }}
             onState={showState}
             playKey={playKey}
             onReplay={replay}

@@ -84,3 +84,6 @@
 .hp-rf-wheel .hp-setup-wheel{padding:0;color:inherit}
 .hp-rf-wheel .hp-setup-wheel>h2{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .hp-rf-wheel .hp-setup-wheel-frame{width:100%}
+
+.hp-rf-reward-mark { width: clamp(42px, 16%, 64px); height: auto; aspect-ratio: 1; margin: 0; animation: none; }
+.hp-rf-reward-mark svg { width: 49%; height: auto; }

@@ -332,3 +332,6 @@
 @media (max-width: 899px) {
   .rw-points__preview { position: static; margin-top: var(--spacing-5); }
 }
+
+.rw-sample-swipe { display: grid; gap: 5px; }
+.rw-sample-swipe p { color: var(--color-text-secondary); font-size: .75rem; line-height: 1.4; }
