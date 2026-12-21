@@ -18,8 +18,8 @@ import type { FlowState } from '../../../../premium/RewardFlow';
 import { fillMoment } from '../../../../components/celebrate';
 import { notificationTitle } from '../../../../../shared/wallet-rules';
 import type { KindConfig } from '../../../../../shared/schemas/programs';
-import type { CardDesign } from '../../../../../shared/schemas/design';
-import { EFFECT_LABELS, celebrationName, type StudioEffect } from '../../../../../shared/studio';
+import { inkOn, type CardDesign } from '../../../../../shared/schemas/design';
+import { EFFECT_LABELS, celebrationName, contrast, type StudioEffect } from '../../../../../shared/studio';
 import { passPart, previewStates, stateLabel, type PreviewState, type RewardEdit } from './model';
 
 export interface RewardPreviewProps {
@@ -139,7 +139,7 @@ export function RewardPreview(p: RewardPreviewProps) {
                 </div>
                 {passText && p.wallet === 'google' && (
                   <aside className="rw-alert" aria-label="Phone alert" data-hp-id="reward.preview.alert">
-                    <span className="rw-alert__app" aria-hidden="true"><i style={{ background: p.design.cardColor, color: p.design.stampColor }}>{p.shopName.slice(0, 1)}</i>Google Wallet · now</span>
+                    <span className="rw-alert__app" aria-hidden="true"><i style={{ background: p.design.cardColor, color: contrast(p.design.stampColor, p.design.cardColor) >= 4.5 ? p.design.stampColor : inkOn(p.design.cardColor) }}>{p.shopName.slice(0, 1)}</i>Google Wallet · now</span>
                     <strong>{notificationTitle(p.shopName)}</strong>
                     <span>{passText}</span>
                   </aside>

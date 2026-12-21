@@ -25,7 +25,7 @@
   min-height: clamp(156px, 20vw, 246px);
   padding: clamp(16px, 2vw, 24px) var(--shop-heading-pad);
   border-radius: clamp(16px, 2.3vw, 30px);
-  background: linear-gradient(112deg, var(--merchant-navy) 58%, var(--merchant-night) 100%);
+  background: linear-gradient(112deg, var(--merchant-navy) 58%, var(--merchant-night) 100%) var(--merchant-navy);
   color: #fff;
   font-family: var(--merchant-font);
 }

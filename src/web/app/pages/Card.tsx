@@ -13,7 +13,7 @@ import { useQr } from '../../components/cards';
 import { effectName } from './CardPages';
 import { CARD_DESIGN_PATH, cardLabel, confirmStampDrop, draftFrom, keepDraft, keptDraft, kindDefaults, presetDesign, publishFull, publishedText, takeFlash, uploadLogo, type CardDraft } from '../cardState';
 import { KIND_META, KIND_ORDER, PARTS, PART_LABEL, earnSummary, fillPlaceholders, rewardMidSentence, partValue, placeById, type PartId } from '../../../shared/card-model';
-import { BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, type CardDesign } from '../../../shared/schemas/design';
+import { inkOn, BACKGROUNDS, CARD_SWATCHES, PATTERNS, PATTERN_LABELS, PHOTOS, PHOTO_LABELS, patternById, photoThumbUrl, photoUrl, PRESETS, STAMP_SWATCHES, type CardDesign } from '../../../shared/schemas/design';
 import { MAX_CARD_STAMPS, MIN_CARD_STAMPS, MAX_PREPAID_AMOUNTS, PREPAID_MAX_TOP_UP_CENTS, prepaidBonusCents, prizeChances, type KindConfig, type ProgramKind } from '../../../shared/schemas/programs';
 import { dominantColours, logoPairs } from '../../../shared/logoColours';
 import { programTitle } from '../../../shared/wallet-rules';
@@ -430,7 +430,7 @@ function SettingTile({ part, d, onOpen }: { part: PartId; d: CardDraft; onOpen: 
   let art: ReactNode = null;
   if (part === 'colours') art = <span className="k-dots k-dots--big"><i style={{ background: d.design.cardColor }} /><i style={{ background: d.design.stampColor }} /><i style={{ background: '#F6F4EE' }} /></span>;
   if (part === 'background') art = <span className="k-tile-bg" aria-hidden="true"><CardArt design={{ ...d.design, cardColor: '#222222', stampColor: '#777777', watermark: false }} /></span>;
-  if (part === 'stamp') art = <span className="k-art"><span className="k-seal" style={{ width: 84, height: 84, background: d.design.stampColor, color: '#111' }}><Glyph s={d.design.symbol} /></span></span>;
+  if (part === 'stamp') art = <span className="k-art"><span className="k-seal" style={{ width: 84, height: 84, background: d.design.stampColor, color: inkOn(d.design.stampColor) }}><Glyph s={d.design.symbol} /></span></span>;
   if (part === 'kind') art = <span className="k-art"><CardKindIcon kind={d.kind} /></span>;
   if (part === 'gift') art = <span className="k-art" style={{ opacity: 0.35 }}><Glyph s="gift" size={72} /></span>;
   const big = part === 'stamps' || part === 'pack';

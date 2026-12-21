@@ -472,7 +472,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                         return (
                           <li key={e.id} data-hp-id={UI.customerDetail.activity.row}>
                             <span className="profile-timeline-icon" data-kind={kind}><ProfileIcon k={kind} /></span>
-                            <div><strong>{t.text}</strong>{(e.by || t.badge) && <small>{[e.by ? `by ${e.by}` : ''].filter(Boolean).join('')}{t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': `${UI.activity.override}-${i + 1}`, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}</small>}</div>
+                            <div><strong>{t.text}</strong>{(e.by || t.badge) && <small>{e.by && <>{`by ${e.by}`}{t.badge && ' '}</>}{t.badge && <span className={`k-badge ${t.override ? 'k-badge--warn' : 'k-badge--lime'}`} {...(t.override ? { 'data-hp-id': `${UI.activity.override}-${i + 1}`, title: 'Stamped again inside the wait between stamps, by an owner or manager. Noted in the audit log.' } : {})}>{t.badge}</span>}</small>}</div>
                             <time dateTime={e.atIso} title={e.atIso}>{historyTime(e.at, tz)}</time>
                           </li>
                         );

@@ -113,7 +113,7 @@ export default function ChallengeCounter({ memberId, who, code, wallet, onDone, 
       <section className="k-minicard hp-challenge-mini" role="group" aria-label="Their challenge" data-hp-id={UI.counter.challenge.state} data-status={s.status}>
         <span className="k-minicard-top">
           <span><small>Day</small><b>{s.status === 'none' ? `0/${s.days}` : `${s.done}/${s.days}`}</b></span>
-          <span className="k-badge" style={{ background: rev.design.stampColor, color: 'var(--pass-stamp-ink, #111)' }}>{badge}</span>
+          <span className="k-badge k-badge--lime">{badge}</span>
         </span>
         <CardScene kind="challenge" design={rev.design} total={s.days} filled={s.status === 'none' || s.status === 'broken' || s.status === 'redeemed' ? 0 : s.done} shopName={(rev as { cardName?: string }).cardName ?? shopName} logoUrl={rev.logoUrl} challenge={scene} className="hp-challenge-scene" />
         <span className="k-minicard-foot"><small>Reward</small><b>{s.reward}</b></span>
