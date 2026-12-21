@@ -281,3 +281,19 @@
  */
 .hp-desk .wallet-apple .wallet-apple-fields > div:last-child { min-width: 0; overflow-wrap: break-word; }
 .hp-desk .wallet-apple .wallet-apple-fields > div:last-child > :is(b, strong, dd) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; min-width: 0; overflow-wrap: break-word; word-break: normal; }
+
+/*
+ * roadmap3 (21 Dec 2026), CI card-hub-fit: at laptop widths (1111–1240 px) the 37 % column left "Your card" two lines
+ * tall beside the switch and the Google footer on two lines, so the Android preview tile ran 29–44 px past a 792 px
+ * screen. Same type sizes and touch heights; the tile gives the intro back a little room instead: the title keeps one
+ * line, the switch buttons and gaps are a few pixels tighter, and the inline padding follows the narrower column.
+ */
+@media (min-width: 851px) and (max-width: 1240px) {
+  .hp-desk .card-hub > .card-hub-preview { padding-inline: 14px; }
+  .hp-desk .card-hub > .card-hub-preview > .card-hub-toolbar { column-gap: 6px; flex-wrap: nowrap; }
+  .hp-desk .card-hub .card-hub-intro h1 { white-space: nowrap; }
+  .hp-desk .card-hub .card-hub-preview .card-hub-platform { flex: none; }
+  .hp-desk .card-hub .card-hub-preview .card-hub-platform button { padding-inline: clamp(7px, .8vw, 15px); }
+  .hp-desk .card-hub .card-hub-google-footer { column-gap: 6px; }
+  .hp-desk .card-hub .card-hub-scroll { padding-inline: 6px; }
+}
