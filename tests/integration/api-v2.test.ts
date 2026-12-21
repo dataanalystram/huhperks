@@ -467,7 +467,9 @@ describe('Messages -> Wallet messages (mock adapter)', () => {
     const body = JSON.parse((await env.DB.prepare(`SELECT body_json FROM mock_wallet_classes WHERE class_id LIKE ?`).bind(`%huhperks_${o.tid}_%`).first<{ body_json: string }>())!.body_json);
     expect(body.hexBackgroundColor).toBe('#1b2a41');
     // v3.2: a stamp card gets the generated stamp hero (photo banners stay for non-stamp kinds)
-    expect(body.heroImage.sourceUri.uri).toMatch(/^https:\/\/perks\.test\/brand\/wallet\/gen\/v5\/s-[0-9a-f]{6}-[0-9a-f]{6}-[a-z]+-\d+-0-[a-z0-9.-]+\.png$/);
+    const artwork = new URL(body.heroImage.sourceUri.uri);
+    expect(artwork.origin).toBe('https://perks.test');
+    expect(artwork.pathname).toBe('/brand/wallet/gen/google-v1/stamps/check/rings/1b2a41/round/terrazzo~22~50/v1/s-2f2a28-b8f000-scissors-8-0.png');
     expect(body.programLogo.sourceUri.uri).toBe('https://perks.test/brand/wallet/logo-scissors.png');
     expect(body.merchantLocations).toEqual([{ latitude: 52.6638, longitude: -8.6267 }]);
     expect(body.linksModuleData.uris.map((u: { uri: string }) => u.uri)).toEqual(['https://g.page/r/synthetic/review', 'https://synthetic-cafe.ie/', 'https://maps.google.com/?q=1%20Quay%20St%2C%20Limerick', 'https://perks.test/privacy']);
