@@ -18,13 +18,15 @@ import type { FlowState } from '../../../../premium/RewardFlow';
 import { fillMoment } from '../../../../components/celebrate';
 import { notificationTitle } from '../../../../../shared/wallet-rules';
 import type { KindConfig } from '../../../../../shared/schemas/programs';
-import type { CardDesign } from '../../../../../shared/schemas/design';
-import { EFFECT_LABELS, celebrationName, type StudioEffect } from '../../../../../shared/studio';
+import { inkOn, type CardDesign } from '../../../../../shared/schemas/design';
+import { EFFECT_LABELS, celebrationName, contrast, type StudioEffect } from '../../../../../shared/studio';
 import { passPart, previewStates, stateLabel, type PreviewState, type RewardEdit } from './model';
 
 export interface RewardPreviewProps {
   edit: RewardEdit;
   state: PreviewState;
+  sampleSwipe: boolean;
+  onSampleSwipe: (on: boolean) => void;
   onState: (s: PreviewState) => void;
   playKey: number;
   onReplay: () => void;
@@ -50,10 +52,11 @@ export function RewardPreview(p: RewardPreviewProps) {
   const spin = p.kind === 'spin';
   const e = p.edit;
   const hover = p.hover;
+  const canSwipe = e.selfRedeem || p.sampleSwipe;
   // a hovered tile wins, playing its celebration
   const state: PreviewState = hover ? 'celebrating' : p.state;
   const hasCelebration = e.studio.celebration.mode !== 'none';
-  const states = previewStates(e.selfRedeem, hasCelebration);
+  const states = previewStates(canSwipe, hasCelebration);
   const wallet = state === 'wallet';
   const device = deviceFor(p.wallet);
   const reward = spin ? SPIN_REWARD : p.reward;
@@ -66,7 +69,7 @@ export function RewardPreview(p: RewardPreviewProps) {
 
   // ---------------------------------------------------------------- the live line (spec §2.10)
   const playing = state === 'celebrating' ? (hover ? EFFECT_LABELS[hover] : celebrationName(e.studio)) : null;
-  const live = playing ? `Previewing ${playing}${e.studio.celebration.mode === 'none' && !hover ? '' : `, ${e.studio.celebration.duration} seconds`}.` : `Previewing ${stateLabel(state, e.selfRedeem, spin)}.`;
+  const live = playing ? `Previewing ${playing}${e.studio.celebration.mode === 'none' && !hover ? '' : `, ${e.studio.celebration.duration} seconds`}.` : `Previewing ${stateLabel(state, canSwipe, spin)}.`;
   const deep = state === 'redeemed' || state === 'expired' || state === 'processing';
   const top = wallet ? '#192A42' : deep ? '#0E0D12' : p.design.cardColor;
 
@@ -95,14 +98,23 @@ export function RewardPreview(p: RewardPreviewProps) {
               if (next === 'celebrating' || next === 'processing') p.onReplay();
             }}>
               <optgroup label="Reward screens">
-                {states.filter((s) => s !== 'wallet').map((s) => <option key={s} value={s} data-hp-id={`reward.preview.state-${s}`}>{stateLabel(s, e.selfRedeem, spin)}</option>)}
+                {states.filter((s) => s !== 'wallet').map((s) => <option key={s} value={s} data-hp-id={`reward.preview.state-${s}`}>{stateLabel(s, canSwipe, spin)}</option>)}
               </optgroup>
               <optgroup label="Wallet">
-                <option value="wallet" data-hp-id="reward.preview.state-wallet">{stateLabel('wallet', e.selfRedeem, spin)}</option>
+                <option value="wallet" data-hp-id="reward.preview.state-wallet">{stateLabel('wallet', canSwipe, spin)}</option>
               </optgroup>
             </select>
             <svg className="rw-preview-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>
           </div>
+          {!e.selfRedeem && !wallet && (
+            <div className="rw-sample-swipe">
+              <button type="button" className="editor-action editor-action--choice" data-hp-id="reward.preview.sample-swipe"
+                onClick={() => p.onSampleSwipe(!p.sampleSwipe)}>
+                {p.sampleSwipe ? 'Back to counter preview' : 'Try a sample swipe'}
+              </button>
+              <p>{p.sampleSwipe ? 'Sample only. Customers still redeem with staff.' : 'Customers redeem with staff.'}</p>
+            </div>
+          )}
           {wallet && <div className="rw-wallet-toggle" role="group" aria-label="Wallet preview">
             <button type="button" className="editor-action editor-action--choice" aria-label="Google Wallet" aria-pressed={p.wallet === 'google'} data-hp-id="reward.preview.device-pixel" onClick={() => p.onWallet('google')}>Google Wallet</button>
             <button type="button" className="editor-action editor-action--choice" aria-label="Apple Wallet" aria-pressed={p.wallet === 'apple'} data-hp-id="reward.preview.device-iphone" onClick={() => p.onWallet('apple')}>Apple Wallet</button>
@@ -139,7 +151,7 @@ export function RewardPreview(p: RewardPreviewProps) {
                 </div>
                 {passText && p.wallet === 'google' && (
                   <aside className="rw-alert" aria-label="Phone alert" data-hp-id="reward.preview.alert">
-                    <span className="rw-alert__app" aria-hidden="true"><i style={{ background: p.design.cardColor, color: p.design.stampColor }}>{p.shopName.slice(0, 1)}</i>Google Wallet · now</span>
+                    <span className="rw-alert__app" aria-hidden="true"><i style={{ background: p.design.cardColor, color: contrast(p.design.stampColor, p.design.cardColor) >= 4.5 ? p.design.stampColor : inkOn(p.design.cardColor) }}>{p.shopName.slice(0, 1)}</i>Google Wallet · now</span>
                     <strong>{notificationTitle(p.shopName)}</strong>
                     <span>{passText}</span>
                   </aside>
@@ -157,7 +169,7 @@ export function RewardPreview(p: RewardPreviewProps) {
           firstName={PERSON}
           headline={fillMoment(e.headline, sample)}
           message={fillMoment(e.message, sample)}
-          selfRedeem={e.selfRedeem}
+          selfRedeem={canSwipe}
           thankYouStamps={e.thankYouStamps}
           stampCount={p.stamps}
           colours={{ bg: p.design.cardColor, accent: p.design.stampColor }}

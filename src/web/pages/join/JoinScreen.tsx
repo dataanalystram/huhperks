@@ -45,7 +45,7 @@ export function joinPalette(design: Pick<CardDesign, 'cardColor' | 'stampColor'>
   // links, focus rings and ticked boxes on the white sheet: the card colour, darkened until it reads on white
   const strong = towardContrast(card, '#FFFFFF', '#111111', 4.5);
   return {
-    '--hpj-card': card, '--hpj-ink': ink, '--hpj-ink-2': mixHex(ink, card, 0.24),
+    '--hpj-card': card, '--hpj-ink': ink, '--hpj-ink-2': towardContrast(mixHex(ink, card, 0.24), card, ink, 4.5),
     '--hpj-btn': stamp, '--hpj-btn-ink': inkOn(stamp), '--hpj-btn-edge': edge,
     '--hpj-strong': strong, '--hpj-strong-ink': inkOn(strong),
     // the shop seal (app/pass.tsx Seal) draws in the stamp colour, as on the card

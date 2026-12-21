@@ -37,7 +37,7 @@ export async function prepareSave(db: D1Database, provider: WalletProvider, orig
   // every later sync); without it the first object showed the generic badge hero until the first check-in.
   if (program.wallet?.kind === 'challenge') {
     const ch = await challengeState(db, m.tenant_id, m.id, now).catch(() => null);
-    if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, startWeekday: ch.startWeekday, toGo: ch.toGo };
+    if (ch) snap.challenge = { done: ch.done, days: ch.days, status: ch.status, countsAtText: ch.countsAtText, todayDone: ch.todayDone, startWeekday: ch.startWeekday, toGo: ch.toGo };
   }
   const lease = await db.prepare(`UPDATE members SET wallet_lock_until = ? WHERE id = ? AND wallet_lock_until <= ?`).bind(now + 30_000, m.id, now).run();
   if (lease.meta.changes > 0) {

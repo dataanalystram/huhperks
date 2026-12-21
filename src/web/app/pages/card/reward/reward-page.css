@@ -322,3 +322,16 @@
 .rw-related__links > :last-child { margin-inline-start: auto; }
 @media (max-width: 899.98px) { .rw-dock .editor-action { padding-inline: .65rem; } }
 @media (max-width: 480px) { .rw-related__links > :last-child { margin-inline-start: 0; } }
+
+/* Points rehearsal: reuse the same Wallet renderer as Points setup, below a compact preview picker. */
+.rw-points__settings, .rw-points__preview { display: grid; gap: var(--rw-gap); min-width: 0; }
+.rw-points__preview .rw-phone-foot, .rw-points__frame { width: 100%; }
+.hp-desk.rw-points__frame .hp-programme-scope.hp-programme-scope .programme-wallet .studio-phone.studio-wallet-preview {
+  width: min(312px, 100%);
+}
+@media (max-width: 899px) {
+  .rw-points__preview { position: static; margin-top: var(--spacing-5); }
+}
+
+.rw-sample-swipe { display: grid; gap: 5px; }
+.rw-sample-swipe p { color: var(--color-text-secondary); font-size: .75rem; line-height: 1.4; }

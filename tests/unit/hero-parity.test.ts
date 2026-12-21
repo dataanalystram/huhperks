@@ -4,6 +4,7 @@
 // so the same file path. Photo cards are the one place the preview may differ on purpose (see below).
 import { describe, expect, it } from 'vitest';
 import { GoogleWalletProvider } from '../../src/worker/wallet/google';
+import { googleArtRequest, googleArtSvg } from '../../src/worker/wallet/google-art-spec';
 import { walletHero } from '../../src/web/app/pass';
 import { walletDesignFields } from '../../src/worker/services/programs';
 import { cardDesign, PATTERNS, PRESETS, STAMP_SYMBOLS, type CardDesign } from '../../src/shared/schemas/design';
@@ -22,6 +23,7 @@ function snapshot(kind: ProgramKind, d: CardDesign, stamps: number): ProgramSnap
     wallet: { ...walletDesignFields(kind, d, ORIGIN), website: null, reviewUrl: null, address: null, hours: null, locations: [] },
   } as ProgramSnapshot;
 }
+const legacyPath = (path: string | null) => path?.includes('/google-v1/') ? '/brand/wallet/gen/' + path.split('/').slice(-2).join('/') : path;
 function walletHeroPath(kind: ProgramKind, d: CardDesign, stamps: number, filled: number): string | null {
   const o = provider.objectBody(snapshot(kind, d, stamps), { tenantId: 'ten_a', memberId: 'mbr_c', memberCode: 'HPABCDEFGHJK', stamps: filled, version: 1, view: cardView(filled, stamps) }) as { heroImage: { sourceUri?: { uri: string } } | null };
   const uri = o.heroImage?.sourceUri?.uri;
@@ -35,8 +37,13 @@ describe('D1: designer preview hero === Wallet hero', () => {
       const d = cardDesign.parse({ cardColor: pr.card, stampColor: pr.stamp, background: 'pattern', pattern, symbol });
       for (const filled of [0, Math.floor(stamps / 2), stamps]) {
         const preview = walletHero(kind, d, stamps, filled);
-        const wallet = walletHeroPath(kind, d, stamps, filled);
-        expect(preview?.png ?? null, `${kind} ${pr.id} ${pattern} ${symbol} ${filled}/${stamps}`).toBe(wallet);
+        const issued = walletHeroPath(kind, d, stamps, filled);
+        if (issued?.includes('/google-v1/')) {
+          const native = googleArtRequest(issued)!;
+          expect(native.kind).toBe(kind);
+          expect(native.spec).toMatchObject({ filled, total: stamps, symbol });
+          expect(native.design).toMatchObject({ pattern, cardColor: d.cardColor, stampColor: d.stampColor });
+        } else expect(issued, `${kind} ${pr.id} ${pattern}`).toBe(preview?.png ?? null);
         compared++;
       }
     }
@@ -46,7 +53,7 @@ describe('D1: designer preview hero === Wallet hero', () => {
   it('custom line colour and intensity reach both sides identically', () => {
     for (const lineOpacity of [cardDesign.parse({}).lineOpacity, 10, 40]) {
       const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#E9B44C', pattern: PATTERNS[1], lineSame: false, lineColor: '#FF5A1F', lineOpacity: Math.min(lineOpacity, 40) });
-      expect(walletHero('stamps', d, 8, 3)?.png).toBe(walletHeroPath('stamps', d, 8, 3));
+      expect(googleArtRequest(walletHeroPath('stamps', d, 8, 3)!)!.design).toMatchObject({ lineColor: '#FF5A1F', lineOpacity: Math.min(lineOpacity, 40) });
     }
   });
 
@@ -104,17 +111,32 @@ describe('design pass 1: every screen previews the Wallet hero scene', () => {
     for (const kind of PROGRAM_KINDS) for (const pr of PRESETS.slice(0, 3)) for (const pattern of PATTERNS.slice(0, 4)) for (const f of faces) for (const logoUrl of [null, LOGO]) for (const photo of [false, true]) {
       const d = cardDesign.parse({ cardColor: pr.card, stampColor: pr.stamp, background: photo ? 'photo' : 'pattern', pattern, symbol: 'scissors', ...f });
       for (const stamps of [6, 10]) for (const filled of [0, sampleFilled(stamps), stamps]) {
-        const wallet = walletHeroOf(kind, d, stamps, filled, 'Parity Barbers', logoUrl);
+        const issued = walletHeroOf(kind, d, stamps, filled, 'Parity Barbers', logoUrl);
+        const wallet = legacyPath(issued);
+        if (issued && ['stamps', 'spin'].includes(kind)) {
+          const native = googleArtRequest(issued);
+          expect(native?.spec.filled).toBe(filled);
+          expect(native?.design.pattern).toBe(d.pattern);
+          expect(native?.design.background).toBe(d.background);
+        }
         const m = previewModel({ kind, design: d, total: stamps, filled, shopName: 'Parity Barbers', logoUrl });
         const preview = m.route?.photo ?? (m.route?.theme ? `${m.route.theme.path}/huhperks-rings-${String(filled).padStart(2, '0')}.png` : m.route?.spec ? walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl })!.png : null);
         if (photo && !['stamps', 'spin'].includes(kind)) {
           expect(wallet, 'photo banner shows through').toBeNull();
           expect(preview).toMatch(/^\/brand\/wallet\/hero-/);
         } else {
-          expect(preview, `${kind} ${pr.id} ${pattern} ${JSON.stringify(f)} ${logoUrl} ${filled}/${stamps}`).toBe(wallet);
-          if (m.scene) {
-            const v = wallet!.split('/')[4] as 'v1' | 'v2' | 'v3' | 'v5';
-            expect(cardScene(parseAny(wallet!.split('/').pop()!, v)!)).toEqual(m.scene);
+          if (issued?.includes('/google-v1/')) {
+            expect(googleArtRequest(issued)!.design.stampStyle).toBe(d.stampStyle === 'logo' && !logoUrl ? 'seal' : d.stampStyle);
+          } else if (pattern === 'legacy' && !['stamps', 'spin'].includes(kind)) {
+            // Non-live kinds retain Hark's Original artwork fallback; this is not a physically issued card.
+            expect(wallet).toContain('/gen/v5/b-');
+            expect(workerScene(wallet!).slots).toEqual([]);
+          } else {
+            expect(preview, `${kind} ${pr.id} ${pattern}`).toBe(wallet);
+            if (m.scene) {
+              const v = wallet!.split('/')[4] as 'v1' | 'v2' | 'v3' | 'v5';
+              expect(cardScene(parseAny(wallet!.split('/').pop()!, v)!)).toEqual(m.scene);
+            }
           }
         }
         compared++;
@@ -198,14 +220,14 @@ describe('design-2: Challenge day layouts, preview === Wallet hero', () => {
       const cfg = { ...defaultKindConfig('challenge'), days, layout, closedWeekdays };
       for (const done of [0, Math.min(12, days - 1), days]) {
         const challenge = { layout, startWeekday, closedWeekdays };
-        const wallet = challengeWalletHero(d, cfg, done, startWeekday);
-        const m = previewModel({ kind: 'challenge', design: d, total: days, filled: done, shopName: 'Parity Barbers', challenge });
-        expect(wallet, `${layout} ${days} ${done}`).toMatch(new RegExp(`^${GEN_ROOT_V5.replace(/\//g, '\\/')}c-`));
-        expect(walletHero('challenge', d, days, done, { shopName: 'Parity Barbers', challenge })!.png).toBe(wallet);
-        // the web preview draws the Wallet file's scene; on Weeks it adds the web-only Mon..Sun header (cardScene(spec, true))
-        const spec = parseAny(wallet!.split('/').pop()!, 'v5')!;
-        expect(cardScene(spec, true)).toEqual(m.scene);
-        if (layout !== 'weeks') expect(cardScene(spec)).toEqual(m.scene);
+        const issued = challengeWalletHero(d, cfg, done, startWeekday)!;
+        const native = googleArtRequest(issued)!;
+        expect(native.spec).toMatchObject({ layout, total: days, filled: done, wd: startWeekday });
+        expect(googleArtSvg(native)).toContain('data-challenge-layout="' + layout + '"');
+        const legacy = walletHero('challenge', d, days, done, { shopName: 'Parity Barbers', challenge })!.png;
+        expect(legacy).toContain('/gen/v5/c-');
+        const preview = previewModel({ kind: 'challenge', design: d, total: days, filled: done, shopName: 'Parity Barbers', challenge });
+        expect(workerScene(legacy)).toEqual(preview.scene);
         compared++;
       }
     }
@@ -367,12 +389,16 @@ describe('roadmap3: editor preview band === Worker hero scene (v5)', () => {
         const logoUrl = face.stampStyle === 'logo' ? LOGO : null;
         const why = `${kind} ${JSON.stringify({ ...back, ...face, stampEdge, gift })} ${filled}/${stamps}`;
         const w = v5WalletHero(kind, d, cfg, filled, 'Parity Barbers', logoUrl);
-        expect(w.path, why).toMatch(/^\/brand\/wallet\/gen\/v5\/s-/);
-        // the designer's own Wallet route (pass.tsx heroRoute with the stamps config's gift) names the same file
-        expect(walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl, gift: cfg.gift ?? null })?.png, why).toBe(w.path);
-        expectSceneIsBand(workerScene(w.path!), editorModel(d, cfg, filled, 'Parity Barbers', logoUrl, kind), d, why);
-        // the spin wheel is in the file name (and only there), so a spin and a stamp hero never share a cached file
-        expect(w.path!.endsWith('-w.png'), `${why} wheel file`).toBe(kind === 'spin');
+        expect(w.path, why).toContain('/gen/google-v1/' + kind + '/');
+        const art = googleArtRequest(w.path!)!;
+        const expected = editorModel(d, cfg, filled, 'Parity Barbers', logoUrl, kind);
+        expect(art.spec).toMatchObject({ filled, total: stamps, symbol: d.symbol });
+        expect(art.design).toMatchObject({ stampEdge: d.stampEdge, stampStyle: d.stampStyle, watermark: d.watermark, pattern: d.pattern });
+        expect(art.giftAt).toBe(expected.slots.find(slot => slot.gift)?.gift?.at);
+        // Keep v5 contract for existing issued URLs; do not make those tall images the default again.
+        const legacy = walletHero(kind, d, stamps, filled, { shopName: 'Parity Barbers', logoUrl, gift: cfg.gift ?? null })!.png;
+        expectSceneIsBand(workerScene(legacy), expected, d, why);
+        expect(legacy.endsWith('-w.png'), `${why} legacy wheel file`).toBe(kind === 'spin');
         compared++;
       }
     }
@@ -382,7 +408,8 @@ describe('roadmap3: editor preview band === Worker hero scene (v5)', () => {
   it('Original artwork: navy waves in the stamp colour and the preview\'s #151515 pass header', () => {
     const d = cardDesign.parse({ cardColor: '#335577', stampColor: '#B8F000', background: 'pattern', pattern: 'legacy' });
     const w = v5WalletHero('stamps', d, { stamps: 8 }, 3);
-    const sc = workerScene(w.path!);
+    const sc = workerScene(walletHero('stamps', d, 8, 3, { shopName: 'Parity Barbers' })!.png);
+    expect(googleArtRequest(w.path!)?.design.pattern).toBe('legacy');
     expect(hexOf(sc.bg).toLowerCase()).toBe('#142143');
     expect(sc.pattern?.gen).toBe('waves');
     expect(w.cls.hexBackgroundColor.toLowerCase()).toBe(ORIGINAL_HEADER);
@@ -404,27 +431,18 @@ describe('roadmap3: editor preview band === Worker hero scene (v5)', () => {
       const d = cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#B8F000', pattern: 'grid', symbol: 'cup' });
       const cfg = { ...defaultKindConfig('challenge'), days, layout: 'weeks' as const, closedWeekdays };
       const path = challengeWalletHero(d, cfg, 3, startWeekday)!;
-      const sc = workerScene(path);
-      // header: Mon..Sun, one letter per column, drawn by the Worker too (v5 always draws it)
-      expect(sc.weekHeader?.map((h) => h.day[0]).join(''), `${startWeekday}`).toBe('MTWTFSS');
-      const pitch = sc.weekHeader![1]!.x - sc.weekHeader![0]!.x;
-      const colOf = (x: number) => Math.round((x - sc.weekHeader![0]!.x) / pitch);
-      const dayBoxes = sc.shapes!.filter((s) => s.t === 'box');
-      // editor: proto challengeProgress puts day i in column (startWeekday + i) % 7 (data-weekday-column)
-      const svg = challengeProgress('weeks', days, 3, { base: '#1B2A41', accent: '#B8F000', startWeekday }, Array.from({ length: 7 }, (_, i) => closedWeekdays.includes(i)));
-      const editorCols = [...svg.matchAll(/data-day="(\d+)"[^>]*data-weekday-column="(\d)"/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
-      expect(editorCols.length).toBeGreaterThan(0);
-      for (const [day, col] of editorCols) {
-        const b = dayBoxes[day - 1 + (dayBoxes.length - days)]; // closed-day strike lines are lines, not boxes
-        if (!b || b.t !== 'box') continue;
-        expect(colOf(b.x + b.w / 2), `start ${startWeekday} day ${day}`).toBe(col);
-      }
+      const art = googleArtRequest(path)!;
+      const rendered = googleArtSvg(art);
+      expect([...rendered.matchAll(/data-weekday="[^"]+"[^>]*>([^<])</g)].map(m => m[1]).join('')).toBe('MTWTFSS');
+      expect(rendered).toContain('data-day="1" data-weekday-column="' + startWeekday + '"');
+      expect(rendered).toContain('STREAK');
+
     }
   });
 
   it('Challenge days draw no stamp edge, so the edge never varies their file; edge / gift / wheel are stamp-band only', () => {
     const cfg = { ...defaultKindConfig('challenge'), days: 14, layout: 'weeks' as const, closedWeekdays: [] };
-    const files = STAMP_EDGES.map((stampEdge) => challengeWalletHero(cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#B8F000', pattern: 'grid', symbol: 'cup', stampEdge }), cfg, 3, 1)!);
+    const files = STAMP_EDGES.map((stampEdge) => walletHero('challenge', cardDesign.parse({ cardColor: '#1B2A41', stampColor: '#B8F000', pattern: 'grid', symbol: 'cup', stampEdge }), 14, 3, { challenge: { layout: 'weeks', startWeekday: 1, closedWeekdays: cfg.closedWeekdays } })!.png);
     expect(new Set(files).size).toBe(1);
     expect(files[0]!.split('/').pop()!.split('-')[11]).toBe('r');
     // a hand-made challenge / badge name with an edge, a gift or the wheel is not a file the Worker serves

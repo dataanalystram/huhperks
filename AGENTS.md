@@ -204,3 +204,11 @@ RULES:
   upgrade --from <old version> --apply   run after a dependency bump
 To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
 <!-- ASTRYX:END -->
+
+## Issued Wallet regression gate
+
+Do not change the in-app Card Hub, editor, counter, or preview to match a Google Wallet regression. Keep their approved design and correct the issued payload. On every Wallet change, verify the issued pass, not just the React preview:
+
+- Google Wallet Challenge uses the compact artwork band plus real native Day/Today/Streak fields. Weeks shows the streak and weekday grid; cover Weeks, Calendar, Count, Ring and Stamps at 0, in progress, and complete. Keep prior immutable URLs valid; do not make the tall v5 legacy image the default for new or refreshed passes.
+- Verify Stamps and Spin too, including the halfway gift, shop colours, logo, and the wheel where applicable. A release must test both a new pass and an existing test pass refreshed in place with the same QR. Compare saved Android passes, not desktop screenshots alone. Google controls its native typography, field positions and device layout. Report device verification separately.
+- NFC sign-up tags are not Wallet tap-to-redeem. Do not mark the latter ready without a configured Google Smart Tap redemption issuer, a compatible terminal and a physical tap test. Keep QR fallback. Make no changes to Apple Wallet as part of Google-only work.

@@ -120,3 +120,24 @@ test('A saved coupon uses its full offer and actual validity in the original fac
   await page.getByRole('button',{name:'Keep this card',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Or write your own',exact:true})).toHaveValue(offer);
 });
+
+test('Challenge Ring keeps timing outside the artwork and text clear of the ring', async ({page,context}) => {
+  for (const delay of [0,60]) {
+    const shop = await seedShop({kind:'challenge',config:{layout:'ring',days:30,reward:'Ｗ'.repeat(39),countAfterMinutes:delay}});
+    await signIn(context,shop.api);
+    await page.goto('/app/card/design/kind');
+    const card = page.locator('.studio-kind-pass[data-position="0"] .kind-pass-face');
+    const ring = card.locator('svg.challenge-art[data-challenge-layout="ring"]');
+    await expect(ring).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const gap = await ring.evaluate(svg => {
+      const firstMark = Math.min(...Array.from(svg.querySelectorAll('rect[data-day]'), el => el.getBoundingClientRect().left));
+      const lastText = Math.max(...Array.from(svg.querySelectorAll('text[x="23"], text[x="25"]'), el => el.getBoundingClientRect().right));
+      return firstMark - lastText;
+    });
+    expect(gap).toBeGreaterThan(3);
+    await expect(ring).not.toContainText(/counts at|sample scan/i);
+    await expect(ring).toContainText('Day 12');
+    await expect(card.locator('.kind-art-values > span:first-child')).toContainText(delay === 0 ? 'Counts at the scan' : 'Counts at 7:05 am');
+  }
+});

@@ -117,3 +117,9 @@ Proven by Google API readback on staging (`scripts/staging-e2e-v3.mjs`, 17/17 st
 Ram's saved barber pass (card code ending …NAAZ) was only read on 14 Dec: card page 200, barcode unchanged, 1 stamp, hero 200 image/png.
 
 Still needs a phone (allow-listed account): a live stamp updating the saved pass, a campaign message and its withdraw, the counter-tablet self-stamp, and whether the full-card GIF animates (§9). Before real customers: Google publishing access (§7, OPEN-ISSUES D4).
+
+### Wallet tap at the counter (not an NFC sign-up stand)
+
+The Android “Hold to reader” control is Google Smart Tap. Do not mark this as enabled until the pilot shop has a Smart Tap–capable terminal and a Redemption Issuer configured in Google Pay & Wallet Console. See [issuer setup](https://developers.google.com/wallet/smart-tap/introduction/issuer-configuration) and [merchant setup](https://developers.google.com/wallet/smart-tap/introduction/merchant-configuration). A passive NFC tag that opens the HTTPS join page needs neither; it cannot check in an existing Wallet pass.
+
+For the Smart Tap pilot, configure the approved Redemption Issuer for the chosen test pass class and its opaque reference; keep the QR as a fallback. Route reader events through the same authenticated counter flow with shop checks and duplicate-visit handling. Test on a real Android phone and compatible terminal: tap, confirm that exactly one check-in/stamp occurs, check the unchanged QR fallback, and confirm the same saved pass updates. Do not turn this on globally from the software alone or describe a preview as a working tap.

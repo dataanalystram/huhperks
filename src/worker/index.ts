@@ -20,6 +20,7 @@ import { authProviderName } from './auth/adapter';
 import { errorPage } from './http/error-page';
 import { turnstileConfigured } from './http/turnstile';
 import { genHeroResponse } from './wallet/hero-gen';
+import { GOOGLE_ART_ROOT } from './wallet/google-art-spec';
 import { runAutomations } from './services/auto-run';
 import { resolveThemeAsset } from './wallet/artwork';
 import { v5Routes } from './routes/v5';
@@ -175,7 +176,16 @@ app.get('/brand/wallet/gen/*', async (c) => {
   const key = new Request(new URL(c.req.url).toString(), { method: 'GET' });
   const hit = cache ? await cache.match(key).catch(() => undefined) : undefined;
   if (hit) return new Response(hit.body, hit); // mutable copy: the security-header middleware sets headers on it
-  const r = await genHeroResponse(new URL(c.req.url).pathname, async (id) => {
+  const pathname = new URL(c.req.url).pathname;
+  const r = pathname.startsWith(GOOGLE_ART_ROOT) ? await (await import('./wallet/google-art-render')).googleArtResponse(pathname, async (path) => {
+    if (path.startsWith('/media/')) {
+      const a = await c.env.DB.prepare('SELECT mime, bytes FROM assets WHERE id = ?').bind(path.slice(7)).first<{ mime: string; bytes: ArrayBuffer }>();
+      return a && /^image\/(?:png|jpeg|webp)$/.test(a.mime) ? { mime: a.mime, bytes: new Uint8Array(a.bytes) } : null;
+    }
+    const asset = await c.env.ASSETS?.fetch(new Request(new URL(path, c.req.url)));
+    if (!asset?.ok) return null;
+    return { bytes: new Uint8Array(await asset.arrayBuffer()), mime: asset.headers.get('content-type')?.split(';')[0] ?? '' };
+  }) : await genHeroResponse(pathname, async (id) => {
     // v3 "Your logo" stamps: the same public bytes /media/<id> serves; only PNGs are drawn (png-decode.ts)
     const a = await c.env.DB.prepare(`SELECT mime, bytes FROM assets WHERE id = ?`).bind(id).first<{ mime: string; bytes: ArrayBuffer }>();
     return a && a.mime === 'image/png' ? new Uint8Array(a.bytes as ArrayBuffer) : null;
@@ -186,7 +196,7 @@ app.get('/brand/wallet/gen/*', async (c) => {
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
   });
   if (!r) return c.notFound();
-  if (cache) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));
+  if (cache && r.ok) c.executionCtx.waitUntil(cache.put(key, r.clone()).catch(() => undefined));
   return r;
 });
 

@@ -62,10 +62,14 @@ function previewDetails(p: KindCard, id: ProgramKind): FaceDetails {
   switch (id) {
     case 'challenge': {
       const completed = s.progress ?? 0;
-      const timing = c.delay === '0' ? { time: 'Counts at the scan', atScan: true } : { time: challengeSampleTime(c.delay), atScan: false };
+      const today = c.delay === '0' ? 'Counts at the scan' : `Counts at ${challengeSampleTime(c.delay)}`;
+      // Keep the illustration about progress, with timing in its own row below.
+      // Leave room for the ring even when a short reward uses wide glyphs.
+      const reward = Array.from(c.challengeReward);
+      const ringCaption = reward.length > 16 ? reward.slice(0, 15).join('') + '…' : c.challengeReward;
       return { metric: 'Day', value, hero: '', heroLabel: '', fields: [
-        ['Today', timing.atScan ? timing.time : `Counts at ${timing.time}`], ['To go', `${c.length-completed} days`],
-      ], art: `<span class="kind-stamp-art">${challengeProgress(c.layout,c.length,completed,{ base:'#1c2a42',accent:'#d5ff39',pattern:'grid',statusLine:timing.atScan ? timing.time : 'Counts at ' + timing.time,rewardLabel:c.challengeReward,previewTiming:timing }, c.closed)}</span>` };
+        ['Today', today], ['To go', `${c.length-completed} days`],
+      ], art: `<span class="kind-stamp-art">${challengeProgress(c.layout,c.length,completed,{ base:'#1c2a42',accent:'#d5ff39',pattern:'grid',statusLine:today,rewardLabel:c.layout === 'ring' ? ringCaption : c.challengeReward }, c.closed)}</span>` };
     }
     case 'spin':
       return { metric:'Stamps', value, hero:'', heroLabel:'', fields:[['Prizes',c.tagline || 'Spin the wheel for a prize'],['To go',`${Math.max(0,c.target-s.visits)} to go`]],

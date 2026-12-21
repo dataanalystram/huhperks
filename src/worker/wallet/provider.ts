@@ -37,6 +37,8 @@ export interface WalletExtras {
   heroBand?: HeroBand;
   /** roadmap3: the pass header colour when it is not the card colour (Original artwork: the preview's #151515). */
   headerColor?: string;
+  /** Issued Google artwork uses the same visual settings as the card designer. */
+  googleArt?: { pattern: string; base: string; edge?: import('../../shared/schemas/design').StampEdge; photo?: { id: string; shade: number; crop: number } };
   /** Card Studio stamp symbol (design.symbol); picks the pre-rendered stamp artwork theme with the colours above. */
   symbol?: string;
   /** design-2: Challenge cards: the day layout and closed weekdays the hero draws, the length and the reward. */
@@ -76,7 +78,7 @@ export interface MemberSnapshot {
   version: number;
   view: CardView;
   /** design-2: a Challenge card's day state (src/worker/services/challenge.ts stateOf); absent for other kinds. */
-  challenge?: { done: number; days: number; status: string; countsAtText: string | null; startWeekday: number | null; toGo: number };
+  challenge?: { done: number; days: number; status: string; countsAtText: string | null; todayDone?: boolean; startWeekday: number | null; toGo: number };
 }
 
 export interface ProviderResult {

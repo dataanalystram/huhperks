@@ -284,7 +284,7 @@ export function joinWidgetLook(p: { kind: string; config: unknown; count: number
   return {
     card, ink, accent, button, onButton: inkOn(button), outline,
     buttonEdge: contrast(stamp, '#FFFFFF') >= 3 ? stamp : outline,
-    muted: mixHex(ink, card, 0.25), line: mixHex(card, ink, 0.16),
+    muted: towardContrast(mixHex(ink, card, 0.25), card, ink, 4.5), line: mixHex(card, ink, 0.16),
     ...joinWidgetProgress(p.kind, p.config, p.count, p.reward, p.currency),
     challengeArtwork: p.kind === 'challenge' && p.challengeCard ? joinChallengeArtwork(p.challengeCard.joinUrl, p.config, p.challengeCard.card) : '',
     heroUrl: /^(https:|http:\/\/(localhost|127\.0\.0\.1)[:/])/.test(hero) ? hero : '',
