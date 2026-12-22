@@ -473,7 +473,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     kickOutbox(c, id);
     return c.json({ challenge: state });
   })
-  .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
+  .post('/visits', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent({ required: true, rerunAbandoned: true }), async (c) => {
     const b = await readJson(c.req.raw);
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const checkoutRef = str(b.checkoutRef, 'checkoutRef', { max: 64, pattern: REF_RE });
@@ -566,7 +566,7 @@ export const tenantRoutes = new Hono<AppEnv>()
     const required = await requiredFor(c.env.DB, a.tenantId, r.member.program_id);
     return c.json({ gift: await openGift(c.env.DB, a.tenantId, r.member.id), visit: { id: r.visit.id, status: 'reversed' }, member: memberJson(r.member, required) });
   })
-  .post('/redemptions', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent(), async (c) => {
+  .post('/redemptions', requireRole('owner', 'staff'), edgeLimit('RL_STAMP', userKey), rateLimit(LIMITS.staffWrite), idempotent({ required: true, rerunAbandoned: true }), async (c) => {
     const b = await readJson(c.req.raw);
     const memberId = str(b.memberId, 'memberId', { max: 64, pattern: /^mbr_[A-Za-z0-9_-]{22}$/ });
     const redemptionRef = str(b.redemptionRef, 'redemptionRef', { max: 64, pattern: REF_RE });

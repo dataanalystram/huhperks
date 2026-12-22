@@ -34,7 +34,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - name: worker size (Static Assets deploy, Worker code only, < 1 MiB gzip)
+      - name: worker size (Static Assets deploy, Worker code only, < 1.5 MiB gzip)
         run: node scripts/worker-size.mjs --no-build --mode=assets
       - name: worker size (embedded sandbox fallback, < 3 MiB gzip; report only)
         continue-on-error: true

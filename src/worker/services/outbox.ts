@@ -193,7 +193,8 @@ async function processOnce(db: D1Database, provider: WalletProvider, origin: str
           .bind(snap.version, m.id, snap.version),
         db
           .prepare(
-            `UPDATE outbox SET status = CASE WHEN id = ? THEN 'done' ELSE 'superseded' END, updated_at = ?
+            // QA 21 Dec 2026: a job that failed before and then landed keeps no stale last_error
+            `UPDATE outbox SET status = CASE WHEN id = ? THEN 'done' ELSE 'superseded' END, last_error = NULL, updated_at = ?
              WHERE member_id = ? AND status = 'pending' AND target_version <= ?`,
           )
           .bind(job.id, now, m.id, snap.version),
