@@ -1,6 +1,6 @@
 /** Hotfix 22 Dec 2026 (counter refresh gap): the unresolved press survives a refresh and is cleared on an answer. */
 import { describe, expect, it } from 'vitest';
-import { PENDING_TTL_MS, clearPending, keepAfterFailure, peekPending, pendingSlot, takePending, type PendingStore } from '../../src/web/lib/pendingAction';
+import { PENDING_KEEP_MS, PENDING_TTL_MS, clearPending, keepAfterFailure, peekPending, pendingSlot, takePending, type PendingStore } from '../../src/web/lib/pendingAction';
 
 function mapStore(): PendingStore & { m: Map<string, string> } {
   const m = new Map<string, string>();
@@ -37,16 +37,38 @@ describe('pendingAction', () => {
     expect(next.ref).not.toBe(first.ref);
   });
 
-  it('expires after the TTL and never reuses a different press', () => {
+  it('after the TTL the press is not dropped: the next press reconciles it (same ref, fresh key)', () => {
     const s = mapStore();
     const slot = pendingSlot('ten_a', 'mbr_1');
     const first = takePending(slot, { qty: 1 }, fresh, 1_000, s);
-    expect(peekPending(slot, 1_000 + PENDING_TTL_MS, s)).toBeNull();
-    expect(s.m.has(slot)).toBe(false);
+    const seen = peekPending(slot, 1_000 + PENDING_TTL_MS, s);
+    expect(seen?.expired).toBe(true);
+    expect(seen?.ref).toBe(first.ref);
+    const r = takePending(slot, { qty: 1 }, fresh, 1_000 + PENDING_TTL_MS + 5_000, s);
+    expect(r.reconcile).toBe(true);
+    expect(r.ref).toBe(first.ref); // the server's checkoutRef dedupe decides: duplicate if it had committed
+    expect(r.key).not.toBe(first.key); // a fresh key, so the answer comes from the ref dedupe, not a stored replay
+    expect(r.since).toBe(1_000);
+  });
+
+  it('a different press while one is unresolved also reconciles that checkout', () => {
+    const s = mapStore();
+    const slot = pendingSlot('ten_a', 'mbr_1');
     const a = takePending(slot, { qty: 1 }, fresh, 5_000, s);
-    expect(takePending(slot, { qty: 2 }, fresh, 6_000, s).ref).not.toBe(a.ref);
-    expect(takePending(slot, { qty: 2, spendCents: 450 }, fresh, 7_000, s).reused).toBe(false);
-    expect(first.ref).not.toBe(a.ref);
+    const b = takePending(slot, { qty: 2 }, fresh, 6_000, s);
+    expect([b.ref, b.reconcile]).toEqual([a.ref, true]);
+    const c = takePending(slot, { qty: 2, spendCents: 450 }, fresh, 7_000, s);
+    expect([c.ref, c.reconcile]).toEqual([a.ref, true]);
+  });
+
+  it('the marker is dropped after PENDING_KEEP_MS from the first unanswered press', () => {
+    const s = mapStore();
+    const slot = pendingSlot('ten_a', 'mbr_1');
+    const first = takePending(slot, { qty: 1 }, fresh, 1_000, s);
+    takePending(slot, { qty: 1 }, fresh, 1_000 + PENDING_KEEP_MS - 10_000, s); // reconciling press, also unanswered
+    expect(peekPending(slot, 1_000 + PENDING_KEEP_MS + 1, s)).toBeNull();
+    expect(s.m.has(slot)).toBe(false);
+    expect(takePending(slot, { qty: 1 }, fresh, 1_000 + PENDING_KEEP_MS + 2, s).ref).not.toBe(first.ref);
   });
 
   it('garbage in storage is dropped, not sent', () => {

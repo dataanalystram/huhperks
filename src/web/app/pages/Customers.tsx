@@ -335,12 +335,15 @@ export function CustomerDetailPage({ id }: { id: string }) {
     setBusy(true);
     setMsg(null);
     // Hotfix 22 Dec 2026 (counter refresh gap): an unanswered press (a 503 can arrive after the stamp committed) is kept
-    // per shop + customer in sessionStorage, so the next press, also after a page refresh, is the same checkout.
+    // per shop + customer in sessionStorage, so the next press, also after a page refresh, is the same checkout. After
+    // 2 minutes the next press reconciles that checkout (same ref, new key) instead of starting a new one.
     const slot = pendingSlot(tid, c.id);
     const p = takePending(slot, { qty }, () => ({ key: newKey('visit'), ref: newKey('chk').slice(0, 40) }));
     try {
-      await api('POST', `/api/t/${tid}/visits`, { memberId: c.id, checkoutRef: p.ref, quantity: qty }, { idempotencyKey: p.key });
+      const r = await api<{ duplicate?: boolean }>('POST', `/api/t/${tid}/visits`, { memberId: c.id, checkoutRef: p.ref, quantity: qty }, { idempotencyKey: p.key });
       clearPending(slot);
+      // an unanswered earlier press that had committed: say so instead of looking like a new stamp (no second stamp)
+      if (r.duplicate) setMsg(`${name}'s earlier stamp was already saved, so nothing extra was added. If this is a new visit, stamp again.`);
       await reload();
       await activity.reload();
     } catch (e) {

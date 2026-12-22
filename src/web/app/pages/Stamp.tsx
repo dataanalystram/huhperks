@@ -162,7 +162,10 @@ export function StampPage() {
     setLastVisit(null);
     setFullFx(0);
     setNewSlots(null);
-    if (peekPending(pendingSlot(tid, m.id))) setBanner({ tone: 'warn', text: `The last stamp for ${customerName(m.name ?? null, m.code ?? '')} did not get an answer. Press the same stamp again to finish it: it will not add a second stamp.` });
+    const unresolved = peekPending(pendingSlot(tid, m.id));
+    if (unresolved) setBanner({ tone: 'warn', text: unresolved.expired
+      ? `The last stamp for ${customerName(m.name ?? null, m.code ?? '')} did not get an answer and may have been saved. Your next press checks it first: if it was saved, nothing extra is added and you'll be told.`
+      : `The last stamp for ${customerName(m.name ?? null, m.code ?? '')} did not get an answer. Press the same stamp again to finish it: it will not add a second stamp.` });
     if (selectedMember.current !== m.id) { giftSeq.current++; setGiftResult(null); }
     selectedMember.current = m.id;
     setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
@@ -206,16 +209,16 @@ export function StampPage() {
       const got = r.visit.quantity > 1 ? `${r.visit.quantity} stamps${r.visit.doubled ? ' (double stamp day)' : ''}` : 'a stamp';
       setBanner({
         tone: 'ok',
-        text: r.duplicate ? `${who}'s earlier stamp was already saved. Nothing extra was added.` : ready
+        text: r.duplicate ? `${who}'s earlier stamp was already saved, so nothing extra was added. If this is a new visit, stamp again.` : ready
           ? kind === 'spin' ? `${who} earned a spin! Spin now or on their next visit.` : `${who} filled the card. The reward is ready.`
           : visits === REGULAR ? `${who} is now a regular!` : `${who} got ${got}.`,
       });
       refreshLists();
     } catch (e) {
       const f = e as ApiFailure;
-      // Keep the pending press only for something worth retrying as-is (network, 5xx, in-progress) or for the
-      // cooldown's "Stamp again" (same checkout id, new key). Any other answer is final for that key.
-      if (!(keepAfterFailure(f) || f.code === 'COOLDOWN')) clearPending(slot);
+      // Keep the pending press only when the answer was not a decision (network, 5xx, in-progress). Any other answer,
+      // COOLDOWN included (the ref dedupe runs first, so that ref never committed), is final: "Stamp again" is a new press.
+      if (!keepAfterFailure(f)) clearPending(slot);
       if (f.code === 'COOLDOWN') {
         const at = Number(f.fields?.find((x) => x.field === 'lastStampAt')?.message ?? Date.now());
         const mins = Number(f.fields?.find((x) => x.field === 'cooldownMinutes')?.message ?? Number(f.fields?.find((x) => x.field === 'cooldownHours')?.message ?? 0) * 60);
