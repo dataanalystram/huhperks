@@ -5,7 +5,8 @@
  *
  * Two modes:
  *   --mode=assets    (default) the normal deploy: wrangler.jsonc, dist/client served by Workers Static Assets.
- *                    Only Worker code counts. Limit 1024 KiB gzip (our own budget; Free allows 3072).
+ *                    Only Worker code counts. Limit 1536 KiB gzip (our own budget, raised from 1024 on 22 Dec 2026
+ *                    for the resvg-wasm artwork renderer; Free allows 3072).
  *   --mode=embedded  the sandbox fallback: scripts/embed-assets.mjs inlines dist/client into the script
  *                    (wrangler.embedded.jsonc). Everything counts. Limit 3072 KiB gzip (Workers Free).
  *
@@ -20,7 +21,7 @@ import { bad, buildWeb, capture, ok, run, WRANGLER_ENV, wranglerArgs } from './l
 const arg = (k, d) => (process.argv.find((a) => a.startsWith(`--${k}=`)) ?? `=${d}`).split('=')[1];
 const MODE = arg('mode', 'assets');
 if (!['assets', 'embedded'].includes(MODE)) { bad(`unknown --mode=${MODE} (assets | embedded)`); process.exit(2); }
-const LIMIT = Number(arg('limit-kib', MODE === 'assets' ? 1024 : 3072));
+const LIMIT = Number(arg('limit-kib', MODE === 'assets' ? 1536 : 3072));
 const HEADROOM = Number(arg('headroom-kib', 0));
 const JSON_OUT = arg('json', '');
 
