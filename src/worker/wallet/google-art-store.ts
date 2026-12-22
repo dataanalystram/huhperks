@@ -13,6 +13,14 @@
 export const ART_PART_BYTES = 200_000; // D5: no D1 blob above 200 KB
 export const ART_MAX_BYTES = 1_000_000; // a bigger PNG is served but not stored
 export const ART_KEEP_MS = 90 * 24 * 3600_000; // pruned by the cron; a pruned artwork is drawn again on demand
+/**
+ * Total bound on the whole google_art table (22 Dec 2026). D1 Free caps a database at 500 MB (5 GB per account), and
+ * this table shares the shop's one database with members, visits and the ledger, so the artwork cache may use at most
+ * 10% of it. At ~0.3 MB per 1032 px PNG that is ~160 stored variants; anything evicted is drawn again on demand.
+ * Every put evicts whole artworks, oldest first (created_at), until the table fits. Oldest-first instead of LRU:
+ * tracking last use would turn every cached read into a D1 write.
+ */
+export const ART_TOTAL_BYTES = 50_000_000;
 
 export interface ArtStore {
   get(key: string): Promise<Uint8Array | null>;
@@ -38,7 +46,7 @@ export function joinParts(rows: { part: number; parts: number; bytes: ArrayBuffe
 }
 
 /** D1 store (migration 0020 google_art). Every failure is swallowed: the store only ever saves work. */
-export function d1ArtStore(db: D1Database): ArtStore {
+export function d1ArtStore(db: D1Database, totalBytes = ART_TOTAL_BYTES): ArtStore {
   return {
     async get(key) {
       try {
@@ -57,6 +65,16 @@ export function d1ArtStore(db: D1Database): ArtStore {
           db.prepare(`DELETE FROM google_art WHERE art_key = ?`).bind(key),
           ...parts.map((p, i) => db.prepare(`INSERT INTO google_art (art_key, part, parts, bytes, created_at) VALUES (?, ?, ?, ?, ?)`)
             .bind(key, i, parts.length, p, now)),
+          // Total bound: keep the newest artworks (this one first) whose running size fits, delete every other whole
+          // artwork. Runs in the same batch, so the table never stays over the bound after a put.
+          db.prepare(
+            `DELETE FROM google_art WHERE art_key IN (
+               SELECT art_key FROM (
+                 SELECT art_key, SUM(SUM(length(bytes))) OVER (ORDER BY art_key = ? DESC, MAX(created_at) DESC, art_key DESC ROWS UNBOUNDED PRECEDING) AS running
+                 FROM google_art GROUP BY art_key
+               ) WHERE running > ?
+             )`,
+          ).bind(key, totalBytes),
         ]);
       } catch {
         /* not stored: the next cold request draws it again */
