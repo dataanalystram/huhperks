@@ -102,7 +102,7 @@ test('fit: studio pages fit desktop screens, card pages scroll; nothing overflow
   test.skip(info.project.name !== 'desktop', 'sets its own viewport sizes');
   const s = await seedShop();
   await signIn(context, s.api);
-  const SCROLLS = new Set(['/app/card', '/app/card/design', '/app/card/design/kind', '/app/reward', '/app/join-page']);
+  const SCROLLS = new Set(['/app/card', '/app/card/design', '/app/card/design/kind', '/app/reward', '/app/join-page', '/app/poster']);
   const pages = [...SCROLLS, '/app/card/setup/challenge/length', '/app/poster'];
   const wide = () => page.evaluate(() => {
     const vw = innerWidth;
