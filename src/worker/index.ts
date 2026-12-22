@@ -21,6 +21,7 @@ import { errorPage } from './http/error-page';
 import { turnstileConfigured } from './http/turnstile';
 import { genHeroResponse } from './wallet/hero-gen';
 import { GOOGLE_ART_ROOT } from './wallet/google-art-spec';
+import { ART_KEEP_MS, d1ArtStore } from './wallet/google-art-store';
 import { runAutomations } from './services/auto-run';
 import { resolveThemeAsset } from './wallet/artwork';
 import { v5Routes } from './routes/v5';
@@ -185,7 +186,7 @@ app.get('/brand/wallet/gen/*', async (c) => {
     const asset = await c.env.ASSETS?.fetch(new Request(new URL(path, c.req.url)));
     if (!asset?.ok) return null;
     return { bytes: new Uint8Array(await asset.arrayBuffer()), mime: asset.headers.get('content-type')?.split(';')[0] ?? '' };
-  }) : await genHeroResponse(pathname, async (id) => {
+  }, d1ArtStore(c.env.DB)) : await genHeroResponse(pathname, async (id) => {
     // v3 "Your logo" stamps: the same public bytes /media/<id> serves; only PNGs are drawn (png-decode.ts)
     const a = await c.env.DB.prepare(`SELECT mime, bytes FROM assets WHERE id = ?`).bind(id).first<{ mime: string; bytes: ArrayBuffer }>();
     return a && a.mime === 'image/png' ? new Uint8Array(a.bytes as ArrayBuffer) : null;
@@ -302,5 +303,7 @@ export async function runMaintenance(env: Env, now = Date.now()) {
     env.DB.prepare(`DELETE FROM idempotency_keys WHERE created_at < ?`).bind(now - 24 * 3600_000),
     env.DB.prepare(`DELETE FROM sessions WHERE expires_at < ?`).bind(now),
   ]);
+  // QA 21 Dec 2026: stored Google artwork (design + balance only) is drawn again on demand after ART_KEEP_MS
+  await env.DB.prepare(`DELETE FROM google_art WHERE created_at < ?`).bind(now - ART_KEEP_MS).run().catch(() => undefined);
   return report;
 }

@@ -327,15 +327,15 @@ export class GoogleWalletProvider implements WalletProvider {
       const body = this.objectBody(p, m);
       const patch = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(body.id)}`, body);
       if (patch.ok) return { ok: true, retryable: false, detail: `object v${m.version}` };
-      if (patch.status !== 404) return classify(patch.status, `object patch ${patch.status}`);
+      if (patch.status !== 404) return classify(patch.status, `object patch ${patch.status}${await errText(patch)}`);
       const ins = await this.call('POST', `/loyaltyObject`, dropNulls(body));
       if (ins.ok) return { ok: true, retryable: false, detail: `object created v${m.version}` };
       if (ins.status === 409) {
         const again = await this.call('PATCH', `/loyaltyObject/${encodeURIComponent(body.id)}`, body);
         if (again.ok) return { ok: true, retryable: false, detail: `object v${m.version}` };
-        return classify(again.status, `object patch ${again.status}`);
+        return classify(again.status, `object patch ${again.status}${await errText(again)}`);
       }
-      return classify(ins.status, `object insert ${ins.status}`);
+      return classify(ins.status, `object insert ${ins.status}${await errText(ins)}`);
     });
   }
 
@@ -455,14 +455,34 @@ class ProviderError extends Error {
 async function errText(res: Response): Promise<string> {
   try {
     const j = (await res.clone().json()) as { error?: { message?: string } };
-    const m = j.error?.message?.replace(/[\r\n]+/g, ' ').slice(0, 160);
+    const m = j.error?.message ? cleanGoogleMessage(j.error.message) : '';
     return m ? `: ${m}` : '';
   } catch {
     return '';
   }
 }
 
+/**
+ * QA 21 Dec 2026: Google's message, safe for last_error and logs: one line, no issuer/class/object ids, no member ids,
+ * no query strings, at most 160 characters.
+ */
+export function cleanGoogleMessage(m: string): string {
+  return m.replace(/[\r\n]+/g, ' ')
+    .replace(/(https?:\/\/[^\s"'?]+)\?[^\s"']*/g, '$1')
+    .replace(/\b\d{6,}\.[A-Za-z0-9_.~-]+/g, '<id>')
+    .replace(/\b(?:mbr|ten|prg|ast)_[A-Za-z0-9_-]{22}\b/g, '<id>')
+    .replace(/\b\d{10,}\b/g, '<id>')
+    .slice(0, 160);
+}
+
+/**
+ * QA 21 Dec 2026 (P0 #2): Google answers 400 "Image cannot be loaded" when it could not fetch our artwork (cold
+ * render, Cloudflare 1102). That is transient: the same push succeeds once the artwork is drawn, so it is retried
+ * with backoff instead of going dead after one try.
+ */
+export const TRANSIENT_GOOGLE_400 = /image cannot be loaded|could not (?:be )?(?:fetch|load|download)|unable to (?:fetch|load|download)|backend error|try again later/i;
+
 export function classify(status: number, detail: string): ProviderResult {
-  const retryable = status === 408 || status === 429 || status >= 500;
+  const retryable = status === 408 || status === 429 || status >= 500 || (status === 400 && TRANSIENT_GOOGLE_400.test(detail));
   return { ok: false, retryable, detail };
 }

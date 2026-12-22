@@ -8,6 +8,7 @@ import { cooldownLabel } from '../../../shared/schemas/v5';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { A } from '../../lib/router';
 import { api, ApiFailure, newKey } from '../../lib/api';
+import { clearPending, keepAfterFailure, peekPending, pendingSlot, takePending } from '../../lib/pendingAction';
 import { useCurrency, useShop } from '../shell';
 import { Icon, ago, customerName, initials, plural, useApi, useConfirm } from '../ui';
 import { Glyph } from '../pass';
@@ -135,7 +136,9 @@ export function StampPage() {
   // the same card. v3.2 fix: this used to survive a refused press (e.g. the 4-hour wait), so the NEXT customer's
   // stamp went out with the previous customer's key and the server refused it as a reused key — every later stamp
   // failed until the page was reloaded ("counter is not working" with several customers).
-  const pendingRef = useRef<{ key: string; ref: string; qty: number; memberId: string; spendCents?: number } | null>(null);
+  // Hotfix 22 Dec 2026 (counter refresh gap): the unresolved press is kept in sessionStorage per shop + customer
+  // (lib/pendingAction.ts), so a press after a page refresh or after re-opening the card is the SAME checkout (same key
+  // and checkoutRef). A 503 that arrived after the stamp committed then resolves as a duplicate, never a second stamp.
   const confirm = useConfirm();
 
   const refreshLists = () => {
@@ -159,13 +162,13 @@ export function StampPage() {
     setLastVisit(null);
     setFullFx(0);
     setNewSlots(null);
-    pendingRef.current = null;
+    if (peekPending(pendingSlot(tid, m.id))) setBanner({ tone: 'warn', text: `The last stamp for ${customerName(m.name ?? null, m.code ?? '')} did not get an answer. Press the same stamp again to finish it: it will not add a second stamp.` });
     if (selectedMember.current !== m.id) { giftSeq.current++; setGiftResult(null); }
     selectedMember.current = m.id;
     setChosen({ id: m.id, name: m.name ?? null, code: m.code ?? '', stamps: m.stamps ?? 0, required: m.required ?? rev.stampsRequired, visits: m.visits ?? 0, lastVisitAt: m.lastVisitAt ?? null });
     // phones stack the columns: bring the selected customer up after a pick or a scan
     requestAnimationFrame(() => { if (matchMedia('(max-width: 900px)').matches) chosenRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
-  }, [rev.stampsRequired]);
+  }, [rev.stampsRequired, tid]);
 
   const onCode = useCallback(async (code: string) => {
     try {
@@ -181,16 +184,15 @@ export function StampPage() {
   const give = async (qty: 1 | 2 | 3, stampAgain = false, spendCents?: number) => {
     if (!chosen || busy || giftInFlight.current) return;
     setBusy(true);
-    // Reuse the same checkout id when retrying the same press (network retry, "Stamp again").
-    const prev = pendingRef.current;
-    const p = prev && prev.qty === qty && prev.spendCents === spendCents && prev.memberId === chosen.id ? prev : { key: newKey('visit'), ref: newKey('chk').slice(0, 40), qty, memberId: chosen.id, spendCents };
-    pendingRef.current = p;
+    // Reuse the same checkout id when retrying the same press (network retry, page refresh, "Stamp again").
+    const slot = pendingSlot(tid, chosen.id);
+    const p = takePending(slot, { qty, spendCents }, () => ({ key: newKey('visit'), ref: newKey('chk').slice(0, 40) }));
     try {
       const r = await api<{ gift?: CounterGift | null; visit: { id: string; createdAt: number; quantity: number; doubled: boolean }; member: { stamps: number; view: { required: number; rewardsReady: number } }; duplicate: boolean }>(
         'POST', `/api/t/${tid}/visits`, { memberId: chosen.id, checkoutRef: p.ref, quantity: qty, stampAgain, ...(spendCents === undefined ? {} : { spendCents }) }, { idempotencyKey: stampAgain ? newKey('visit') : p.key },
       );
-      pendingRef.current = null;
-      const visits = chosen.visits + 1;
+      clearPending(slot);
+      const visits = chosen.visits + (r.duplicate ? 0 : 1);
       const who = customerName(chosen.name, chosen.code);
       if (selectedMember.current !== chosen.id) { refreshLists(); return; }
       if (r.gift !== undefined) { giftSeq.current++; setGiftResult({ memberId: chosen.id, gift: r.gift }); }
@@ -204,7 +206,7 @@ export function StampPage() {
       const got = r.visit.quantity > 1 ? `${r.visit.quantity} stamps${r.visit.doubled ? ' (double stamp day)' : ''}` : 'a stamp';
       setBanner({
         tone: 'ok',
-        text: ready
+        text: r.duplicate ? `${who}'s earlier stamp was already saved. Nothing extra was added.` : ready
           ? kind === 'spin' ? `${who} earned a spin! Spin now or on their next visit.` : `${who} filled the card. The reward is ready.`
           : visits === REGULAR ? `${who} is now a regular!` : `${who} got ${got}.`,
       });
@@ -213,7 +215,7 @@ export function StampPage() {
       const f = e as ApiFailure;
       // Keep the pending press only for something worth retrying as-is (network, 5xx, in-progress) or for the
       // cooldown's "Stamp again" (same checkout id, new key). Any other answer is final for that key.
-      if (!(f.retryable || f.code === 'COOLDOWN')) pendingRef.current = null;
+      if (!(keepAfterFailure(f) || f.code === 'COOLDOWN')) clearPending(slot);
       if (f.code === 'COOLDOWN') {
         const at = Number(f.fields?.find((x) => x.field === 'lastStampAt')?.message ?? Date.now());
         const mins = Number(f.fields?.find((x) => x.field === 'cooldownMinutes')?.message ?? Number(f.fields?.find((x) => x.field === 'cooldownHours')?.message ?? 0) * 60);
@@ -379,7 +381,7 @@ export function StampPage() {
                   </span>
                 </span>
                 <A className="k-roundbtn" style={{ background: 'var(--k-bg)' }} href={`/app/customers/${chosen.id}`} aria-label={`Open ${customerName(chosen.name, chosen.code)}'s page`} data-hp-id={UI.counter.selected.open}><Icon name="next" /></A>
-                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" data-hp-id={UI.counter.selected.done} onClick={() => { selectedMember.current = null; giftSeq.current++; setGiftResult(null); setChosen(null); setBanner(null); pendingRef.current = null; }}><Icon name="close" /></button>
+                <button type="button" className="k-roundbtn" style={{ background: 'var(--k-bg)' }} aria-label="Done with this card" data-hp-id={UI.counter.selected.done} onClick={() => { selectedMember.current = null; giftSeq.current++; setGiftResult(null); setChosen(null); setBanner(null); }}><Icon name="close" /></button>
               </header>
               {previewOnly ? <p className="k-help">No {KIND_META[kind].name} checkout actions are available in this preview.</p> : kind === 'challenge' ? (
                 <Suspense fallback={<p className="k-help" aria-busy="true">Loading…</p>}>
